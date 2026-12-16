@@ -17,8 +17,9 @@ xlings self update
 
 ```text
 [warn] xlings 2026.10.13.1 (from 2026.10.12.3): 1 problem(s) in this home it could not fix by itself
+         log          @xlings/logs/upgrade.ndjson
          fix          xlings self doctor --fix
-         details      xlings self doctor   (log: @xlings/logs/upgrade.ndjson)
+         details      xlings self doctor
          or go back   xlings use xlings 2026.10.12.3
 ```
 
@@ -197,4 +198,4 @@ xlings self doctor --fix             # repair
 xlings self doctor                   # exit 0: clean
 ```
 
-还有剩余问题时，报告逐条说明原因。属于其他 SubOS 的 payload 问题不在这里修——那会把包拉进当前环境——报告会指出是哪个 SubOS。
+还有剩余问题时，报告逐条说明原因。属于其他 SubOS 的 payload 问题不在这里修——那会把包拉进当前 SubOS——报告会指出是哪个 SubOS。

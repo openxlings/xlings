@@ -1,237 +1,121 @@
-# Members are independent packages with their own mcpp.toml, referenced by
-# path. Listed leaves-first, which is also dependency order:
-#
-#   libs      json, sha256, tinyhttps: self-contained, nothing of xlings
-#   runtime   -> libs: cancellation, guard (confirmation), observe (journal)
-#   platform  -> runtime: the OS boundary -- every system header and call
-#   home      -> libs, platform: the home's format -- its layout version,
-#                which clients understand it, the steps that bring an older
-#                home forward, the classes a problem falls into
-#   ui        -> platform: theme and i18n
-#   cli       -> libs: the command-line model (a declared command tree;
-#                validation, tiered help, completion), shared by xlings and luban
-#   store     -> libs, platform: what keeps a payload alive (GC roots, the
-#                retained ledger)
-#   subos     -> libs, runtime, platform, store: the SubOS core
-#   confine   -> subos: the sandbox implementations, their selector, the
-#                platform matrix
-#   carrier   -> subos: where a SubOS runs (local, wsl2, vz) and how this
-#                xlings reaches it
-#   image     -> platform: disk and disc image formats, written in-process
-#   luban/*   -> modules: Luban OS -- system (stage-0), service (environments
-#                and machines as operations), vm (a machine run here), cli (the
-#                luban command), host (the programs on the host: luban/host/luban
-#                is the luban binary, luban/host/luban-os the app); xlings never
-#                imports them (tools/lint_layer_deps.sh)
-#   testkit   -> libs: end-to-end test library (dev-dependency only)
-#   apps/gui  the GUI binary's library half (apps/ is xlings' programs)
-#   apps/xdev the development tool (never linked into xlings)
-#
-# `apps/` holds what becomes a binary; `modules/` holds what gets linked into
-# one, a package per responsibility (not per file). `src/` is what has not
-# been separated yet -- core, cli, ui, runtime -- and shrinking it is the
-# direction.
+# Members are independent packages, listed leaves-first: home (format and store), i18n, runtime (events),
+# ui, subos (the environment over base's luban.subos). The binary is `src/`; `libxlings/` is a path dependency;
+# base (luban-os/base, by git) is shared with Luban OS, which xlings never links (tools/lint_layer_deps.sh).
 [workspace]
 members = [
-    "modules/libs",
-    "modules/runtime",
-    "modules/platform",
     "modules/home",
     "modules/i18n",
+    "modules/runtime",
     "modules/ui",
-    "modules/cli",
     "modules/subos",
-    "modules/confine",
-    "modules/carrier",
-    "modules/image",
-    "luban/os/system",
-    "luban/os/compat",
-    "luban/os/service",
-    "luban/os/vm",
-    "luban/os/cli",
-    "luban/specs/opensal",
-    "luban/specs/openhal",
-    "luban/specs/openas",
-    "luban/specs/opencaps",
-    "luban/specs/openwx",
-    "luban/specs/openbus",
-    "luban/kits/imkit",
-    "luban/kits/openhal-host",
-    "luban/kits/openhal-emu",
-    "luban/kits/tray",
-    "luban/kits/opensal-wlr",
-    "luban/kits/cursor",
-    "luban/kits/telemetry",
-    "luban/kits/i18n",
-    "luban/kits/cursor/tool",
-    "luban/services/xbus",
-    "luban/services/xbus/tool",
-    "luban/xdesk/base",
-    "luban/xdesk/layout",
-    "luban/xdesk/compositor",
-    "luban/os/window",
-    "luban/host/luban",
-    "luban/host/luban-os",
-    "luban/xdesk/app",
-    "modules/testkit",
-    "apps/gui",
-    "apps/xdev",
+    "tests/support",
 ]
 
 [package]
 name = "xlings"
-version = "2026.12.5.3"
+version = "2026.12.17.1"
 description = "Universal package management infrastructure tool with SubOS isolation"
 license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
 
 [build]
-# modules/testkit/include holds xtest.hpp (the XTEST macro). Only test sources
-# include it; it is here because test TUs are compiled with the root's flags.
-include_dirs = ["modules/testkit/include"]
-# Minimum supported macOS for produced binaries (mcpp 0.0.50+ honors
-# this; the MACOSX_DEPLOYMENT_TARGET env in CI/release remains as the
-# second line of assurance and covers older bootstrap mcpp versions).
+# Minimum supported macOS for produced binaries (CI and release also set MACOSX_DEPLOYMENT_TARGET).
 macos_deployment_target = "14.0"
 cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
 
-# A UTF-8 activeCodePage application manifest (Windows 10 1903+; mcpp.toml
-# reference: docs/04-mcpp-toml.md §2.15 in the mcpp repository). Only PE
-# targets compile this section; Linux and macOS builds are unaffected,
-# byte for byte. With the manifest present, std::filesystem::path::string()
-# and the -A Win32 APIs operate in UTF-8 instead of the process's legacy
-# ANSI code page, so xlings no longer raises an uncaught std::system_error
-# during start-up when its working directory contains a character the ANSI
-# code page cannot represent (mcpp#693). The shims xlings creates on
-# Windows are hard links or file copies of xlings.exe (see create_shim in
-# src/core/xself/init.cpp) -- of the xlings.exe that was the entry when they
-# were made. An upgrade replaces the entry's file object, so a shim carries
-# THIS manifest only once it has been re-pointed (`replace_entry_binary`) or
-# hands off to the entry at startup (#615).
-# longPathAware (design mcpp 2026-10-16 §14 X6): with the system's
-# LongPathsEnabled, the wide file APIs take paths past MAX_PATH -- a store
-# under a deep home no longer fails at 260 characters.
+# A UTF-8 activeCodePage manifest and longPathAware (Windows only; mcpp#693): paths past the ANSI code page
+# and MAX_PATH work. A shim carries it once it is re-pointed (`replace_entry_binary`) or hands off to the entry (#615).
 [resources]
 files = ["docs/res/xlings.rc"]
-# The .rc input scanner recognises the `MANIFEST` keyword but not the
-# equivalent numeric resource type (`24`) used in docs/res/xlings.rc, so the
-# manifest is declared here as well to make sure editing it relinks.
+# The .rc scanner misses the numeric resource type (`24`), so the manifest is declared here to relink on edit.
 extra-inputs = ["docs/res/xlings.exe.manifest"]
 
-# Luban's tests are Luban's (luban/tests, design 2026-10-20 WuXian §16.3):
-# found beside xlings' and named the same way (unit/test_luban_cli), so a
-# test's name does not say which directory holds it.
+# One program per directory of tests, named by its path from the root; mtest divides its cases among
+# workers (design 2026-12-11 §16.1). Luban's, base's, hal's and xdesk's tests are in their own repositories.
 [test]
-discover = ["tests/**/*.cpp", "luban/tests/**/*.cpp"]
+programs = "directory"
+discover = ["tests*/**/*.cpp", "!tests/support/**",
+            "!tests/e2e/runtime/**", "!tests/fixtures/**", "!tests/e2e/fixtures/**"]
 
-[targets.xlings]
-kind = "bin"
-main = "src/main.cpp"
-
-# The graphical frontend is its OWN binary, not another way for `xlings` to
-# draw. Measured: static musl's dlopen is a stub, and GLFW/GL find X11,
-# Wayland and the driver through dlopen -- so the release binary cannot open a
-# window whatever it is built with. `required_features` makes it a silent skip
-# there rather than a build failure, and `xlings install xlings-gui` is how a
-# Linux user gets one (the graphics stack is already closed in the index).
-[targets.xlings-gui]
-kind = "bin"
-main = "apps/gui/main.cpp"
-required_features = ["gui"]
-
-[features]
-default = []
-gui = []
-
-[feature-deps.gui]
-ui-gui = { path = "apps/gui" }
+# Files only POSIX systems test (a pseudo-terminal, a socket pair): left out here, not by a preprocessor branch.
+[target.windows.test]
+discover = ["!tests/unit/test_process_terminal.cpp", "!tests/unit/test_terminal_query.cpp"]
 
 [toolchain]
 default = "gcc@16.1.0"
-# macOS 23.1.3, not 20.1.7: the macOS 27 SDK's .tbd stubs list an `arm64e.x1`
-# architecture that the ld64.lld shipped before LLVM 23.1.3 cannot parse
-# (llvm-project#222721, backported to release/23.x as ee66426), so every link
-# against that SDK died with "could not load TAPI file ... malformed file"
-# (mcpp#669). 23.1.3 is the first point release carrying the fix. Windows
-# takes 23.1.3 as well: the STL of MSVC 14.52 (Visual Studio 2026, the
-# windows-2025-vs2026 image from 20261116) refuses a Clang before 22
-# ("error STL1000: Unexpected compiler version, expected Clang 22 or newer"),
-# so 20.1.7 cannot compile the std module against it.
+# 23.1.3 on macOS and Windows: the macOS 27 SDK's .tbd stubs need its ld64.lld (mcpp#669), and MSVC 14.52's
+# STL refuses a Clang before 22 (STL1000).
 macos = "llvm@23.1.3"
 windows = "llvm@23.1.3"
 
-# Same major as the dev toolchain on purpose. gcc 15.1.0-musl rejects a
-# `std::views::transform` pipeline once its function body lives in a module
-# implementation unit ("use of `operator|` before deduction of `auto`",
-# catalog.cpp), while gcc 16.1.0 accepts it -- and the reverse has bitten this
-# project too: `views::split | ranges::to` compiled under 15.1.0-musl and made a
-# whole module fail with "Bad file data" under 16.1.0
-# (.agents/docs/2026-08-06-subos-architecture-proposal.md). Range adaptors in
-# modules are fragile in BOTH directions across these two versions, so the two
-# targets now share one compiler major instead of trading one breakage for the
-# other.
+# An openkal target is built by clang and lld over openkal-musl and libc++ (design 2026-12-11 §8, §9.2); its group is
+# openkal 0.27's, the one mcpplibs.os 0.4.14 is built over (mcpp's default group reaches 0.26; one graph holds one).
+[target.'cfg(os = "openkal")']
+platform = "openkal-platform@0.33.2"
+
+[target.x86_64-openkal]
+toolchain = "llvm@23.1.3"
+
+[target.aarch64-openkal]
+toolchain = "llvm@23.1.3"
+
+# The musl target shares the dev toolchain's gcc major: range adaptors in modules break in both directions
+# across gcc 15 and 16 (.agents/docs/2026-08-06-subos-architecture-proposal.md).
 [target.x86_64-linux-musl]
 toolchain = "gcc@16.1.0-musl"
 linkage = "static"
 
-# aarch64 (ARM64) static target — host-aware (native musl-gcc on ARM,
-# cross aarch64-linux-musl-gcc on x86). linkage=static implied by -musl.
+# aarch64 static target: native musl-gcc on ARM, cross on x86.
 [target.aarch64-linux-musl]
 linkage = "static"
 
 [dependencies]
-libs     = { path = "modules/libs" }
-runtime  = { path = "modules/runtime" }
-platform = { path = "modules/platform" }
+nlohmann.json = "3.12.0"   # mcpp-index's, one copy for every package
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+libxlings = { path = "libxlings" }   # the library; the binary is its consumer
+xlings.entry = { path = "apps/entry" }   # shim records and the entry's process handoff
 home     = { path = "modules/home" }
-i18n     = { path = "modules/i18n" }
+xlings.i18n     = { path = "modules/i18n" }
+xlings.runtime  = { path = "modules/runtime" }
 ui       = { path = "modules/ui" }
-cli      = { path = "modules/cli" }
-subos    = { path = "modules/subos" }
-confine  = { path = "modules/confine" }
-carrier  = { path = "modules/carrier" }
-image    = { path = "modules/image" }
-
-[dependencies.compat]
-ftxui      = "6.1.9"
-libarchive = "3.8.7"
-
-[dependencies.mcpplibs]
-xpkg = "0.0.69"
-cmdline = { version = "0.3.0", features = ["agent-skills"] }
-capi.lua = "0.0.3"
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }   # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }   # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }   # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }   # the SubOS subsystem: an instance's model and its start (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }   # one problem, one object: its text and record
+xlings.subos    = { path = "modules/subos" }
+# Upstream's own named modules (`import ftxui;`; D25).
+compat.ftxui = { version = "7.0.3", features = ["modules"] }
+compat.libarchive = "3.8.7"
+# xlings.toml, read and written by toml++ (design 2026-12-11 §5.3).
+marzer.tomlplusplus = "3.4.0"
+mcpplibs.capi.lua = "0.0.3"
+mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
+# libarchive as modules (D25).
+mcpplibs.mwrap.libarchive = "3.8.7.1"
+# The C library's macros (stdout, errno) as functions: a named module exports no macro.
+mcpplibs.mwrap.libc = "17.0.0.1"
+mcpplibs.xpkg = "0.0.75"   # recipe format, per-version deps, program formats, ELF writer, host spawn port; copies keep the execute property
 
 [dev-dependencies]
-testkit = { path = "modules/testkit" }
-# Tests drive Luban's own modules (stage-0, the luban command); the xlings
-# binary itself never links them.
-luban-system = { path = "luban/os/system" }
-luban-cli    = { path = "luban/os/cli" }
-luban-compat = { path = "luban/os/compat" }
-opensal     = { path = "luban/specs/opensal" }
-openhal     = { path = "luban/specs/openhal" }
-openas      = { path = "luban/specs/openas" }
-opencaps    = { path = "luban/specs/opencaps" }
-openwx      = { path = "luban/specs/openwx" }
-openbus     = { path = "luban/specs/openbus" }
-openhal-host = { path = "luban/kits/openhal-host" }
-openhal-emu = { path = "luban/kits/openhal-emu" }
-opensal-wlr = { path = "luban/kits/opensal-wlr" }
-xdesk-base = { path = "luban/xdesk/base" }
-xdesk-layout = { path = "luban/xdesk/layout" }
-tray       = { path = "luban/kits/tray" }
-cursorkit  = { path = "luban/kits/cursor" }
-telemetry  = { path = "luban/kits/telemetry" }
-i18nkit    = { path = "luban/kits/i18n" }
-xbus       = { path = "luban/services/xbus" }
+# The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).
+mcpplibs.mtest = "0.11.6"
+# Tests branch on mcpplibs.os' constants (`if constexpr`, no preprocessor); system calls come from
+# luban.testkit.sys (D25).
+mcpplibs.os = "0.4.14"
+luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+test-support = { path = "tests/support" }
+luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+# The handshake's words (CAPS-HANDSHAKE): openlifa's opencaps, by a commit of its main (D76).
+openlifa.opencaps = { git = "https://github.com/openlifa/opencaps.git", rev = "a2792010b09e4c82aa9f3866f3add26b433ac118" }
 
-[dev-dependencies.compat]
-gtest = "1.15.2"
-
-# Sanitizer profile for CI (`mcpp test --profile asan`). Not a default: the
-# instrumented build is several times slower and only the unit suite runs
-# under it. Issue #433: a use-after-free reached three releases undetected
-# because nothing ever ran the tests instrumented.
+# Sanitizer profile for CI (`mcpp test --profile asan`); not a default: the build is several times slower
+# and only the unit suite runs under it (#433).
 [profile.asan]
 opt      = 1
 debug    = true

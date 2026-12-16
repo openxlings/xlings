@@ -53,7 +53,8 @@ fail() {
 }
 
 RUN() {
-  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
+  xlings_args_ "$@"
+  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # The system python, not whatever shim is first on PATH: on a developer

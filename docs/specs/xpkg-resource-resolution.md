@@ -1,7 +1,7 @@
 # xpkg Resource Resolution
 
 > Status: in force since xlings 0.4.63 (libxpkg 0.0.44). Resolved by libxpkg's
-> compat layer; downloaded by `src/core/xim/downloader.cpp`.
+> compat layer; downloaded by `libxlings/src/core/xim/downloader.cpp`.
 
 ## 1. The principle
 

@@ -47,7 +47,7 @@ root) and may define `install()`, `config()`, `uninstall()` to do more.
 
 For a SubOS that is a root, the template is a manifest (`subos_kind: "rootfs"`,
 `from`, `abi`, `packages`, `policy`, `boot`); the official ones are the Luban
-editions — [Luban: editions](luban/02-editions.md) describes the manifest.
+editions — [Luban: editions](https://github.com/luban-os/luban/blob/main/docs/02-editions.md) describes the manifest.
 
 ## Using it
 

@@ -3,18 +3,24 @@
 [English](../12-roots-and-generations.md) | **简体中文**
 
 SubOS 可以**作为 `/`** 呈现：它的 `/usr` 是包 payload 的视图，`/etc`、`/home`、`/var` 是这台机器自己的状态。
-同一份声明可以作为沙箱进入、导出成容器镜像或磁盘，或者由内核直接启动。[Luban](luban/README.md) 就建立在这上面；
+同一份声明可以作为沙箱进入、导出成容器镜像或磁盘，或者由内核直接启动。[Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md) 就建立在这上面；
 本章讲 xlings 这一侧。
 
-## 根
+## 根与它的所有者
+
+根属于它的所有者。xlings 拥有它的内容——有哪些包、什么版本、安装与配置。所有者（Luban）决定根是什么并管理它的生命周期：
+回滚、镜像与启动。根的目录树——`/usr` 的各代、`/etc`——由改动内容的程序在进程内用 base 的 SubOS 服务
+（`luban.subos.service`）的根格式生成。所有者文件（`instance.json`：`kind`、`owner`）在根创建时写入，不指明任何要运行的程序。
 
 ```bash
-xlings subos new box --rootfs --from subos:luban-core   # a root; its packages installed into it
-xlings subos use box                                    # enter: uid 0, its own /usr and /etc
+luban new box --edition core                 # a root; luban hands xlings its owner file
+xlings subos use box                          # enter: uid 0, its own /usr and /etc
 xlings subos exec box -- sh -c 'gcc hello.c && ./a.out'
-xlings subos exec box -- xlings install -y nginx        # installed inside: in its /usr/bin at once
-xlings subos status box                                 # the generation, the history, name conflicts
+xlings subos exec box -- xlings install -y nginx   # installed inside: in its /usr/bin at once
+xlings subos status box                       # the generation, the history, name conflicts
 ```
+
+`xlings subos new <name> --rootfs` 需要声明 `"kind":"rootfs"` 的 `--owner <json>`；缺少时命令拒绝执行（`subos.luban_tier`）并给出所有者的命令。
 
 | 部分 | 内容 |
 |---|---|
@@ -22,61 +28,37 @@ xlings subos status box                                 # the generation, the hi
 | `/etc` | 缺什么从包的 factory 文件补什么（`usr/share/factory/etc`）；系统用户只追加 |
 | `/home`、`/var`、`/root` | 机器自己的；换代不改变它们 |
 
-## 代
+## 呈现
 
-根的 workspace 每变动一次（`install`、`use`、`remove`）就产生新的一代：`<subos>/root` 指向 `root.gen/<k>`，
-切换是一次 rename。放置好的代从不修改。
+根的 workspace 每变动一次（`install`、`use`、`remove`）就呈现一次：xlings 写出内容表的下一代（程序、链接、根看到的本 home 视图、
+workspace），由根的呈现者把它变成根。呈现者提交 `/usr` 的新一代（`<subos>/root` 指向 `root.gen/<k>`，切换是一次 rename，
+放置好的代从不修改）、布置目录树并填充 `/etc`。呈现失败时根停在原来的代；这次变动被报告，workspace 被恢复。
 
-```bash
-xlings subos rollback box --list    # the generations
-xlings subos rollback box           # back one: only the pointer moves
-xlings subos rollback box --to 3
-```
+根在进程内呈现，不启动任何其他产品的程序。所有者文件指名了呈现者（`instance.json` 的 `presenter`）时，是为子系统不认识的视图
+留下的扩展点：改为对实例目录运行包用 `presents = { <名字> = ... }` 声明的命令；没有已安装的包声明的呈现者被拒绝。旧版 luban 做的根把 `luban` 写作呈现者；这个名字按子系统自己的呈现者读，这样的根照常被呈现。
 
-glibc 坏了也不妨碍回滚：xlings 是静态的。
+## 回滚、导出与启动
 
-## 导出
-
-```bash
-xlings subos export box --tar box.tar.gz        # docker import / podman import / wsl --import
-xlings subos export box --rootfs ./box/         # a directory
-xlings subos export box --disk box.img --size 8G   # an ext4 filesystem image
-luban export box box-drive.img --size 8G        # a bootable drive: GPT, UEFI (and BIOS on x86_64)
-luban export box box.qcow2 --size 8G            # the same drive as qcow2
-luban export box box.iso                        # a live ISO: the root in memory
-```
-
-机器启动用的镜像属于 Luban（`luban export`）；`xlings subos export` 把根写成目录、tar 包或文件系统镜像。导出的镜像是自足的：实例成为镜像里默认的 SubOS，带上闭包里的每个 payload（workspace、已安装的包、每个 ELF 的
-loader 与搜索路径）、静态的 xlings 以及启动阶段。镜像在进程内写出——GPT、FAT、带 BIOS 与 UEFI El Torito 启动项的
-ISO 9660、让同一个 ISO 也能从驱动器启动的混合分区表、qcow2——所以制作镜像的机器不需要分区、ISO 或 qemu-img 工具。
-由什么来启动它（内核、limine、内核命令行）是启动层（boot profile），见 [Luban：镜像](luban/05-images.md)。
-
-输出目标必须不存在；重用的目标会被拒绝，原文件保持不变。
-
-## 启动
-
-以 `init=<home>/boot/luban-init`（`xlings-init` 是它以前的名字）启动的内核运行 stage-0：挂载内核文件系统，按 `boot.json` 选一个 SubOS，
-把 `/usr` 指向它，执行它的 init；init 起不来就试下一个。
+这些属于呈现者（Luban：[环境](https://github.com/luban-os/luban/blob/main/docs/zh/03-environments.md)、
+[镜像](https://github.com/luban-os/luban/blob/main/docs/zh/05-images.md)、
+[机器](https://github.com/luban-os/luban/blob/main/docs/zh/06-machine.md)）：
 
 ```bash
-luban boot box --once       # try box on the next boot; back to the default unless confirmed
-luban boot box --mark-good  # confirm it
-luban boot box              # make it the default
-luban boot box --now        # switch userland without restarting the kernel (when the init supports it)
+luban history box                       # the generations
+luban rollback box                      # back one: only the pointer moves
+luban rollback box --to 3
+luban export box box.tar.gz             # docker import / podman import / wsl --import
+luban export box box.iso                # a live ISO: the root in memory
+luban boot box                          # the machine's next boot
 ```
+
+回滚切换代，并让 xlings 恢复该代记录的包（`subos __restore`）。导出携带 xlings 为它写出的系统 home（`subos __export-home`）：
+实例成为镜像里默认的 SubOS，带上闭包里的每个 payload 和静态的 xlings。`xlings subos rollback`、`export`、`boot` 给出对应的 luban 命令。
 
 ## 域：镜像里的 home 在哪里
 
 Linux 上普通用户可以指定镜像将来的 home 路径（`--domain`）：xlings 在用户拥有的私有 namespace 里构建，
-把包装在这个逻辑路径上，数据保存在用户自己的 home 里。
-
-```bash
-xlings subos new mydistro --rootfs --domain /xlings --from subos:luban-tiny
-xlings subos exec mydistro -- sh
-xlings subos export mydistro --tar mydistro.tar
-```
-
-这需要可用的 bwrap 和 user namespace。
+把包装在这个逻辑路径上，数据保存在用户自己的 home 里。这需要可用的 bwrap 和 user namespace。
 
 `luban new` 都这样建系统：里面的 home 是 `/xlings`，不与本机的 SubOS 共享 payload；本机上的 `xlings subos list`
 用一行统计这些系统（`--all` 列出全部）。在某个系统里，它自己的 xlings 只看得到它和它的视图，看不到同一个域里的其他系统。
@@ -85,13 +67,13 @@ xlings subos export mydistro --tar mydistro.tar
 ## 自己的发行版
 
 ```bash
-xlings subos new mydistro --rootfs --from subos:luban-core
+luban new mydistro --edition core
 xlings subos exec mydistro -- xlings install -y nginx
 xlings subos pack mydistro --as myns:mydistro@1.0      # a SubOS package for your index
 xlings subos diff box mydistro                         # what differs
 ```
 
-把它写成模板见 [32](32-authoring-a-subos-template.md) 和 [Luban：edition](luban/02-editions.md)。
+把它写成模板见 [32](32-authoring-a-subos-template.md) 和 [Luban：edition](https://github.com/luban-os/luban/blob/main/docs/zh/02-editions.md)。
 
 ## 系统层
 

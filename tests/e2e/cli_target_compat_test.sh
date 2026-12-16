@@ -32,7 +32,8 @@ cleanup
 XLINGS_BIN="$(find_xlings_bin)"
 
 RUN() {
-  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
+  xlings_args_ "$@"
+  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # Helper that runs RUN and captures stdout/stderr as $LAST_OUT.
@@ -224,10 +225,10 @@ echo "$LAST_OUT" | grep -q "ambiguous target" \
 # fixture, it goes through the same parse path, so the parse-side
 # assertions (ambiguous / too-many) are what we test here. Also test
 # that bare `update` (no positional) is still valid (refresh-index-only).
-log "S13: update (bare, no positional → refresh-index-only, prints 'index updated')"
+log "S13: update (bare, no positional → refresh-index-only, says what the index did)"
 run_capture update
-echo "$LAST_OUT" | grep -q "index updated" \
-  || fail "S13: bare update should print 'index updated'; got:\n$LAST_OUT"
+echo "$LAST_OUT" | grep -Eq "index +(updated|up to date)" \
+  || fail "S13: bare update should say the index is updated or up to date; got:\n$LAST_OUT"
 
 log "S14: update dpkg@1.0.0 1.0.0 (ambiguous → error printed)"
 run_capture update dpkg@1.0.0 1.0.0 -y

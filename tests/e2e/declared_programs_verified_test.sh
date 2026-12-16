@@ -89,8 +89,9 @@ cat > "$HOME_DIR/.xlings.json" <<JSON
 JSON
 
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && env -i HOME="$HOME" USER="$USER" SHELL="${SHELL:-/bin/sh}" \
-      PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
+      PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 RUN self init >/dev/null 2>&1 || fail "self init failed"

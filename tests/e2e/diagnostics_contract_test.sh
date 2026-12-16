@@ -36,8 +36,9 @@ XLINGS_BIN="$(find_xlings_bin)"
 # Always from a neutral cwd unless a scenario needs project context, and never
 # with the developer's XLINGS_PROJECT_DIR leaking in.
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && env -u XLINGS_PROJECT_DIR XLINGS_HOME="$HOME_DIR" \
-      XLINGS_TERM_WIDTH=100 "$XLINGS_BIN" "$@" )
+      XLINGS_TERM_WIDTH=100 "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 RUN_IN_PROJ() {
   ( cd "$PROJ_DIR" && env -u XLINGS_PROJECT_DIR XLINGS_HOME="$HOME_DIR" \

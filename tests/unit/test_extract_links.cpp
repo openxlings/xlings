@@ -8,16 +8,17 @@
 // holds the link BEFORE the directory it names. On a system with one kind of
 // link these pass as they always did; the Windows lane is where they prove
 // something.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import luban.testkit;
 import std;
 import xlings.core.xim.extract;
-import xlings.platform;
+import luban.platform;
 
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
 namespace fs = std::filesystem;
-namespace tk = xlings::testkit;
+namespace tk = luban::testkit;
 
 namespace {
 
@@ -47,8 +48,7 @@ std::string ustar_entry(std::string_view name, char type, std::string_view link,
 
 }  // namespace
 
-XTEST(ExtractLinks, ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries,
-      .area = "xim", .covers = {"EXTRACT-DIR-LINKS"}) {
+UTest ExtractLinks__ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries{"ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries", tag{"area:xim"}, clause{"EXTRACT-DIR-LINKS"}, [] {
     auto home = tk::Home::isolated("extract-dir-links");
     const auto archive = home.root() / "links-to-directories.tar";
     {
@@ -63,23 +63,22 @@ XTEST(ExtractLinks, ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries,
             << std::string(1024, '\0');
     }
     auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out");
-    ASSERT_TRUE(r.has_value()) << r.error().message;
-    ASSERT_TRUE(fs::is_symlink(*r / "inc/machine")) << "the link of the archive is not a link on disk";
-    EXPECT_EQ(tk::read_file(*r / "inc/machine/types.h"), "typedef int t;\n");
-    EXPECT_EQ(tk::read_file(*r / "inc/arch/types.h"), "typedef int t;\n");
-    EXPECT_EQ(tk::read_file(*r / "inc/alias.h"), "typedef int t;\n");
-    EXPECT_EQ(fs::read_symlink(*r / "inc/machine"), fs::path("amd64"));
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+    expect(fatal(static_cast<bool>(fs::is_symlink(*r / "inc/machine")))) << "the link of the archive is not a link on disk";
+    expect(eq(tk::read_file(*r / "inc/machine/types.h"), "typedef int t;\n"));
+    expect(eq(tk::read_file(*r / "inc/arch/types.h"), "typedef int t;\n"));
+    expect(eq(tk::read_file(*r / "inc/alias.h"), "typedef int t;\n"));
+    expect(eq(fs::read_symlink(*r / "inc/machine"), fs::path("amd64")));
     std::error_code ec;
-    EXPECT_FALSE(fs::directory_iterator(*r / "inc/machine", ec) == fs::directory_iterator{});
-    EXPECT_FALSE(ec) << ec.message();
+    expect(!static_cast<bool>(fs::directory_iterator(*r / "inc/machine", ec) == fs::directory_iterator{}));
+    expect(!static_cast<bool>(ec)) << ec.message();
     // A link that names nothing stays the link the archive holds.
-    EXPECT_TRUE(fs::is_symlink(*r / "inc/nothing"));
-}
+    expect(static_cast<bool>(fs::is_symlink(*r / "inc/nothing")));
+}};
 
-XTEST(ExtractLinks, FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks,
-      .area = "xim", .covers = {"EXTRACT-FILE-LINK-COPY"}) {
+UTest ExtractLinks__FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks{"ExtractLinks.FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
     auto home = tk::Home::isolated("extract-file-links");
-    xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
+    luban::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
     const auto archive = home.root() / "file-links.tar";
     {
         std::ofstream out(archive, std::ios::binary);
@@ -93,22 +92,21 @@ XTEST(ExtractLinks, FileLinksBecomeCopiesWhenTheDestinationCannotCreateSymlinks,
     options.copyFileSymlinksWhenUnavailable = true;
     options.onNote = [&](std::string_view text) { note = text; };
     auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out", options);
-    ASSERT_TRUE(r.has_value()) << r.error().message;
+    expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
     for (const auto& alias : {"sub/alias", "other"}) {
-        EXPECT_EQ(fs::symlink_status(*r / alias).type(), fs::file_type::regular);
-        EXPECT_EQ(tk::read_file(*r / alias), "the archived bytes\n");
+        expect(eq(fs::symlink_status(*r / alias).type(), fs::file_type::regular));
+        expect(eq(tk::read_file(*r / alias), "the archived bytes\n"));
     }
-    EXPECT_NE(note.find("2 linked file(s)"), std::string::npos);
-}
+    expect(ne(note.find("2 linked file(s)"), std::string::npos));
+}};
 
-XTEST(ExtractLinks, FileLinkCopiesRequireAnArchivedRegularFile,
-      .area = "xim", .covers = {"EXTRACT-FILE-LINK-COPY"}) {
+UTest ExtractLinks__FileLinkCopiesRequireAnArchivedRegularFile{"ExtractLinks.FileLinkCopiesRequireAnArchivedRegularFile", tag{"area:xim"}, clause{"EXTRACT-FILE-LINK-COPY"}, [] {
     auto home = tk::Home::isolated("extract-file-link-rejections");
-    xlings::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
+    luban::platform::AssumedFsCaps caps(home.root(), {.symlinks = false, .measured = true});
     xlings::xim::ExtractOptions options;
     options.copyFileSymlinksWhenUnavailable = true;
     for (const auto& target : {"dir", "missing", "../outside", "preexisting"}) {
-        SCOPED_TRACE(target);
+        mcpplibs::mtest::test(std::format("{}", target)) = [&] {
         const auto archive = home.root() / (std::format("rejected-{}.tar", target == std::string_view("../outside")
                                                                          ? "outside" : target));
         const auto dest = archive.parent_path() / archive.stem();
@@ -122,9 +120,69 @@ XTEST(ExtractLinks, FileLinkCopiesRequireAnArchivedRegularFile,
                 << std::string(1024, '\0');
         }
         auto r = xlings::xim::extract_archive_detailed(archive, dest, options);
-        ASSERT_FALSE(r.has_value());
-        EXPECT_EQ(r.error().kind, xlings::xim::ExtractErrorKind::LocalWriteFailure);
-        EXPECT_NE(r.error().message.find("not a regular file from this archive"), std::string::npos);
-        EXPECT_FALSE(fs::exists(dest / "alias"));
+        expect(fatal(!static_cast<bool>(r.has_value())));
+        expect(eq(r.error().kind, xlings::xim::ExtractErrorKind::LocalWriteFailure));
+        expect(ne(r.error().message.find("not a regular file from this archive"), std::string::npos));
+        expect(!static_cast<bool>(fs::exists(dest / "alias")));
+    };
     }
-}
+}};
+
+// The walk of the links above a member: libarchive's, and xlings' where the destination begins with
+// a volume (Windows: under an image libarchive would look `C:` up as a name, and its writer for
+// Windows writes through a link whatever the flag says). Both are asked for here on one system, and
+// both must leave the same tree and refuse the same member.
+UTest ExtractLinks__NoMemberIsWrittenThroughALinkWhoeverWalksThePath{"ExtractLinks.NoMemberIsWrittenThroughALinkWhoeverWalksThePath", tag{"area:xim"}, clause{"EXTRACT-NO-THROUGH-LINK"}, [] {
+    using Walk = xlings::xim::ExtractOptions::LinkWalk;
+    for (const auto walk : {Walk::Auto, Walk::Own}) {
+        mcpplibs::mtest::test(walk == Walk::Own ? "own" : "libarchive") = [&] {
+            auto home = tk::Home::isolated(walk == Walk::Own ? "extract-through-link-own" : "extract-through-link-lib");
+            const auto outside = home.root() / "outside";
+            fs::create_directories(outside);
+            const auto archive = home.root() / "through.tar";
+            {
+                std::ofstream out(archive, std::ios::binary);
+                out << ustar_entry("door", '2', outside.string(), "")
+                    << ustar_entry("door/escaped.txt", '0', "", "written outside\n")
+                    << std::string(1024, '\0');
+            }
+            xlings::xim::ExtractOptions options;
+            options.linkWalk = walk;
+            auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out", options);
+            expect(!static_cast<bool>(r.has_value())) << "a member was written through a link";
+            expect(!static_cast<bool>(fs::exists(outside / "escaped.txt"))) << "the file is outside the destination";
+            if (!r.has_value() && walk == Walk::Own)
+                expect(ne(r.error().message.find("through the link"), std::string::npos)) << r.error().message;
+        };
+    }
+}};
+
+UTest ExtractLinks__TheTwoWalksMakeTheSameTreeOfAnArchiveWithoutDirectoryMembers{"ExtractLinks.TheTwoWalksMakeTheSameTreeOfAnArchiveWithoutDirectoryMembers", tag{"area:xim"}, clause{"EXTRACT-NO-THROUGH-LINK"}, [] {
+    using Walk = xlings::xim::ExtractOptions::LinkWalk;
+    std::map<std::string, std::string> trees[2];
+    int at = 0;
+    for (const auto walk : {Walk::Auto, Walk::Own}) {
+        auto home = tk::Home::isolated(walk == Walk::Own ? "extract-same-tree-own" : "extract-same-tree-lib");
+        const auto archive = home.root() / "plain.tar";
+        {
+            std::ofstream out(archive, std::ios::binary);
+            out << ustar_entry("deep/er/still/file.txt", '0', "", "no directory member made its directories\n")
+                << ustar_entry("bin/", '5', "", "")
+                << ustar_entry("bin/tool", '0', "", "#!/bin/sh\n")
+                << ustar_entry("bin/alias", '2', "tool", "")
+                << std::string(1024, '\0');
+        }
+        xlings::xim::ExtractOptions options;
+        options.linkWalk = walk;
+        auto r = xlings::xim::extract_archive_detailed(archive, home.root() / "out", options);
+        expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+        for (const auto& entry : fs::recursive_directory_iterator(*r)) {
+            const auto rel = entry.path().lexically_relative(*r).generic_string();
+            trees[at][rel] = entry.is_symlink() ? "-> " + fs::read_symlink(entry.path()).string()
+                           : entry.is_regular_file() ? tk::read_file(entry.path()) : "dir";
+        }
+        ++at;
+    }
+    expect(fatal(ne(trees[0].size(), std::size_t{0})));
+    expect(trees[0] == trees[1]) << "libarchive's walk and xlings' walk made different trees";
+}};

@@ -1,7 +1,7 @@
 # Upgrade and compatibility
 
 > Status: in force since xlings 2026.10.12.2. Implemented in
-> `src/core/xself/upgrade.cpp` (the upgrade steps), `src/core/home_health.cpp`
+> `libxlings/src/core/xself/upgrade.cpp` (the upgrade steps), `libxlings/src/core/home_health.cpp`
 > (the home config's health), `src/main.cpp` (the home layout) and the
 > specifications each surface below links to.
 
@@ -82,9 +82,12 @@ work.
 | a recipe's format | `spec` ([the xpkg format](xpkg.md) §2): 1, 2, 3 (libxpkg 0.0.68) | refuses that package alone, naming the update that reads it; the command fails when it was asked for |
 | a recipe | `revision` and `floor` per version ([the xpkg format](xpkg.md) §4.3) | — a changed revision reconfigures every scope on its next install; an installed payload at or above `floor` stays usable (2026.10.17.1) |
 | the version records | `data/versions.json` stamped against the home config | falls back to the home config's field (the source every client writes) |
+| a registration's identity (2026.12) | `payload` (package, version, store) and `dir` beside the derived `path` | reads `path`, which every write derives from the identity; runs, lists and switches the home unchanged (measured with 2026.12.5.2) |
 | the runtime indirection (2026.10.15) | `<home>/abi` -> `abi.gen/<n>`, `abi.json`, the record's `source: "scope"` | a payload bound through it runs on any client (its loader is an ordinary path); an older client rebinds such a package by path when it reinstalls it, which is still correct for that home |
 | a Luban system in the system domain (2026.10.15) | its control record's `prefix_domain` | an older `luban` lists it without its edition; `xlings subos` routes it through the domain as before |
 | administrator steps (2026.10.15) | `state/admin-steps.json` | ignored: the steps stay until a client that knows them runs `self doctor --fix` |
+| a SubOS's declaration (2026.12.15) | `xlings.toml` of a project or of `subos/<name>/`, a closed vocabulary of tables ([`xlings.toml`](xlings-toml.md)) | does not read it: a project's `.xlings.json` is read as before; a table this client does not know stops the commands that act on the SubOS and names the version that reads it (XT-23) |
+| a SubOS's lock (2026.12.15) | `xlings.lock` beside the declaration ([`xlings.lock`](xlings-lock.md)), `version = 1` | ignored; a lock of a version this client does not know is named and not read as empty |
 
 Rules:
 
@@ -94,8 +97,15 @@ Rules:
   version that reads it (`min_client`, a layout), so the older client refuses
   with the command that fixes it instead of guessing.
 - **Additions only within a major version** of a protocol or a format.
-- **Compatibility code says when it goes**: `COMPAT(<since> … drop in <YYYY.M>)`,
-  kept at least six months after the release that made it unnecessary.
+- **Compatibility code says when it goes and sits where it can be found**:
+  `COMPAT(<since> -> drop in <YYYY.M>)`, or `COMPAT(<since> -> permanent ...)` for
+  what does not expire, kept at least six months after the release that made it
+  unnecessary. The code of a shim is under a `compat/` directory (`libxlings/src/compat`,
+  `modules/<m>/src/compat`), in a namespace named for the version it dates from
+  (`v2026_12`), so that removing it is deleting the namespace and following the
+  build errors. What translates an upstream's interface for this client is a
+  port, not compatibility, and is not there. `tools/lint_compat.sh` holds the
+  markers and the directories to this.
 
 What moves forward on its own, without a layout change (2026.10.15):
 
@@ -132,24 +142,33 @@ For a script or a CI job that calls xlings:
   done, and `fs.remove` removes a whole tree;
 - `docs/specs/xpkg-manifest-v1.md` is replaced by [the xpkg format](xpkg.md).
 
+What moves forward on its own, without a layout change (2026.12): a
+registration names its payload by identity -- the store (`home`), the package
+and the version -- and the directory beneath the payload root; the path written
+beside it is derived from the identity at every write and read only by older
+clients. A record from before is read as an identity: a path in this home's
+store, one in another home's store (resolved to this home's store, or an
+ordinary "needs install" when it is not there), or a host program's path, kept
+as it is. The home's records are brought forward once (the home step
+`record-identity`); a project's at its first write. An identity that cannot be
+read is kept as written and named by `xlings self doctor`
+(`payload-identity-unreadable`) with its fix: reinstall the package, or discard
+the record with `--reset-metadata`.
+
+A home that an older client set up has no declaration and none is written for it: the first `install` of a newer client
+declares the packages it is given, in the SubOS it acts on, and a package it does not name stays as it was selected
+(`xlings use` is refused only for a package a declaration names). `--no-declare` keeps a script from writing either file.
+
 What moves forward on its own: a SubOS whose declaration an older client left
 naming a version its store lacks, while its view serves another, is brought to
 the version served once and recorded (the home step `runtime-declaration`,
 no layout change). Installed packages are not reinstalled: their recipe and
 revision are what they were.
 
-### 3.1 Luban's compatibility entries (`luban/os/compat`)
+### 3.1 Luban OS's compatibility entries
 
-What Luban keeps only for a released older part lives in one package,
-`luban.compat`; nothing else in `luban/` or `apps/` names a frozen edition or a
-released version (`tools/lint_compat.sh`). Each entry has a test of the old
-behaviour (`luban/tests/unit/test_luban_compat.cpp`) and goes with it:
-
-| Entry | Serves | Since | Removed when |
-|---|---|---|---|
-| `frozen_edition_names` | systems made from `subos:luban-*` (Luban 2026.10.17.1 and before) | 2026.10.18.1 | no official index lists a `subos:luban-*` edition (design 2026-10-18 §15.1) |
-| `legacy_xdesk_pointer` | xdesk 2026.10.19.1 and before: its hello has no `Cursor` and it draws no pointer; the host shows its own default arrow over it | 2026.10.19.2 | no official index offers such a desktop and `luban status` finds none here |
-| `unregistered_luban_os` | Luban OS 2026.10.19.1 and before: a tray icon per window, nothing registered; a newer window names them (Linux) and leaves them to be quit from their own icon | 2026.10.19.2 | the next `.0` release |
+What Luban OS keeps for a released older part of its own is in its repository:
+luban-os/luban `docs/specs/upgrade-and-compatibility.md` (`os/compat`).
 
 ## 4. Releases
 

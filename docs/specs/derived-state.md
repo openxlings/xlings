@@ -1,13 +1,13 @@
 # Derived state
 
 > Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3.
-> Implemented in `src/core/xim/host_facts.cpp` (host facts),
-> `src/core/xim/install_state.cpp` (the configured verdict),
-> `src/core/xim/installer.cpp` (removal, a release registered again),
-> `src/core/xself/doctor.cpp` and `src/core/xself/repair.cpp` (repair),
-> `src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
-> `src/core/xvm/materialize.cpp` and `modules/platform` `place_file` (placement),
-> and `src/core/xvm/registration.cpp` (a release's members).
+> Implemented in `libxlings/src/core/xim/host_facts.cpp` (host facts),
+> `libxlings/src/core/xim/install_state.cpp` (the configured verdict),
+> `libxlings/src/core/xim/installer_uninstall.cpp` (removal) and `installer.cpp` (a release registered again),
+> `libxlings/src/core/xself/doctor.cpp` and `libxlings/src/core/xself/repair.cpp` (repair),
+> `libxlings/src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
+> `libxlings/src/core/xvm/materialize.cpp` and base's `luban.platform` `place_file` (placement),
+> and `libxlings/src/core/xvm/registration.cpp` (a release's members).
 
 Much of a home is derived: payload directories, shims, sysroot links, the
 records of which package was configured where, the link farms a recipe

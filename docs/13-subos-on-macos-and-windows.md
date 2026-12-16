@@ -39,7 +39,7 @@ WSL2 distribution of the home's own, which you never enter. `xlings subos …` o
 Windows forwards to the xlings inside it.
 
 ```powershell
-xlings subos new box --carrier wsl2 --rootfs --from subos:luban-tiny
+luban new box --edition tiny --carrier wsl2
 xlings subos exec box -- uname -a
 ```
 

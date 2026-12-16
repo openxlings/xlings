@@ -22,7 +22,7 @@ fail() { echo "[project-e2e] FAIL: $*" >&2; exit 1; }
 warn_if_stale_bin() {
   local bin="$1" want got
   want="$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' \
-            "$ROOT_DIR/src/core/config.cppm" 2>/dev/null | head -1)"
+            "$ROOT_DIR/libxlings/src/core/config.cppm" 2>/dev/null | head -1)"
   [[ -n "$want" ]] || return 0
   got="$("$bin" --version 2>/dev/null | head -1 | tr -d '\r')"
   case "$got" in
@@ -124,7 +124,9 @@ prepare_scenario() {
   local backup_file
   backup_file="$(mktemp)"
   cp "$scenario_dir/.xlings.json" "$backup_file"
-  rm -rf "$home_dir" "$scenario_dir/.xlings"
+  # A scenario's project is the .xlings.json a person wrote; the xlings.toml its first writing
+  # command writes from it (docs/specs/xlings-toml.md XT-27) is the run's, not the checkout's.
+  rm -rf "$home_dir" "$scenario_dir/.xlings" "$scenario_dir/xlings.toml"
   printf '%s\n' "$backup_file"
 }
 
@@ -132,7 +134,7 @@ restore_scenario() {
   local scenario_dir="$1"
   local home_dir="$2"
   local backup_file="$3"
-  rm -rf "$home_dir" "$scenario_dir/.xlings"
+  rm -rf "$home_dir" "$scenario_dir/.xlings" "$scenario_dir/xlings.toml" "$scenario_dir/xlings.lock"
   if [[ -f "$backup_file" ]]; then
     cp "$backup_file" "$scenario_dir/.xlings.json"
     rm -f "$backup_file"
@@ -172,10 +174,29 @@ write_home_config() {
 EOF
 }
 
+# These scripts check what a command does to the installed state; an install in them leaves the environment's
+# xlings.toml and xlings.lock alone (what an install declares is tests/e2e/test_declaration_write.cpp's).
+# A script that checks the declaration sets XLINGS_TEST_DECLARE=1 for the call.
+xlings_args_() {
+  XLINGS_ARGS=("$@")
+  [[ "${XLINGS_TEST_DECLARE:-}" == 1 ]] && return
+  local word
+  for word in "$@"; do
+    case "$word" in
+      --locked|--no-declare) return ;;
+      -*) ;;
+      install) XLINGS_ARGS=("$@" --no-declare); return ;;
+      *) return ;;
+    esac
+  done
+}
+
 run_xlings() {
   local home_dir="$1"
   local workdir="$2"
   shift 2
+  xlings_args_ "$@"
+  set -- "${XLINGS_ARGS[@]}"
   # Default: run from a neutral cwd outside the repo so an ancestor-
   # search for `.xlings.json` (the repo now ships its own at /.xlings.json
   # for CI self-host purposes) doesn't accidentally activate project mode

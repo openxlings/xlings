@@ -5,23 +5,109 @@ import xlings.ui.i18n;
 import xlings.core.xim.lua_boundary;
 import xlings.core.config;
 import xlings.core.log;
-import xlings.platform;
+import luban.platform;
 import xlings.core.xvm.shim;
 import xlings.core.home_identity;
 import xlings.core.home;
-import xlings.subos.session;
+import luban.subos.session;
+import xlings.core.subos.sandbox;
+import xlings.entry.exec;
 import xlings.core.clipboard;
-import xlings.carrier;
-import xlings.carrier.wsl2;
-import xlings.observe;
+import luban.subos.carrier;
+import luban.subos.carrier.wsl2;
+import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
+import mcpplibs.os;
+import luban.subos.door;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
 // See compact/xself.cppm — each compat lives in its own version sub-namespace.
-import xlings.core.xself.compat;
+import xlings.compat.xself;
+import xlings.compat.companions;
 
+
+namespace {
+// An image's host door is the native program its package carries for the system the image runs
+// on: <package>/libexec/xlings/<system>-<arch>/xlings-door (convergence D79). The image is at
+// <package>/lib/<arch>/xlings.oke. A native build answers in this process and names none.
+void name_the_door() {
+    namespace os = mcpplibs::os;
+    namespace fs = std::filesystem;
+    if constexpr (os::is_image) {
+        auto image = os::env::image();
+        if (!image) return;
+        std::error_code ec;
+        // The native entry this image runs under (design 2026-12-14 E8): a single-file entry runs
+        // the carried image in its own process, where the running program is the entry (and the
+        // door); a store image is started by the entry beside its payload (`<payload>/bin/xlings`),
+        // or by an older okb package's `libexec/xlings/<os>-<arch>/xlings-door`.
+        const auto exe = luban::platform::get_executable_path();
+        const auto program = fs::weakly_canonical(*image, ec);
+        const auto self = fs::weakly_canonical(exe, ec);
+        if (!ec && program == self) {
+            luban::subos::door::use_program(exe);
+            return;
+        }
+        const auto package = image->parent_path().parent_path().parent_path();
+        const auto sidecar = package / "libexec" / "xlings"
+            / std::format("{}-{}", os::name(os::host()), os::name(os::ARCH))
+            / std::format("xlings-door{}", os::conventions().exe_suffix);
+        if (fs::exists(sidecar, ec)) {
+            luban::subos::door::use_program(sidecar);
+            return;
+        }
+        const auto sibling = package / "bin" / std::format("xlings{}", os::conventions().exe_suffix);
+        if (fs::exists(sibling, ec)) {
+            luban::subos::door::use_program(sibling);
+            return;
+        }
+        if (fs::exists(*image, ec)) luban::subos::door::use_program(*image);
+    }
+}
+}  // namespace
 
 int main(int argc, char* argv[]) {
+    name_the_door();
+    // The single-file entry's first run hands the carried snapshot to this image as a start
+    // argument (design 2026-12-14 E9, N3): the image runs in the entry's process, where openkal
+    // fixes the environment at start.
+    std::optional<std::filesystem::path> carriedStaging;
+    std::string carriedVersion;
+    if (argc >= 3 && std::string_view(argv[1]) == "__entry-home") {
+        xlings::Config::override_home(argv[2]);
+        for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+        argv[argc] = nullptr;
+    } else if (argc >= 5 && std::string_view(argv[1]) == "__carried-bootstrap") {
+        carriedStaging = argv[2];
+        carriedVersion = argv[3];
+        xlings::Config::override_home(argv[4]);
+        for (int i = 5; i < argc; ++i) argv[i - 4] = argv[i];
+        argc -= 4;
+        argv[argc] = nullptr;
+    }
+    // The native entry the image was started by (N2): the one program that is the host door and the
+    // session host on the host system. It corrects the guess name_the_door made from the image path.
+    if (argc >= 3 && std::string_view(argv[1]) == "__door-program") {
+        if constexpr (mcpplibs::os::is_image) luban::subos::door::use_program(argv[2]);
+        for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+        argv[argc] = nullptr;
+    }
+    // The native entry that supervises this image replaces its process with the program the image
+    // asks for (an interactive shell; interactive process model): the request path is a start
+    // parameter (N2).
+    if (argc >= 3 && std::string_view(argv[1]) == "__exec-handoff") {
+        xlings::entry::exec::set_handoff(argv[2]);
+        for (int i = 3; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+        argv[argc] = nullptr;
+    }
+    // net=nat's namespace holder: first, while this program has one thread (session.cppm).
+    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
+        std::vector<std::string> args(argv + 2, argv + argc);
+        return luban::subos::session::network_holder(args);
+    }
     // xlings' words, before anything can ask for one (design 2026-10-19 §7).
     xlings::ui::register_catalogues();
     // `xlings __carrier-env K=V ... -- <args>`: a carrier's launcher carries
@@ -37,7 +123,7 @@ int main(int argc, char* argv[]) {
                 std::println(std::cerr, "xlings __carrier-env: expected K=V, got '{}'", kv);
                 return 2;
             }
-            xlings::platform::set_env_variable(std::string(kv.substr(0, eq)), std::string(kv.substr(eq + 1)));
+            luban::platform::set_env_variable(std::string(kv.substr(0, eq)), std::string(kv.substr(eq + 1)));
         }
         carried.push_back(argv[0]);
         for (++i; i < argc; ++i) carried.push_back(argv[i]);
@@ -47,46 +133,33 @@ int main(int argc, char* argv[]) {
     }
     if (argc >= 2 && std::string_view(argv[1]) == "__xpkg-worker")
         return xlings::xim::lua_boundary::worker_main(argc, argv);
-    // A machine's first process when its root is a SubOS (design part 2
-    // §8.2) is luban-init; a machine set up before it existed boots
-    // `init=<home>/boot/xlings-init`, which is this binary. Handed to the
-    // luban-init beside it (boot/ or bin/), by path -- /proc is not mounted yet.
-    // COMPAT(2026.10.13 -> drop in 2027.4): the home's format step repoints
-    // boot/xlings-init at luban-init, so only a machine that has not run a
-    // newer client since still comes here.
-    if (argc >= 1 && argv[0] && std::filesystem::path(argv[0]).filename() == "xlings-init") {
-        const auto here = std::filesystem::path(argv[0]).parent_path();
-        for (const auto& candidate : {here / "luban-init", here.parent_path() / "bin" / "luban-init"}) {
-            std::error_code ec;
-            if (std::filesystem::exists(candidate, ec)) (void)xlings::platform::handoff_exec(candidate, argc, argv);
-        }
-        std::println(std::cerr, "xlings-init: stage-0 is luban-init, and there is none beside {}", argv[0]);
-        return 1;
-    }
+    // A machine set up before stage-0 left this archive boots `init=<home>/boot/xlings-init`, which
+    // is this binary: it is handed to the stage-0 beside it (libxlings/src/compat/companions).
+    if (const auto handed = xlings::compat::companions::v2026_12::hand_to_stage0(argc, argv)) return *handed;
 
-    // The first process inside a SubOS sandbox (xlings.subos.session). Before
+    // The first process inside a SubOS sandbox (luban.subos.session). Before
     // everything: it must not read, adopt or write any home -- inside, the
     // home is the sandbox's view of it -- and it is not a shim.
     // Inside a carrier's machine (design part 3 §5.3): mount one granted
     // Windows directory. Run there by the xlings on the host, as root.
     if (argc >= 2 && std::string_view(argv[1]) == "__carrier-probe") {
-        xlings::carrier::set_client_version(std::string(xlings::Info::VERSION));
-        return xlings::carrier::guest_probe();
+        luban::subos::carrier::set_client_version(std::string(xlings::Info::VERSION));
+        return luban::subos::carrier::guest_probe();
     }
     // Run in a carrier's machine by the build the host granted it: this
     // program becomes the guest's xlings (design 2026-11-21-issue-724 §4.4).
     if (argc >= 2 && std::string_view(argv[1]) == "__carrier-adopt") {
         std::vector<std::string> args(argv + 2, argv + argc);
-        return xlings::carrier::guest_adopt(args);
+        return luban::subos::carrier::guest_adopt(args);
     }
     if (argc >= 2 && std::string_view(argv[1]) == "__carrier-grant") {
         std::vector<std::string> args(argv + 2, argv + argc);
-        return xlings::carrier::wsl2::guest_grant(args);
+        return luban::subos::carrier::wsl2::guest_grant(args);
     }
 
     if (argc >= 2 && std::string_view(argv[1]) == "__session-init") {
         std::vector<std::string> args(argv + 2, argv + argc);
-        return xlings::subos::session::session_init(args);
+        return luban::subos::session::session_init(args);
     }
 
     // The clipboard of a sandbox granted it: started as wl-copy / wl-paste /
@@ -113,14 +186,14 @@ int main(int argc, char* argv[]) {
     // runs this process as before.
     if (!xlings::xvm::consume_handoff_marker()) {
         try {
-            const auto own = xlings::platform::get_executable_path();
+            const auto own = luban::platform::get_executable_path();
             if (auto entry = xlings::xvm::handoff_target(own)) {
                 if (const char* t = std::getenv("XLINGS_HANDOFF_TRACE");
                     t != nullptr && *t != '\0') {
                     std::cerr << "xlings: handoff " << own.string() << " -> "
                               << entry->string() << std::endl;
                 }
-                if (auto rc = xlings::platform::handoff_exec(*entry, argc, argv)) {
+                if (auto rc = luban::platform::handoff_exec(*entry, argc, argv)) {
                     return *rc;
                 }
             }
@@ -132,12 +205,12 @@ int main(int argc, char* argv[]) {
     // Restore terminal cursor visibility on exit (safety net for TUI download progress)
     // Only emit when stdout is a TTY to avoid polluting captured output
     std::atexit([]() {
-        if (xlings::platform::stdout_is_terminal()) {
+        if (luban::platform::stdout_is_terminal()) {
             std::cout << "\033[?25h" << std::flush;
         }
     });
 
-    xlings::platform::init_console_output();
+    luban::platform::init_console_output();
 
     // Multicall: check argv[0] to determine mode.
     auto program_name = xlings::xvm::extract_program_name(argv[0]);
@@ -145,10 +218,10 @@ int main(int argc, char* argv[]) {
     // COMPAT(0.4.8 → drop in 0.6.0): short-command aliases (xim/xvm/xself/
     // xsubos/xinstall) were removed in 0.4.8. If the user invoked one —
     // usually via a leftover symlink from an older install or a hand-typed
-    // habit — print a migration error (centralized in xself::compat::v0_4_8)
+    // habit — print a migration error (centralized in compat::xself::v0_4_8)
     // and exit with code 2 instead of falling through to shim_dispatch's
     // cryptic "no version set for X".
-    if (xlings::xself::compat::v0_4_8::report_deprecated_alias_if_match(program_name)) {
+    if (xlings::compat::xself::v0_4_8::report_deprecated_alias_if_match(program_name)) {
         return 2;
     }
 
@@ -198,7 +271,7 @@ int main(int argc, char* argv[]) {
                               << "; give one of them\n";
                     return 2;
                 }
-            xlings::platform::set_env_variable("XLINGS_HOME", absolute.string());
+            luban::platform::set_env_variable("XLINGS_HOME", absolute.string());
             args = std::move(kept);
             argc = static_cast<int>(args.size());
             argv = args.data();
@@ -219,6 +292,7 @@ int main(int argc, char* argv[]) {
     // failure visible instead of silent on older hosts, and it also covers
     // shim_dispatch, which — unlike xlings::cli::run — installs no handler
     // of its own.
+    const bool interface_call = is_cli && argc >= 2 && std::string_view(argv[1]) == "interface";
     int rc = 1;
     try {
         // Owner-anchored shim dispatch (0.4.48): a shim resolves against the
@@ -236,6 +310,8 @@ int main(int argc, char* argv[]) {
         }
 
         auto& p = xlings::Config::paths();
+        if (carriedStaging)
+            xlings::cli::bootstrap_carried_home(*carriedStaging, carriedVersion);
         // A locator that names nothing usable is refused, never stepped over
         // to another home (SPEC-010 §2). `self init --force --home` repairs it.
         if (is_cli && !p.locatorError.empty()) {
@@ -257,7 +333,7 @@ int main(int argc, char* argv[]) {
         // BEFORE the export below, which is the only chance to see what the caller
         // actually passed. See config.cppm's ambient_home_env.
         xlings::capture_ambient_home_env();
-        xlings::platform::set_env_variable("XLINGS_HOME", p.homeDir.string());
+        luban::platform::set_env_variable("XLINGS_HOME", p.homeDir.string());
 
         const std::vector<std::string_view> commandWords(argv + 1, argv + argc);
         const bool readOnlyInterface = is_cli && !commandWords.empty()
@@ -269,7 +345,7 @@ int main(int argc, char* argv[]) {
         // Have the new binary auto-upgrade them on its first run. Cheap on the
         // unchanged path (one read + version compare per profile file).
         if (!readOnlyInterface)
-            xlings::xself::compat::v0_4_17::auto_upgrade_profiles_if_stale(p.homeDir);
+            xlings::compat::xself::v0_4_17::auto_upgrade_profiles_if_stale(p.homeDir);
 
         // A home that predates `.xlings-home` gains it on the first command of
         // a version that knows it (home_identity). A command, not a tool shim:
@@ -288,7 +364,7 @@ int main(int argc, char* argv[]) {
         bool refused = false;
         if (is_cli) {
             const auto& ctx = xlings::Config::home_context();
-            xlings::observe::trace("home", std::format("{} source={} mode={}{} layout={}", ctx.home.string(),
+            luban::journal::trace("home", std::format("{} source={} mode={}{} layout={}", ctx.home.string(),
                 xlings::home::to_string(ctx.source), xlings::home::to_string(ctx.mode),
                 ctx.modeDeclared ? "" : " (inferred)", ctx.layout));
             if (!ctx.writable()) {
@@ -331,11 +407,22 @@ int main(int argc, char* argv[]) {
 
         if (refused) {
             // rc set above; fall through to the platform exit path.
+        } else if (is_cli && argc >= 2 && std::string_view(argv[1]) == "__session-supervise") {
+            // A detached session's supervisor (S3c): its signals are the session's own.
+            rc = xlings::subos::sandbox::supervise_detached();
         } else if (is_cli) {
-            xlings::observe::Timed timed("command");
+            // The program's stop word (reference architecture D36): a request to end -- Ctrl-C at the
+            // terminal, its closing, a caller's SIGTERM -- asks every long step to stop; a command then
+            // has two seconds to finish in order before the program ends as the request would have
+            // ended it. The interface answers its caller in its own order instead (E_CANCELLED, 130).
+            // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
+            luban::platform::take_over_stop(interface_call
+                ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
+            luban::journal::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);
         } else {
+            xlings::cli::refresh_shim_record_if_stale(program_name, argc > 0 ? std::filesystem::path(argv[0]) : std::filesystem::path{});
             rc = xlings::xvm::shim_dispatch(program_name, argc, argv);
         }
     } catch (const std::exception& e) {
@@ -346,11 +433,18 @@ int main(int argc, char* argv[]) {
         rc = 1;
     }
 
-    if constexpr (xlings::platform::is_macos) {
+    // A request to end that came while the command ran: the program ends as it asked (130 at a shell),
+    // after the command finished in order.
+    if (is_cli && !interface_call) {
+        if (luban::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
+        luban::platform::end_as_requested();
+    }
+
+    if constexpr (luban::platform::is_macos) {
         // On macOS, static libc++ linked with dynamic libc++abi causes SIGABRT
         // during static destruction. Skip destructors — CLI tool needs no cleanup.
         // _Exit skips atexit handlers, so restore cursor explicitly here.
-        if (xlings::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
+        if (luban::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
         std::cerr.flush();
         std::_Exit(rc);
     }

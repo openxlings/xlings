@@ -4,7 +4,7 @@
 
 The lookup, once the nouns are known. Every command and option is in the
 [generated reference](generated/command-reference.md); luban's are in
-[its own](generated/luban-command-reference.md).
+[its own](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md).
 
 ## The command tree
 
@@ -15,13 +15,13 @@ noun is under it; options are the cheapest addition and the most numerous.
 |---|---|
 | `install`, `remove`, `update`, `use`, `list`, `search`, `info`, `why`, `download` | packages and versions |
 | `config`, `index` | where packages come from, and how xlings behaves |
-| `subos …` | environments |
+| `subos …` | SubOSes |
 | `self …` | xlings itself |
 | `interface`, `agent` | programs that drive xlings |
 | `profile`, `script` | the profile's history; xlings scripts |
 
 `luban` is a second front door for environments: each of its environment
-commands is the `xlings subos` command it names ([Luban](luban/README.md)).
+commands is the `xlings subos` command it names ([Luban](https://github.com/luban-os/luban/blob/main/docs/README.md)).
 
 ## Packages
 
@@ -40,13 +40,13 @@ commands is the `xlings subos` command it names ([Luban](luban/README.md)).
 | install there | `xlings install --from ./bundle gcc` |
 | take archives from a directory first | `xlings config --add-archives /mnt/archives` |
 
-## Environments
+## SubOSes
 
 | I want to | Command |
 |---|---|
 | make one | `xlings subos new work` |
 | make one that is a sandbox | `xlings subos new work --sandbox=private` |
-| make a root (a Linux system) | `xlings subos new box --rootfs --from subos:luban-core` |
+| make a root (a Linux system) | `luban new box --edition core` |
 | enter it | `xlings subos use work` |
 | run one command in it | `xlings subos exec work -- make -j8` |
 | keep it running | `xlings subos start work --ttl 30m` |
@@ -55,7 +55,7 @@ commands is the `xlings subos` command it names ([Luban](luban/README.md)).
 | see what it asks and gets | `xlings subos status work` |
 | see what happened in it | `xlings subos log work`, `xlings subos report work` |
 | move it to its edition's newest | `xlings subos upgrade work` |
-| roll a root back | `xlings subos rollback box` |
+| roll a root back | `luban rollback box` |
 | make an image of it | `luban export box box.iso` |
 | remove it | `xlings subos remove work` |
 

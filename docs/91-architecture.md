@@ -10,28 +10,61 @@ a SubOS work inside.
 
 ```text
 modules/            linked into xlings, one per responsibility
-  libs/             json, sha256, tinyhttps -- nothing of xlings
-  runtime/          cancellation, guard (confirmation tokens), observe (audit, redaction)
-  platform/         the OS boundary: every system header and call
-  i18n/             the i18n mechanism: tr, the language, catalogues by domain, pick, the glossary
-  ui/               theme, xlings' catalogues
-  cli/              the command model: one declared tree, help by level, completion, and the
-                    parser (mcpplibs.cmdline) made from it
+  i18n/             xlings' words over base's i18n
+  runtime/          the event model of a running operation: events, streams, capabilities, tasks
+  ui/               the terminal's primitives, the renderers, the theme, xlings' catalogues
   home/             the home: its format (layout, steps) and its payload store (GC roots, the retained ledger)
-  subos/            the SubOS core: model, policy, intent, sandbox, views, session
-  confine/          sandbox implementations (bwrap, proot, landlock, home redirect)
-  carrier/          where a SubOS runs: local, wsl2, vz
-luban/              Luban OS: specs/ (contracts), kits/ (reusable components), xdesk/ (the desktop:
-                    base, layout, compositor, app), apps/ (programs in a system), os/ (system, service,
-                    vm, cli, compat, window)
-apps/               programs on the host: luban (and stage-0 as luban-init), luban-os, gui, xdev
-src/                the frontend: cli, interface, core (config, xim, xvm, xself, subos)
+  subos/            the SubOS over base's SubOS subsystem: user data, graphics
+libxlings/          libxlings: the package manager as a library -- core (config, xim, xvm, xself, subos, view), the command tree, compat,
+                    and its public modules (libxlings/src/libxlings/: what a program importing the library may use)
+src/                the xlings binary's sources: the command line, the machine interface (interface A), the entry
+apps/door/          the host door an xlings image starts
 ```
 
-Layers import downward only: `luban/` uses `modules/`; `modules/` never uses
-`luban` or the frontend. System headers and calls live in `modules/platform` and
-nowhere else; a platform is chosen with `if constexpr`, so every build compiles
-every branch. These are build rules (`tools/lint_*.sh`), not conventions.
+What xlings and Luban OS both use is [base](https://github.com/luban-os/base) (modules `luban.*`,
+by git): the platform layer (`luban.platform`: every system header and call), the SubOS subsystem
+(`luban.subos.*`: an instance's model, a root's format, the sandbox's description and tools, the
+light SubOS's kit -- intent, backends, selector, one start -- sessions, images, carriers -- local,
+wsl2, vz), the host door, and the libraries (sha, okelf, http, runtime,
+guard, journal, climodel, i18n, diag, testkit). [Luban OS](https://github.com/luban-os/luban) runs
+xlings and is not linked into it.
+
+Layers import downward only: `modules/` never uses libxlings, libxlings never uses the binary's modules; nothing imports Luban OS. A platform
+is chosen with `if constexpr`, so every build compiles every branch. These are build rules
+(`tools/lint_*.sh`), not conventions.
+
+The library's contract is its public modules, `libxlings.*` (`libxlings/src/libxlings`); every other module is
+internal. [libxlings](specs/libxlings.md) explains the interface, and the
+[interface inventory](generated/libxlings-interface.md) lists each exported name.
+
+## Terms and layers
+
+| Term | Meaning |
+|---|---|
+| Luban OS | the ecosystem and the system concept: environments, systems, machines, images, the desktop |
+| luban | the command of Luban OS that manages systems (`luban new`, `enter`, `run`, `rollback`, `export`, `boot`) |
+| base | Luban OS's foundation: the SubOS subsystem and its service, the platform layer, the host door, the shared libraries |
+| xlings | the general multi-version package manager, and `xlings subos`: a front end of base's SubOS service for views |
+
+A SubOS has three parts, each with one owner: its **content** (packages, versions,
+variables and their generations) is xlings'; its **view** (how the content appears to a process: the
+`overlay` of shims, or a root) is base's; a **system** (a SubOS of kind `rootfs`, its lifecycle
+and policy) is luban's.
+
+```text
+luban ----- package operations: interface A, a program it runs -----> xlings
+  |                                                                    |
+  +------------------------ links ------> base <------ links ----------+
+         SubOS service, kit, sessions, roots, carriers, platform, libraries
+```
+
+The SubOS service is the verbs of the subsystem (`luban.subos.service`): `xlings subos` and `luban`
+are two front ends of it, so an instance behaves the same whichever made it. The service asks the
+package manager for what only it can do (install, remove, select a version, restore a generation)
+through one port, `ContentPort`: xlings implements it in process, luban through interface A. A root is
+presented in process by the program that changed its content; an instance whose owner names a
+presenter (interface B) is the extension point left for views base does not know. Writers of one
+instance take its lock first.
 
 ## Data layout
 
@@ -110,20 +143,17 @@ export.
 
 | Where | What |
 |---|---|
-| `modules/subos/src/` | `model/`, `policy/`, `intent/`, `sandbox/` (spec, caps, the tool table, elevation, network, gpu), `views/root/` (generations, library cache), `session/` (supervisor, session-init, broker) |
-| `modules/confine/src/` | the backends, the selector, the platform matrix (from the backends' own probes) |
-| `modules/carrier/src/` | local, wsl2 (and its one-time setup), vz |
-| `luban/src/` | `boot` (boot entries), `stage0` (the first process), `machine` (/etc, sysusers), `cli`, `image` (GPT, FAT, ISO, qcow2) |
-| `src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
-| `src/core/xim/` | resolver, downloader, installer, catalog, indexes |
-| `src/core/xvm/` | version database, workspace, shims |
-| `src/core/xself/` | self install, update, doctor |
-| `tests/requirements.toml` | every behaviour's requirement ID; tests claim them with `covers` |
+| `modules/subos/src/` | `model/` (user data), `sandbox/` (graphics, gpu) -- the rest of an instance is base's `luban.subos` (spec, caps, the tool table, network, the kit with its intent, backends and platform matrix, a root's generations and library cache, sessions) |
+| `libxlings/src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
+| `libxlings/src/core/xim/` | resolver, downloader, installer, catalog, indexes |
+| `libxlings/src/core/xvm/` | version database, workspace, shims |
+| `libxlings/src/core/xself/` | self install, update, doctor |
+| `tests/ledgers/` | every behaviour's requirement, one a line (mtest's ledgers); a case meets one with `clause{"ID"}` |
 
 ## Principles
 
 1. **One binary** — no runtime dependency; the Linux release is static.
-2. **Version views over one store** — N environments, one copy of each payload.
+2. **Version views over one store** — N SubOSes, one copy of each payload.
 3. **One writer per derived table** — the shim table, generations, the store's roots.
 4. **Could not read is never empty** — an unreadable file stops a deletion instead of meaning "nothing".
 5. **User data is deleted only by the user** — a SubOS's home, asked and confirmed, recorded.

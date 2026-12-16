@@ -36,7 +36,7 @@ export namespace xlings::theme {
 //
 // palette's remaining job is deciding whether the terminal can take colour at
 // all -- a different question from which colour to use, and one that needs
-// `xlings.platform` to answer. Keeping them apart is what lets this package
+// `luban.platform` to answer. Keeping them apart is what lets this package
 // stay a leaf that everything (including core) can depend on.
 struct Rgb { unsigned char r, g, b; };
 
@@ -145,7 +145,7 @@ struct LoadResult {
 // The resolved colour for a slot.
 //
 // The background is a PARAMETER, not something this package detects: probing
-// the terminal needs `xlings.platform`, and taking that dependency would cost
+// the terminal needs `luban.platform`, and taking that dependency would cost
 // this package its leaf status for one boolean. `core/palette` owns the probe
 // and passes the answer in.
 [[nodiscard]] Rgb color(Slot s, Background bg);

@@ -3,16 +3,17 @@
 // version the request resolved to and keeps the request beside it; a home an
 // older client left declaring a version the store lacks, while its view
 // serves another, is brought to what is served once, recorded.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import luban.testkit;
 import std;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.config;
-import xlings.subos.manifest;
+import luban.subos.manifest;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -51,59 +52,57 @@ end
              {"url", primary.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / "xlings");
+    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto init = home.xlings({"self", "init"});
-    EXPECT_EQ(init.exit_code, 0) << init.transcript();
+    expect(eq(init.exit_code, 0)) << init.transcript();
     return home;
 }
 
 Json block_(const tk::Home& home) {
     const auto doc = Json::parse(tk::read_file(home.dir() / "subos" / "default" / ".xlings.json"));
-    return doc.value(std::string(xlings::subos::manifest::BLOCK), Json::object());
+    return doc.value(std::string(luban::subos::manifest::BLOCK), Json::object());
 }
 
 }  // namespace
 
-XTEST(VersionDeclared, ARebindToAVersionLineDeclaresWhatItResolvedTo, .area = "subos",
-      .covers = {"VERSION-DECLARED"}, .requires_ = {"xlings-bin", "linux"}) {
+E2E VersionDeclared__ARebindToAVersionLineDeclaresWhatItResolvedTo{"VersionDeclared.ARebindToAVersionLineDeclaresWhatItResolvedTo", tag{"area:subos"}, clause{"VERSION-DECLARED"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = home_("version-declared-rebind");
     // `self init` declared the index's newest; start from the other one,
     // installed by the rebind itself.
     const auto start = home.xlings({"subos", "runtime", "glibc@2.44.2", "default"});
-    ASSERT_EQ(start.exit_code, 0) << start.transcript();
-    EXPECT_EQ(block_(home).value("runtime", ""), "glibc@2.44.2");
-    EXPECT_FALSE(block_(home).contains("runtime_request")) << block_(home).dump(2);
+    expect(fatal(eq(start.exit_code, 0))) << start.transcript();
+    expect(eq(block_(home).value("runtime", ""), "glibc@2.44.2"));
+    expect(!static_cast<bool>(block_(home).contains("runtime_request"))) << block_(home).dump(2);
 
     const auto r = home.xlings({"subos", "runtime", "glibc@~2.44", "default"});
     const auto out = r.transcript();
-    ASSERT_EQ(r.exit_code, 0) << out;
+    expect(fatal(eq(r.exit_code, 0))) << out;
     const auto block = block_(home);
-    EXPECT_EQ(block.value("runtime", ""), "glibc@2.44.3") << block.dump(2);
-    EXPECT_EQ(block.value("runtime_request", ""), "glibc@~2.44") << block.dump(2);
-    EXPECT_NE(out.find("now declares glibc@2.44.3 (asked glibc@~2.44)"), std::string::npos) << out;
+    expect(eq(block.value("runtime", ""), "glibc@2.44.3")) << block.dump(2);
+    expect(eq(block.value("runtime_request", ""), "glibc@~2.44")) << block.dump(2);
+    expect(ne(out.find("now declares glibc@2.44.3 (asked glibc@~2.44)"), std::string::npos)) << out;
     // The view serves the declared version.
-    EXPECT_EQ(xlings::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3");
+    expect(eq(luban::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3"));
 
-}
+}};
 
-XTEST(VersionDeclared, AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce, .area = "subos",
-      .covers = {"VERSION-DECLARED"}, .requires_ = {"xlings-bin", "linux"}) {
+E2E VersionDeclared__AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce{"VersionDeclared.AnOlderDeclarationOfAVersionNotInTheStoreBecomesWhatIsServedOnce", tag{"area:subos"}, clause{"VERSION-DECLARED"}, cap::xlings_bin, only{mcpplibs::mtest::platform::linux}, [] {
     auto home = home_("version-declared-format");
     const auto installed = home.xlings({"install", "glibc@2.44.3", "-y"});
-    ASSERT_EQ(installed.exit_code, 0) << installed.transcript();
-    ASSERT_EQ(xlings::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3");
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(fatal(eq(luban::subos::manifest::sysroot_runtime(home.dir() / "subos" / "default"), "glibc@2.44.3")));
     // What `subos runtime glibc@2.44` used to write: the request, a version
     // the store does not have, while the view serves 2.44.3.
     const auto manifest = home.dir() / "subos" / "default" / ".xlings.json";
     auto doc = Json::parse(tk::read_file(manifest));
-    doc[std::string(xlings::subos::manifest::BLOCK)]["runtime"] = "glibc@2.44";
+    doc[std::string(luban::subos::manifest::BLOCK)]["runtime"] = "glibc@2.44";
     tk::write_file(manifest, doc.dump(2));
 
     const auto fix = home.xlings({"self", "doctor", "--fix", "-y"});
-    EXPECT_EQ(block_(home).value("runtime", ""), "glibc@2.44.3") << fix.transcript();
-    EXPECT_EQ(block_(home).value("runtime_request", ""), "glibc@2.44") << fix.transcript();
+    expect(eq(block_(home).value("runtime", ""), "glibc@2.44.3")) << fix.transcript();
+    expect(eq(block_(home).value("runtime_request", ""), "glibc@2.44")) << fix.transcript();
     // Once: a second run has nothing to bring.
     const auto again = home.xlings({"self", "doctor", "--fix", "-y"});
-    EXPECT_EQ(again.transcript().find("runtime-declaration"), std::string::npos) << again.transcript();
-    EXPECT_EQ(block_(home).value("runtime", ""), "glibc@2.44.3");
-}
+    expect(eq(again.transcript().find("runtime-declaration"), std::string::npos)) << again.transcript();
+    expect(eq(block_(home).value("runtime", ""), "glibc@2.44.3"));
+}};

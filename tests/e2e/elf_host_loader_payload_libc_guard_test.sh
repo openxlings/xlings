@@ -62,7 +62,7 @@ JSON
 # This fixture used to be `\177ELF` followed by the word "fixture", plus a stub
 # `patchelf` on PATH that answered both queries -- which worked because the
 # audit shelled out to whatever `patchelf` it found. It no longer does: the two
-# fields are read in-process from the program header table (xlings.core.elfread),
+# fields are read in-process from the program header table (luban.okelf),
 # so a file that is not really an ELF now has nothing to read and the finding
 # correctly disappears.
 #

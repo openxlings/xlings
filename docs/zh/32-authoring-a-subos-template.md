@@ -43,7 +43,7 @@ package = {
 （payload 根目录放 `.xlings.json` 和其他文件），也可以定义 `install()`、`config()`、`uninstall()` 做更多事。
 
 作为根的 SubOS，模板是一份 manifest（`subos_kind: "rootfs"`、`from`、`abi`、`packages`、`policy`、`boot`）；
-官方的就是 Luban 的各个 edition——manifest 见 [Luban：edition](luban/02-editions.md)。
+官方的就是 Luban 的各个 edition——manifest 见 [Luban：edition](https://github.com/luban-os/luban/blob/main/docs/zh/02-editions.md)。
 
 ## 使用
 

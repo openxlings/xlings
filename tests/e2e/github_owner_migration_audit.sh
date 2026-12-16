@@ -17,6 +17,7 @@ scan_paths=(
   "config"
   "docs/README.md"
   "docs/quick-install.md"
+  "libxlings"
   "src"
   "tests/e2e/bootstrap_home_test.ps1"
   "tests/e2e/mirror_fallback_test.sh"

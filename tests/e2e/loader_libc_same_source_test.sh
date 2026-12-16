@@ -166,9 +166,9 @@ assert_same_source() {
 log "A1 — resolver prefers the active 2.39 while a scan would take 2.44"
 x config --add-xpkg "$LOCAL_INDEX_DIR/pkgs/f/fakelibc.lua" >/dev/null 2>&1
 x config --add-xpkg "$LOCAL_INDEX_DIR/pkgs/c/rangeconsumer.lua" >/dev/null 2>&1
-x install "local:fakelibc@2.39" -y >/dev/null 2>&1 \
+x install --no-declare "local:fakelibc@2.39" -y >/dev/null 2>&1 \
     || fail "A1: installing fakelibc 2.39 failed"
-x install "local:fakelibc@2.44" -y >/dev/null 2>&1 \
+x install --no-declare "local:fakelibc@2.44" -y >/dev/null 2>&1 \
     || fail "A1: installing fakelibc 2.44 failed"
 x use fakelibc 2.39 >/dev/null 2>&1
 # The scenario only means something if the ACTIVE version really is the lower
@@ -178,7 +178,7 @@ if grep -q '"fakelibc"' "$HOME_DIR/subos/default/.xlings.json" 2>/dev/null; then
     log "  active fakelibc recorded in the workspace"
 fi
 
-x install "local:rangeconsumer" -y >/dev/null 2>&1 \
+x install --no-declare "local:rangeconsumer" -y >/dev/null 2>&1 \
     || fail "A1: installing the consumer failed"
 CONSUMER="$(find "$HOME_DIR/data/xpkgs" -maxdepth 2 -type d -name '1.0.0' \
             -path '*rangeconsumer*' | head -1)"
@@ -190,7 +190,7 @@ log "A2 — both versions in one transaction"
 rm -rf "$HOME_DIR"
 x config --add-xpkg "$LOCAL_INDEX_DIR/pkgs/f/fakelibc.lua" >/dev/null 2>&1
 x config --add-xpkg "$LOCAL_INDEX_DIR/pkgs/c/rangeconsumer.lua" >/dev/null 2>&1
-x install "local:fakelibc@2.39" "local:rangeconsumer" -y >/dev/null 2>&1 \
+x install --no-declare "local:fakelibc@2.39" "local:rangeconsumer" -y >/dev/null 2>&1 \
     || fail "A2: install failed"
 CONSUMER="$(find "$HOME_DIR/data/xpkgs" -maxdepth 2 -type d -name '1.0.0' \
             -path '*rangeconsumer*' | head -1)"

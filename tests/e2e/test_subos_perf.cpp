@@ -1,31 +1,33 @@
 // Release budgets from Part 1 §21.1 and Part 2 §15. Candidate and baseline
 // use the same blocking fork/exec/wait runner; testkit's polling is not timed.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import luban.testkit;
+import xlings.test.support.presenter;
 import std;
-import xlings.libs.json;
-import xlings.platform;
-import xlings.libs.elfread;
-import xlings.subos.caps;
-import xlings.subos.ports;
-import xlings.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
-import xlings.subos.policy;
-import xlings.subos.home_view;
+import nlohmann.json;
+import luban.platform;
+import luban.okelf;
+import luban.subos.caps;
+import luban.subos.ports;
+import luban.subos.spec;
+import luban.subos.backend.provider;
+import luban.subos.backend;
+import luban.subos.policy;
+import luban.subos.home_view;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
-namespace p = xlings::platform;
-namespace subos = xlings::subos;
+namespace p = luban::platform;
+namespace subos = luban::subos;
 using Json = nlohmann::json;
 
 namespace {
 
 bool static_candidate() {
-    const auto elf = xlings::elfread::read(tk::xlings_binary());
+    const auto elf = luban::okelf::read(tk::xlings_binary());
     return elf && elf->interpreter.empty();
 }
 
@@ -33,10 +35,18 @@ struct Box {
     tk::Home home = tk::Home::isolated("perf");
     Box() {
         if (!home.seed_sandbox_backend()) throw std::runtime_error("no real sandbox backend");
+        // A single-file candidate installs its store image on a cold home's first run; an isolated
+        // home starts with a config already, so give it that installed store before timing. The
+        // budgets measure the command's dispatch, not the carried container's load.
+        const auto seedConfig = tk::read_file(home.dir() / ".xlings.json");
+        fs::remove(home.dir() / ".xlings.json");
+        const auto bootstrapped = home.xlings({"--version"});
+        if (bootstrapped.exit_code != 0) throw std::runtime_error(bootstrapped.transcript());
+        tk::write_file(home.dir() / ".xlings.json", seedConfig);
         const auto created = home.xlings({"subos", "new", "box"});
         if (created.exit_code != 0) throw std::runtime_error(created.transcript());
         fs::create_directories(home.dir() / "bin");
-        fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings");
+        tk::place_entry(home.dir() / "bin/xlings");
     }
     ~Box() { (void)home.xlings({"subos", "stop", "box"}); }
     bool running() const { return fs::exists(home.dir() / "run/subos/box/session.json"); }
@@ -134,25 +144,23 @@ struct DirectBackend {
 // mounts and namespaces. This is an equivalent direct-provider baseline,
 // not a claim to have measured an historical release artifact.
 DirectBackend direct_backend(const Box& box, const std::vector<std::string>& command) {
-    const subos::HomeView home{box.home.dir()};
+    const luban::subos::HomeView home{box.home.dir()};
     const auto environment = box.home.env();
-    const auto caps = subos::caps::probe(home, subos::Ports{});
-    subos::spec::Request request{
+    const auto caps = luban::subos::caps::probe(home, luban::subos::Ports{});
+    luban::subos::spec::Request request{
         .instance = "box", .instance_dir = home.instance("box"), .user = environment.at("USER"),
-        .argv = command, .preferred = subos::spec::Backend::Bwrap, .host_env = environment};
-    const auto compiled = xlings::confine::compile(subos::policy::legacy(), home, caps, request);
+        .argv = command, .preferred = luban::subos::spec::Backend::Bwrap, .host_env = environment};
+    const auto compiled = luban::subos::backend::compile(luban::subos::policy::legacy(), home, caps, request);
     if (!compiled) throw std::runtime_error("direct-provider baseline did not compile");
-    if (compiled->backend != subos::spec::Backend::Bwrap || compiled->mounts.empty() || !compiled->unshare_pid)
+    if (compiled->backend != luban::subos::spec::Backend::Bwrap || compiled->mounts.empty() || !compiled->unshare_pid)
         throw std::runtime_error("direct-provider baseline omitted the sandbox");
-    return {xlings::confine::provider::bwrap_argv(*compiled), xlings::confine::provider::process_env(*compiled, environment)};
+    return {luban::subos::backend::provider::bwrap_argv(*compiled), luban::subos::backend::provider::process_env(*compiled, environment)};
 }
 
 } // namespace
 
-XTEST(SubosPerf, AShimInsideASandboxDispatchesWithoutTheBroker,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"PERF-SHIM"},
-      .requires_ = {"linux", "xlings-bin", "bwrap"}, .resources = {"sandbox"}, .proves = "isolation") {
-    if (!static_candidate()) GTEST_SKIP() << "release performance requires a static candidate";
+E2E SubosPerf__AShimInsideASandboxDispatchesWithoutTheBroker{"SubosPerf.AShimInsideASandboxDispatchesWithoutTheBroker", tag{"area:subos"}, tag{"medium"}, clause{"PERF-SHIM"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-SHIM"}, [] {
+    if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     fs::create_directories(box.home.dir() / "subos/box/bin");
     fs::create_symlink("../../../bin/xlings", box.home.dir() / "subos/box/bin/true");
@@ -174,76 +182,73 @@ XTEST(SubosPerf, AShimInsideASandboxDispatchesWithoutTheBroker,
         done
     )SH";
     const auto result = box.home.xlings({"subos", "exec", "box", "--sandbox=bwrap", "--", "/bin/sh", "-c", script});
-    ASSERT_EQ(result.exit_code, 0) << result.transcript();
+    expect(fatal(eq(result.exit_code, 0))) << result.transcript();
     // `true` may be a shell builtin; the explicit shim path above guarantees
     // every measured shim invocation executes the candidate dispatcher.
     std::istringstream lines(result.out);
     std::string line;
-    ASSERT_TRUE(std::getline(lines, line));
-    EXPECT_EQ(line, (box.home.dir() / "subos/box/bin/true").string());
+    expect(fatal(static_cast<bool>(std::getline(lines, line))));
+    expect(eq(line, (box.home.dir() / "subos/box/bin/true").string()));
     Samples samples;
     while (std::getline(lines, line)) {
         std::istringstream values(line);
         long long shim{}, direct{};
-        ASSERT_TRUE(values >> shim >> direct) << line;
+        expect(fatal(static_cast<bool>(values >> shim >> direct))) << line;
         samples.candidate.push_back(shim); samples.baseline.push_back(direct);
         samples.overhead.push_back(shim - direct);
     }
-    ASSERT_EQ(samples.overhead.size(), 7u) << result.transcript();
+    expect(fatal(eq(samples.overhead.size(), 7u))) << result.transcript();
     const auto budget = samples.budget(10'000, 340);
     samples.print("shim_vs_direct_inside_bwrap", budget);
-    EXPECT_LT(samples.median(), budget);
+    expect(lt(samples.median(), budget));
     const auto events = tk::read_file(box.home.dir() / "logs/subos/box/events.ndjson");
-    EXPECT_EQ(events.find("\"kind\":\"perm\""), std::string::npos) << events;
-}
+    expect(eq(events.find("\"kind\":\"perm\""), std::string::npos)) << events;
+}};
 
-XTEST(SubosPerf, JoiningARunningSessionAddsAtMostFiveMilliseconds,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"PERF-EXEC-HOT"},
-      .requires_ = {"linux", "xlings-bin", "bwrap"}, .resources = {"sandbox"}, .proves = "isolation") {
-    if (!static_candidate()) GTEST_SKIP() << "release performance requires a static candidate";
+E2E SubosPerf__JoiningARunningSessionAddsAtMostFiveMilliseconds{"SubosPerf.JoiningARunningSessionAddsAtMostFiveMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-EXEC-HOT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-EXEC-HOT"}, [] {
+    if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     const auto started = box.home.xlings({"subos", "start", "box", "--sandbox=bwrap", "--ttl", "60s"});
-    ASSERT_EQ(started.exit_code, 0) << started.transcript();
-    ASSERT_TRUE(box.running());
+    expect(fatal(eq(started.exit_code, 0))) << started.transcript();
+    expect(fatal(static_cast<bool>(box.running())));
     const auto session = tk::read_file(box.home.dir() / "run/subos/box/session.json");
     Samples samples;
-    ASSERT_NO_THROW(samples = paired(box.exec("box", {"/bin/true"}), {"/bin/true"},
-                                    box.home.env(), box.home.env(), box.home.root()));
-    const auto budget = samples.budget(5'000, 508);
+    expect(fatal(nothrow([&] { samples = paired(box.exec("box", {"/bin/true"}), {"/bin/true"},
+                                    box.home.env(), box.home.env(), box.home.root()); })));
+    // The direct baseline is a bare start, and a start is mcpplibs.os' since the platform moved onto
+    // it: on the same runners it takes 0.42 of what the former start took (1065-1141 us -> 449 us),
+    // so the reference, set with the former start (508 us), is that ratio of it.
+    const auto budget = samples.budget(5'000, 215);
     samples.print("hot_exec_vs_direct_exec", budget);
-    EXPECT_LE(samples.median(), budget);
-    EXPECT_EQ(tk::read_file(box.home.dir() / "run/subos/box/session.json"), session);
-}
+    expect(le(samples.median(), budget));
+    expect(eq(tk::read_file(box.home.dir() / "run/subos/box/session.json"), session));
+}};
 
-XTEST(SubosPerf, ColdExecAddsAtMostTenMillisecondsToTheDirectProvider,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"PERF-EXEC-COLD"},
-      .requires_ = {"linux", "xlings-bin", "bwrap"}, .resources = {"sandbox"}, .proves = "isolation") {
-    if (!static_candidate()) GTEST_SKIP() << "release performance requires a static candidate";
+E2E SubosPerf__ColdExecAddsAtMostTenMillisecondsToTheDirectProvider{"SubosPerf.ColdExecAddsAtMostTenMillisecondsToTheDirectProvider", tag{"area:subos"}, tag{"medium"}, clause{"PERF-EXEC-COLD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-EXEC-COLD"}, [] {
+    if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
     const auto environment = box.home.env();
-    ASSERT_NO_THROW((void)measured(box.exec("box", {"/bin/true"}), environment, box.home.root()));
-    ASSERT_FALSE(box.running()) << "cold samples must not join a previous session";
+    expect(fatal(nothrow([&] { (void)measured(box.exec("box", {"/bin/true"}), environment, box.home.root()); })));
+    expect(fatal(!static_cast<bool>(box.running()))) << "cold samples must not join a previous session";
     DirectBackend direct;
-    ASSERT_NO_THROW(direct = direct_backend(box, {"/bin/true"}));
+    expect(fatal(nothrow([&] { direct = direct_backend(box, {"/bin/true"}); })));
     Samples samples;
-    ASSERT_NO_THROW(samples = paired(box.exec("box", {"/bin/true"}), direct.argv,
-                                    environment, direct.env, box.home.root()));
-    ASSERT_FALSE(box.running());
+    expect(fatal(nothrow([&] { samples = paired(box.exec("box", {"/bin/true"}), direct.argv,
+                                    environment, direct.env, box.home.root()); })));
+    expect(fatal(!static_cast<bool>(box.running())));
     const auto budget = samples.budget(10'000, 4935);
     samples.print("cold_exec_vs_equivalent_direct_provider", budget);
-    EXPECT_LE(samples.median(), budget);
-}
+    expect(le(samples.median(), budget));
+}};
 
-XTEST(SubosPerf, RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"PERF-ROOT-ENTRY"},
-      .requires_ = {"linux", "xlings-bin", "bwrap"}, .resources = {"sandbox"}, .proves = "isolation") {
-    if (!static_candidate()) GTEST_SKIP() << "release performance requires a static candidate";
+E2E SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds{"SubosPerf.RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-ROOT-ENTRY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-ROOT-ENTRY"}, [] {
+    if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
     Box box;
-    const auto created = box.home.xlings({"subos", "new", "root-perf", "--rootfs"});
-    ASSERT_EQ(created.exit_code, 0) << created.transcript();
+    const auto created = xlings::test::new_root(box.home, "root-perf");
+    expect(fatal(eq(created.exit_code, 0))) << created.transcript();
     const auto payload = box.home.dir() / "data/xpkgs/fixture-x-xlings/1.0.0";
     fs::create_directories(payload / "bin");
-    fs::copy_file(tk::xlings_binary(), payload / "bin/xlings");
+    tk::place_entry(payload / "bin/xlings");
     tk::write_file(payload / ".xlings-resolution.json", R"({"package":"fixture:xlings@1.0.0","deps":[]})");
     auto primary = Json::parse(tk::read_file(box.home.dir() / ".xlings.json"));
     primary["versions"]["xlings"] = {{"type", "program"},
@@ -255,12 +260,12 @@ XTEST(SubosPerf, RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMillisec
     workspace["workspace"]["xlings"] = {{"active", "fixture:1.0.0"}, {"installed", {"fixture:1.0.0"}}};
     tk::write_file(box.home.dir() / "subos/root-perf/.xlings.json", workspace.dump());
     Samples samples;
-    ASSERT_NO_THROW(samples = paired(box.exec("root-perf", {"/usr/bin/xlings", "--version"}),
+    expect(fatal(nothrow([&] { samples = paired(box.exec("root-perf", {"/usr/bin/xlings", "--version"}),
                                     box.exec("box", {(payload / "bin/xlings").string(), "--version"}),
-                                    box.home.env(), box.home.env(), box.home.root()));
+                                    box.home.env(), box.home.env(), box.home.root()); })));
     const auto budget = samples.budget(100'000, 11608);
     samples.print("root_exact_closure_vs_view_cold_exec", budget);
-    EXPECT_LE(samples.median(), budget);
-    EXPECT_TRUE(fs::is_symlink(box.home.dir() / "subos/root-perf/root/usr/bin/xlings"));
-    EXPECT_FALSE(fs::exists(box.home.dir() / "run/subos/root-perf/session.json"));
-}
+    expect(le(samples.median(), budget));
+    expect(static_cast<bool>(fs::is_symlink(box.home.dir() / "subos/root-perf/root/usr/bin/xlings")));
+    expect(!static_cast<bool>(fs::exists(box.home.dir() / "run/subos/root-perf/session.json")));
+}};

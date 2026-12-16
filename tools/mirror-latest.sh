@@ -16,7 +16,7 @@
 #
 # Not automated on a schedule on purpose: correctness does not depend on it —
 # CN clients fall back to the GitHub asset URLs (see
-# build_xlings_res_fallback_urls_ in src/core/xim/installer.cppm); the GitCode
+# build_xlings_res_fallback_urls_ in libxlings/src/core/xim/installer.cppm); the GitCode
 # copy is only a CN-acceleration convenience, needed for ~2-4 big files per
 # release. Standing infra (CN cron/VM/self-hosted runner) is an option if
 # releases ever get frequent enough to make the manual step tiresome.
@@ -38,16 +38,16 @@
 # skipped (not failed) when neither is present — GitHub assets are already
 # published by release CI; this run only fixes the GitCode side.
 #
-# Usage: tools/mirror-latest.sh [project]     # project: xlings (default) | luban | luban-os | xdesk | luban-cursors | mcpp
+# Usage: tools/mirror-latest.sh [project]     # project: xlings (default) | mcpp
 set -euo pipefail
 
 PROJ="${1:-xlings}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "$PROJ" in
-  xlings|luban|luban-os|xdesk|luban-cursors) SRC_REPO="openxlings/xlings" ;;
+  xlings) SRC_REPO="openxlings/xlings" ;;
   mcpp)   SRC_REPO="mcpp-community/mcpp" ;;
-  *) echo "[mirror-latest] unknown project '$PROJ' (expected xlings|luban|luban-os|xdesk|luban-cursors|mcpp)" >&2; exit 2 ;;
+  *) echo "[mirror-latest] unknown project '$PROJ' (expected xlings|mcpp)" >&2; exit 2 ;;
 esac
 
 # GitCode token from the standard gtc config when not already in the env.

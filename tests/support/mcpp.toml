@@ -1,0 +1,16 @@
+# The support of xlings' own tests beside luban.testkit (base): the contract of an xlings home's
+# layout that the e2e cases hold a home to.
+[package]
+namespace = "xlings"
+name      = "test-support"
+version   = "0.1.0"
+
+[targets.test-support]
+kind = "lib"
+
+[dependencies]
+nlohmann.json = "3.12.0"
+mcpplibs.mtest = "0.11.6"
+luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.subos = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }

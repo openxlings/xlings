@@ -1,0 +1,905 @@
+// xlings-door: the one native program on a system (design 2026-12-14 E8/E9; supplement six D100).
+// It has three roles:
+//   - the host door: answers an xlings image over the channel at its input (`__door`, or started
+//     with no argument under the name xlings-door);
+//   - okrun: called as `okrun` (or with okrun's command line from a loader) it runs ok images
+//     through the libokrun it links (okrun 0.8.0);
+//   - the entry and shim dispatcher: called as `xlings` or as a tool shim it reads the scope's
+//     shim record (xlings.entry.record) and starts the program, or hands the call to the full
+//     xlings image; a single-file build carries the image in its own section and bootstraps an
+//     empty home from it.
+import std;
+import mcpplibs.os;
+import openkal.run;
+import xlings.entry.record;
+import xlings.entry.exec;
+import luban.hostdoor;
+import luban.hostdoor.host;
+import luban.platform;
+import luban.subos.door;
+import luban.subos.door.worker;
+import luban.subos.home_view;
+import luban.subos.ports;
+import luban.subos.session;
+import nlohmann.json;
+
+extern "C" int okrun_main(int argc, char** argv);
+
+extern "C" const unsigned char xlings_carried_begin[];
+extern "C" const unsigned char xlings_carried_end[];
+
+namespace {
+
+namespace fs = std::filesystem;
+namespace rec = xlings::entry::record;
+
+std::string arch_name();
+void apply_env(const rec::Record& r);
+int exec_target(const std::string& file, int argc, char** argv);
+
+// The single-file container (design 2026-12-14 E9, N3): a 64 KiB header followed by the ok image,
+// the initial home files and the contentless entry. The ok image begins on a 64 KiB boundary so it
+// can be mapped in place. Built by tools/ci/build_carried.py.
+struct Carried {
+    const unsigned char* image { nullptr };
+    unsigned long long image_size { 0 };
+    const unsigned char* snapshot { nullptr };
+    unsigned long long snapshot_size { 0 };
+    const unsigned char* entry { nullptr };
+    unsigned long long entry_size { 0 };
+    std::string version;
+};
+
+std::uint32_t read_u32(const unsigned char* p) {
+    return std::uint32_t(p[0]) | (std::uint32_t(p[1]) << 8) | (std::uint32_t(p[2]) << 16)
+        | (std::uint32_t(p[3]) << 24);
+}
+std::uint64_t read_u64(const unsigned char* p) {
+    std::uint64_t v = 0;
+    for (int i = 7; i >= 0; --i) v = (v << 8) | p[i];
+    return v;
+}
+
+std::optional<Carried> carried_data() {
+    const auto begin = reinterpret_cast<std::uintptr_t>(xlings_carried_begin);
+    const auto end = reinterpret_cast<std::uintptr_t>(xlings_carried_end);
+    if (begin == 0 || end <= begin + 65536) return std::nullopt;
+    const auto* base = reinterpret_cast<const unsigned char*>(begin);
+    if (std::memcmp(base, "XLINGS_CARRIED1\0", 16) != 0) return std::nullopt;
+    if (read_u32(base + 16) != 1) return std::nullopt;
+    Carried c;
+    const auto image_offset = read_u64(base + 24), image_size = read_u64(base + 32);
+    const auto snap_offset = read_u64(base + 40), snap_size = read_u64(base + 48);
+    const auto entry_offset = read_u64(base + 56), entry_size = read_u64(base + 64);
+    const auto total = end - begin;
+    if (image_offset > total || image_size > total - image_offset) return std::nullopt;
+    if (snap_offset > total || snap_size > total - snap_offset) return std::nullopt;
+    if (entry_offset > total || entry_size > total - entry_offset) return std::nullopt;
+    c.image = base + image_offset;
+    c.image_size = image_size;
+    c.snapshot = base + snap_offset;
+    c.snapshot_size = snap_size;
+    c.entry = base + entry_offset;
+    c.entry_size = entry_size;
+    const char* ver = reinterpret_cast<const char*>(base + 80);
+    std::size_t n = 0;
+    while (n < 64 && ver[n]) ++n;
+    c.version.assign(ver, n);
+    return c;
+}
+
+bool safe_rel(const std::string& path) {
+    if (path.empty() || path[0] == '/' || path.find('\\') != std::string::npos) return false;
+    auto p = fs::path(path).lexically_normal();
+    if (p.is_absolute()) return false;
+    for (const auto& part : p)
+        if (part == "..") return false;
+    return true;
+}
+
+// Writes the carried initial home files (`.xlings.json`, themes, the index snapshot) that the home
+// lacks; never replaces what is there.
+void extract_snapshot(const Carried& c, const fs::path& home) {
+    if (c.snapshot_size < 13 || std::memcmp(c.snapshot, "XLINGS_SNAP1\n", 13) != 0) return;
+    std::size_t at = 13;
+    const auto total = static_cast<std::size_t>(c.snapshot_size);
+    std::error_code ec;
+    while (at + 4 <= total) {
+        const auto path_len = read_u32(c.snapshot + at);
+        at += 4;
+        if (path_len == 0) break;
+        if (path_len > 65536 || at + 8 > total) break;
+        const auto data_len = read_u64(c.snapshot + at);
+        at += 8;
+        if (data_len > total - at || at + path_len > total) break;
+        const std::string rel(reinterpret_cast<const char*>(c.snapshot + at), path_len);
+        at += path_len;
+        const auto* data = reinterpret_cast<const char*>(c.snapshot + at);
+        at += static_cast<std::size_t>(data_len);
+        if (!safe_rel(rel)) continue;
+        const auto target = home / rel;
+        if (fs::exists(target, ec)) continue;
+        fs::create_directories(target.parent_path(), ec);
+        std::ofstream out(target, std::ios::binary | std::ios::trunc);
+        if (!out) continue;
+        out.write(data, static_cast<std::streamsize>(data_len));
+    }
+}
+
+bool write_bytes(const fs::path& path, const unsigned char* data, std::size_t size, bool executable) {
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    const auto staged = fs::path(path.string() + ".tmp");
+    {
+        std::ofstream out(staged, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+        if (!out) return false;
+    }
+    if (executable) {
+        fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                                   | fs::perms::others_read | fs::perms::others_exec, ec);
+    }
+    if (!mcpplibs::os::fs::rename(staged, path, true)) {
+        fs::remove(staged, ec);
+        return false;
+    }
+    return true;
+}
+
+fs::path carried_store_image(const fs::path& home, const Carried& c) {
+    const auto arch = arch_name();
+    return home / "data" / "xpkgs" / "xim-x-xlings" / c.version / "lib" / arch / "xlings.oke";
+}
+
+std::string program_name_of(const char* argv0) {
+    return fs::path(argv0 ? argv0 : "xlings").stem().string();
+}
+
+// A variable of this process's environment, asked as the running system
+// compares names: without regard to case on Windows, where the C library is
+// case-sensitive without an ok image's fallback.
+std::optional<std::string> env_find(const char* key) {
+    if (const char* v = std::getenv(key)) return std::string(v);
+    if (!luban::platform::on_windows()) return std::nullopt;
+    const std::string_view wanted(key);
+    for (const auto& [name, value] : luban::platform::environment()) {
+        if (name.size() != wanted.size()) continue;
+        bool same = true;
+        for (std::size_t i = 0; i < name.size(); ++i) {
+            const auto upper = [](char c) {
+                return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+            };
+            if (upper(name[i]) != upper(wanted[i])) { same = false; break; }
+        }
+        if (same) return value;
+    }
+    return std::nullopt;
+}
+
+std::string env_or(const char* key) {
+    return env_find(key).value_or(std::string{});
+}
+
+int serve_door() {
+    auto channel = mcpplibs::os::channel::endpoint::from_input();
+    if (!channel) {
+        std::println(std::cerr, "xlings-door: no channel at its input: {}", channel.error().message());
+        return 2;
+    }
+    auto provider = luban::hostdoor::host::provider();
+    luban::subos::door::add_environment_verbs(provider, luban::subos::Ports{});
+    luban::subos::door::worker::add_door_verbs(provider);
+    luban::platform::offer_machine_etc_verbs(provider);
+    provider.serve(*channel);
+    return 0;
+}
+
+fs::path home_dir_of() {
+    std::error_code ec;
+    auto raw = [&]() -> fs::path {
+        if (auto h = env_or("XLINGS_HOME"); !h.empty()) return fs::path(h);
+        auto exe = luban::platform::get_executable_path();
+        // The home that holds this entry: its marker above `<home>/bin/xlings`.
+        for (auto dir = exe.parent_path(); !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) {
+            if (fs::exists(dir / ".xlings-home", ec)) return dir;
+            if (dir.parent_path() == dir) break;
+        }
+        // A release package's own root (`bin/xlings` beside `.xlings.json`) is a self-contained
+        // home, as xlings' Config resolves it; a standalone single file uses the default home.
+        const auto candidate = exe.parent_path().parent_path();
+        const auto cfg = candidate / ".xlings.json";
+        const auto bin = candidate / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+        if (fs::exists(cfg, ec) && fs::exists(bin, ec)) {
+            std::ifstream in(cfg, std::ios::binary);
+            const auto j = nlohmann::json::parse(in, nullptr, false);
+            if (j.is_object() && j.contains("version") && j.contains("activeSubos")) return candidate;
+        }
+        return fs::path(luban::platform::get_home_dir()) / ".xlings";
+    }();
+    // The home's locator (`<raw>/home.json`), as Config follows it: one hop to the selected home.
+    const auto locator = raw / "home.json";
+    if (fs::exists(locator, ec)) {
+        std::ifstream in(locator, std::ios::binary);
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        if (j.is_object() && j.contains("home") && j["home"].is_string()) {
+            const fs::path target(j["home"].get<std::string>());
+            if (target.is_absolute() && fs::is_directory(target, ec))
+                return target.lexically_normal();
+        }
+    }
+    return raw;
+}
+
+std::string active_subos_of(const fs::path& home) {
+    if (auto s = env_or("XLINGS_ACTIVE_SUBOS"); !s.empty()) return s;
+    std::ifstream in(home / ".xlings.json", std::ios::binary);
+    if (in) {
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        if (j.is_object() && j.contains("activeSubos") && j["activeSubos"].is_string())
+            return j["activeSubos"].get<std::string>();
+    }
+    return "default";
+}
+
+bool inside_project() {
+    if (!env_or("XLINGS_PROJECT_DIR").empty() || !env_or("XLINGS_PROJECT_SUBOS").empty()) return true;
+    std::error_code ec;
+    auto cwd = fs::current_path(ec);
+    if (ec) return false;
+    for (auto dir = cwd; !dir.empty(); dir = dir.parent_path()) {
+        if (fs::exists(dir / "xlings.toml", ec) || fs::exists(dir / "xlings.lock", ec)) return true;
+        if (dir.parent_path() == dir) break;
+    }
+    return false;
+}
+
+std::string arch_name() {
+    std::string a(mcpplibs::os::name(mcpplibs::os::ARCH));
+    return a == "arm64" ? "aarch64" : a;
+}
+
+// The image or okb the home's active `xlings` workspace names (an old client's registration, or a
+// native rollback target whose payload root carries the door and the okb): the fallback when no
+// shim record exists yet.
+fs::path find_active_xlings_payload_image(const fs::path& home) {
+    std::error_code ec;
+    const auto arch = arch_name();
+    const auto strip_ns = [](std::string s) {
+        const auto at = s.find(':');
+        return at == std::string::npos ? s : s.substr(at + 1);
+    };
+    auto read_json = [&](const fs::path& path) -> nlohmann::json {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return nlohmann::json{};
+        return nlohmann::json::parse(in, nullptr, false);
+    };
+    const auto cfg = read_json(home / ".xlings.json");
+    if (!cfg.is_object()) return {};
+    const auto versions_it = cfg.find("versions");
+    if (versions_it == cfg.end() || !versions_it->is_object()) return {};
+    const auto target_it = versions_it->find("xlings");
+    if (target_it == versions_it->end() || !target_it->is_object()) return {};
+    const auto entries_it = target_it->find("versions");
+    if (entries_it == target_it->end() || !entries_it->is_object()) return {};
+
+    const auto scope = home / "subos" / active_subos_of(home);
+    const auto ws = read_json(scope / ".xlings.json");
+    if (!ws.is_object()) return {};
+    const auto workspace_it = ws.find("workspace");
+    if (workspace_it == ws.end() || !workspace_it->is_object()) return {};
+    const auto active_it = workspace_it->find("xlings");
+    if (active_it == workspace_it->end()) return {};
+    std::string active;
+    if (active_it->is_string()) active = active_it->get<std::string>();
+    else if (active_it->is_object() && active_it->contains("active") && (*active_it)["active"].is_string())
+        active = (*active_it)["active"].get<std::string>();
+    if (active.empty()) return {};
+
+    const nlohmann::json* data = nullptr;
+    for (auto it = entries_it->begin(); it != entries_it->end(); ++it)
+        if (it.key() == active) { data = &it.value(); break; }
+    if (!data)
+        for (auto it = entries_it->begin(); it != entries_it->end(); ++it)
+            if (strip_ns(it.key()) == strip_ns(active)) { data = &it.value(); break; }
+    if (!data || !data->is_object()) return {};
+    std::string path = data->value("path", std::string{});
+    if (path.empty()) return {};
+    if (path.starts_with("${XLINGS_HOME}"))
+        path = home.string() + path.substr(std::string("${XLINGS_HOME}").size());
+    fs::path payload(path);
+    const auto format = data->value("format", std::string{});
+    auto file = data->value("file", std::string{});
+    if (format == "ok" && !file.empty()) {
+        for (auto at = file.find("${arch}"); at != std::string::npos; at = file.find("${arch}", at + arch.size()))
+            file.replace(at, 7, arch);
+        const auto candidate = payload / file;
+        if (fs::is_regular_file(candidate, ec)) return candidate;
+    }
+    const auto okb = payload / "xlings.okb";
+    if (fs::is_regular_file(okb, ec)) return okb;
+    const auto image = payload / "lib" / arch / "xlings.oke";
+    if (fs::is_regular_file(image, ec)) return image;
+    return {};
+}
+
+// Where the full xlings image lives: in the store's ok form, beside the entry's payload, or in the
+// home's image directory.
+fs::path find_xlings_image(const fs::path& home) {
+    std::error_code ec;
+    const auto arch = arch_name();
+    std::vector<fs::path> candidates;
+    const auto store = home / "data" / "xpkgs" / "xim-x-xlings";
+    if (fs::is_directory(store, ec)) {
+        std::vector<fs::path> versions;
+        for (fs::directory_iterator it(store, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_directory(ec)) versions.push_back(it->path());
+        std::ranges::sort(versions, std::greater<>());
+        for (const auto& v : versions) candidates.push_back(v / "lib" / arch / "xlings.oke");
+    }
+    const auto exe = luban::platform::get_executable_path();
+    const auto dir = exe.parent_path();
+    candidates.push_back(dir.parent_path() / "lib" / arch / "xlings.oke");
+    candidates.push_back(dir.parent_path() / "lib" / "xlings" / arch / "xlings.oke");
+    // A package home laid out with the images beside the entry (testkit, unpacked ok package).
+    candidates.push_back(home / "lib" / arch / "xlings.oke");
+    candidates.push_back(home / "lib" / "xlings" / arch / "xlings.oke");
+    candidates.push_back(home / "lib" / "xlings" / "current" / arch / "xlings.oke");
+    for (const auto& c : candidates)
+        if (fs::is_regular_file(c, ec)) return c;
+    return {};
+}
+
+int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_view exec_handoff = {}) {
+    const std::string handoff(exec_handoff);
+    const auto add_handoff = [&](std::vector<const char*>& args) {
+        if (!handoff.empty()) {
+            args.push_back("__exec-handoff");
+            args.push_back(handoff.c_str());
+        }
+    };
+    char why[512] = {};
+    okrun_options options{};
+    const auto self = luban::platform::get_executable_path().string();
+    options.loader = self.c_str();
+    const auto args = const_cast<const char* const*>(argv);
+    if (const auto carried = carried_data(); carried) {
+        const auto store_image = carried_store_image(home, *carried);
+        std::error_code ec;
+        // A home that already carries its configuration (or a SubOS) is somebody's existing home:
+        // run the image without writing into it first. `self init` on an empty directory lays out
+        // the home itself. Only a cold home's first run installs the carried files and the layout.
+        const bool existing_home = fs::exists(home / ".xlings.json", ec) || fs::exists(home / "subos", ec);
+        const bool self_init = argc >= 3 && argv[1] && argv[2]
+            && std::string_view(argv[1]) == "self" && std::string_view(argv[2]) == "init";
+        if (!fs::exists(store_image, ec) && !existing_home && !self_init) {
+            // First run (or this version's first run): hand the carried files to the image, which
+            // installs them into the store and lays the home out before the command runs (N3).
+            fs::create_directories(home, ec);
+            extract_snapshot(*carried, home);
+            const auto staging = home / ".xlings-bootstrap";
+            fs::remove_all(staging, ec);
+            fs::create_directories(staging, ec);
+            write_bytes(staging / "xlings.oke", carried->image, static_cast<std::size_t>(carried->image_size), false);
+            write_bytes(staging / "entry", carried->entry, static_cast<std::size_t>(carried->entry_size), true);
+            options.carried = 1;
+            const auto stagingText = staging.string();
+            std::vector<const char*> boot;
+            boot.push_back(argv[0]);
+            boot.push_back("__carried-bootstrap");
+            const auto homeText = home.string();
+            boot.push_back(stagingText.c_str());
+            boot.push_back(carried->version.c_str());
+            boot.push_back(homeText.c_str());
+            boot.push_back("__door-program");
+            boot.push_back(self.c_str());
+            add_handoff(boot);
+            for (int i = 1; i < argc; ++i) boot.push_back(argv[i]);
+            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
+                                         static_cast<int>(boot.size()), boot.data(), &options, why, sizeof why)) {
+                std::println(std::cerr, "xlings: {}", why);
+                return rc;
+            }
+            return 0;
+        }
+        if (!fs::exists(store_image, ec)) {
+            // The home is not bootstrapped from this file: run the carried image for this command
+            // alone, without extracting or writing anything into the home.
+            options.carried = 1;
+            const auto homeText = home.string();
+            std::vector<const char*> start;
+            start.push_back(argv[0] ? argv[0] : "xlings");
+            start.push_back("__entry-home");
+            start.push_back(homeText.c_str());
+            start.push_back("__door-program");
+            start.push_back(self.c_str());
+            add_handoff(start);
+            for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
+            if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
+                                         static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
+                std::println(std::cerr, "xlings: {}", why);
+                return rc;
+            }
+            return 0;
+        }
+        // The version is in the store already: run the store's image (the single file is no longer
+        // read after its first run).
+    }
+    // The active `xlings` registration decides which image runs (design 2026-12-16 §5.4): the
+    // shim record written beside the scope's shims names this version's image (an okb payload or a
+    // store image) or a native rollback target. A record that is absent, stale or marked fallback
+    // leaves the store image lookup below as before.
+    {
+        std::error_code sec;
+        fs::path scope;
+        const auto argvPath = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
+        if (argvPath.has_parent_path() && argvPath.parent_path().filename() == "bin") {
+            const auto candidate = argvPath.parent_path().parent_path();
+            if (candidate.parent_path().filename() == "subos" && candidate.parent_path().parent_path() == home)
+                scope = candidate;
+        }
+        if (scope.empty()) scope = home / "subos" / active_subos_of(home);
+        auto loaded = rec::read(rec::record_file(scope, "xlings"));
+        if (loaded && !loaded->fallback && loaded->name == "xlings" && rec::fresh(*loaded)
+            && !loaded->file.empty() && fs::exists(loaded->file, sec)) {
+            apply_env(*loaded);
+            if (loaded->format == "native") {
+                const auto self = luban::platform::get_executable_path();
+                std::error_code cec;
+                if (fs::weakly_canonical(loaded->file, cec) != fs::weakly_canonical(self, cec))
+                    return exec_target(loaded->file, argc, argv);
+            } else if (loaded->format == "ok") {
+                if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
+                    char why[512] = {};
+                    okrun_options options{};
+                    const auto self = luban::platform::get_executable_path().string();
+                    options.loader = self.c_str();
+                    const auto homeText = home.string();
+                    std::vector<const char*> storage;
+                    storage.push_back(argv[0] ? argv[0] : "xlings");
+                    storage.push_back("__entry-home");
+                    storage.push_back(homeText.c_str());
+                    storage.push_back("__door-program");
+                    storage.push_back(self.c_str());
+                    if (!handoff.empty()) {
+                        storage.push_back("__exec-handoff");
+                        storage.push_back(handoff.c_str());
+                    }
+                    for (int i = 1; i < argc; ++i) storage.push_back(argv[i]);
+                    if (int rc = okrun_run_file(loaded->file.c_str(), static_cast<int>(storage.size()),
+                                                storage.data(), &options, why, sizeof why)) {
+                        std::println(std::cerr, "xlings: {}", why);
+                        return rc;
+                    }
+                    return 0;
+                }
+                std::vector<std::string> words;
+                for (auto w : loaded->run) {
+                    for (auto at = w.find("${file}"); at != std::string::npos; at = w.find("${file}", at + loaded->file.size()))
+                        w.replace(at, 7, loaded->file);
+                    words.push_back(std::move(w));
+                }
+                if (!words.empty()) return exec_target(words.front(), argc, argv);
+            }
+        }
+    }
+    auto image = find_active_xlings_payload_image(home);
+    if (image.empty()) image = find_xlings_image(home);
+    if (image.empty()) {
+        std::println(std::cerr, "xlings: no xlings image found (home {}); run this from a release archive or install xlings",
+                     home.string());
+        return 127;
+    }
+    const auto homeText = home.string();
+    std::vector<const char*> start;
+    start.push_back(argv[0] ? argv[0] : "xlings");
+    start.push_back("__entry-home");
+    start.push_back(homeText.c_str());
+    start.push_back("__door-program");
+    start.push_back(self.c_str());
+    add_handoff(start);
+    for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
+    if (int rc = okrun_run_file(image.string().c_str(), static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
+        std::println(std::cerr, "xlings: {}", why);
+        return rc;
+    }
+    return 0;
+}
+
+void apply_env(const rec::Record& r) {
+    std::error_code ec;
+    std::string path = env_or("PATH");
+    std::string prefix;
+    for (const auto& p : r.path_prefix) {
+        if (p.empty()) continue;
+        if (!prefix.empty()) prefix += luban::platform::path_separator();
+        prefix += p;
+    }
+    if (!prefix.empty())
+        path = path.empty() ? prefix : prefix + luban::platform::path_separator() + path;
+    // The scope's variables: the program's own prepends first, then the scope table's packages and
+    // people in the one order view::envs::apply uses.
+    for (const auto& e : r.envs) {
+        if (e.source != "program" || e.op != "prepend") continue;
+        std::string existing = env_or(e.name.c_str());
+        if (existing.empty()) existing = std::string(luban::platform::list_default(e.name));
+        if (existing.find(e.value) != std::string::npos && (existing == e.value || existing.starts_with(e.value + luban::platform::path_separator())
+            || existing.find(luban::platform::path_separator() + e.value) != std::string::npos))
+            continue;
+        luban::platform::set_env_variable(e.name, existing.empty() ? e.value : e.value + luban::platform::path_separator() + existing);
+    }
+    for (const auto* source : {"package", "user"})
+        for (const auto& e : r.envs) {
+            if (e.source != source) continue;
+            const auto now = env_find(e.name.c_str());
+            if (e.op == "prepend") {
+                luban::platform::set_env_variable(e.name,
+                    luban::platform::prepend_to_list(e.name, e.value, now ? *now : std::string{},
+                                                     luban::platform::path_separator()));
+            } else if (e.source == std::string_view("user") || !now) {
+                luban::platform::set_env_variable(e.name, e.value);
+            }
+        }
+    for (const auto& e : r.envs)
+        if (e.source == "program" && e.op == "set") luban::platform::set_env_variable(e.name, e.value);
+    if (!path.empty()) luban::platform::set_env_variable("PATH", path);
+    int depth = std::atoi(env_or("XLINGS_SHIM_DEPTH").c_str());
+    luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+}
+
+int exec_target(const std::string& file, int argc, char** argv) {
+    std::vector<std::string> storage;
+    storage.push_back(file);
+    for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
+    std::vector<char*> args;
+    for (auto& s : storage) args.push_back(s.data());
+    args.push_back(nullptr);
+    if (auto rc = luban::platform::handoff_exec(file, static_cast<int>(storage.size()), args.data()))
+        return *rc;
+    return 127;
+}
+
+// Runs an ok image as a fresh process of this entry in its okrun role: the start's environment is
+// the one `apply_env` made, which openkal fixes when a program starts (N1, E7).
+int exec_loader(const std::string& self, const fs::path& home, const std::string& argv0,
+                const std::string& image, int argc, char** argv) {
+    std::vector<std::string> storage;
+    storage.push_back(self);
+    storage.push_back("__entry-loader");
+    storage.push_back(home.string());
+    storage.push_back(argv0);
+    storage.push_back(image);
+    for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
+    if constexpr (mcpplibs::os::is_windows) {
+        // Windows starts and waits: handoff_exec passes this process's own command line.
+        return luban::platform::run_argv(storage);
+    } else {
+        std::vector<char*> args;
+        for (auto& s : storage) args.push_back(s.data());
+        args.push_back(nullptr);
+        if (auto rc = luban::platform::handoff_exec(self, static_cast<int>(storage.size()), args.data()))
+            return *rc;
+        return 127;
+    }
+}
+
+// The marker a new-architecture entry carries (design 2026-12-16 §5.4, ENTRY-FLOOR/C209): xlings
+// scans an entry binary for it before probing a candidate through the hidden loader, and keeps the
+// contentless door in place across native/ok switches.
+const char* volatile kLoaderProtocolMarker = "XLINGS_DOOR_LOADER_V1";
+
+// The okrun role for an ok record: the program's start arguments carry the home, and the
+// environment is this process's (apply_env ran before the start).
+int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
+    (void)kLoaderProtocolMarker;
+    const auto self = luban::platform::get_executable_path().string();
+    std::vector<const char*> storage;
+    storage.push_back(argv0);
+    storage.push_back("__entry-home");
+    storage.push_back(home);
+    storage.push_back("__door-program");
+    storage.push_back(self.c_str());
+    for (int i = 0; i < nargs; ++i) storage.push_back(args[i]);
+    okrun_options options{};
+    options.loader = self.c_str();
+    char why[512] = {};
+    if (int rc = okrun_run_file(image, static_cast<int>(storage.size()), storage.data(), &options, why, sizeof why)) {
+        std::println(std::cerr, "xlings: {}", why);
+        return rc;
+    }
+    return 0;
+}
+
+int dispatch_program(const std::string& name, int argc, char** argv) {
+    const auto home = home_dir_of();
+    const bool debug = !env_or("XLINGS_ENTRY_DEBUG").empty();
+    if (debug) std::println(std::cerr, "[entry] {} home={} project={}", name, home.string(), inside_project());
+    // A project's dispatch (declarations, variants, closed scopes, ambient rules) is the full
+    // xlings image's: the entry hands it over untouched.
+    if (!inside_project()) {
+        // The shim's own scope: <home>/subos/<name>/bin/<tool>, else the active subos.
+        fs::path scope;
+        const auto argvPath = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
+        if (argvPath.has_parent_path() && argvPath.parent_path().filename() == "bin") {
+            const auto candidate = argvPath.parent_path().parent_path();
+            if (candidate.parent_path().filename() == "subos" && candidate.parent_path().parent_path() == home)
+                scope = candidate;
+        }
+        if (scope.empty()) scope = home / "subos" / active_subos_of(home);
+        auto loaded = rec::read(rec::record_file(scope, name));
+        if (debug) {
+            if (!loaded) std::println(std::cerr, "[entry] record: {}", loaded.error());
+            else {
+                std::error_code ec;
+                std::println(std::cerr, "[entry] record fallback={} name={} fresh={} file={} exists={}",
+                    loaded->fallback, loaded->name, rec::fresh(*loaded), loaded->file, fs::exists(loaded->file, ec));
+            }
+        }
+        if (loaded && !loaded->fallback
+            && loaded->name == name && rec::fresh(*loaded)) {
+            std::error_code ec;
+            if (!loaded->file.empty() && fs::exists(loaded->file, ec)) {
+                apply_env(*loaded);
+                if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
+                    const auto self = luban::platform::get_executable_path().string();
+                    return exec_loader(self, home, argv[0] ? std::string(argv[0]) : name, loaded->file, argc, argv);
+                }
+                if (loaded->run.empty()) return exec_target(loaded->file, argc, argv);
+                std::vector<std::string> words;
+                for (auto w : loaded->run) {
+                    for (auto at = w.find("${file}"); at != std::string::npos; at = w.find("${file}", at + loaded->file.size()))
+                        w.replace(at, 7, loaded->file);
+                    for (auto at = w.find("${argv0}"); at != std::string::npos; at = w.find("${argv0}", at + name.size()))
+                        w.replace(at, 8, name);
+                    words.push_back(std::move(w));
+                }
+                return exec_target(words.front(), argc, argv);
+            }
+        }
+    }
+    return run_xlings_image(home, argc, argv);
+}
+
+// Runs a package's image named by its launcher (an okrun command line) for a supervised command:
+// the same start the launcher would give, with the handoff request named beside the door.
+int run_explicit_image(std::string_view image, std::string_view argv0, int nargs, char** args,
+                       std::string_view exec_handoff) {
+    char why[512] = {};
+    okrun_options options{};
+    const auto self = luban::platform::get_executable_path().string();
+    options.loader = self.c_str();
+    const std::string handoff(exec_handoff);
+    std::vector<const char*> start;
+    start.push_back(argv0.data());
+    start.push_back("__door-program");
+    start.push_back(self.c_str());
+    if (!handoff.empty()) {
+        start.push_back("__exec-handoff");
+        start.push_back(handoff.c_str());
+    }
+    for (int i = 0; i < nargs; ++i) start.push_back(args[i] ? args[i] : "");
+    const std::string path(image);
+    if (int rc = okrun_run_file(path.c_str(), static_cast<int>(start.size()), start.data(), &options,
+                                why, sizeof why)) {
+        std::println(std::cerr, "xlings: {}", why);
+        return rc;
+    }
+    return 0;
+}
+
+// Interactive `subos use` replaces the caller's process with the shell. An image cannot replace
+// its process image, so the native entry runs this command as a child and, when the image leaves a
+// request (xlings.entry.exec), becomes the shell itself in the caller's process.
+bool wants_exec_supervision(const std::vector<std::string>& words) {
+    if (words.size() < 2 || words[0] != "subos" || words[1] != "use") return false;
+    for (std::size_t i = 2; i < words.size(); ++i) {
+        const std::string_view a(words[i]);
+        if (a == "--cmd" || a.starts_with("--cmd=") || a == "--shell" || a.starts_with("--shell=")
+            || a == "--global" || a == "--sandbox" || a.starts_with("--sandbox=")
+            || a == "-h" || a == "--help" || a == "--help-all")
+            return false;
+    }
+    return true;
+}
+
+bool wants_exec_supervision(int argc, char** argv) {
+    std::vector<std::string> words;
+    for (int i = 1; i < argc; ++i) words.emplace_back(argv[i] ? argv[i] : "");
+    return wants_exec_supervision(words);
+}
+
+// The run of a supervised command: the native entry spawns a child of itself to run the image
+// with a handoff request path, waits for it, and takes the shell request it left (if any) into
+// its own process. 127 is a start failure, 126 a failed replacement; otherwise the child's code.
+int supervise_child(const fs::path& home, std::vector<std::string> child_args,
+                    std::string_view child_argv0 = {}) {
+    if constexpr (mcpplibs::os::is_windows) {
+        return 127;
+    } else {
+        if (!luban::platform::on_posix()) return 127;
+        std::error_code ec;
+        const auto dir = home / "data" / "runtimedir";
+        fs::create_directories(dir, ec);
+        const auto request = dir / std::format("exec-{}.json", luban::platform::get_pid());
+        fs::remove(request, ec);
+        const auto self = luban::platform::get_executable_path();
+        child_args.insert(child_args.begin() + 1, {request.string(), home.string()});
+        mcpplibs::os::process::spawn_options o;
+        o.program = self;
+        o.argv0 = child_argv0.empty() ? child_args.front() : std::string(child_argv0);
+        o.args = child_args;
+        o.in = o.out = o.err = mcpplibs::os::process::stdio::inherit;
+        luban::platform_impl::with_live_environment(o);
+        auto started = mcpplibs::os::process::process::spawn(o);
+        if (!started) {
+            std::println(std::cerr, "xlings: cannot start the entry: {}", started.error().message());
+            return 127;
+        }
+        auto ended = started->wait();
+        const int rc = ended ? ended->shell_code() : 127;
+        if (auto requested = xlings::entry::exec::take_handoff(request); requested) {
+            const auto& r = *requested;
+            mcpplibs::os::process::spawn_options x;
+            x.argv0 = r.argv.front();
+            x.args.assign(r.argv.begin() + 1, r.argv.end());
+            x.clear_env = true;
+            for (const auto& [name, value] : r.env) x.env.emplace_back(name, value);
+            if (!r.cwd.empty()) x.cwd = r.cwd;
+            x.in = x.out = x.err = mcpplibs::os::process::stdio::inherit;
+            if (auto program = luban::platform_impl::program_on_path(x, r.argv.front()); program)
+                x.program = *program;
+            else {
+                std::println(std::cerr, "xlings: cannot start {}: not found on PATH", r.argv.front());
+                return 127;
+            }
+            if (auto replaced = mcpplibs::os::process::exec(std::move(x));
+                !replaced && replaced.error().code != mcpplibs::os::errc::not_supported) {
+                std::println(std::cerr, "xlings: cannot replace this process with {}: {}",
+                             r.argv.front(), replaced.error().message());
+                return 126;
+            }
+            return 126;
+        }
+        return rc;
+    }
+}
+
+int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
+    if constexpr (mcpplibs::os::is_windows) {
+        return run_xlings_image(home, argc, argv);
+    } else {
+        if (!luban::platform::on_posix()) return run_xlings_image(home, argc, argv);
+        const auto self = luban::platform::get_executable_path();
+        const std::string orig0 = argv[0] ? argv[0] : self.string();
+        std::vector<std::string> child{"__exec-supervised", orig0};
+        for (int i = 1; i < argc; ++i) child.emplace_back(argv[i] ? argv[i] : "");
+        return supervise_child(home, std::move(child), orig0);
+    }
+}
+
+// The package launcher's command line: `door --argv0=<name> -- <image> <arguments...>` (the
+// okb launcher takes this path through okrun's command line). A supervised interactive command
+// of xlings is handed to supervise_child, with the image path named to the child.
+struct PackageLaunch {
+    std::string argv0;
+    std::string image;
+    std::vector<std::string> args;
+};
+
+std::optional<PackageLaunch> package_launch(int argc, char** argv) {
+    std::string argv0;
+    int i = 1;
+    for (; i < argc; ++i) {
+        const std::string_view a(argv[i] ? argv[i] : "");
+        if (a == "--") { ++i; break; }
+        if (a == "--argv0" && i + 1 < argc) { argv0 = argv[++i]; continue; }
+        if (a.starts_with("--argv0=")) { argv0 = std::string(a.substr(8)); continue; }
+        if (a == "--require-signature" || a == "--debugger") continue;
+        if ((a == "--trust" && i + 1 < argc) || a.starts_with("--trust=") || a.starts_with("--prof=")) {
+            if (a == "--trust") ++i;
+            continue;
+        }
+        return std::nullopt;
+    }
+    if (i >= argc || argv0.empty()) return std::nullopt;
+    if (fs::path(argv0).stem().string() != "xlings") return std::nullopt;
+    PackageLaunch launch;
+    launch.argv0 = std::move(argv0);
+    launch.image = argv[i] ? argv[i] : "";
+    for (int j = i + 1; j < argc; ++j) launch.args.emplace_back(argv[j] ? argv[j] : "");
+    if (launch.image.empty()) return std::nullopt;
+    return launch;
+}
+
+int run_supervised_package(const PackageLaunch& launch) {
+    if constexpr (mcpplibs::os::is_windows) {
+        return 127;
+    } else {
+        if (!luban::platform::on_posix()) return 127;
+        std::vector<std::string> child{"__exec-supervised-image", launch.argv0, launch.image};
+        child.insert(child.end(), launch.args.begin(), launch.args.end());
+        return supervise_child(home_dir_of(), std::move(child), launch.argv0);
+    }
+}
+
+// The session host role (session family S3b/S4): an xlings image runs a session through the native
+// entry, whose platform has the host's process and network facilities. The supervisor reads the
+// Launch from a file in the instance's run directory.
+int run_session_host(const char* homeText, const char* launchPath) {
+    std::ifstream in(launchPath, std::ios::binary);
+    auto doc = nlohmann::json::parse(in, nullptr, false);
+    std::error_code ec;
+    fs::remove(launchPath, ec);
+    if (doc.is_discarded() || !doc.is_object()) {
+        std::println(std::cerr, "xlings-door: invalid session launch");
+        return 125;
+    }
+    auto launch = luban::subos::session::launch_from_json(doc);
+    if (!launch) {
+        std::println(std::cerr, "xlings-door: {}", launch.error());
+        return 125;
+    }
+    return luban::subos::session::supervise_here(
+        luban::subos::HomeView{fs::path(homeText)}, std::move(*launch), [](bool) {});
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    if (argc >= 5 && std::string_view(argv[1]) == "__exec-supervised") {
+        const std::string_view request = argv[2];
+        const fs::path home{argv[3]};
+        std::vector<char*> ra;
+        ra.push_back(argv[4]);
+        for (int i = 5; i < argc; ++i) ra.push_back(argv[i]);
+        ra.push_back(nullptr);
+        return run_xlings_image(home, static_cast<int>(ra.size()) - 1, ra.data(), request);
+    }
+    if (argc >= 6 && std::string_view(argv[1]) == "__exec-supervised-image") {
+        const std::string_view request = argv[2];
+        const std::string_view argv0 = argv[4];
+        const std::string_view image = argv[5];
+        return run_explicit_image(image, argv0, argc - 6, argv + 6, request);
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "__session-host") {
+        if (argc < 4) return 125;
+        return run_session_host(argv[2], argv[3]);
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "__session-init") {
+        std::vector<std::string> args;
+        for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
+        return luban::subos::session::session_init(args);
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
+        std::vector<std::string> args;
+        for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
+        return luban::subos::session::network_holder(args);
+    }
+    if (argc >= 5 && std::string_view(argv[1]) == "__entry-loader")
+        return run_entry_loader(argv[2], argv[3], argv[4], argc - 5, argv + 5);
+    const auto name = program_name_of(argc > 0 ? argv[0] : "xlings");
+    if (argc >= 2 && std::string_view(argv[1]) == "__door") return serve_door();
+    if (name == "xlings-door" && argc == 1) return serve_door();
+    if (name == "okrun") return okrun_main(argc, argv);
+    if (argc >= 2) {
+        const std::string_view a = argv[1];
+        if (a == "--argv0" || a.starts_with("--argv0=") || a == "--require-signature" || a == "--trust"
+            || a == "--debugger" || a == "--" || a.starts_with("--prof=") || a == "cache") {
+            if constexpr (!mcpplibs::os::is_windows) {
+                if (luban::platform::on_posix()) {
+                    if (auto launch = package_launch(argc, argv);
+                        launch && wants_exec_supervision(launch->args))
+                        return run_supervised_package(*launch);
+                }
+            }
+            return okrun_main(argc, argv);
+        }
+    }
+    if (name == "xlings") {
+        // `xlings` itself runs the image; the image decides the home, the scope and the command.
+        const auto home = home_dir_of();
+        if (wants_exec_supervision(argc, argv)) return run_supervised_xlings(home, argc, argv);
+        return run_xlings_image(home, argc, argv);
+    }
+    return dispatch_program(name, argc, argv);
+}

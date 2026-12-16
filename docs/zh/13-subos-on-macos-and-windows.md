@@ -29,7 +29,7 @@ payload 是 Linux 程序的 SubOS 运行在一个**承载（carrier）**里：Wi
 你从不需要进入它。Windows 上的 `xlings subos …` 会转发给里面的 xlings。
 
 ```powershell
-xlings subos new box --carrier wsl2 --rootfs --from subos:luban-tiny
+luban new box --edition tiny --carrier wsl2
 xlings subos exec box -- uname -a
 ```
 

@@ -10,7 +10,7 @@
 | 目录 | 读者 | 内容 |
 |---|---|---|
 | `docs/**` | 手头有任务要完成的人 | 怎样使用 xlings 已实现的功能 |
-| [`docs/luban/**`](luban/README.md) | 使用 Luban 环境、镜像或机器的人 | Luban OS：edition、环境、镜像、机器 |
+| [Luban OS](https://github.com/luban-os/luban/blob/main/docs/zh/README.md)（luban-os/luban） | 使用 Luban 环境、镜像或机器的人 | Luban OS：edition、环境、镜像、机器 |
 | [`docs/specs/**`](../specs/README.md) | 按格式或协议实现的人：索引作者、agent 与工具的作者 | 格式、协议及其规则（英文） |
 | [`docs/generated/**`](../generated/command-reference.md) | 查命令的人 | 由命令树生成的命令参考（英文） |
 | `.agents/docs/**` | 修改 xlings 的人，以及日后想知道原因的人 | 设计记录、测量、被否定的方案 |
@@ -26,7 +26,7 @@
 | 同一个工具保留多个版本 | [03](03-packages-and-versions.md) |
 | 给项目一套自己的工具链 | [04](04-projects.md) |
 | 在沙箱里运行 agent 或不受信任的代码 | [10](10-subos.md)、[11](11-sandbox-and-policy.md)、[50](50-agents-and-machine-interface.md) |
-| 做一个环境、镜像或自己的机器 | [Luban](luban/README.md) |
+| 做一个环境、镜像或自己的机器 | [Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md) |
 | 发布包，或自建索引 | [30](30-authoring-a-package.md)、[31](31-hosting-an-index.md) |
 | 修复出问题的 home | [06](06-self-management.md) |
 | 构建 xlings 本身 | [90](90-build-from-source.md) |
@@ -87,8 +87,8 @@
 | `install`、`use`、`remove`、`list`、`search` | [03](03-packages-and-versions.md) | `update`、`index` | [05](05-indexes-and-mirrors.md) |
 | `self update`、`self doctor`、`self clean` | [06](06-self-management.md) | `config` | [05](05-indexes-and-mirrors.md)、[06](06-self-management.md) |
 | `subos new / use / exec / start / cp / remove` | [10](10-subos.md) | `subos config / status / log / report` | [11](11-sandbox-and-policy.md) |
-| `subos rollback / export / boot / pack` | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
-| 全部命令与参数 | [生成的参考](../generated/command-reference.md) | `luban …` | [luban](luban/README.md)、[生成的参考](../generated/luban-command-reference.md) |
+| `subos diff / pack`、根 | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
+| 全部命令与参数 | [生成的参考](../generated/command-reference.md) | `luban …` | [luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md)、[生成的参考](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md) |
 
 **文件与字段**
 

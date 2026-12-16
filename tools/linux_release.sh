@@ -20,7 +20,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-VERSION=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/src/core/config.cppm" | head -1)
+VERSION=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/libxlings/src/core/config.cppm" | head -1)
 [[ -z "$VERSION" ]] && VERSION="0.2.0"
 
 # Cross-build aware: derive the package arch from the mcpp target triple, so the
@@ -115,25 +115,6 @@ mkdir -p "$OUT_DIR/bin"
 
 cp "$BIN_SRC"         "$OUT_DIR/bin/xlings"
 
-# luban (Luban design §A1.1): the Luban OS tool and stage-0 in one static
-# binary, its own package -- it links luban and modules/, nothing of the
-# frontend. Shipped under both names: `luban`, and `luban-init` (a machine's
-# init=, which an export copies from beside the entry).
-"$MCPP_BIN" build -p luban-tool --profile dist --target "$MCPP_TARGET" 2>&1 || fail "mcpp build -p luban-tool failed"
-LUBAN_SRC="$(find "$PROJECT_DIR/target/$MCPP_TARGET" -path '*/bin/luban-tool/luban' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$LUBAN_SRC" ]] || fail "luban not found"
-if command -v file &>/dev/null; then
-  file "$LUBAN_SRC" | grep -qi "statically linked" || fail "luban is not statically linked"
-fi
-cp "$LUBAN_SRC"       "$OUT_DIR/bin/luban"
-cp "$LUBAN_SRC"       "$OUT_DIR/bin/luban-init"
-
-# xbus (design 2026-10-22 §8): what is on a bus, seen and used -- ls, call,
-# dump, profile, bench -- static, beside luban, whose systems' buses it reads.
-"$MCPP_BIN" build -p xbus-tool --profile dist --target "$MCPP_TARGET" 2>&1 || fail "mcpp build -p xbus-tool failed"
-XBUS_SRC="$(find "$PROJECT_DIR/target/$MCPP_TARGET" -path '*/bin/xbus-tool/xbus' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$XBUS_SRC" ]] || fail "xbus not found"
-cp "$XBUS_SRC"        "$OUT_DIR/bin/xbus"
 chmod +x "$OUT_DIR/bin/"*
 
 # .xlings.json — release packages default to GLOBAL. Users can switch mirror
@@ -220,7 +201,7 @@ info "OK: xlings config prints correct paths"
 # Shipped example themes, copied as DATA.
 #
 # They used to be C++ raw string literals in
-# `src/core/xself/theme_resources.cppm`, written to disk by `self init` during
+# `libxlings/src/core/xself/theme_resources.cppm`, written to disk by `self init` during
 # packaging and read back at runtime -- a round trip through source code for
 # content that is a config file at both ends. `default` stays compiled in
 # (theme::builtin_default), because "the config directory is empty" must still
@@ -391,6 +372,61 @@ if [[ -n "$(find "$OUT_DIR" -name .xlings-index-cache.json -print -quit)" ]]; th
   fail "an index cache is still in the package"
 fi
 info "OK: no index cache in the package"
+
+
+# ── 4h. Single-file entry: the carried image, snapshot and entry ──
+#
+# The archive's `bin/xlings` is the native entry with this architecture's ok image, the initial
+# home files and the contentless entry in its carried section (design 2026-12-14 E9, N3). It
+# bootstraps a cold home on first run and needs no external runner.
+info "Building single-file entry (carried ok image, snapshot and entry)..."
+python3 "$PROJECT_DIR/tools/ci/build_single_file.py" \
+  --project-dir "$PROJECT_DIR" \
+  --template "$OUT_DIR" \
+  --out "$OUT_DIR/bin/xlings" \
+  --arch "$ARCH" \
+  --target "${MCPP_TARGET}" \
+  --version "$VERSION" || fail "single-file build failed"
+[[ -x "$OUT_DIR/bin/xlings" ]] || fail "single-file entry missing after build"
+if command -v file &>/dev/null; then
+  FINAL_FILE="$(file "$OUT_DIR/bin/xlings")"
+  echo "$FINAL_FILE" | grep -Eqi "not stripped|with debug_info" \
+    && fail "single-file entry is not stripped: $FINAL_FILE"
+  FINAL_SIZE="$(wc -c < "$OUT_DIR/bin/xlings")"
+  (( FINAL_SIZE < 90 * 1024 * 1024 )) || fail "single-file entry is ${FINAL_SIZE} bytes (> 90 MB)"
+fi
+info "OK: single-file entry built (carried image + snapshot + contentless entry)"
+
+if [[ "$(basename "$OUT_DIR/bin/xlings")" == "xlings" && -z "${SKIP_RUN_VERIFY:-}" ]]; then
+  info "Verify: single-file first run on a cold home..."
+  SF_WORK="$PROJECT_DIR/build/.single_file_verify_$$"
+  SF_HOME="$SF_WORK/home/.xlings"
+  rm -rf "$SF_WORK"
+  mkdir -p "$SF_WORK/home"
+  SF_ARCH="$ARCH"
+  [[ "$SF_ARCH" == "arm64" ]] && SF_ARCH=aarch64
+  mkdir -p "$SF_WORK/bin"
+  cp "$OUT_DIR/bin/xlings" "$SF_WORK/bin/xlings"
+  chmod +x "$SF_WORK/bin/xlings"
+  set +e
+  SF_OUT="$(env -u XLINGS_HOME -u XLINGS_DATA -u XLINGS_SUBOS -u XLINGS_ACTIVE_SUBOS HOME="$SF_WORK/home" "$SF_WORK/bin/xlings" --version 2>&1)"
+  SF_RC=$?
+  set -e
+  if [[ $SF_RC -ne 0 ]]; then
+    echo "$SF_OUT"
+    rm -rf "$SF_WORK"
+    fail "single-file first run failed"
+  fi
+  grep -q "^xlings $VERSION" <<<"$SF_OUT" || { echo "$SF_OUT"; rm -rf "$SF_WORK"; fail "single-file first run answered differently"; }
+  [[ ! -e "$SF_HOME/.xlings-bootstrap" ]] || { rm -rf "$SF_WORK"; fail "single-file staging directory left behind"; }
+  [[ -f "$SF_HOME/data/xpkgs/xim-x-xlings/$VERSION/lib/$SF_ARCH/xlings.oke" ]] \
+    || { rm -rf "$SF_WORK"; fail "single-file first run did not install the carried image in the default home"; }
+  env -u XLINGS_HOME -u XLINGS_DATA -u XLINGS_SUBOS -u XLINGS_ACTIVE_SUBOS HOME="$SF_WORK/home" \
+    "$SF_HOME/bin/xlings" self doctor >/dev/null 2>&1 \
+    || { rm -rf "$SF_WORK"; fail "single-file home failed self doctor"; }
+  rm -rf "$SF_WORK"
+  info "OK: single-file first run bootstrapped a cold default home"
+fi
 
 # ── 5. Create archive ───────────────────────────────────────────
 info ""

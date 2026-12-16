@@ -1,18 +1,20 @@
 module xlings.capabilities;
 
 import std;
-import xlings.platform;
-import xlings.platform.stream;
-import xlings.platform.loopback_http;
+import xlings.core.view.envs;
+import xlings.core.view.transaction;
+import luban.platform;
+import luban.platform.stream;
+import luban.platform.loopback_http;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xim.commands;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.core.xim.indexfetch;
-import xlings.libs.tinyhttps;
+import luban.http;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.inspect;
 import xlings.core.profile;
@@ -22,19 +24,19 @@ import xlings.core.home.domain_producer;
 import xlings.core.subos;
 import xlings.core.subos.sandbox;
 import xlings.core.xself;
-import xlings.platform;
-import xlings.runtime.cancellation;
+import luban.platform;
+import luban.runtime.cancellation;
 import xlings.core.utf8;
-import xlings.observe;
-import xlings.subos.home_view;
+import luban.journal;
+import luban.subos.home_view;
 import xlings.core.subos.ports;
 
 namespace xlings::capabilities {
 
 namespace {
-tinyhttps::ProbeResult probe_loopback(std::string_view url, int socketTimeoutMs) {
-    namespace http = platform::loopback_http;
-    tinyhttps::ProbeResult result;
+luban::http::ProbeResult probe_loopback(std::string_view url, int socketTimeoutMs) {
+    namespace http = luban::platform::loopback_http;
+    luban::http::ProbeResult result;
     const auto start = std::chrono::steady_clock::now();
     const auto deadline = start + std::chrono::milliseconds(std::clamp(socketTimeoutMs, 1, 3000));
     std::error_code ec;
@@ -78,6 +80,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<NetworkEndpoints>());
     reg.register_capability(std::make_unique<ProbeUrl>());
     reg.register_capability(std::make_unique<UseVersion>());
+    reg.register_capability(std::make_unique<ScopeRestore>());
     reg.register_capability(std::make_unique<SystemStatus>());
     reg.register_capability(std::make_unique<ListIndexVersions>());
     // sub-OS + env (added 2026-04-26 per interface-api-v1-eval)
@@ -92,6 +95,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<SubosStop>());
     reg.register_capability(std::make_unique<SubosEvents>());
     reg.register_capability(std::make_unique<SubosEnv>());
+    reg.register_capability(std::make_unique<ScopeEnvs>());
     reg.register_capability(std::make_unique<Env>());
     // Index repo management (added 2026-04-26 per interface-api-v1-eval P1)
     reg.register_capability(std::make_unique<ListRepos>());
@@ -116,7 +120,7 @@ auto SearchPackages::spec() const -> CapabilitySpec {
         .description = "Search available packages by keyword (fuzzy match). Use plain name without version or namespace (e.g. gc matches gcc, musl-gcc)",
         .inputSchema = R"JSON({"type":"object","properties":{"keyword":{"type":"string","description":"Keyword for fuzzy matching package names, e.g. gc, nod, rust"},"category":{"type":"string","description":"Only packages whose recipe lists this category, e.g. luban-desktop (the keyword may then be empty)"}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"packages"},
     };
 }
 
@@ -173,7 +177,7 @@ auto InstallPackages::execute(Params params, EventStream& stream) -> Result {
     return execute(std::move(params), stream, nullptr);
 }
 
-auto InstallPackages::execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result {
+auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     std::vector<std::string> targets;
     if (json.contains("targets") && json["targets"].is_array()) {
@@ -206,7 +210,7 @@ auto InstallPackages::execute(Params params, EventStream& stream, CancellationTo
             }
             return exit_result(*rc);
         }
-        platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         (void)Config::set_active_subos_override(name);
     }
     return exit_result(xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global,
@@ -220,7 +224,7 @@ auto PlanInstall::spec() const -> CapabilitySpec {
         .description = "Resolve targets and report what install_packages WOULD do (no download, no install)",
         .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"}},"global":{"type":"boolean"}},"required":["targets"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"install_plan"},
     };
 }
 
@@ -239,8 +243,8 @@ auto PlanInstall::execute(Params params, EventStream& stream) -> Result {
 auto RemovePackage::spec() const -> CapabilitySpec {
     return {
         .name = "remove_package",
-        .description = "Remove one package or one specific version; with older_than, every version older than it that nothing uses",
-        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"force":{"type":"boolean","description":"Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},"all":{"type":"boolean","description":"Every installed version, not just the active one"},"subos":{"type":"string","description":"This subos only, instead of the current one; \"*\": every subos that has it"},"older_than":{"type":"string","description":"Remove every installed version of target older than this one that nothing uses (target is a name)"},"dry_run":{"type":"boolean","description":"With older_than: report the remove_plan only"}},"required":["target"]})JSON",
+        .description = "Remove one package or one specific version; with unused, every version nothing uses; with older_than, those older than it",
+        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"force":{"type":"boolean","description":"Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},"all":{"type":"boolean","description":"Every installed version, not just the active one"},"subos":{"type":"string","description":"This subos only, instead of the current one; \"*\": every subos that has it"},"older_than":{"type":"string","description":"Remove every installed version of target older than this one that nothing uses (target is a name)"},"unused":{"type":"boolean","description":"Remove every installed version of target that nothing uses: not active in any subos or project, not linked by a dependent (target is a name)"},"dry_run":{"type":"boolean","description":"With older_than or unused: report the remove_plan only"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -250,8 +254,8 @@ auto RemovePackage::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     bool yes = json.value("yes", false);
     bool force = json.value("force", false);
-    if (auto bound = json.value("older_than", std::string{}); !bound.empty()) {
-        return exit_result(xim::cmd_remove_older_than(
+    if (auto bound = json.value("older_than", std::string{}); !bound.empty() || json.value("unused", false)) {
+        return exit_result(xim::cmd_remove_unused(
             json.value("target", ""), bound, yes, json.value("dry_run", false), stream));
     }
     // `all`, `subos` (#593): what `remove --all`, `--subos <name>` and
@@ -306,15 +310,15 @@ auto ListPackages::spec() const -> CapabilitySpec {
     return {
         .name = "list_packages",
         .description = "List installed packages. Filter is a plain package name keyword (fuzzy match, not regex)",
-        .inputSchema = R"JSON({"type":"object","properties":{"filter":{"type":"string","description":"Plain package name to filter, e.g. gcc, node"}}})JSON",
+        .inputSchema = R"JSON({"type":"object","properties":{"filter":{"type":"string","description":"Plain package name to filter, e.g. gcc, node"},"all":{"type":"boolean","description":"Every subos, not only the current one"}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"installed_packages"},
     };
 }
 
 auto ListPackages::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
-    return exit_result(xim::cmd_list(json.value("filter", ""), stream));
+    return exit_result(xim::cmd_list(json.value("filter", ""), stream, json.value("all", false)));
 }
 
 auto PackageInfo::spec() const -> CapabilitySpec {
@@ -323,7 +327,7 @@ auto PackageInfo::spec() const -> CapabilitySpec {
         .description = "Get detailed package info: versions, install status, metadata. Use namespace:name format (e.g. xim:gcc)",
         .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Package in namespace:name format, e.g. xim:gcc"},"platform":{"type":"string","description":"Whose build is described: linux, macosx, windows (default: this machine's)"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"package_info"},
     };
 }
 
@@ -339,7 +343,7 @@ auto PayloadStatus::spec() const -> CapabilitySpec {
                        "(local | upstream | absent), complete -- without installing anything",
         .inputSchema = R"JSON({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Targets, e.g. xim:gcc@16.1.0"}},"required":["targets"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"payload_status"},
     };
 }
 
@@ -371,7 +375,7 @@ auto NetworkEndpoints::spec() const -> CapabilitySpec {
     return {.name = "network_endpoints",
             .description = "Configured index discovery endpoints, without any network requests or installation",
             .inputSchema = R"({"type":"object","properties":{}})",
-            .outputSchema = R"({"type":"object"})", .destructive = false};
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"network_endpoints"}};
 }
 
 auto NetworkEndpoints::execute(Params, EventStream& stream) -> Result {
@@ -400,7 +404,7 @@ auto ProbeUrl::spec() const -> CapabilitySpec {
     return {.name = "probe_url",
             .description = "Small GET through the download transport; caller owns the total process deadline",
             .inputSchema = R"({"type":"object","properties":{"url":{"type":"string"},"socket_timeout_ms":{"type":"integer"}},"required":["url"]})",
-            .outputSchema = R"({"type":"object"})", .destructive = false};
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"network_probe"}};
 }
 
 auto ProbeUrl::execute(Params params, EventStream& stream) -> Result {
@@ -412,7 +416,7 @@ auto ProbeUrl::execute(Params params, EventStream& stream) -> Result {
         if (!timeout.is_number_integer() || timeout < 1 || timeout > 3000) return exit_result(2);
         socketTimeout = timeout.get<int>();
     }
-    const auto result = tinyhttps::probe_url(args.value("url", ""), socketTimeout, probe_loopback);
+    const auto result = luban::http::probe_url(args.value("url", ""), socketTimeout, probe_loopback);
     stream.emit(DataEvent{"network_probe", nlohmann::json{
         {"host", result.host}, {"status", result.status}, {"http_status", result.httpStatus},
         {"elapsed_seconds", result.elapsedSeconds}, {"proxy", result.proxy}, {"reachable", result.reachable}}.dump()});
@@ -425,7 +429,7 @@ auto ListVersions::spec() const -> CapabilitySpec {
         .description = "List installed versions for a package and show which is active. Use plain name (e.g. gcc not xim:gcc)",
         .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Plain package name, e.g. gcc, node"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"installed_versions"},
     };
 }
 
@@ -447,10 +451,35 @@ auto UseVersion::spec() const -> CapabilitySpec {
 auto UseVersion::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     const auto target = json.value("target", "");
-    const int rc = xvm::cmd_use(target, json.value("version", ""), stream);
+    const int rc = xvm::cmd_use_in_scope(target, json.value("version", ""), stream);
     // Activation is a use site of the package's configuration (xpkg host_facts).
     if (rc == 0) xim::reconcile_host_facts({}, target, stream);
     return exit_result(rc);
+}
+
+auto ScopeRestore::spec() const -> CapabilitySpec {
+    return {
+        .name = "scope_restore",
+        .description = "Restore a SubOS's packages as a content generation, or a root generation's record, recorded them; its presentation is its owner's",
+        .inputSchema = R"JSON({"type":"object","properties":{"name":{"type":"string","description":"The SubOS"},"source":{"type":"string","enum":["content","record"]},"generation":{"type":"integer","minimum":1}},"required":["name","source","generation"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true,
+    };
+}
+
+auto ScopeRestore::execute(Params params, EventStream& stream) -> Result {
+    auto json = nlohmann::json::parse(params, nullptr, false);
+    const auto source = json.value("source", "");
+    const int generation = json.value("generation", 0);
+    if (!json.is_object() || (source != "content" && source != "record") || generation < 1) {
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                               .message = "scope_restore takes a name, a source (content or record) and a generation of 1 or more",
+                               .recoverable = false});
+        return exit_result(2);
+    }
+    const auto name = json.value("name", "");
+    return exit_result(subos::restore_scope(name, source == "content" ? std::optional<int>{generation} : std::nullopt,
+                                            source == "record" ? std::optional<int>{generation} : std::nullopt, stream));
 }
 
 auto SystemStatus::spec() const -> CapabilitySpec {
@@ -459,7 +488,7 @@ auto SystemStatus::spec() const -> CapabilitySpec {
         .description = "Show xlings system configuration and status",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"system_info", "binding_state"},
     };
 }
 
@@ -523,7 +552,7 @@ auto ListIndexVersions::spec() const -> CapabilitySpec {
         .description = "List published index snapshots and which one is in use",
         .inputSchema = R"({"type":"object","properties":{"name":{"type":"string"}}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"index_versions"},
     };
 }
 
@@ -554,7 +583,7 @@ auto ListSubos::spec() const -> CapabilitySpec {
         .description = "List all sub-OSs and which one is active",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_list"},
     };
 }
 
@@ -568,7 +597,7 @@ auto ListSubosShims::spec() const -> CapabilitySpec {
         .description = "List installed shim binaries in the active sub-OS bin directory",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_shims"},
     };
 }
 
@@ -576,7 +605,7 @@ auto ListSubosShims::execute(Params, EventStream& stream) -> Result {
     auto& p = Config::paths();
     std::vector<std::string> shims;
     if (std::filesystem::exists(p.binDir)) {
-        for (auto& e : platform::dir_entries(p.binDir)) {
+        for (auto& e : luban::platform::dir_entries(p.binDir)) {
             auto stem = e.path().stem().string();
             if (xself::is_builtin_shim(stem) || stem == "xvm-alias") continue;
             shims.push_back(std::move(stem));
@@ -678,7 +707,7 @@ auto ListRepos::spec() const -> CapabilitySpec {
         .description = "List configured xim package index repositories (global + project)",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"repo_list"},
     };
 }
 
@@ -858,7 +887,7 @@ auto Env::spec() const -> CapabilitySpec {
         .description = "Return effective xlings environment (home, active sub-OS, paths, mirror, lang)",
         .inputSchema = R"({"type":"object","properties":{}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"env"},
     };
 }
 
@@ -886,11 +915,11 @@ namespace xlings::capabilities {
 
 namespace {
 
-std::expected<subos::HomeView, std::string> scope_home_(std::string_view name) {
+std::expected<luban::subos::HomeView, std::string> scope_home_(std::string_view name) {
     const auto owner = subos::home_view();
     auto scope = home::domain_producer::read_scope(owner.home, name);
     if (!scope) return std::unexpected(scope.error());
-    return *scope ? subos::HomeView{(**scope).domain.physicalHome} : owner;
+    return *scope ? luban::subos::HomeView{(**scope).domain.physicalHome} : owner;
 }
 
 // `xlings subos ...` as a child of this process, its stdout and stderr
@@ -898,8 +927,8 @@ std::expected<subos::HomeView, std::string> scope_home_(std::string_view name) {
 // output must never reach it unframed, so it runs in a process of its own and
 // comes back as events.
 int run_subos_child_(std::vector<std::string> args, EventStream& stream, std::string_view kind,
-                      CancellationToken* cancel = nullptr) {
-    args.insert(args.begin(), platform::get_executable_path().string());
+                      luban::runtime::CancellationToken* cancel = nullptr) {
+    args.insert(args.begin(), luban::platform::get_executable_path().string());
     const auto base64 = [](std::string_view bytes) {
         constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         std::string encoded;
@@ -913,7 +942,7 @@ int run_subos_child_(std::vector<std::string> args, EventStream& stream, std::st
         while (encoded.size() % 4) encoded += '=';
         return encoded;
     };
-    const auto code = platform::stream::run(args, [&](std::string_view channel, std::string_view bytes) {
+    const auto code = luban::platform::stream::run(args, [&](std::string_view channel, std::string_view bytes) {
         nlohmann::json payload{{"stream", channel}, {"data", std::string(bytes)}};
         std::string content;
         try { content = payload.dump(); }
@@ -944,7 +973,7 @@ auto SubosExec::execute(Params params, EventStream& stream) -> Result {
     return execute(params, stream, nullptr);
 }
 
-auto SubosExec::execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result {
+auto SubosExec::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     std::vector<std::string> args{"subos", "exec"};
     if (json.value("temp", false)) args.push_back("--temp");
@@ -969,7 +998,7 @@ auto SubosEnv::spec() const -> CapabilitySpec {
         .description = "The variables a sub-OS declares for the programs run in it (its packages' environment: GL driver and EGL vendor paths and the like), resolved as `subos use` applies them: a subos_env data event with vars [{var, op (set | prepend), value}]. Omit name for the active sub-OS",
         .inputSchema = R"({"type":"object","properties":{"name":{"type":"string","description":"Sub-OS name; omit for the active one"}}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_env"},
     };
 }
 
@@ -983,11 +1012,61 @@ auto SubosEnv::execute(Params params, EventStream& stream) -> Result {
         return exit_result(1);
     }
     auto vars = nlohmann::json::array();
-    for (const auto& v : xlings::subos::declared_variables(name)) {
+    // The environment's table (design 2026-12-11 §5.7): a person's vars and its packages', each with
+    // its source.
+    for (const auto& v : xlings::view::envs::table_of_env(Config::subos_dir(name))) {
         if (v.unresolved) continue;
-        vars.push_back({{"var", v.var}, {"op", v.op}, {"value", v.value}});
+        vars.push_back({{"var", v.name}, {"op", v.op}, {"value", v.value}, {"source", v.source}});
     }
     stream.emit(DataEvent{"subos_env", nlohmann::json{{"name", name}, {"vars", std::move(vars)}}.dump()});
+    return exit_result(0);
+}
+
+auto ScopeEnvs::spec() const -> CapabilitySpec {
+    return {
+        .name = "scope_envs",
+        .description = "A scope's variables (its envs), a person's and its packages' (each with its source): with `set` "
+                       "(NAME: value, or NAME: {prepend: value}) and `unset` (names), a home SubOS's are "
+                       "written first. A project's are its xlings.toml's [envs], taken by xlings install",
+        .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string","description":"This SubOS; default: the scope this runs in"},"set":{"type":"object"},"unset":{"type":"array","items":{"type":"string"}}}})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = false, .records = {"scope_envs"},
+    };
+}
+
+auto ScopeEnvs::execute(Params params, EventStream& stream) -> Result {
+    auto json = nlohmann::json::parse(params, nullptr, false);
+    if (!json.is_object()) json = nlohmann::json::object();
+    const auto named = json.value("subos", std::string{});
+    const bool writes = json.contains("set") || json.contains("unset");
+    const bool project = named.empty() && Config::has_project_config();
+    if (project && writes) {
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+                               .message = "a project's variables are declared in its xlings.toml ([envs])",
+                               .recoverable = false, .hint = "edit [envs] there, then xlings install"});
+        return exit_result(1);
+    }
+    const auto dir = named.empty() ? Config::subos_scope().root : Config::subos_dir(named);
+    if (const auto set = json.find("set"); set != json.end() && set->is_object())
+        for (auto it = set->begin(); it != set->end(); ++it)
+            if (auto done = xlings::view::envs::write_env(dir, it.key(), *it); !done) {
+                stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = done.error(), .recoverable = false});
+                return exit_result(1);
+            }
+    if (const auto unset = json.find("unset"); unset != json.end() && unset->is_array())
+        for (const auto& name : *unset)
+            if (name.is_string())
+                if (auto done = xlings::view::envs::write_env(dir, name.get<std::string>(), nullptr); !done) {
+                    stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = done.error(), .recoverable = false});
+                    return exit_result(1);
+                }
+    nlohmann::json envs = nlohmann::json::array();
+    for (const auto& v : project ? xlings::view::envs::table() : xlings::view::envs::table_of_env(dir))
+        envs.push_back({{"var", v.name}, {"op", v.op}, {"value", v.value}, {"source", v.source}});
+    const auto scope = named.empty() ? xlings::view::transaction::scope_record()
+                                     : nlohmann::json{{"kind", "subos"}, {"name", named}};
+    stream.emit(DataEvent{"scope_envs", nlohmann::json{{"scope", scope},
+                                                        {"envs", std::move(envs)}}.dump()});
     return exit_result(0);
 }
 
@@ -1030,7 +1109,7 @@ auto SubosEvents::spec() const -> CapabilitySpec {
         .description = "A sub-OS's audit events (sessions, commands, permission decisions), recorded outside its sandbox. Each event is a subos_event data event; variable values are never recorded, only names",
         .inputSchema = R"({"type":"object","properties":{"name":{"type":"string"},"kind":{"type":"string","description":"ops, lifecycle, perm, exec, net or fs"},"session":{"type":"string"},"limit":{"type":"integer","description":"The last N events; default 200"}},"required":["name"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"},"count":{"type":"integer"}}})",
-        .destructive = false,
+        .destructive = false, .reads = true, .records = {"subos_event"},
     };
 }
 
@@ -1045,7 +1124,7 @@ auto SubosEvents::execute(Params params, EventStream& stream) -> Result {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = home.error(), .recoverable = false });
         return exit_result(1);
     }
-    auto events = observe::read(home->logs_dir(name) / "events.ndjson");
+    auto events = luban::journal::read(home->logs_dir(name) / "events.ndjson");
     std::vector<nlohmann::json> shown;
     for (auto& e : events) {
         if (!kind.empty() && e.value("kind", "") != kind) continue;

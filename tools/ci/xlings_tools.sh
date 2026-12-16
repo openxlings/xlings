@@ -5,7 +5,7 @@
 # path a machine's copy has in xlings' tool table, so a test home finds it as
 # any user's machine would offer it.
 #
-#   tools/ci/xlings_tools.sh <package>...
+#   tools/ci/xlings_tools.sh <package>[@<version>]...
 #
 # XLINGS_TOOLS_HOME     the tools' home (default $RUNNER_TEMP/xlings-tools)
 # XLINGS_TOOLS_INDEX_REF  an xim-pkgindex branch to install from (a PR's,
@@ -13,6 +13,8 @@
 # Exports XLINGS_TOOLS_HOME to later steps ($GITHUB_ENV). bwrap is copied, not
 # linked: the copy is root's and not setuid, as a distribution's is.
 set -euo pipefail
+# Root (a container's) installs without sudo, which such an image may not have.
+SUDO=sudo; [[ "$(id -u)" == 0 ]] && SUDO=
 home="${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}"
 export XLINGS_HOME="$home" XLINGS_NON_INTERACTIVE=1
 X="$home/bin/xlings"
@@ -46,17 +48,18 @@ PY2
       || { echo "the index under test is not the one in use" >&2; exit 1; }
   fi
 fi
-for pkg in "$@"; do
-  "$X" install -y "xim:$pkg" </dev/null >"$home/install-$pkg.log" 2>&1 || { tail -30 "$home/install-$pkg.log"; echo "xlings install $pkg failed" >&2; exit 1; }
+for spec in "$@"; do
+  pkg="${spec%@*}"
+  "$X" install -y "xim:$spec" </dev/null >"$home/install-$pkg.log" 2>&1 || { tail -30 "$home/install-$pkg.log"; echo "xlings install $spec failed" >&2; exit 1; }
   for dir in "$home"/data/xpkgs/xim-x-"$pkg"/*/bin "$home"/data/xpkgs/xim-x-"$pkg"/*/sbin; do
     [[ -d "$dir" ]] || continue
     for prog in "$dir"/*; do
       [[ -f "$prog" && -x "$prog" ]] || continue
       name="$(basename "$prog")"
       if [[ "$name" == bwrap ]]; then
-        sudo install -o root -g root -m 0755 "$prog" "/usr/local/bin/$name"
+        $SUDO install -o root -g root -m 0755 "$prog" "/usr/local/bin/$name"
       else
-        sudo ln -sf "$prog" "/usr/local/bin/$name"
+        $SUDO ln -sf "$prog" "/usr/local/bin/$name"
       fi
     done
   done

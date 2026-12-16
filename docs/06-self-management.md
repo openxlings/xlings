@@ -23,8 +23,9 @@ repairs them, and where the details are:
 
 ```text
 [warn] xlings 2026.10.13.1 (from 2026.10.12.3): 1 problem(s) in this home it could not fix by itself
+         log          @xlings/logs/upgrade.ndjson
          fix          xlings self doctor --fix
-         details      xlings self doctor   (log: @xlings/logs/upgrade.ndjson)
+         details      xlings self doctor
          or go back   xlings use xlings 2026.10.12.3
 ```
 
@@ -236,4 +237,4 @@ xlings self doctor                   # exit 0: clean
 
 If something remains, the report says why for each item. A payload problem that
 belongs to another SubOS is not repaired from here — that would pull the
-package into this environment — and the report names the SubOS.
+package into this SubOS — and the report names the SubOS.

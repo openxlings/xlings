@@ -3,7 +3,7 @@
 [English](../09-commands-by-scenario.md) | **简体中文**
 
 知道名词之后的速查。每个命令和参数都在[生成的参考](../generated/command-reference.md)里；
-luban 的在[它自己的参考](../generated/luban-command-reference.md)里。
+luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md)里。
 
 ## 命令树
 
@@ -13,12 +13,12 @@ luban 的在[它自己的参考](../generated/luban-command-reference.md)里。
 |---|---|
 | `install`、`remove`、`update`、`use`、`list`、`search`、`info`、`why`、`download` | 包与版本 |
 | `config`、`index` | 包从哪里来，以及 xlings 的行为 |
-| `subos …` | 环境 |
+| `subos …` | SubOS |
 | `self …` | xlings 本身 |
 | `interface`、`agent` | 驱动 xlings 的程序 |
 | `profile`、`script` | profile 的历史；xlings 脚本 |
 
-`luban` 是环境的第二个入口：它的每个环境命令就是它所对应的 `xlings subos` 命令（[Luban](luban/README.md)）。
+`luban` 是环境的第二个入口：它的每个环境命令就是它所对应的 `xlings subos` 命令（[Luban](https://github.com/luban-os/luban/blob/main/docs/zh/README.md)）。
 
 ## 包
 
@@ -37,13 +37,13 @@ luban 的在[它自己的参考](../generated/luban-command-reference.md)里。
 | 在那台机器上安装 | `xlings install --from ./bundle gcc` |
 | 先从一个目录取归档 | `xlings config --add-archives /mnt/archives` |
 
-## 环境
+## SubOS
 
 | 想要 | 命令 |
 |---|---|
 | 创建一个 | `xlings subos new work` |
 | 创建一个沙箱 | `xlings subos new work --sandbox=private` |
-| 创建一个根（一个 Linux 系统） | `xlings subos new box --rootfs --from subos:luban-core` |
+| 创建一个根（一个 Linux 系统） | `luban new box --edition core` |
 | 进入 | `xlings subos use work` |
 | 在里面运行一条命令 | `xlings subos exec work -- make -j8` |
 | 让它保持运行 | `xlings subos start work --ttl 30m` |
@@ -52,7 +52,7 @@ luban 的在[它自己的参考](../generated/luban-command-reference.md)里。
 | 看它要求了什么、得到了什么 | `xlings subos status work` |
 | 看里面发生过什么 | `xlings subos log work`、`xlings subos report work` |
 | 升到它的 edition 的最新版 | `xlings subos upgrade work` |
-| 根回滚 | `xlings subos rollback box` |
+| 根回滚 | `luban rollback box` |
 | 做成镜像 | `luban export box box.iso` |
 | 删除 | `xlings subos remove work` |
 

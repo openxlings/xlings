@@ -4,7 +4,7 @@ import std;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
-import xlings.libs.json;
+import nlohmann.json;
 import xlings.core.xim.commands;
 import xlings.core.xim.overlay;
 import xlings.core.xself;
@@ -36,7 +36,7 @@ auto LocalRecipes::spec() const -> CapabilitySpec {
                        "(unique, identical, modified, behind, missing), remove one, or clear all or the stale ones",
         .inputSchema = R"JSON({"type":"object","properties":{"action":{"type":"string","enum":["list","remove","clear"],"description":"list (default), remove one by name, clear a category"},"name":{"type":"string","description":"With remove: the recipe's package name"},"what":{"type":"string","enum":["all","stale"],"description":"With clear: every recipe, or those the index now has identically"}}})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
-        .destructive = true,
+        .destructive = true, .records = {"local_recipes"},
     };
 }
 

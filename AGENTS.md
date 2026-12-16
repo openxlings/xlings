@@ -1,79 +1,110 @@
 # AGENTS.md
 
 `xlings` is a package manager with OS-like SubOS isolation: one static binary,
-C++23 modules, Linux / macOS / Windows. **Luban** is the OS model on top of it
-(environments, machines, images; `luban` CLI and the Luban OS app).
-Design records live in `.agents/docs/` (the current architecture:
-`2026-10-12-luban-os-architecture-design.md`); user docs in `docs/` (en, mirror in `docs/zh/`).
+C++23 modules, Linux / macOS / Windows. Design records live in `.agents/docs/`; user docs in `docs/`
+(en, mirror in `docs/zh/`).
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| **Luban OS** | the ecosystem and the system concept: environments, systems, machines, images, the desktop (`luban-os/`) |
+| **luban** | the command of Luban OS that manages systems: `luban new`, `enter`, `run`, `rollback`, `export`, `boot` (`luban-os/luban`) |
+| **base** | Luban OS's foundation (`luban-os/base`, modules `luban.*`): the SubOS subsystem with its service, the platform layer, the host door, the shared libraries. It stands alone |
+| **SubOS** | xlings' one concept of environment and isolation: a named set of packages, versions, variables and policy, from a PATH overlay to a rootless sandbox or a root. A project (a directory with an `xlings.toml`) is a SubOS of its own, and so is each home entry under `subos/<name>/` |
+| **xlings** | the general multi-version package manager, and `xlings subos`, a front end of base's SubOS service for views. Luban OS's package manager; it keeps no Luban code, test or CI |
+| **content** | a SubOS's packages, versions and variables, with their generations. Owned by xlings |
+| **view** | how content appears to a process: `overlay`, or a root. Its format and executors are base's |
+| **system** | a SubOS of kind `rootfs`, its lifecycle and policy. Owned by luban |
+
+Dependencies point down: luban runs xlings (interface A) and links base; xlings links base; base links
+neither. xlings' functional code never names a program of luban (`tools/lint_no_owner_names.sh`).
+(Design `2026-12-14-subos-service-and-layering-design.md`.)
 
 ## Layout and layers
 
 ```
-modules/   shared libraries (libs, runtime, platform, home, i18n, ui, cli, subos, confine, carrier, image, testkit)
-luban/     specs/ (opensal, openhal, openas, opencaps, openwx, openbus), kits/ (libraries: their
-           in-process implementations, reusable components), services/ (base services with a process
-           and a protocol: xbus), xdesk/ (the desktop: base, layout, compositor, app) -- independent
-           projects kept here -- apps/ (programs inside a system), os/ (Luban OS: stage-0, service,
-           vm, the luban command, compat, the app's window), host/ (luban and luban-os, the programs
-           on the host), tests/ (Luban's tests and requirements.toml), tools/ (Luban's release scripts)
-apps/      xlings' programs on the host (gui, xdev)
-src/       the xlings frontend and core still being moved into modules/
-tests/     unit/ and e2e/ (C++, XTEST + testkit), legacy e2e/*.sh, requirements.toml
+src/       the xlings binary (the root package): the command line, the machine interface, the entry
+libxlings/ libxlings: the package manager as a library (its own package; sources `libxlings/src`; public surface `libxlings.*`)
+modules/   xlings' own libraries (home, i18n, runtime, ui, subos: the SubOS, confine: the hook sandbox)
+apps/      the host door an xlings image starts
+tests/     unit/, e2e/ and libxlings/ (C++, mcpplibs.mtest; libxlings/ uses only the public modules, a program of its own), support/ (xlings' home contract), e2e/*.sh, ledgers/
 ```
 
-Imports go downward only (`tools/lint_layer_deps.sh`): `luban/` -> `modules/`;
-`modules/` never imports `luban.*` or `src/`; `src/` never imports `luban.*`. In `luban/`:
-a spec imports only the standard library and itself; a kit (and xdesk) never imports `xlings.*` or
-`luban.*`; `os/service` imports no presentation (`luban/README.md`).
-What xlings and Luban both read (boot.json, a root's /etc, image formats) is a module.
-A kit (`luban/kits/*`) is an independent project that xlings may build on too
-(`xlings.i18n` is the i18n kit; nlohmann.json comes from mcpp-index, one copy).
-Luban is kept here until it has its own repository: what of xlings each Luban package may
-import is `luban/DEPENDENCIES.toml` (base and shared modules; xlings' domain through `Port`).
+What xlings and Luban OS both use is **base's** (`luban-os/base`, by git and a commit of its
+main, D84): the platform layer (`luban.platform`), the SubOS subsystem (`luban.subos.*`: an instance's
+model, a root's format, the sandbox, sessions, images, carriers), the host door (`luban.hostdoor`), and
+the libraries (`luban.sha`, `.okelf`, `.http`, `.runtime`, `.journal`, `.guard`, `.climodel`,
+`.diag`, `.i18n`, `.testkit`). A change there is a pull request merged into base's main, then this
+repository's `rev`. Imports go downward only (`tools/lint_layer_deps.sh`): `modules/` never imports
+libxlings (`libxlings/`), and `libxlings/` never imports the binary's modules (`src/`); nothing imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,
+`xlings.subos`), declared by full identity in a manifest; `xlings.i18n` is xlings' words over
+`luban.i18n`; nlohmann.json comes from mcpp-index, one copy.
+
+libxlings' contract is its public modules, `libxlings.*` (`libxlings/src/libxlings`, asserted by `[modules] exports`): the
+explanation is `docs/specs/libxlings.md`, the inventory `docs/generated/libxlings-interface.md` (generated by
+`tools/gen_libxlings_interface.py --write`, checked by `test_libxlings_docs`). Every other module is internal; the
+binary's imports of internal modules are listed in `tools/lint_public_api.allow` and only shrink
+(`tools/lint_public_api.sh`). An exported name changes only with `api_level` or as a new `features` entry.
 
 ## Build and test
 
 ```bash
-xlings install                 # tools from .xlings.json (mcpp)
+xlings install                 # the tools of .xlings.json (mcpp, mtest)
 mcpp build                     # xlings; `mcpp build --workspace` for every package
 XLINGS_TEST_MIRROR=CN mcpp test [pattern]   # set the mirror when testing from China
 ```
 
-New tests are C++ (`modules/testkit`, `XTEST`, `Home::isolated`); every test
-`covers` a requirement ID in `tests/requirements.toml` (Luban's: `luban/tests/`). Tests use an isolated
-home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
-`tools/windows_release.ps1`. How CI splits the tests over machines (shards, workers,
-one build reused per round) is `tests/lanes.toml`; `xdev test -j N --shard i/n` does
-the same locally (`tests/README.md`).
+Tests are mcpplibs.mtest programs (`luban.testkit`, `Home::isolated`); every case covers a
+requirement of `tests/ledgers/` with `clause{"ID"}`. Tests use
+an isolated home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
+`tools/windows_release.ps1`. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
+`mtest run --set cxx --shard i/n` runs what one CI machine runs (`tests/README.md`). The test tree has
+no preprocessor and no header (`tools/lint_test_tree.sh`): platforms are `if constexpr` over
+mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testkit.sys`.
 
 ## Rules the code is checked against
 
-- **System headers and calls live in `modules/platform`** (plus the desktop
-  backends). Branch with `if constexpr (platform::is_windows)`, not `#if`; an `#if`
-  elsewhere needs `// platform-if-ok: <why>`.
+- **System headers and calls live in base's `luban.platform`**: xlings reads none
+  (`tools/lint_platform_headers.sh`). No preprocessor branch or macro anywhere: `if constexpr` over
+  mcpplibs.os' constants; what one target alone has is a unit a manifest selects for it
+  (`tools/lint_platform_branches.sh`). Everything is designed to build for `<arch>-openkal` too
+  (the ok image is the preferred distribution; design principle 21).
+- **A program's environment is a parameter of its start** (D64): configuration inside a program
+  is passed as parameters, never read back from a variable it set; `platform::set_env_variable`
+  changes only what xlings' started programs (and in-process C libraries) receive, and every
+  start states its environment (`tools/lint_started_env.sh`).
 - **C headers stay in their binding modules**: a library's header is read in one
   module that exports the names used (macros as constants) and is imported
-  everywhere else (`xdesk.native.*`, `luban.desktop.imgui`; `tools/lint_c_headers.sh`).
-- **External programs come from one table** (`xlings.subos.tools`) and administrator
-  rights through one door (`xlings.subos.elevation`, logged; never asked where
-  nobody can answer). A host dependency is T0 (the OS), T1 (a package in the index:
-  hint `xlings install <pkg>`) or T2 (done in-process). Never a host package manager.
+  everywhere else (`tools/lint_c_headers.sh`).
+- **What the host system answers goes through the host door** (`luban.subos.door`, a client of
+  `luban.hostdoor`, base; design `2026-12-12-host-door-design.md`): who the program runs as,
+  owners, and administrator rights (logged in `logs/elevation.ndjson`; never asked where nobody
+  can answer, never in agent mode). External programs come from one table (`luban.subos.tools`,
+  the SubOS's `tool` verb). A host dependency is T0 (the OS), T1 (a package in the
+  index: hint `xlings install <pkg>`) or T2 (done in-process). Never a host package manager.
+- **base is Luban OS's** (`luban-os/base`): placed and named by its layer and role, modules
+  `luban.*`; xlings uses part of it. Tests follow mtest's standard layout (`tests/{unit,e2e,cts,bench}`,
+  `UTest`/`E2E`/`CTS`/`Bench`, `clause` with mtest's ledgers).
 - **Core returns structured results; frontends render.** Questions go through the
   `Asker` port. Agent mode (`--agent`, `XLINGS_AGENT_MODE=1`) never waits for input:
   it fails with the exact flag that answers it.
 - **Default output is the conclusion and the next step**; `-v` adds steps; details
   and external tools' output go to logs under `<home>/logs/`.
-- **The command tree is designed** (`src/cli/spec.cpp`, `luban.cli`): a capability is
+- **The command tree is designed** (`libxlings/src/cli/spec.cpp`, `luban.climodel`): a capability is
   configuration first; a new top-level command is discussed first; plumbing starts
   with `__` and is never in help or completion; every addition updates the spec
   (with its effect and scope), its agent sheet (`docs/xlings-skills/xlings-<command>/SKILL.md`,
   what `--agent-skill-doc` prints, at most 100 lines), `docs/generated/`, and a test.
-  The parser is built from the same tree (`xlings.cli.cmdline`); a usage error exits 2.
+  The parser is built from the same tree (`luban.climodel.cmdline`, base); a usage error exits 2.
 - **"Could not read" is never "empty".** A broken file stops only what needs it and
   is named with its fix (`docs/specs/upgrade-and-compatibility.md`).
 - **A SubOS's home is user data**: only a confirmed SubOS deletion removes it
   (`subos::userdata::delete_subos`, `tools/lint_subos_remove_all.sh`); derived state
   (payloads, shims, generations, registrations) may be rebuilt by any flow.
+- **Compatibility code is marked and located**: `COMPAT(<since> -> drop in <version>)` or `-> permanent`,
+  in a `compat/` directory (`libxlings/src/compat`, `modules/<m>/src/compat`), in a namespace of the version it dates
+  from (`tools/lint_compat.sh`).
 - **The home's format moves forward** (`xlings.home.format`): readers tolerate the
   previous layout, steps bring an older home forward once, idempotently, recorded.
   The marker's integer `layout` rises only for a change an older client would undo.
@@ -83,10 +114,10 @@ the same locally (`tests/README.md`).
   once after the install through the one door, or keeps it for `self doctor --fix`. A child
   run for nobody (a repair, a JSON call) has no terminal (`platform::run_shell_unattended`,
   `platform::stream::run`).
-- **The runtime is the environment's**: a package's libc and C++ runtime are bound through
+- **The runtime is the SubOS's**: a package's libc and C++ runtime are bound through
   `<home>/abi/<family>` (`xlings.core.abi`), never rewritten per consumer; a Luban system
   carries its own in its generation. The root a hook runs in has a runtime at the standard
-  loader path -- the root's own, else the environment's (`xlings.subos.std_loader`; design
+  loader path -- the root's own, else the SubOS's (`xlings.subos.std_loader`; design
   `2026-11-21-issue-724-hook-runtime-and-carrier-errors-design.md`).
 - **The sandbox a policy compiles to is a golden** (`tests/fixtures/intent-eq`);
   regenerate with `XLINGS_INTENT_GOLDEN_WRITE=1` only on purpose.
@@ -104,19 +135,14 @@ the same locally (`tests/README.md`).
 ## Versions and releases
 
 - Releases are `YYYY.M.D.N`; **N starts at 1**, `.0` is reserved for a deliberate
-  formal release. Bump `mcpp.toml`, `src/core/config.cppm` and
-  `luban/os/service/src/service.cppm` (kVersion) together.
+  formal release. Bump `mcpp.toml`, `libxlings/mcpp.toml` and `libxlings/src/core/config.cppm` together.
 - After `release.yml` is green: push the assets to the CN mirror from a CN machine
   (`tools/mirror-latest.sh xlings`; verify with GET), then write the release into an xim-pkgindex
   checkout with `tools/bump_index.py <version> <index>` (xlings, every platform block and `latest`)
   and open the index PR. These packages have no `autoupdate`: their versions are written by the release only.
-- **Luban's CI and releases are paused** (design `2026-12-05-fix-release-2026.12.5.3-design.md` §3.6):
-  its tests, jobs and artifacts run only with the repository variable `LUBAN_CI=on`, the PR label
-  `ci:luban`, or a dispatch with `luban`. A release with Luban (`release.yml` input `luban`) also
-  mirrors `luban`, `luban-os`, `xdesk` and `luban-cursors` and runs `bump_index.py --luban` (xlings, luban,
-  luban-os, xim:xdesk; all or nothing); bump `pkgs/luban/cursors.lua` by hand when the theme changed.
-  `bin/luban` ships in every xlings archive either way.
-- Never pin a released xlings version in CI (`tests/fresh-install/` follows `latest`).
+- **Luban OS is released from its own repositories** (luban-os/luban, xdesk): an xlings archive
+  carries xlings alone (no `bin/luban`, `bin/xbus`); `bump_index.py` writes xim:xlings only.
+- Never pin a released xlings version in CI (`tests/e2e/fresh-install/` follows `latest`).
 
 ## Contributing
 
@@ -127,5 +153,11 @@ the same locally (`tests/README.md`).
 - **Privacy**: nothing in the repository identifies a person — no personal paths
   (`~/.xlings`, `/home/user` instead), names, emails or attributions
   (`tools/lint_privacy.sh`; `privacy-ok: <why>` for a line that must).
-- Skills in `.agents/skills/`: xlings-usage, xlings-contributing, xlings-build,
-  xlings-docs-writing, system-design, mcpp-style-ref.
+- **With an agent**: the rules are the same. Point it at `.agents/skills/xlings-contributing/SKILL.md` and the
+  files this one names; it runs `xlings --agent-skill-doc` for the commands, installs tools with xlings, runs the
+  lints (`for l in tools/lint_*.sh`) and the tests it touched before it pushes, and says what it did not run.
+  A prompt that starts one: *Read AGENTS.md and `.agents/skills/xlings-contributing/SKILL.md` of
+  https://github.com/openxlings/xlings, then help me submit a contribution: find the module, change it with its tests and docs, run the lints.*
+- Skills in `.agents/skills/`: xlings-usage and xlings-quickstart (using xlings), xlings-contributing and
+  xlings-build (changing it), xlings-docs-writing, system-design, mcpp-style-ref, ui-ux-pro-max (the terminal's
+  look).

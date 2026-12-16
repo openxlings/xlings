@@ -2,8 +2,8 @@
 
 **English** | [简体中文](zh/10-subos.md)
 
-A SubOS is a named environment: its own tool versions, its own home, its own
-policy. It can be no more than a PATH switch, a rootless sandbox with a private
+A SubOS is xlings' one concept of environment and isolation: a name for its own tool
+versions, its own home and its own policy. It can be no more than a PATH switch, a rootless sandbox with a private
 network, or a whole Linux root. Three things make one:
 
 | | what it is | chapter |
@@ -27,7 +27,7 @@ xlings subos remove work                       # delete it (with its home; asks 
 (`--sandbox=dev|private|locked`) or later with `subos config`. Every way in —
 `use`, `exec`, `start`, the interface — enters that sandbox. Options on one call
 (`--net none`, `--sandbox=locked`) can only tighten it. An instance that declared
-nothing behaves as a plain environment: it is a sandbox only when `--sandbox`
+nothing behaves as a plain SubOS: it is a sandbox only when `--sandbox`
 is given. One made `--from` another inherits its declaration.
 
 ## A toolchain apart from the host
@@ -49,6 +49,27 @@ xlings subos use py312 --cmd "python -V"   # one command inside
 xlings subos new py312-exp --from py312
 xlings subos new rust-env --from subos:rust-env@1.80   # from a SubOS package
 ```
+
+A SubOS may declare its tools in its own `xlings.toml`
+(`~/.xlings/subos/<name>/xlings.toml`, optional), as a project does:
+
+```toml
+[dependencies]
+python = "3.12.8"
+ninja  = "1.12.1"
+```
+
+In that SubOS, outside a project, `xlings install` with no package sets up
+what it declares, and `xlings install <package>` adds a line to it (with `--subos <name>`
+from anywhere, or `-g` from a project) and records the resolution in `xlings.lock`
+beside it. A declared version is the one that runs: `xlings use` of another is refused with
+the file named (`xvm.pinned_by_declaration`; `xlings install <package>@<version>` changes it).
+The file holds `[subos]`, `[dependencies]`, `[policy]`, `[runners]` and `[bindings]`; a table of
+the home or of a project (`[xlings]`, `[envs]`) is refused with where it goes. See the [`xlings.toml` specification](specs/xlings-toml.md).
+
+A shell entered with `subos use` says so before its prompt, and the shape says which view it has: `(py312)` for a
+SubOS that shows the host's files, `[work]` for a sandbox with a view of its own. The mark needs the shell profile
+(`xlings self init`), and it is the same with `NO_COLOR`.
 
 ## Sessions: one instance, many commands
 
@@ -143,6 +164,6 @@ xlings subos doctor            # every instance: its policy, a real entry, its p
 | `subos cp <src> <dst>` | copy in or out (one side `<name>:<path>`) |
 | `subos config / status / doctor` | policy, what is in effect, health ([11](11-sandbox-and-policy.md)) |
 | `subos log / report` | audit ([11](11-sandbox-and-policy.md)) |
-| `subos upgrade <name>` | move to the edition's newest ([Luban](luban/03-environments.md)) |
-| `subos rollback / export / boot / diff / pack` | roots ([12](12-roots-and-generations.md)) |
+| `subos upgrade <name>` | move to the edition's newest ([Luban](https://github.com/luban-os/luban/blob/main/docs/03-environments.md)) |
+| `subos diff / pack` | roots ([12](12-roots-and-generations.md)); a root's rollback, export and boot are luban's |
 | `subos list / info / remove` | list, details, delete |

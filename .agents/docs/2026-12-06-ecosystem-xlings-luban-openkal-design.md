@@ -1,5 +1,7 @@
 # 生态级设计：mcpp × openkal × xlings × Luban OS —— 职责划分、仓库拆分、通用的程序格式与运行器、openkal 格式分发
 
+> 已被 `2026-12-11-ecosystem-unified-design.md` 取代（那份文档沿用本文的正文与章号，附录 B 是对照）。
+
 - 日期：2026-12-06。状态：**设计已确认，实施未开始**（§20 的 R1 到 R10 已按建议确认；§21 是实施计划与任务依赖；
   附录 A 是多视角自我 review 及其对正文的修订；本文不含代码改动）。
 - 范围：`openxlings/xlings`、`openxlings/libxpkg`、`openxlings/xim-pkgindex`、`luban-os/*`（两个新仓库、一个子索引、
@@ -777,6 +779,7 @@ flowchart LR
 - 每个 PR 的说明里维护一张 checkpoint 表：做了什么、对应本文哪一节、与本文的偏差。偏差先改本文再改代码。
 - 只改文档的 commit 不等 CI；有代码的 checkpoint 必须在三个系统上通过才进入下一个。
 - 通用的缺口进上游的库（`mcpplibs.os`、mtest、openkal-image、mcpp），不在本仓库里垫一层。
+- 资源：本地构建与测试不超过机器的八成；磁盘不够时删除过期的临时缓存。
 - 发布后的 CN 镜像、索引 PR、main CI 的重跑按现有的发布流程。
 
 ## 附录 A：多视角自我 review（2026-12-06）

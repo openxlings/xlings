@@ -37,6 +37,11 @@ xlings subos exec --agent-skill-doc
 与范围（`home`、`subos`、`host`）。用法错误给出最相近的命令或选项和该读的帮助，退出 2；别的包管理器的动词
 （`uninstall`、`add`、`upgrade`）得到 xlings 对应的命令，但不会被执行。
 
+每条提示都有稳定的码，码与它的出路列在[提示码](../generated/diagnostic-codes.md)里
+（`xlings --diagnostic-codes-json`）。agent 模式下第一行以码开头；每条出路的命令可以原样运行。
+`XLINGS_TRACE=diag` 把每条提示的整条记录（码、事实、出路）作为一行 JSON 写到 stderr，接口里它是
+`diagnostic` 事件。
+
 ## 退出码
 
 | status | meaning |

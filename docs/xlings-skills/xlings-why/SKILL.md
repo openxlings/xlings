@@ -13,10 +13,12 @@ dependency, the version chosen, and the constraint that chose it.
 ```
 xlings why mytool
 xlings why mytool openssl
+xlings why mytool --json   # the record resolutions
 ```
 
 ## Reads, writes, network
 
+- `--json`: stdout is the command's record, one JSON document (warnings and errors on stderr).
 - Reads the scope's records. Changes nothing, no network.
 
 ## Related

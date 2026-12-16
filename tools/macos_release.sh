@@ -19,7 +19,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-VERSION=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/src/core/config.cppm" | head -1)
+VERSION=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/libxlings/src/core/config.cppm" | head -1)
 [[ -z "$VERSION" ]] && VERSION="0.2.0"
 
 ARCH="arm64"
@@ -27,8 +27,10 @@ PKG_NAME="xlings-${VERSION}-macosx-${ARCH}"
 OUT_DIR="$PROJECT_DIR/build/$PKG_NAME"
 
 TEST_DATA=""
+OKB_IMAGE_DIR=""
 cleanup() {
   [[ -n "$TEST_DATA" && -d "$TEST_DATA" ]] && rm -rf "$TEST_DATA"
+  [[ -n "$OKB_IMAGE_DIR" && -d "$OKB_IMAGE_DIR" ]] && rm -rf "$OKB_IMAGE_DIR"
 }
 trap cleanup EXIT
 
@@ -43,6 +45,12 @@ info "Building C++ binary..."
 MCPP_BIN="${MCPP_BIN:-mcpp}"
 command -v "$MCPP_BIN" >/dev/null 2>&1 || fail "mcpp not found; run xlings install first"
 
+# The prebuilt ok image a lane shares lies under target/; keep it across the clean build.
+if [[ -n "${XLINGS_SINGLE_FILE_IMAGE:-}" && -f "${XLINGS_SINGLE_FILE_IMAGE}" && "${XLINGS_SINGLE_FILE_IMAGE}" == "$PROJECT_DIR/target/"* ]]; then
+  OKB_IMAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/xlings-okb-image.XXXXXX")"
+  cp "$XLINGS_SINGLE_FILE_IMAGE" "$OKB_IMAGE_DIR/xlings.oke"
+  export XLINGS_SINGLE_FILE_IMAGE="$OKB_IMAGE_DIR/xlings.oke"
+fi
 rm -rf "$PROJECT_DIR/target"
 # --profile dist: -O3 + link-time strip. mcpp's default profile is dev
 # (-O0 -g) -- that default is what shipped 127 MB release binaries; the
@@ -67,21 +75,6 @@ fi
 # same job.
 BIN_SRC="$(find "$PROJECT_DIR/target" -path '*/bin/xlings' -type f -perm -111 -exec ls -t {} + | head -1)"
 [[ -f "$BIN_SRC" ]] || fail "C++ binary not found at $BIN_SRC"
-
-# luban (Luban design §A1.1): the Luban OS tool, its own package (it links
-# luban and modules/, nothing of the frontend). Here it manages Luban
-# environments on this Mac; stage-0 (luban-init) is a Linux machine's.
-LUBAN_ARGS=(build -p luban-tool --profile dist)
-if [[ -n "${MCPP_TARGET:-}" ]]; then LUBAN_ARGS+=(--target "$MCPP_TARGET"); fi
-"$MCPP_BIN" "${LUBAN_ARGS[@]}" 2>&1 || fail "mcpp build -p luban-tool failed"
-LUBAN_SRC="$(find "$PROJECT_DIR/target" -path '*/bin/luban-tool/luban' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$LUBAN_SRC" ]] || fail "luban not found"
-# xbus (design 2026-10-22 §8): what is on a bus, seen and used, beside luban.
-XBUS_ARGS=(build -p xbus-tool --profile dist)
-if [[ -n "${MCPP_TARGET:-}" ]]; then XBUS_ARGS+=(--target "$MCPP_TARGET"); fi
-"$MCPP_BIN" "${XBUS_ARGS[@]}" 2>&1 || fail "mcpp build -p xbus-tool failed"
-XBUS_SRC="$(find "$PROJECT_DIR/target" -path '*/bin/xbus-tool/xbus' -type f -perm -111 -exec ls -t {} + | head -1)"
-[[ -f "$XBUS_SRC" ]] || fail "xbus not found"
 
 info "Verifying no LLVM toolchain dependency..."
 if otool -L "$BIN_SRC" | grep -q "llvm"; then
@@ -149,14 +142,7 @@ rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/bin"
 
 cp "$BIN_SRC"          "$OUT_DIR/bin/xlings"
-cp "$LUBAN_SRC"        "$OUT_DIR/bin/luban"
-cp "$XBUS_SRC"         "$OUT_DIR/bin/xbus"
 chmod +x "$OUT_DIR/bin/"*
-# luban runs the Luban host machine (Virtualization.framework): signed, ad
-# hoc, with that framework's entitlement (part 4 §6.6). An ad-hoc signature
-# is what a downloaded binary without quarantine runs with.
-codesign --force --sign - --entitlements "$PROJECT_DIR/luban/host/luban/luban.entitlements" "$OUT_DIR/bin/luban" \
-  || fail "codesign bin/luban with the virtualization entitlement failed"
 
 # .xlings.json — release packages default to GLOBAL. Users can switch mirror
 # locally after install, and CI also keeps GLOBAL for github.com endpoints.
@@ -192,7 +178,7 @@ info "Package assembled: $OUT_DIR"
 # ── 4. Verification ─────────────────────────────────────────────
 info "=== Verification ==="
 
-for f in bin/xlings bin/luban; do
+for f in bin/xlings; do
   [[ -x "$OUT_DIR/$f" ]] || fail "$f is missing or not executable"
 done
 info "OK: all binaries present and executable"
@@ -200,11 +186,6 @@ info "OK: all binaries present and executable"
 OTOOL_OUT="$(otool -L "$OUT_DIR/bin/xlings")"
 echo "$OTOOL_OUT" | grep -q "llvm" && fail "packaged bin/xlings still links against LLVM runtime dylibs"
 info "OK: packaged bin/xlings has no LLVM runtime dependency"
-otool -L "$OUT_DIR/bin/luban" | grep -q "llvm" && fail "packaged bin/luban links against LLVM runtime dylibs"
-"$OUT_DIR/bin/luban" --version | grep -q "^luban $VERSION" || fail "bin/luban does not report $VERSION"
-codesign -d --entitlements - "$OUT_DIR/bin/luban" 2>&1 | grep -q "com.apple.security.virtualization" \
-  || fail "bin/luban is not signed with the virtualization entitlement"
-info "OK: bin/luban carries the virtualization entitlement"
 
 [[ -f "$OUT_DIR/.xlings.json" ]] || fail ".xlings.json missing"
 info "OK: .xlings.json present"
@@ -230,7 +211,7 @@ info "OK: xlings config prints correct paths"
 # Shipped example themes, copied as DATA.
 #
 # They used to be C++ raw string literals in
-# `src/core/xself/theme_resources.cppm`, written to disk by `self init` during
+# `libxlings/src/core/xself/theme_resources.cppm`, written to disk by `self init` during
 # packaging and read back at runtime -- a round trip through source code for
 # content that is a config file at both ends. `default` stays compiled in
 # (theme::builtin_default), because "the config directory is empty" must still
@@ -308,8 +289,7 @@ else
   fi
 fi
 
-cleanup
-trap - EXIT
+[[ -n "$TEST_DATA" && -d "$TEST_DATA" ]] && rm -rf "$TEST_DATA"
 
 # ── 4g. No index cache: it records this machine's absolute paths ─
 #
@@ -323,6 +303,61 @@ if [[ -n "$(find "$OUT_DIR" -name .xlings-index-cache.json -print -quit)" ]]; th
   fail "an index cache is still in the package"
 fi
 info "OK: no index cache in the package"
+
+
+# ── 4h. Single-file entry: the carried image, snapshot and entry ──
+#
+# The archive's `bin/xlings` is the native entry with this architecture's ok image, the initial
+# home files and the contentless entry in its carried section (design 2026-12-14 E9, N3). It
+# bootstraps a cold home on first run and needs no external runner.
+info "Building single-file entry (carried ok image, snapshot and entry)..."
+python3 "$PROJECT_DIR/tools/ci/build_single_file.py" \
+  --project-dir "$PROJECT_DIR" \
+  --template "$OUT_DIR" \
+  --out "$OUT_DIR/bin/xlings" \
+  --arch "$ARCH" \
+  --target "${MCPP_TARGET:-}" \
+  --version "$VERSION" || fail "single-file build failed"
+[[ -x "$OUT_DIR/bin/xlings" ]] || fail "single-file entry missing after build"
+if command -v file &>/dev/null; then
+  FINAL_FILE="$(file "$OUT_DIR/bin/xlings")"
+  echo "$FINAL_FILE" | grep -Eqi "not stripped|with debug_info" \
+    && fail "single-file entry is not stripped: $FINAL_FILE"
+  FINAL_SIZE="$(wc -c < "$OUT_DIR/bin/xlings")"
+  (( FINAL_SIZE < 90 * 1024 * 1024 )) || fail "single-file entry is ${FINAL_SIZE} bytes (> 90 MB)"
+fi
+info "OK: single-file entry built (carried image + snapshot + contentless entry)"
+
+if [[ "$(basename "$OUT_DIR/bin/xlings")" == "xlings" && -z "${SKIP_RUN_VERIFY:-}" ]]; then
+  info "Verify: single-file first run on a cold home..."
+  SF_WORK="$PROJECT_DIR/build/.single_file_verify_$$"
+  SF_HOME="$SF_WORK/home/.xlings"
+  rm -rf "$SF_WORK"
+  mkdir -p "$SF_WORK/home"
+  SF_ARCH="$ARCH"
+  [[ "$SF_ARCH" == "arm64" ]] && SF_ARCH=aarch64
+  mkdir -p "$SF_WORK/bin"
+  cp "$OUT_DIR/bin/xlings" "$SF_WORK/bin/xlings"
+  chmod +x "$SF_WORK/bin/xlings"
+  set +e
+  SF_OUT="$(env -u XLINGS_HOME -u XLINGS_DATA -u XLINGS_SUBOS -u XLINGS_ACTIVE_SUBOS HOME="$SF_WORK/home" "$SF_WORK/bin/xlings" --version 2>&1)"
+  SF_RC=$?
+  set -e
+  if [[ $SF_RC -ne 0 ]]; then
+    echo "$SF_OUT"
+    rm -rf "$SF_WORK"
+    fail "single-file first run failed"
+  fi
+  grep -q "^xlings $VERSION" <<<"$SF_OUT" || { echo "$SF_OUT"; rm -rf "$SF_WORK"; fail "single-file first run answered differently"; }
+  [[ ! -e "$SF_HOME/.xlings-bootstrap" ]] || { rm -rf "$SF_WORK"; fail "single-file staging directory left behind"; }
+  [[ -f "$SF_HOME/data/xpkgs/xim-x-xlings/$VERSION/lib/$SF_ARCH/xlings.oke" ]] \
+    || { rm -rf "$SF_WORK"; fail "single-file first run did not install the carried image in the default home"; }
+  env -u XLINGS_HOME -u XLINGS_DATA -u XLINGS_SUBOS -u XLINGS_ACTIVE_SUBOS HOME="$SF_WORK/home" \
+    "$SF_HOME/bin/xlings" self doctor >/dev/null 2>&1 \
+    || { rm -rf "$SF_WORK"; fail "single-file home failed self doctor"; }
+  rm -rf "$SF_WORK"
+  info "OK: single-file first run bootstrapped a cold default home"
+fi
 
 # ── 5. Create archive ───────────────────────────────────────────
 info ""

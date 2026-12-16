@@ -143,7 +143,12 @@ trap cleanup EXIT
 # Each resolver echoes a single line "<version>|<download_url>|<probe_seconds>"
 # on success, or returns non-zero on failure.
 
-ASSET_NAME() { echo "xlings-$1-${PLATFORM}-${ARCH_TYPE}.tar.gz"; }
+# The universal bundle is the asset new releases publish (design 2026-12-16 D131-D142). Releases
+# before the bundle carry only the platform single-file archive; a pinned old version (CI's
+# bootstrap) or an explicit historical version still installs from that archive when the bundle
+# asset is absent. The newest version always resolves to the bundle.
+ASSET_NAME() { echo "xlings-$1-bundle.tar.gz"; }
+LEGACY_ASSET_NAME() { echo "xlings-$1-${PLATFORM}-${ARCH_TYPE}.tar.gz"; }
 
 # GitHub: discover the tag via the /releases/latest redirect (no API token, no
 # rate limit). The same request doubles as the latency probe. Honors
@@ -168,8 +173,8 @@ resolve_github() {
     fi
     [[ -n "$version_num" ]] || return 1
 
-    local url="${web_base}/${GITHUB_REPO}/releases/download/${tag}/$(ASSET_NAME "$version_num")"
-    echo "${version_num}|${url}|${probe}"
+    local base_url="${web_base}/${GITHUB_REPO}/releases/download/${tag}"
+    echo "${version_num}|${base_url}|${probe}"
 }
 
 # GitCode: read release metadata from the v5 API (also the latency probe), then
@@ -200,16 +205,19 @@ resolve_gitcode() {
     fi
     [[ -n "$version_num" ]] || return 1
 
-    # Escape dots so the asset filename is matched literally inside the JSON blob.
-    local asset_re
-    asset_re=$(ASSET_NAME "$version_num" | sed 's/\./\\./g')
-    local asset_url
-    asset_url=$(grep -oE "\"browser_download_url\"[[:space:]]*:[[:space:]]*\"[^\"]*${asset_re}\"" "$meta_file" \
-        | head -1 | grep -oE "https?://[^\"]*${asset_re}")
+    # Escape dots so the asset filename is matched literally inside the JSON blob. Either the
+    # bundle or the legacy platform archive identifies the release directory.
+    local candidate asset_re asset_url=""
+    for candidate in "$(ASSET_NAME "$version_num")" "$(LEGACY_ASSET_NAME "$version_num")"; do
+        asset_re=$(printf '%s' "$candidate" | sed 's/\./\\./g')
+        asset_url=$(grep -oE "\"browser_download_url\"[[:space:]]*:[[:space:]]*\"[^\"]*${asset_re}\"" "$meta_file" \
+            | head -1 | grep -oE "https?://[^\"]*${asset_re}" || true)
+        [[ -n "$asset_url" ]] && break
+    done
     [[ -n "$asset_url" ]] || return 1
 
     asset_url="${asset_url/https:\/\/api.gitcode.com\//https://gitcode.com/}"
-    echo "${version_num}|${asset_url}|${probe}"
+    echo "${version_num}|${asset_url%/*}|${probe}"
 }
 
 # Probe a source and append it to the candidate arrays.
@@ -240,7 +248,7 @@ resolve_direct() {
     [[ -n "$XLINGS_BASE_URL" && -n "$XLINGS_VERSION" ]] || return 1
     local version_num="${XLINGS_VERSION#v}"
     local base="${XLINGS_BASE_URL%/}"
-    echo "${version_num}|${base}/$(ASSET_NAME "$version_num")|0.000"
+    echo "${version_num}|${base}|0.000"
 }
 
 if [[ -n "$XLINGS_VERSION" ]]; then
@@ -310,30 +318,53 @@ verify_sidecar() {
 TARBALL=""
 SELECTED_SRC=""
 download_ok=0
+curl_ui=(--progress-bar)
+curl_err_file=""
+[[ -t 1 && -z "${NO_COLOR:-}" ]] || { curl_ui=(-sS); curl_err_file=1; }
 for i in $SORTED_IDX; do
     src="${CAND_SRC[$i]}"
-    url="${CAND_URL[$i]}"
+    base="${CAND_URL[$i]}"
     ver="${CAND_VER[$i]}"
-    TARBALL=$(ASSET_NAME "$ver")
 
     log_info "Source:       ${CYAN}${src}${RESET} (v${ver}, ${CAND_PROBE[$i]}s)"
-    log_info "Package:      ${CYAN}${TARBALL}${RESET}"
-    log_info "Download URL: ${CYAN}${url}${RESET}"
-    log_info "Downloading..."
-
-    curl_ui=(--progress-bar)
-    [[ -t 1 && -z "${NO_COLOR:-}" ]] || curl_ui=(-sS)
-    if curl $CURL_DL_OPTS -fSL "${curl_ui[@]}" -o "${WORK_DIR}/${TARBALL}" "$url" \
-        && curl $CURL_DL_OPTS -fsSL -o "${WORK_DIR}/${TARBALL}.sha256" "${url}.sha256" \
-        && is_gzip "${WORK_DIR}/${TARBALL}" \
-        && verify_sidecar "${WORK_DIR}/${TARBALL}" "${WORK_DIR}/${TARBALL}.sha256"; then
-        download_ok=1
-        SELECTED_SRC="$src"
+    bundle_name="$(ASSET_NAME "$ver")"
+    for name in "${bundle_name}" "$(LEGACY_ASSET_NAME "$ver")"; do
+        url="${base}/${name}"
+        log_info "Package:      ${CYAN}${name}${RESET}"
+        log_info "Download URL: ${CYAN}${url}${RESET}"
+        log_info "Downloading..."
+        errfile="${WORK_DIR}/${name}.curl"
+        if [[ -n "$curl_err_file" ]]; then
+            code=$(curl $CURL_DL_OPTS -fSL "${curl_ui[@]}" -o "${WORK_DIR}/${name}" -w '%{http_code}' "$url" 2>"$errfile") || true
+        else
+            code=$(curl $CURL_DL_OPTS -fSL "${curl_ui[@]}" -o "${WORK_DIR}/${name}" -w '%{http_code}' "$url") || true
+        fi
+        if [[ "$code" != "200" && "$code" != "404" && -s "$errfile" ]]; then
+            cat "$errfile" >&2
+        fi
+        rm -f "$errfile"
+        # Only a missing bundle asset falls back to the transition platform archive: a network
+        # error, a bad sidecar or a checksum mismatch must stop this source, not install another
+        # asset under the same name.
+        if [[ "$code" == "404" && "$name" == "$bundle_name" ]]; then
+            rm -f "${WORK_DIR}/${name}"
+            log_info "bundle asset absent; trying the platform archive"
+            continue
+        fi
+        if [[ "$code" == "200" ]] \
+            && curl $CURL_DL_OPTS -fsSL -o "${WORK_DIR}/${name}.sha256" "${url}.sha256" \
+            && is_gzip "${WORK_DIR}/${name}" \
+            && verify_sidecar "${WORK_DIR}/${name}" "${WORK_DIR}/${name}.sha256"; then
+            TARBALL="$name"
+            SELECTED_SRC="$src"
+            download_ok=1
+            break 2
+        fi
+        rm -f "${WORK_DIR}/${name}" "${WORK_DIR}/${name}.sha256"
         break
-    fi
+    done
 
     log_warn "${src} download failed; trying next source..."
-    rm -f "${WORK_DIR}/${TARBALL}" "${WORK_DIR}/${TARBALL}.sha256"
 done
 
 if [[ $download_ok -ne 1 ]]; then

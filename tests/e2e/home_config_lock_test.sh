@@ -50,11 +50,16 @@ HOME_DIR="$RUNTIME_DIR/home"
 CONFIG="$HOME_DIR/.xlings.json"
 LOCKFILE="$HOME_DIR/.xlings.lock"
 
+LOCK_PID=""
 cleanup() {
-  # Release the holder before removing the tree: an flock'd descriptor left
-  # open would keep the file alive on some platforms and turn cleanup into a
-  # failure that says nothing about what was tested.
-  exec 9>&- 2>/dev/null || true
+  # Release the holder before removing the tree: a held lock would keep the
+  # file alive on some platforms and turn cleanup into a failure that says
+  # nothing about what was tested.
+  if [[ -n "${LOCK_PID:-}" ]]; then
+    kill "$LOCK_PID" 2>/dev/null || true
+    wait "$LOCK_PID" 2>/dev/null || true
+    LOCK_PID=""
+  fi
   rm -rf "$RUNTIME_DIR"
 }
 trap cleanup EXIT
@@ -77,8 +82,9 @@ XLINGS_BIN="$(find_xlings_bin)"
 # interactive users. Pinning it also means the next change to the default
 # cannot silently make CI 38 minutes slower.
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
-      XLINGS_HOME="$HOME_DIR" XLINGS_LOCK_TIMEOUT=2 "$XLINGS_BIN" "$@" )
+      XLINGS_HOME="$HOME_DIR" XLINGS_LOCK_TIMEOUT=2 "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 json_get() {  # json_get <jq-ish path expr in python>
@@ -106,14 +112,39 @@ mkdir -p "$HOME_DIR/subos/default" "$HOME_DIR/subos/doomed"
 
 BEFORE="$(cat "$CONFIG")"
 
-# ---------------------------------------------------------------- 1..4
-# Hold the lock as an unrelated process would. flock(1) keeps it for as long
-# as fd 9 is open in this shell.
-exec 9>"$LOCKFILE"
-if ! flock -n 9; then
+# Hold the lock as an unrelated process would. A native build takes a BSD
+# flock; an image takes an OFD record lock. The holder takes both, so either
+# implementation sees the same held lock.
+hold_lock() {
+  local ready="$RUNTIME_DIR/lock-ready"
+  rm -f "$ready"
+  python3 - "$LOCKFILE" "$ready" <<'PY' &
+import fcntl, os, sys, time
+f = open(sys.argv[1], "a+")
+fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+open(sys.argv[2], "w").write(str(os.getpid()))
+while True:
+    time.sleep(3600)
+PY
+  LOCK_PID=$!
+  for _ in $(seq 1 100); do
+    [[ -s "$ready" ]] && return 0
+    sleep 0.05
+  done
   echo "FAIL: could not take the lock the test needs to hold"
   exit 1
-fi
+}
+release_lock() {
+  if [[ -n "${LOCK_PID:-}" ]]; then
+    kill "$LOCK_PID" 2>/dev/null || true
+    wait "$LOCK_PID" 2>/dev/null || true
+    LOCK_PID=""
+  fi
+}
+
+# ---------------------------------------------------------------- 1..4
+hold_lock
 echo "holding $LOCKFILE"
 
 expect_refused() {
@@ -145,7 +176,7 @@ expect_refused "subos rm"     subos rm doomed -y
 expect_refused "config"       config --lang en
 
 # ---------------------------------------------------------------- 5
-exec 9>&-
+release_lock
 echo "--- 5: the same commands succeed once the lock is free"
 
 RUN subos new probe        >/dev/null
@@ -226,11 +257,7 @@ p.write_text(json.dumps(d, indent=2))
 PY
 BEFORE6="$(cat "$CONFIG")"
 
-exec 9>"$LOCKFILE"
-if ! flock -n 9; then
-  echo "FAIL: could not take the lock scenario 6 needs to hold"
-  exit 1
-fi
+hold_lock
 echo "holding $LOCKFILE"
 
 # Portable millisecond timer (bash 5 EPOCHREALTIME; falls back to whole
@@ -251,7 +278,7 @@ out6="$(run_pty list)" || rc6=$?
 end_ms=$(_ms)
 elapsed_ms=$((end_ms - start_ms))
 
-exec 9>&-
+release_lock
 
 # 0 or 1, not a crash: this file's HOME_DIR is a hand-crafted config with
 # no package index ever set up (it exists only to exercise subos/config

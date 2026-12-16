@@ -24,14 +24,15 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.10 | 2026.10.16.1 | added: `--version` is the handshake (§3.1); `payload_status` and `sync_index` (§7.4); `install_targets` entries carry `complete` and `origin` (§6.3.1) |
 | 1.11 | 2026.10.17.1 | `complete` means integrity only; added beside it: `installed_revision`, `floor`, `usable`, `current` (feature `payload_currency`, §6.3.1, §7.4); the `scope_repaired` data event (§6.3.1); `system_status`'s `binding_state` data event (feature `binding_state`, §7.5) |
 | 1.12 | 2026.10.18.1 | added: `search_packages`' `category` argument, and `namespace`, `index`, `categories` on its `packages` entries; `package_info`'s `package` object and `platform` argument (whose build is described); an index's reserved namespaces kept to it (feature `reserved_namespaces`); `subos_command` `new --dry-run`'s `subos_plan` data event (feature `subos_plan`) |
-| 1.13 | 2026.10.19.1 | added: read-only `network_endpoints` and bounded `probe_url`; features `network_diagnostics` / `read_only_queries`; shortening connect/read budgets via environment (feature `download_socket_budgets`) |
+| 1.13 | 2026.10.19.1 | added: read-only `network_endpoints` and bounded `probe_url`; features `network_diagnostics` / `read_only_queries`; shortening connect/read budgets via SubOS (feature `download_socket_budgets`) |
 | 1.14 | 2026.10.19.2 | added: `package_info` and `search_packages` carry a package's `extensions`, `status` and `archs` (feature `package_extensions`, §7.6); `subos new --from` using a version only installed says so (feature `installed_only`, §7.7); a command routed into a prefix domain answers in events (feature `domain_relayed`, §10.1) |
 | 1.15 | 2026.10.20.1 | added: inside a Luban system a user's xlings is a view of the system's store (feature `user_views`); what needs the administrator with nobody to ask fails with `E_NEEDS_ROOT`, its hint the exact `sudo` command (feature `needs_root`, §8); `list` rows of what the system provides carry the status `system` |
 | 1.16 | 2026.10.21.3 | added: `subos_env`, the variables a SubOS declares for the programs run in it, resolved (feature `subos_env`): what Luban starts a machine's GL qemu with |
 | 1.17 | 2026.10.22.1 | added: `install_packages` takes `subos`: a Luban system's packages installed where it lives, with events and cancellation (feature `install_into_subos`) |
 | 1.18 | 2026.10.23.2 | added: `package_info`'s `package` carries `versions`, the platform's concrete versions newest first (feature `package_versions`, §7.6); `subos __domain-check <home>` (plumbing) tries whether this host builds a private domain at `<home>`, as making a system there starts: exit 0 or an error saying why (feature `domain_check`) |
 | 1.19 | 2026.11.23.1 | added: `self clean` keeps every payload a root under `<home>/data/roots/<owner>/` holds, and removes the dangling ones ([store roots](store-roots.md)); a program that registers roots requires this feature before it asks for a collection (feature `store_roots`) |
-| 1.20 | (next) | added: a node a gate refuses (a recipe of a newer `spec`, a target with no artifact) is an `error` with `E_UNSUPPORTED`, `refused` in `install_targets` and `install_summary`, and fails the command (feature `step_outcomes`); `install_summary.findings` and the `install_notices` data event, what the packages' hooks said (feature `hook_notices`); `update_available` after `update_packages`' sync (feature `update_available`); `E_FOREIGN_MACHINE`, a payload of another machine (rule M; feature `machine_rule`); a plan refused for nodes with no artifact for this machine is one `E_UNSUPPORTED` per request and the `install_unsupported` data event (was one `E_INVALID_INPUT` per node); a package installed by an alias (`node@lts`) is updated along it, and `update_plan` carries the `alias`; the command line's remove, local-recipe and doctor verbs as `remove_package`'s `force`/`all`/`subos` and the `local_recipes` and `self_doctor` capabilities (#593) |
+| 1.20 | 2026.12.5.1 | added: a node a gate refuses (a recipe of a newer `spec`, a target with no artifact) is an `error` with `E_UNSUPPORTED`, `refused` in `install_targets` and `install_summary`, and fails the command (feature `step_outcomes`); `install_summary.findings` and the `install_notices` data event, what the packages' hooks said (feature `hook_notices`); `update_available` after `update_packages`' sync (feature `update_available`); `E_FOREIGN_MACHINE`, a payload of another machine (rule M; feature `machine_rule`); a plan refused for nodes with no artifact for this machine is one `E_UNSUPPORTED` per request and the `install_unsupported` data event (was one `E_INVALID_INPUT` per node); a package installed by an alias (`node@lts`) is updated along it, and `update_plan` carries the `alias`; the command line's remove, local-recipe and doctor verbs as `remove_package`'s `force`/`all`/`subos` and the `local_recipes` and `self_doctor` capabilities (#593); the `diagnostic` data event: every note, warning and refusal a capability says, as its whole record (feature `diagnostics`, §6.3.3) |
+| 1.21 | (next) | added: the handshake's `provides` and `needs` in opencaps' words (§3.1; `xlings-interface=2`, `presenter=1`), which a client compares instead of `protocol_version`; every read capability declares the records it emits as `x-records` in its `outputSchema`, and `reads` in the listing (§7); the records `installed_packages` (`list_packages`, which takes `all`), `package_info` (`package_info`), `installed_versions` (`list_installed_versions`), `resolutions` (`why`), `home_config` (`self config`) and `profile_generations` (`profile list`) (feature `capability_records`); `scope_change` after every write of a scope, whose exit code it decides; `scope_envs` (a scope's variables, read, and set or unset for a home SubOS) and `source` (`user` / `package`) on each of `subos_env`'s variables (design 2026-12-11 §5.7) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -77,6 +78,7 @@ xlings (1.10+):
 | `version` | the xlings version (1.10+) |
 | `capabilities` | every capability's name (1.10+) |
 | `home_layouts` | the home layouts this client reads and writes (1.10+) |
+| `provides`, `needs` | (1.21+) the capabilities this xlings provides and needs, in opencaps' text forms (registry: openlifa/opencaps SPEC.md §5); a client checks its needs against `provides`, and an unmet need names the side that is behind |
 | `features` | behaviour a client may rely on that is not a capability (1.10+): `index_dir` and `index_store` (the `index_repos` fields), `upstreams`, `payload_status`, `sync_index`, `install_targets_complete`; 1.11+: `payload_currency`, `binding_state`; 1.12+: `reserved_namespaces`, `subos_plan`; 1.13+: `network_diagnostics`, `download_socket_budgets` |
 
 ### 3.2 The capabilities
@@ -342,6 +344,19 @@ installed.
 | failed | integer | nodes that failed |
 | refused | integer | (1.20) nodes a gate refused; nothing was changed for them |
 | findings | integer | (1.20) what the checks found about the installed payloads (the closure rules, `arch-unstated`, `hook-call-failed`); each is in `<home>/logs/findings.ndjson` |
+| scope_phrase | string | (1.21) where the packages landed, when that says something (`project app`, `home SubOS work`); absent in the home's own default SubOS |
+| declaration_follows | boolean | (1.21) the command also declares them: a `declaration` data event follows |
+
+**`declaration`** (1.21): what `install`, `remove` and `update` did to the SubOS's `xlings.toml`
+and `xlings.lock`, once at the end of the command; absent with `--no-declare` (`declared` and `lock` are
+`null`). `scope` is the SubOS (`{kind: "project" | "subos", name, label}`); `declared` is the entries the command wrote
+(`{file, key, value, change: "add" | "set" | "remove" | "none", before?}`), empty when the packages were
+already declared; `lock` is `{file, added, removed, changed}` when the lock changed. A client shows
+these instead of reading the files.
+
+```json
+{"kind":"data","dataKind":"declaration","payload":{"scope":{"kind":"project","name":"app","label":"project app"},"declared":[{"file":"xlings.toml","key":"gcc","value":"16.1.0","change":"add"}],"lock":{"file":"xlings.lock","added":3,"removed":0,"changed":0}}}
+```
 
 **`install_notices`** (1.20): what the packages' hooks said to the user
 (`log.warn`, `log.error`), by package, in the order the nodes finished; the
@@ -446,7 +461,7 @@ have reported start and end.
 
 The rate is limited: at most one event per `stream` every 100 ms, nothing
 repeated while the state is unchanged, and the last event (every task
-`finished`) is always sent. An index fetched as an artefact sends a `finished`
+`finished`) is always sent, once: a client may close the stream on it. An index fetched as an artefact sends a `finished`
 event when the fetch completes, whether or not the size was known during it.
 
 | Field | Type | Meaning |
@@ -461,6 +476,25 @@ event when the fetch completes, whether or not the size was known during it.
 | elapsedSec | number | seconds since this refresh / install began |
 | sizesReady | boolean | whether totals are known (not before the server's response headers) |
 | prevLines | number | deprecated (always 0 since 1.3, removed in 2.0). In 1.2 it was the previous frame's line count — renderer state; 1.3 clients ignore it |
+
+#### 6.3.3 `diagnostic` (feature `diagnostics`)
+
+Every note, warning and refusal a capability says reaches the client as the object it is, not only
+as a `log` line: one shape for xlings and Luban (`luban.diag`).
+
+```json
+{"kind":"data","dataKind":"diagnostic","payload":{"level":"error","code":"xvm.pinned_version_missing","summary":"the declared version of llvm is not installed","source":"project xlings.toml, [deps] llvm","facts":[{"label":"declared","value":"22.1.8"}],"actions":[{"label":"install it","command":"xlings install"}],"nothingChanged":true}}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| level | string | `note` / `warn` / `error` |
+| code | string | stable, searchable: what the client branches on |
+| summary | string | one line: what happened |
+| source | string | where the constraint came from (absent when not known) |
+| facts | array | `{label, value}`: what the judgement rests on |
+| actions | array | `{label, command}`: each way out, its command runnable as written |
+| nothingChanged | bool | the stored state was left as it was |
 
 ### 6.4 `prompt`
 
@@ -555,9 +589,10 @@ Sent after 5 s of silence: the process is alive.
 | `subos_exec` | run one command in a SubOS from outside it, as argv (§10) | yes |
 | `subos_start` | start a SubOS session without a terminal, for a series of `subos_exec` calls (`ttl` ends it after that long idle) | no |
 | `subos_stop` | end a SubOS's running session; succeeds when none is running | no |
-| `subos_env` | the variables a SubOS declares for the programs run in it (its packages' environment: GL driver and EGL vendor paths), resolved as `subos use` applies them: a `subos_env` data event, `{name, vars: [{var, op, value}]}`; `name` omitted is the active SubOS (1.16) | no |
+| `subos_env` | the variables a SubOS declares for the programs run in it (its packages' SubOS: GL driver and EGL vendor paths), resolved as `subos use` applies them: a `subos_env` data event, `{name, vars: [{var, op, value}]}`; `name` omitted is the active SubOS (1.16) | no |
+| `scope_envs` | (1.21+) a scope's variables, a person's and its packages', each with its `source`; `set` (NAME: value or {prepend: value}) and `unset` (names) write a home SubOS's first: a `scope_envs` data event, `{scope, envs: [{var, op, value, source}]}`. A project's are its xlings.toml's `[envs]`, taken by `xlings install` | no |
 | `subos_events` | a SubOS's audit events (sessions, commands, permission decisions), recorded outside its sandbox; variable values are never recorded, only names | no |
-| `env` | the current environment | no |
+| `env` | the current SubOS | no |
 | `list_repos` | list index repositories | no |
 | `list_index_versions` | published index snapshots and the one in use | no |
 | `add_repo` | add or update an index repository | yes |
@@ -569,6 +604,30 @@ Sent after 5 s of silence: the process is alive.
 
 Each capability's `inputSchema` / `outputSchema` comes from
 `xlings interface --list`; its `required` is enforced since 2026.9.20.1 (§3.3.1).
+
+**Records** (1.21+). A capability's `outputSchema` declares, as `x-records`, the kinds of the
+data events it emits that are its answer; `reads` in the listing marks a capability that changes
+nothing. Every read capability declares at least one record and emits each of them, run on any
+home: an empty answer is a record with nothing in it, never silence. The rendering events
+(`styled_list`, `table`, `info_panel`, `tip`, `help`) are not records and are not a contract: a
+frontend renders them from the same facts. A read command of the command line prints its records
+with `--json` (one JSON document on stdout: the record itself when it has one kind, else an object
+by kind); warnings and errors go to stderr.
+
+| Record | Emitted by | Payload |
+|---|---|---|
+| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, programs, subos, active?, degraded?, declared?, system?}`; `active` only for a package with programs |
+| `package_info` | `package_info`, `xlings info` | the package: `package`, `namespace`, `name`, `version`, `index`, `description`, `type`, `categories`, `keywords`, `archs`, `status`, `versions`, `extensions` |
+| `installed_versions` | `list_installed_versions` | `target`, `subos`, `versions`: `{version, active, path?, system?}` |
+| `resolutions` | `xlings why` | `target`, `resolutions`: `{package, deps}`, each dep as its resolution record wrote it |
+| `home_config` | `xlings self config` | the settings by key: `home`, `data`, `subos_dir`, `active_subos`, `bin`, `mirror`, `lang`, `effective_lang`, `ui_mode`, `theme`, `interactive`, `archives`, `index_repos`; in a project `project_data` and `project_index_repos` |
+| `profile_generations` | `xlings profile list` | `subos`, `current`, `generations`: `{number, created, reason, packages}` |
+| `scope_change` | every write of a scope: `install_packages`, `use_version`, `remove_package`, `xlings install`, `use`, `remove` | `scope`, `targets`: `{package, version, store?: "present" \| "absent", registered?: "yes" \| "no", active?: {<program>: {to, in_effect}}}`, `satisfied`; the command's exit code is `satisfied` (design 2026-12-11 §5.6, F3, F5) |
+
+A read command whose answer is a sequence of journal entries (`subos log`, `subos ps`,
+`subos requests`, `self log`) prints one JSON object per line with `--json`, each entry a record;
+`subos exec --json` is not a read and writes its result to stderr, since its stdout is the
+program's.
 
 ### 7.4 `payload_status` and `sync_index` (1.10+)
 
@@ -851,7 +910,7 @@ identify the cause. The result never includes proxy credentials, URL userinfo,
 paths or query strings. A successful bounded read of the resource is required;
 a host accepting a TCP connection is insufficient.
 
-The probe uses the downloader's HTTPS client, proxy environment and TLS checking.
+The probe uses the downloader's HTTPS client, proxy SubOS and TLS checking.
 Numeric loopback HTTP uses the downloader's loopback transport for local fixtures;
 other plain HTTP is reported as unsupported. Body reads stop at 64 KiB. The socket
 budget is not a total DNS/redirect deadline: clients own a wall-clock deadline

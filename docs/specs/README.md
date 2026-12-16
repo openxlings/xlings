@@ -14,6 +14,8 @@ Specifications are in English only.
 | [Payload rules](payload-rules.md) | what an installed payload may contain (rules A, B, D, E, M, P), where each is enforced, and the index's check `xlings __payload-check` |
 | [xpkg resource resolution](xpkg-resource-resolution.md) | how a recipe's resources resolve to a URL, a mirror and a sha256 |
 | [`.xlings.json`](xlings-json.md) | the configuration file of a home, a project and a SubOS workspace |
+| [`xlings.lock`](xlings-lock.md) | what an environment's declaration resolved to on each platform: the versions, the index, the archive checksums |
+| [`xlings.toml`](xlings-toml.md) | what a person declares for a project, the home or an environment: `[subos]`, `[dependencies]`, `[envs]`, `[policy]`, `[runners]`, `[bindings]`, `[[index]]`, `[xlings]`; the mapping from a project's `.xlings.json` |
 | [Bundles](bundle.md) | a directory of archives and index snapshots for a machine without a network: `bundle.toml`, `download --to`, `install --from` |
 | [NDJSON interface v1](interface-ndjson-v1.md) | `xlings interface`: transport, events, capabilities, errors |
 | [Diagnostics](diagnostics.md) | how a problem is reported: one marker, its evidence and its way out; severities and stable codes |
@@ -23,13 +25,16 @@ Specifications are in English only.
 | [Operation journal](operation-journal.md) | what a command did: one file per operation, its lines, the trace its processes share, what is never written |
 | [Upgrade and compatibility](upgrade-and-compatibility.md) | failure domains, the upgrade a new client runs by itself, what an older client does with newer state, releases |
 | [Derived state](derived-state.md) | state derived from a fact carries it and is checked where it is used: removal and repair, host facts, the recipe a payload keeps, the shell profile |
+| [libxlings](libxlings.md) | xlings as a library: the two views of the project, the rules of the interface, the public modules, errors and compatibility |
 | [Store roots](store-roots.md) | what the store's collection counts as a reference, and the roots another program registers |
 
 The command reference is generated from the command tree:
 [xlings](../generated/command-reference.md),
-[luban](../generated/luban-command-reference.md). The hook interface's
+[luban](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md). The hook interface's
 reference is generated from libxpkg's interface manifest:
-[xpkg hook API](../generated/xpkg-hook-api.md).
+[xpkg hook API](../generated/xpkg-hook-api.md). The diagnostic codes are generated from the code
+table: [diagnostic codes](../generated/diagnostic-codes.md). The inventory of what libxlings exports is generated
+from its module interface units: [libxlings interface](../generated/libxlings-interface.md).
 
 "xpkg manifest v1" ([xpkg-manifest-v1.md](xpkg-manifest-v1.md)) is replaced by
 [the xpkg format](xpkg.md); the old address points there.

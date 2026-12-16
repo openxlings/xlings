@@ -113,6 +113,7 @@ end
 LUA
 
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && env -i \
       HOME="$USER_HOME" \
       USER=xlings-test \
@@ -120,7 +121,7 @@ RUN() {
       PATH=/usr/bin:/bin \
       NO_COLOR=1 \
       XLINGS_HOME="$HOME_DIR" \
-      "$XLINGS_BIN" "$@" )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 log "materialize the isolated index"

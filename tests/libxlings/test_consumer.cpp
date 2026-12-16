@@ -1,0 +1,268 @@
+// libxlings as a program other than the xlings binary uses it: only the public modules are
+// imported (tools/lint_public_api.sh), nothing is printed, every answer is a value or a problem.
+// This directory is a program of its own: a process holds one home, and the flow below opens one.
+import std;
+import mcpplibs.mtest;
+import luban.testkit;
+import libxlings;
+import nlohmann.json;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
+namespace fs = std::filesystem;
+
+namespace {
+
+void write_pkg(const fs::path& repo, std::string_view name, std::vector<std::string> versions) {
+    std::string keys;
+    for (const auto& v : versions) keys += std::format("['{}'] = {{}}, ", v);
+    tk::write_file(repo / "pkgs" / name.substr(0, 1) / std::format("{}.lua", name),
+                   std::format(R"LUA(
+        package = {{
+            spec = '1', name = '{0}', type = 'package', archs = {{'x86_64', 'aarch64'}},
+            description = 'a package of the consumer test', programs = {{'{0}'}}, status = 'stable',
+            xpm = {{linux = {{{1}}}, macosx = {{{1}}}, windows = {{{1}}}}}
+        }}
+        import('xim.libxpkg.pkginfo')
+        import('xim.libxpkg.xvm')
+        function install()
+            local dir = pkginfo.install_dir()
+            os.mkdir(path.join(dir, 'bin'))
+            io.writefile(path.join(dir, 'bin', '{0}'), '#!/bin/sh\necho {0}\n')
+            return true
+        end
+        function config()
+            xvm.add('{0}', {{bindir = path.join(pkginfo.install_dir(), 'bin')}})
+            return true
+        end
+        function uninstall()
+            xvm.remove('{0}')
+            return true
+        end
+    )LUA", name, keys));
+}
+
+fs::path seeded_home(std::string_view name, tk::Home& home) {
+    const auto repo = home.root() / "index";
+    tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    write_pkg(repo, "demo", {"1.0.0", "2.0.0"});
+    const auto primary = home.root() / "empty-primary-index";
+    fs::create_directories(primary / "pkgs");
+    tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(home.dir() / ".xlings.json",
+                   nlohmann::json{{"mirror", "GLOBAL"},
+                                  {"xim", {{"index-repo", primary.generic_string()}}},
+                                  {"index_repos",
+                                   nlohmann::json::array({{{"name", "xim"}, {"url", primary.generic_string()}, {"source", "git"}},
+                                                          {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}}
+                       .dump());
+    fs::create_directories(home.dir() / "bin");
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    expect(eq(home.xlings({"self", "init"}).exit_code, 0));
+    (void)name;
+    return home.dir();
+}
+
+}  // namespace
+
+UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxlings"}, clause{"LIBXLINGS-CONTRACT"}, [] {
+    static_assert(libxlings::api_level >= 1);
+    static_assert(libxlings::has_feature("install_plan"));
+    static_assert(!libxlings::has_feature("no_such_feature"));
+    expect(!libxlings::release().empty());
+
+    // One grammar for a reference, written back as it was read.
+    for (const auto* text : {"demo", "demo@1.2.3", "ns:demo", "ns:demo@1.2.3"}) {
+        auto ref = libxlings::parse_package_ref(text);
+        expect(fatal(static_cast<bool>(ref))) << text;
+        expect(eq(ref->text(), std::string(text)));
+    }
+    auto ref = libxlings::parse_package_ref("xim:gcc@16.1.0");
+    expect(fatal(static_cast<bool>(ref)));
+    expect(eq(ref->ns, std::string("xim"))) << ref->ns;
+    expect(eq(ref->name, std::string("gcc")));
+    expect(eq(ref->version, std::string("16.1.0")));
+    for (const auto* bad : {"", "@1.0", "ns:", ":name", "a:b:c"}) {
+        auto none = libxlings::parse_package_ref(bad);
+        expect(!static_cast<bool>(none)) << bad;
+        if (!none) expect(eq(none.error().code, std::string("libxlings.invalid_ref"))) << bad;
+    }
+
+    // The store's layout, both ways.
+    const libxlings::PackageRef gcc{.ns = "xim", .name = "gcc", .version = "16.1.0"};
+    expect(eq(libxlings::layout::store_name(gcc), std::string("xim-x-gcc")));
+    const auto dir = libxlings::layout::payload_dir("/h/data/xpkgs", gcc);
+    expect(eq(dir.generic_string(), std::string("/h/data/xpkgs/xim-x-gcc/16.1.0")));
+    for (const auto* inside : {"/h/data/xpkgs/xim-x-gcc/16.1.0", "/h/data/xpkgs/xim-x-gcc/16.1.0/bin/g++",
+                               "C:\\h\\data\\xpkgs\\xim-x-gcc\\16.1.0\\bin"}) {
+        const auto owner = libxlings::layout::payload_of(inside);
+        expect(fatal(owner.has_value())) << inside;
+        expect(eq(*owner == gcc, true)) << inside;
+    }
+    const auto bare = libxlings::layout::payload_of("/h/data/xpkgs/musl/1.2.5");
+    expect(fatal(bare.has_value()));
+    expect(eq(bare->ns, std::string{}));
+    expect(!libxlings::layout::payload_of("/h/data/elsewhere/xim-x-gcc/16.1.0").has_value());
+}};
+
+UTest Libxlings__EntriesListWhatAStoreHolds{"Libxlings.EntriesListWhatAStoreHolds", tag{"area:libxlings"}, clause{"LIBXLINGS-CONTRACT"}, [] {
+    auto home = tk::Home::isolated("libxlings-entries");
+    const auto store = home.root() / "a-store";
+    tk::write_file(store / "xim-x-gcc" / "16.1.0" / "bin" / "g++", "x");
+    tk::write_file(store / "xim-x-gcc" / "15.2.0" / "bin" / "g++", "x");
+    tk::write_file(store / "musl" / "1.2.5" / "lib" / "libc.a", "x");
+    fs::create_directories(store / "xim-x-empty" / "1.0.0");
+    auto entries = libxlings::layout::entries(store);
+    expect(fatal(static_cast<bool>(entries)));
+    expect(eq(entries->size(), std::size_t{3})) << "an empty payload directory is not a payload";
+    expect(eq(libxlings::layout::entries(store / "absent")->size(), std::size_t{0}));
+}};
+
+UTest Libxlings__AHomeIsOpenedOnlyWhereOneIs{"Libxlings.AHomeIsOpenedOnlyWhereOneIs", tag{"area:libxlings"}, clause{"LIBXLINGS-HOME"}, [] {
+    auto home = tk::Home::isolated("libxlings-nohome");
+    const auto empty = home.root() / "nothing-here";
+    fs::create_directories(empty);
+    for (const auto& path : {empty, home.root() / "does-not-exist"}) {
+        auto opened = libxlings::Home::open(path);
+        expect(fatal(!static_cast<bool>(opened))) << path.string();
+        expect(eq(opened.error().code, std::string("libxlings.no_home")));
+        expect(fatal(!opened.error().actions.empty()));
+        expect(ne(opened.error().actions.front().command.find("xlings self init --home"), std::string::npos));
+    }
+}};
+
+E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInstallsListsSwitchesAndRemoves", tag{"area:libxlings"}, clause{"LIBXLINGS-FLOW"}, clause{"LIBXLINGS-HOME"}, cap::xlings_bin, [] {
+    auto fixture = tk::Home::isolated("libxlings-flow");
+    const auto root = seeded_home("libxlings-flow", fixture);
+
+    std::size_t events = 0;
+    libxlings::Call call;
+    call.observer = [&](const libxlings::Event&) { ++events; };
+
+    auto home = libxlings::Home::open(root);
+    expect(fatal(static_cast<bool>(home))) << (home ? "" : home.error().summary);
+    expect(eq(home->root().generic_string(), root.lexically_normal().generic_string()));
+    // The same home again is the same home; another is refused and nothing is mixed.
+    expect(static_cast<bool>(libxlings::Home::open(root)));
+    {
+        auto other = tk::Home::isolated("libxlings-other");
+        tk::write_file(other.dir() / ".xlings.json", "{}");
+        auto busy = libxlings::Home::open(other.dir());
+        expect(fatal(!static_cast<bool>(busy)));
+        expect(eq(busy.error().code, std::string("libxlings.home_busy")));
+    }
+
+    auto names = home->environments();
+    expect(fatal(static_cast<bool>(names)));
+    expect(eq(std::ranges::count(*names, std::string("default")), 1));
+    expect(!static_cast<bool>(home->scope("no-such-environment")));
+    auto scope = home->scope();
+    expect(fatal(static_cast<bool>(scope)));
+
+    // What the index knows.
+    auto found = libxlings::index::find(*scope, "demo", {}, call);
+    expect(fatal(static_cast<bool>(found))) << (found ? "" : found.error().summary);
+    expect(fatal(!found->empty()));
+    auto described = libxlings::index::describe(*scope, libxlings::PackageRef{.ns = "fixture", .name = "demo"}, {}, call);
+    expect(fatal(static_cast<bool>(described))) << (described ? "" : described.error().summary);
+    expect(eq(described->ref.name, std::string("demo")));
+    expect(!described->versions.empty());
+    expect(!static_cast<bool>(libxlings::index::describe(*scope, libxlings::PackageRef{.ns = "fixture", .name = "absent"}, {}, call)));
+
+    // The indexes are brought up to date as `xlings update` does, and each says what happened.
+    auto synced = libxlings::index::sync(*scope, call);
+    expect(fatal(static_cast<bool>(synced))) << (synced ? "" : synced.error().summary);
+    expect(!synced->indexes.empty());
+    expect(synced->ok());
+
+    // One index fetched into a directory of the caller's, the home's own copy left alone.
+    const auto staged_to = root.parent_path() / "staged-index";
+    auto staged = libxlings::index::stage(*scope, "fixture", staged_to, call);
+    expect(fatal(static_cast<bool>(staged))) << (staged ? "" : staged.error().summary);
+    expect(static_cast<bool>(fs::exists(*staged / "pkgs" / "d" / "demo.lua"))) << staged->string();
+
+    const libxlings::PackageRef first{.ns = "fixture", .name = "demo", .version = "1.0.0"};
+    const libxlings::PackageRef second{.ns = "fixture", .name = "demo", .version = "2.0.0"};
+    const std::vector<libxlings::PackageRef> both{first, second};
+
+    // Not there yet, and the plan says what it would do without doing it.
+    auto before = libxlings::resolve::payloads(*scope, both, call);
+    expect(fatal(static_cast<bool>(before)));
+    expect(eq(before->size(), std::size_t{2}));
+    expect(eq(before->front().origin == libxlings::resolve::Origin::absent, true));
+    auto plan = libxlings::install::plan(*scope, std::span(both).first(1), {}, call);
+    expect(fatal(static_cast<bool>(plan))) << (plan ? "" : plan.error().summary);
+    expect(eq(plan->steps.size(), std::size_t{1}));
+    expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
+
+    auto applied = libxlings::install::apply(*scope, *plan, call);
+    expect(fatal(static_cast<bool>(applied))) << (applied ? "" : applied.error().summary);
+    expect(eq(applied->satisfied, true));
+    expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
+
+    auto after = libxlings::resolve::payloads(*scope, std::span(both).first(1), call);
+    expect(fatal(static_cast<bool>(after)));
+    expect(eq(after->front().complete, true));
+    expect(eq(after->front().current, true));
+    expect(eq(after->front().dir.generic_string(),
+              libxlings::layout::payload_dir(home->layout().store, first).generic_string()));
+    // Everything asked is in place: the plan is empty.
+    auto again = libxlings::install::plan(*scope, std::span(both).first(1), {}, call);
+    expect(fatal(static_cast<bool>(again)));
+    expect(again->empty());
+
+    // A second version, and which one serves.
+    auto second_plan = libxlings::install::plan(*scope, std::span(both).subspan(1), {}, call);
+    expect(fatal(static_cast<bool>(second_plan)));
+    expect(static_cast<bool>(libxlings::install::apply(*scope, *second_plan, call)));
+    auto list = libxlings::versions::list(*scope, "demo", call);
+    expect(fatal(static_cast<bool>(list))) << (list ? "" : list.error().summary);
+    expect(eq(list->versions.size(), std::size_t{2}));
+    auto switched = libxlings::versions::activate(*scope, "demo", "2.0.0", {}, call);
+    expect(fatal(static_cast<bool>(switched))) << (switched ? "" : switched.error().summary);
+    expect(eq(switched->satisfied, true));
+    list = libxlings::versions::list(*scope, "demo", call);
+    expect(fatal(static_cast<bool>(list)));
+    for (const auto& v : list->versions) expect(eq(v.active, v.version == "2.0.0")) << v.version;
+    auto listed = libxlings::installed::list(*scope, "demo", call);
+    expect(fatal(static_cast<bool>(listed)));
+    expect(!listed->packages.empty());
+
+    // Callers on several threads: operations are one at a time, each caller gets its own answer.
+    {
+        std::atomic<int> answered{0};
+        {
+            std::vector<std::jthread> callers;
+            for (int k = 0; k < 4; ++k)
+                callers.emplace_back([&] { if (libxlings::installed::list(*scope, "demo")) ++answered; });
+        }
+        expect(eq(answered.load(), 4));
+    }
+
+    // Removal: what nothing uses goes, what is in use stays, each with its reason; the plan changes nothing.
+    auto removal = libxlings::remove::plan(*scope, {.package = "fixture:demo"}, call);
+    expect(fatal(static_cast<bool>(removal))) << (removal ? "" : removal.error().summary);
+    expect(eq(removal->removing.size(), std::size_t{1}));
+    expect(eq(removal->removing.front().package.version, std::string("1.0.0")));
+    expect(eq(removal->keeping.size(), std::size_t{1}));
+    expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
+    auto removed = libxlings::remove::apply(*scope, *removal, call);
+    expect(fatal(static_cast<bool>(removed))) << (removed ? "" : removed.error().summary);
+    expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
+    expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
+
+    // One named version: it goes, and the scope says it is no longer there.
+    auto gone = libxlings::remove::exact(*scope, second, {}, call);
+    expect(fatal(static_cast<bool>(gone))) << (gone ? "" : gone.error().summary);
+    expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
+    auto empty = libxlings::installed::list(*scope, "demo", call);
+    expect(fatal(static_cast<bool>(empty)));
+    expect(empty->packages.empty());
+
+    // A refusal is a problem with a code, not an exit.
+    auto none = libxlings::install::plan(*scope, std::span<const libxlings::PackageRef>{}, {}, call);
+    expect(!static_cast<bool>(none));
+    expect(eq(none.error().code, std::string("libxlings.invalid_input")));
+    expect(ne(events, std::size_t{0})) << "the observer heard the operations";
+}};

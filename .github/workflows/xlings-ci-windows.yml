@@ -8,13 +8,8 @@ on:
     branches: [main, master, 'release/**']
   pull_request:
     branches: [main, master, 'release/**']
-  # A run of a branch by hand: Luban's tests and builds when asked.
+  # A run of a branch by hand.
   workflow_dispatch:
-    inputs:
-      luban:
-        description: Run Luban's tests and builds too (they are paused)
-        type: boolean
-        default: false
 
 # A newer push to the same PR supersedes the run in flight; main and release
 # branches keep every run (each one is a commit that landed).
@@ -23,11 +18,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Luban's CI is paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
-  # its tests and builds run only when the repository variable LUBAN_CI is
-  # `on`, on a PR labelled `ci:luban`, or in a run dispatched with `luban`
-  # (xlings-ci-linux.yml says the rest).
-  LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   GIT_TERMINAL_PROMPT: 0
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
   # endpoints (which need auth and aren't reachable in CI).
@@ -40,13 +30,17 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
-  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
 
 jobs:
   build-and-test:
     runs-on: windows-latest
+    # actions: read -- the ok package lane fetches the Linux workflow's package for this commit.
+    permissions:
+      contents: read
+      actions: read
 
     steps:
       - name: Checkout
@@ -103,6 +97,7 @@ jobs:
             ~\.mcpp
             !~\.mcpp/bmi
             !~\.mcpp/build-cache
+            !~\.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
             .mcpp
             !.mcpp/bmi
             !.mcpp/build-cache
@@ -194,7 +189,7 @@ jobs:
         if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
         shell: bash
         run: |
-          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
+          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
       - name: Prepare bootstrap package index
         shell: pwsh
@@ -228,8 +223,11 @@ jobs:
           # needs. Measured 2026-08-06 as `mcpplibs.xpkg@0.0.53 not found`
           # against an index that demonstrably had it.
           # The pin comes from .xlings.json at runtime, not a literal.
-          $pin = (Get-Content .xlings.json | ConvertFrom-Json).workspace.mcpp
-          if ($pin) { xlings use mcpp "$pin" }
+          $workspace = (Get-Content .xlings.json | ConvertFrom-Json).workspace
+          foreach ($tool in 'mcpp', 'mtest') {
+            $pin = $workspace.$tool
+            if ($pin) { xlings use $tool "$pin" }
+          }
           $global:LASTEXITCODE = 0
 
           mcpp --version
@@ -288,78 +286,44 @@ jobs:
         continue-on-error: true
         shell: pwsh
         env:
-          XDEV_LANE: windows-unit
           # other-volume: the workspace is on D:, the test homes on C: (#755).
-          XDEV_LANE_CAPS: windows,xlings-bin,sandbox,other-volume
-          XDEV_OTHER_VOLUME: ${{ runner.temp }}
-          XDEV_SUMMARY: "1"
+          XLINGS_TEST_OTHER_VOLUME: ${{ runner.temp }}
         run: |
           mcpp build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          mcpp build -p luban-tool
+          # The C++ programs, built by mtest's host (mcpp test --no-run) and
+          # run. The
+          # capabilities promised fail the job when their cases skip, and the
+          # Windows behaviours these tests exist for must have passed here:
+          # cmd.exe quoting (SUBOS-CMD-WIN-QUOTING), #715, shim argv, links to
+          # directories, a project on another volume (PLACE-CROSS-VOLUME).
+          python tools/ci/tests.py run --out target/mtest/windows-unit `
+            --caps windows,xlings-bin,sandbox,other-volume `
+            --pass SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows `
+            --pass ShimArgv.EveryArgumentReachesTheProgramAsGiven `
+            --pass ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax `
+            --pass ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries `
+            --pass CrossVolume.AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage `
+            -- --set cxx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($env:LUBAN_CI -eq 'on') {
-            # xbus (its Windows backend: AF_UNIX, WSAPoll) and the Luban OS
-            # app (a window), for Luban's tests: its headless tests (SDL's
-            # offscreen driver) find it beside bin/xlings.
-            mcpp build -p xbus-tool
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            mcpp build -p luban-os
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          mcpp build -p xdev
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # A member's binary lands under the root's target\ or the member's
-          # own, depending on the mcpp version.
-          # The newest: a restored target may keep an older configuration's build beside this one's.
-          $xdev = Get-ChildItem target, apps\xdev -Recurse -Filter xdev.exe -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $xdev) { Write-Host "::error::mcpp build -p xdev produced no xdev.exe under target/"; exit 1 }
-          $env:XDEV_BIN = $xdev.FullName
-          New-Item -ItemType Directory -Force target/xdev/windows-xdev | Out-Null
-          ('{"name":"windows-xdev","platform":"windows","run":"' + $env:GITHUB_RUN_ID + ':' + $env:GITHUB_RUN_ATTEMPT + '","probes":{}}') | Set-Content target/xdev/windows-xdev/lane.json
-          $env:XTEST_META_OUT = "$env:GITHUB_WORKSPACE/target/xdev/windows-xdev/meta.ndjson"
-          $env:XTEST_RESULTS_OUT = "$env:GITHUB_WORKSPACE/target/xdev/windows-xdev/cases.ndjson"
-          mcpp test -p xdev
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item Env:XTEST_META_OUT, Env:XTEST_RESULTS_OUT
-          # One build of every test (mcpp's patterns cannot leave a tree out);
-          # Luban's are not run while its CI is paused.
-          # Plain output: the JSON form's records name every source of every
-          # test (14 MB, past what the job log keeps) and none of a compiler's
-          # errors.
-          mcpp test --no-run
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $skip = @(); if ($env:LUBAN_CI -ne 'on') { $skip = @('--skip-tree', 'luban/tests') }
-          & $xdev.FullName test --no-build @skip --out target/xdev/windows-unit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $quoting = @(Get-Content target/xdev/windows-unit/cases.ndjson | ForEach-Object { $_ | ConvertFrom-Json } |
-            Where-Object test -eq 'SubosCmdContract.ExitCodeHomeAndCmdQuotingOnWindows')
-          if ($quoting.Count -ne 1 -or $quoting[0].status -ne 'pass') {
-            throw 'SUBOS-CMD-WIN-QUOTING must have a passing Windows execution'
-          }
-          # The Windows behaviours these tests exist for (#715, shim argv, links to
-          # directories):
-          # a skip here would leave them unproven, so each must have passed.
-          $cases = @(Get-Content target/xdev/windows-unit/cases.ndjson | ForEach-Object { $_ | ConvertFrom-Json })
-          foreach ($name in @(
-              'SharedReplace.AReaderSharingDeleteDoesNotStopTheReplacement',
-              'SharedReplace.AReaderThatLetsGoInTimeIsWaitedFor',
-              'SharedReplace.AReaderThatNeverLetsGoFailsTheReplacementWithinItsBound',
-              'SharedReplace.ConcurrentReadersAndAWriterNeverFail',
-              'ShimArgv.EveryArgumentReachesTheProgramAsGiven',
-              'ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax',
-              'ExtractLinks.ALinkToADirectoryIsTraversedWhateverTheOrderOfTheEntries',
-              'CrossVolume.AProjectOnAnotherVolumeGetsCopiesThatFollowThePackage')) {
-            $hit = @($cases | Where-Object test -eq $name)
-            if ($hit.Count -ne 1 -or $hit[0].status -ne 'pass') {
-              throw "$name must have a passing Windows execution"
-            }
-          }
 
       # If the BUILD failed there is nothing to run E2E against, and every
       # step below would fail for a reason that has nothing to do with it.
       # Distinguished from "the unit tests failed", which the E2E suite is
       # perfectly able to run past.
+
+      # The ok package as the program under test (convergence D80): the Linux workflow's package for
+      # this commit, this system's host door, okrun 0.8.0 installed through xlings.
+      - name: E2E with the ok package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OKB_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          bash tools/ci/okb_package.sh fetch target/okb
+          bash tools/ci/okb_package.sh door target/okb/xlings-okb
+          # The cases tagged gap:okb-windows-* wait for what the tag names (tests/README.md, design 2026-12-14).
+          bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/windows-okb windows,xlings-bin -- --exclude-tag gap:okb-windows-cmdline
       - name: Stop if the build itself failed
         if: steps.unit.outcome == 'failure'
         shell: pwsh
@@ -379,6 +343,8 @@ jobs:
 
       - name: Build (windows_release)
         shell: pwsh
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb/xlings-okb/lib/x86_64/xlings.oke
         run: |
           & "$env:GITHUB_WORKSPACE\tools\windows_release.ps1"
 
@@ -407,7 +373,7 @@ jobs:
         run: |
           $hash = (Get-FileHash -Algorithm SHA256 "build\release.zip").Hash.ToLowerInvariant()
           "$hash  release.zip" | Set-Content "build\release.zip.sha256"
-          & "$env:GITHUB_WORKSPACE\tests\candidate-install\smoke.ps1" -Archive "build\release.zip" -Sidecar "build\release.zip.sha256"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\candidate-install\smoke.ps1" -Archive "build\release.zip" -Sidecar "build\release.zip.sha256"
 
       # ── Phase 3: E2E Tests ─────────────────────────────────────
 
@@ -445,7 +411,7 @@ jobs:
       - name: "E2E-03: Quick Install Smoke"
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\tests\scripts\test_quick_install.ps1"
+          & "$env:GITHUB_WORKSPACE\tests\e2e\install\test_quick_install.ps1"
 
       - name: "E2E-04: Release Subos + d2x"
         shell: pwsh
@@ -485,27 +451,13 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-windows-unit
+          name: mtest-windows-unit
           path: |
-            target/xdev/
+            .mtest/
+            target/mtest/
             target/xtest-artifacts/
+          include-hidden-files: true
           if-no-files-found: ignore
-
-      # The Luban OS app built above, for the WSL 2 lane's window tests.
-      - name: Attach the Luban OS app
-        if: success() && env.LUBAN_CI == 'on'
-        shell: pwsh
-        run: |
-          $app = Get-ChildItem target -Recurse -Filter luban-os.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '[\\/]bin[\\/]luban-os[\\/]luban-os\.exe$' } | Select-Object -First 1
-          if (-not $app) { Write-Host "::error::no luban-os.exe under target/"; exit 1 }
-          New-Item -ItemType Directory -Force build/app | Out-Null
-          Copy-Item $app.FullName build/app/luban-os.exe
-      - uses: actions/upload-artifact@v4
-        if: success() && env.LUBAN_CI == 'on'
-        with:
-          name: luban-os-windows-ci
-          path: build/app/luban-os.exe
 
       # The unit step is `continue-on-error` so it cannot skip the E2E suite;
       # this is where its result becomes the job's. Without it a unit failure
@@ -517,100 +469,12 @@ jobs:
           Write-Host "::error::unit tests failed (see the 'Build and run unit tests' step)"
           exit 1
 
-  # Luban OS on Windows, for real (part 4 §11.3): a Luban system in the Luban
-  # host machine on the runner's WSL 2. The hosted runner has nested
-  # virtualization, which WSL 2 needs, but GitHub does not promise it: a
-  # failure to set WSL 2 up is the environment's and is reported as such
-  # (its own step), apart from a failure of the code under test.
-  luban-wsl2:
-    needs: build-and-test
-    if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
-    runs-on: windows-2025
-    # A green lane takes about 15 minutes. A hung `wsl --import` on the runner
-    # was not ended by its step's own bound (it held the job for 40 minutes):
-    # the job's bound is what ends it.
-    timeout-minutes: 40
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Fetch the release under test
-        uses: actions/download-artifact@v4
-        with:
-          name: xlings-windows-x86_64
-          path: build
-
-      - name: Fetch the Luban OS app
-        uses: actions/download-artifact@v4
-        with:
-          name: luban-os-windows-ci
-          path: build/app
-
-      # The host machine's xlings and luban are the Linux build of the same
-      # commit (xlings-ci-linux.yml's release artifact), as a Windows home
-      # gets the Linux build of its own release.
-      - name: The Linux build of this commit, for the Luban host machine
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -u
-          for i in $(seq 1 80); do
-            id=$(gh run list -R "$GITHUB_REPOSITORY" -w xlings-ci-linux.yml -c "$SHA" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
-            if [ -n "$id" ] && gh run download "$id" -R "$GITHUB_REPOSITORY" -n xlings-linux-x86_64 -D guest 2>/dev/null; then break; fi
-            sleep 60
-          done
-          [ -f guest/release.tar.gz ] || { echo "::error::no Linux release build of $SHA appeared in xlings-ci-linux.yml"; exit 1; }
-          # Only its two programs: a Windows file system takes no Linux links.
-          mkdir -p guest/x && tar -xzf guest/release.tar.gz -C guest/x --wildcards '*/bin/xlings' '*/bin/luban'
-          bin=$(find "$PWD/guest/x" -path '*/bin/xlings' -type f | head -1)
-          [ -n "$bin" ] && [ -f "$(dirname "$bin")/luban" ] || { echo "::error::the Linux build has no bin/xlings and bin/luban"; exit 1; }
-          echo "XLINGS_CARRIER_GUEST_XLINGS=$(cygpath -w "$bin")" >> "$GITHUB_ENV"
-
-      # The runner's WSL is the environment, not the code under test: its
-      # import has hung on a hosted runner (minutes on `wsl --import`, nothing
-      # after). Bounded, tried twice, and said to be the environment's when
-      # neither attempt sets it up.
-      - name: WSL 2 (the runner's environment)
-        id: wsl
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.22
-          wsl-version: 2
-
-      - name: WSL 2 (the runner's environment, again)
-        id: wsl_again
-        if: steps.wsl.outcome != 'success'
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.22
-          wsl-version: 2
-
-      - name: The runner's WSL 2 is there
-        if: steps.wsl.outcome != 'success' && steps.wsl_again.outcome != 'success'
+      # This CI group's gate: what only Windows proves ([ledger.windows], whose `hosts` is this
+      # system) is met by a passing case of this group; the other ledgers are the Linux group's
+      # and are noted, not judged, here.
+      - name: Gate (Windows' ledger)
+        if: always() && steps.unit.outcome == 'success'
         shell: pwsh
         run: |
-          Write-Host "::error::the runner's WSL 2 could not be set up twice (the environment, not xlings): see the two setup steps"
-          exit 1
-
-      - name: What the runner's WSL is
-        shell: pwsh
-        run: |
-          $env:WSL_UTF8 = '1'
-          wsl.exe --status
-          wsl.exe --version
-
-      - name: "Luban OS on WSL 2: status, a system, a command, a machine as reported"
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          & "$env:GITHUB_WORKSPACE\luban\tests\e2e\windows_luban_wsl2_test.ps1" "build\release.zip" "build\app\luban-os.exe"
+          mtest gate --group $env:GITHUB_RUN_ID --set full
+          exit $LASTEXITCODE

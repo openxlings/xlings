@@ -1,28 +1,48 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import luban.testkit;
+import xlings.test.support.presenter;
 import std;
-import xlings.platform;
-import xlings.libs.json;
+import mcpplibs.os;
+import luban.platform;
+import nlohmann.json;
 import xlings.core.config;
 import xlings.core.subos.root;
 import xlings.core.subos.store_closure;
-import xlings.core.subos.root_view;
-import xlings.subos.rootfs;
-import xlings.subos.roles;
-import xlings.subos.session;
-import xlings.subos.home_view;
-import xlings.subos.policy;
-import xlings.subos.broker;
+import luban.subos.root_view;
+import luban.subos.rootfs;
+import luban.subos.roles;
+import luban.subos.session;
+import luban.subos.home_view;
+import luban.subos.policy;
+import luban.subos.broker;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
-namespace p = xlings::platform;
-namespace session = xlings::subos::session;
+namespace p = luban::platform;
+namespace session = luban::subos::session;
 namespace closure = xlings::subos_root::store_closure;
-namespace view = xlings::subos_root::root_view;
-namespace rf = xlings::subos::rootfs;
+namespace view = luban::subos::root_view;
+
+namespace {
+// The view of a scope: its plan, carried out.
+std::expected<std::shared_ptr<view::View>, std::string> prepare_(const xlings::subos_root::store_closure::Inputs& inputs) {
+    auto plan = xlings::subos_root::store_closure::view_plan(inputs);
+    if (!plan) return std::unexpected(plan.error());
+    return view::prepare(*plan);
+}
+// A running view brought to its scope's next plan.
+std::expected<void, std::string> refresh_(view::View& current, std::span<const int, 3> target) {
+    auto inputs = xlings::subos_root::store_closure::inputs_of(current.owner());
+    if (!inputs) return std::unexpected(inputs.error());
+    auto plan = xlings::subos_root::store_closure::view_plan(*inputs);
+    if (!plan) return std::unexpected(plan.error());
+    return current.refresh(target, *plan);
+}
+}  // namespace
+namespace rf = luban::subos::rootfs;
 using Json = nlohmann::json;
 
 namespace {
@@ -37,7 +57,7 @@ struct NamespaceProbe {
         p::unset_env_variable(roleVariable);
         if (value == "init") {
             const std::vector<std::string> arguments;
-            std::_Exit(session::session_init(arguments));
+            std::_Exit(luban::subos::session::session_init(arguments));
         }
         if (value != "probe")
             std::_Exit(125);
@@ -63,7 +83,7 @@ struct NamespaceProbe {
 
 std::string backend() {
     for (const auto& candidate :
-         {std::string(std::getenv("XDEV_BWRAP") ? std::getenv("XDEV_BWRAP") : ""),
+         {std::string(std::getenv("XLINGS_TEST_BWRAP") ? std::getenv("XLINGS_TEST_BWRAP") : ""),
           std::string("/usr/lib/xlings/bwrap"), std::string("/usr/bin/bwrap"),
           std::string("/usr/local/bin/bwrap")}) {
         if (!candidate.empty() && fs::exists(candidate) &&
@@ -77,8 +97,13 @@ struct RunningView {
     tk::Home home = tk::Home::isolated("root-view-broker");
     std::shared_ptr<view::View> prepared;
     int generation{};
+    // The session runs in this process, on a thread of its own: its root view's refresh is this
+    // fixture's (supervise_here), not a view a detached supervisor takes over.
+    std::jthread supervisor;
     ~RunningView() {
-        (void)session::stop({home.dir()}, "box");
+        (void)luban::subos::session::stop({home.dir()}, "box");
+        if (supervisor.joinable())
+            supervisor.join();
         if (prepared)
             prepared->close();
     }
@@ -107,8 +132,7 @@ struct RunningView {
                           {{"name", "fixture"}, {"url", fixture.string()}, {"source", "git"}}})}};
         tk::write_file(home.dir() / ".xlings.json", config.dump());
         fs::create_directories(home.dir() / "bin");
-        fs::copy_file(tk::xlings_binary(), home.dir() / "bin/xlings",
-                      fs::copy_options::overwrite_existing);
+        tk::place_entry(home.dir() / "bin/xlings");
         const auto initialized = home.xlings({"self", "init"});
         if (initialized.exit_code != 0)
             throw std::runtime_error(initialized.transcript());
@@ -131,9 +155,15 @@ struct RunningView {
                                {{"active", "fixture:1.0.0"}, {"installed", {"fixture:1.0.0"}}}}}}}
                            .dump());
         const auto declared =
-            xlings::subos_root::declare_kind(home.dir(), "box", xlings::subos::roles::Kind::Rootfs);
+            xlings::subos_root::declare_kind(home.dir(), "box", luban::subos::roles::Kind::Rootfs);
         if (!declared)
             throw std::runtime_error(declared.error());
+        // Presented by its owner: the tests' presenter.
+        const auto ownerFile = home.dir() / "config/subos/box/instance.json";
+        auto owner = Json::parse(tk::read_file(ownerFile));
+        owner["presenter"] = "luban";
+        tk::write_file(ownerFile, owner.dump());
+        xlings::test::place_presenter(home.dir());
         rf::Inputs initial;
         initial.payloads = {payload};
         initial.programs = {{"old-visible", payload / "bin/old-visible"}};
@@ -147,7 +177,7 @@ struct RunningView {
         auto inputs = closure::read_scope(home.dir(), "box", scope / "rootfs");
         if (!inputs)
             throw std::runtime_error(inputs.error());
-        auto result = view::prepare(*inputs);
+        auto result = prepare_(*inputs);
         if (!result)
             throw std::runtime_error(result.error());
         prepared = std::move(*result);
@@ -163,8 +193,8 @@ struct RunningView {
                         {"--ro-bind", binding.source.string(), binding.destination.string()});
         argv.insert(argv.end(),
                     {"--bind", (home.root() / "results").string(), "/run/root-view-result", "--bind",
-                     xlings::subos::HomeView{home.dir()}.broker_socket("box").string(),
-                     std::string(xlings::subos::broker::kSocketInside), "--",
+                     luban::subos::HomeView{home.dir()}.broker_name("box").string(),
+                     std::string(luban::subos::broker::kNameInside), "--",
                      p::get_executable_path().string()});
         auto environment = tk::inherited_env();
         environment[roleVariable] = "init";
@@ -175,9 +205,7 @@ struct RunningView {
         owner["XLINGS_NON_INTERACTIVE"] = "1";
         owner.erase("XLINGS_SUBOS_MODE");
         owner.erase("XLINGS_PROJECT_DIR");
-        return session::host(
-            {home.dir()},
-            session::Launch{
+        luban::subos::session::Launch launch{
                 .instance = "box",
                 .argv = std::move(argv),
                 .env = environment,
@@ -187,48 +215,53 @@ struct RunningView {
                 .default_cwd = "/",
                 .ttl = 30,
                 .detached = true,
-                .broker_policy = xlings::subos::policy::preset(xlings::subos::policy::Preset::Dev),
+                .broker_policy = luban::subos::policy::preset(luban::subos::policy::Preset::Dev),
                 .broker_exe = {tk::xlings_binary().string()},
                 .broker_env = std::move(owner),
                 .refresh_root =
                     [current = prepared, failRefresh](std::span<const int, 3> target) {
                         if (failRefresh) {
                             const std::array<int, 3> broken{-1, target[1], target[2]};
-                            return current->refresh(broken);
+                            return refresh_(*current, broken);
                         }
-                        return current->refresh(target);
+                        return refresh_(*current, target);
                     },
-                .finalize_root = [current = prepared] { current->close(); }});
+                .finalize_root = [current = prepared] { current->close(); }};
+        auto started = std::make_shared<std::promise<bool>>();
+        auto said = started->get_future();
+        supervisor = std::jthread([this, started, launch = std::move(launch)]() mutable {
+            auto once = std::make_shared<std::once_flag>();
+            const int rc = luban::subos::session::supervise_here({home.dir()}, std::move(launch), [started, once](bool ok) {
+                std::call_once(*once, [&] { started->set_value(ok); });
+            });
+            std::call_once(*once, [&] { started->set_value(false); });
+            (void)rc;
+        });
+        if (said.wait_for(std::chrono::seconds(15)) != std::future_status::ready || !said.get())
+            return 125;
+        return 0;
     }
 
     Json command(const std::vector<std::string>& arguments) {
-        const auto fd = p::unix_connect(xlings::subos::HomeView{home.dir()}.broker_socket("box"));
-        if (fd < 0)
+        namespace ch = mcpplibs::os::channel;
+        auto peer = ch::endpoint::connect(luban::subos::HomeView{home.dir()}.run_dir("box"), "broker");
+        if (!peer)
             throw std::runtime_error("fixture broker unavailable");
-        const int input = p::open_null();
-        const int output = p::open_for_append(home.root() / "broker.log");
-        const std::array<int, 3> stdio{input, output, output};
+        auto input = p::stream_of_descriptor(p::open_null());
+        auto output = p::stream_of_descriptor(p::open_for_append(home.root() / "broker.log"));
+        const ch::stream* stdio[] = {&input, &output, &output};
         const Json request{{"op", "run"}, {"argv", arguments}};
-        if (!p::send_message(fd, request.dump(), stdio))
+        if (!peer->send(request.dump(), {}, stdio))
             throw std::runtime_error("cannot send fixture install");
-        p::close_fd(input);
-        p::close_fd(output);
+        input.close();
+        output.close();
         for (;;) {
-            p::PollFd descriptor{fd};
-            if (p::poll_fds(std::span(&descriptor, 1), 30000) <= 0) {
-                p::close_fd(fd);
-                throw std::runtime_error("fixture broker timeout");
-            }
-            auto packet = p::receive_message(fd);
-            if (!packet) {
-                p::close_fd(fd);
+            auto packet = peer->receive();
+            if (!packet)
                 throw std::runtime_error("fixture broker closed before reply");
-            }
-            p::close_fds(packet->fds);
-            auto reply = Json::parse(packet->data);
+            auto reply = Json::parse(packet->bytes);
             if (reply.contains("started"))
                 continue;
-            p::close_fd(fd);
             return reply;
         }
     }
@@ -238,19 +271,16 @@ struct RunningView {
 };
 } // namespace
 
-XTEST(RootStoreClosureIsolation, BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply,
-      .area = "subos", .cost = tk::Cost::Medium, .covers = {"ROOT-STORE-CLOSURE"},
-      .requires_ = {"linux", "bwrap", "xlings-bin"}, .resources = {"sandbox"},
-      .proves = "isolation") {
+E2E RootStoreClosureIsolation__BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply{"RootStoreClosureIsolation.BrokerSuccessPublishesNewPayloadAndProjectionBeforeReply", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, [] {
     if constexpr (!tk::is_linux)
-        GTEST_SKIP() << "Linux mount namespaces";
+        skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap"))
-        GTEST_SKIP() << *why;
+        skip((std::ostringstream{} << *why).str());
     const auto bwrap = backend();
-    ASSERT_FALSE(bwrap.empty());
+    expect(fatal(!static_cast<bool>(bwrap.empty())));
     RunningView running;
-    ASSERT_NO_THROW(running.setup());
-    ASSERT_EQ(running.start(bwrap, false), 0)
+    expect(fatal(nothrow([&] { running.setup(); })));
+    expect(fatal(eq(running.start(bwrap, false), 0)))
         << tk::read_file(running.home.dir() / "logs/subos/box/session.log")
         << tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson");
     const auto visible = running.home.dir() / "data/xpkgs/fixture-x-old-visible/1.0.0";
@@ -259,59 +289,51 @@ XTEST(RootStoreClosureIsolation, BrokerSuccessPublishesNewPayloadAndProjectionBe
     tk::write_file(visible / ".xlings-resolution.json",
                    R"({"package":"fixture:old-visible@1.0.0","deps":[]})");
     const auto reply = running.install();
-    ASSERT_EQ(reply.value("exit", -1), 0)
+    expect(fatal(eq(reply.value("exit", -1), 0)))
         << reply << tk::read_file(running.home.root() / "broker.log");
-    const auto inspected = session::join({running.home.dir()}, "box",
+    const auto inspected = luban::subos::session::join({running.home.dir()}, "box",
                                          {.argv = {p::get_executable_path().string()}, .cwd = "/"});
-    ASSERT_EQ(inspected.exit_code, 0) << inspected.error;
+    expect(fatal(eq(inspected.exit_code, 0))) << inspected.error;
     const auto result = Json::parse(tk::read_file(running.home.root() / "results/result.json"));
-    EXPECT_TRUE(result["visible"].get<bool>());
-    EXPECT_EQ(result["visible_content"].get<std::string>(), "replacement at the same payload path");
-    EXPECT_FALSE(result["hidden"].get<bool>());
-    EXPECT_FALSE(result["writable"].get<bool>());
-    EXPECT_TRUE(result["added"].get<bool>());
-    EXPECT_TRUE(result["projected"].get<bool>());
-    EXPECT_NE(result["root_pointer"].get<std::string>(),
-              "root.gen/" + std::to_string(running.generation));
-    EXPECT_EQ(
-        tk::read_file(running.home.dir() / "data/xpkgs/fixture-x-other-scope/9.0.0/private.txt"),
-        "other scope must stay hidden");
+    expect(static_cast<bool>(result["visible"].get<bool>()));
+    expect(eq(result["visible_content"].get<std::string>(), "replacement at the same payload path"));
+    expect(!static_cast<bool>(result["hidden"].get<bool>()));
+    expect(!static_cast<bool>(result["writable"].get<bool>()));
+    expect(static_cast<bool>(result["added"].get<bool>()));
+    expect(static_cast<bool>(result["projected"].get<bool>()));
+    expect(ne(result["root_pointer"].get<std::string>(), "root.gen/" + std::to_string(running.generation)));
+    expect(eq(tk::read_file(running.home.dir() / "data/xpkgs/fixture-x-other-scope/9.0.0/private.txt"), "other scope must stay hidden"));
     const auto removed = running.command({"remove", "old-visible@fixture:1.0.0", "-y", "--force"});
-    ASSERT_EQ(removed.value("exit", -1), 0)
+    expect(fatal(eq(removed.value("exit", -1), 0)))
         << removed << tk::read_file(running.home.root() / "broker.log");
-    const auto afterRemoval = session::join(
+    const auto afterRemoval = luban::subos::session::join(
         {running.home.dir()}, "box", {.argv = {p::get_executable_path().string()}, .cwd = "/"});
-    ASSERT_EQ(afterRemoval.exit_code, 0) << afterRemoval.error;
+    expect(fatal(eq(afterRemoval.exit_code, 0))) << afterRemoval.error;
     const auto retired = Json::parse(tk::read_file(running.home.root() / "results/result.json"));
-    EXPECT_FALSE(retired["visible"].get<bool>())
+    expect(!static_cast<bool>(retired["visible"].get<bool>()))
         << "withdrawing a replacement must not reveal its previous mount";
-    EXPECT_FALSE(retired["hidden"].get<bool>());
-    EXPECT_TRUE(retired["added"].get<bool>());
-    EXPECT_EQ(tk::read_file(running.home.root() / "parked-old-payload/bin/old-visible"),
-              "old visible sentinel");
-}
+    expect(!static_cast<bool>(retired["hidden"].get<bool>()));
+    expect(static_cast<bool>(retired["added"].get<bool>()));
+    expect(eq(tk::read_file(running.home.root() / "parked-old-payload/bin/old-visible"), "old visible sentinel"));
+}};
 
-XTEST(RootStoreClosureIsolation, FailedNamespaceRefreshReturns125AndEndsTheSession, .area = "subos",
-      .cost = tk::Cost::Medium, .covers = {"ROOT-STORE-CLOSURE", "ROOT-REFRESH-FAIL"},
-      .requires_ = {"linux", "bwrap", "xlings-bin"}, .resources = {"sandbox"},
-      .proves = "isolation") {
+E2E RootStoreClosureIsolation__FailedNamespaceRefreshReturns125AndEndsTheSession{"RootStoreClosureIsolation.FailedNamespaceRefreshReturns125AndEndsTheSession", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-STORE-CLOSURE"}, clause{"ROOT-REFRESH-FAIL"}, only{mcpplibs::mtest::platform::linux}, cap::bwrap, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ROOT-STORE-CLOSURE"}, clause{"isolation:ROOT-REFRESH-FAIL"}, [] {
     if constexpr (!tk::is_linux)
-        GTEST_SKIP() << "Linux mount namespaces";
+        skip((std::ostringstream{} << "Linux mount namespaces").str());
     if (const auto why = tk::probe("bwrap"))
-        GTEST_SKIP() << *why;
+        skip((std::ostringstream{} << *why).str());
     RunningView running;
-    ASSERT_NO_THROW(running.setup());
-    ASSERT_EQ(running.start(backend(), true), 0)
+    expect(fatal(nothrow([&] { running.setup(); })));
+    expect(fatal(eq(running.start(backend(), true), 0)))
         << tk::read_file(running.home.dir() / "logs/subos/box/session.log")
         << tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson");
     const auto reply = running.install();
-    EXPECT_EQ(reply.value("exit", -1), 125) << reply;
-    EXPECT_FALSE(reply.value("error", "").empty());
-    for (int attempt = 0; attempt < 100 && session::find({running.home.dir()}, "box"); ++attempt)
+    expect(eq(reply.value("exit", -1), 125)) << reply;
+    expect(!static_cast<bool>(reply.value("error", "").empty()));
+    for (int attempt = 0; attempt < 100 && luban::subos::session::find({running.home.dir()}, "box"); ++attempt)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    EXPECT_FALSE(session::find({running.home.dir()}, "box"));
-    EXPECT_FALSE(fs::exists(running.home.dir() / "run/subos/box/session.json"));
-    EXPECT_NE(tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson")
-                  .find("root-refresh-failed"),
-              std::string::npos);
-}
+    expect(!static_cast<bool>(luban::subos::session::find({running.home.dir()}, "box")));
+    expect(!static_cast<bool>(fs::exists(running.home.dir() / "run/subos/box/session.json")));
+    expect(ne(tk::read_file(running.home.dir() / "logs/subos/box/events.ndjson")
+                  .find("root-refresh-failed"), std::string::npos));
+}};

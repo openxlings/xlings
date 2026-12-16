@@ -18,10 +18,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 files=(
-  src/core/xim/installer.cpp
-  src/core/xim/commands.cpp
-  src/core/xvm/commands.cpp
-  src/core/xvm/removal.cpp
+  libxlings/src/core/xim/installer.cpp
+  libxlings/src/core/xim/installer_execute.cpp
+  libxlings/src/core/xim/installer_scope.cpp
+  libxlings/src/core/xim/installer_uninstall.cpp
+  libxlings/src/core/xim/commands.cpp
+  libxlings/src/core/xim/commands_install.cpp
+  libxlings/src/core/xim/commands_query.cpp
+  libxlings/src/core/xim/commands_remove.cpp
+  libxlings/src/core/xvm/commands.cpp
+  libxlings/src/core/xvm/removal.cpp
 )
 
 out="$(awk -v MARK='warn-ok:' '

@@ -67,8 +67,24 @@ INDEX_DIR="$XLINGS_HOME/data/xim-pkgindex"
 [[ -f "$INDEX_DIR/.xlings-index-version" ]] || fail "index version marker missing"
 pass "happy path: index installed from artifact"
 
-# ── 4. Tamper path: corrupt artifact, sha256 must reject ─────────
-printf 'CORRUPT' >> "$SERVE/xim-index-9.9.9.tar.gz"
+# ── 3b. The snapshot already here: the pointer is read, the artifact is not fetched ─
+mv "$SERVE/xim-index-9.9.9.tar.gz" "$WORK/held.tar.gz"
+if ! "$XLINGS_BIN" update >"$WORK/update-same.log" 2>&1; then
+  cat "$WORK/update-same.log" >&2; fail "an index that is current needed its artifact"
+fi
+grep -Eq "index +up to date" "$WORK/update-same.log" \
+  || { cat "$WORK/update-same.log" >&2; fail "an unchanged index was not said to be up to date"; }
+mv "$WORK/held.tar.gz" "$SERVE/xim-index-9.9.9.tar.gz"
+pass "unchanged snapshot: nothing downloaded, said up to date"
+
+# ── 4. Tamper path: a newer snapshot with a corrupt artifact, sha256 must reject ─────────
+bash "$PROJECT_DIR/tools/build_xim_index_artifact.sh" --version 9.9.10 --out "$SERVE" --src "$SRC"
+python3 - "$SERVE/xim-index-9.9.10.manifest.json" "$SERVE/xim-index-pointers.json" <<'PY'
+import sys, json
+m = json.load(open(sys.argv[1]))
+json.dump({"format_version": 1, "indexes": {"xim": m}}, open(sys.argv[2], "w"))
+PY
+printf 'CORRUPT' >> "$SERVE/xim-index-9.9.10.tar.gz"
 if "$XLINGS_BIN" update >"$WORK/update2.log" 2>&1; then
   fail "xlings update accepted a tampered artifact (sha256 not enforced)"
 fi

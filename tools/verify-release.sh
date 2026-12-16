@@ -20,12 +20,21 @@ note() { printf '\n=== %s ===\n' "$*"; }
 bad()  { printf '  ✗ %s\n' "$*"; FAIL=1; }
 ok()   { printf '  ✓ %s\n' "$*"; }
 
-note "1. GitHub release assets (expect 8: 4 archives + 4 sha256 sidecars)"
+# The transition set (design 2026-12-16 D131, D138): the bundle, the raw ok package and the four
+# platform single-file archives, each with its sidecar. When the platform archives retire the
+# expected set loses them; the script names every required asset instead of counting only.
+note "1. GitHub release assets (bundle, raw okb, 4 platform archives + 6 sha256 sidecars)"
 ASSETS=$(gh api "repos/openxlings/xlings/releases" --jq \
   ".[] | select(.tag_name==\"v$V\") | .assets[].name" 2>/dev/null | sort)
 N=$(printf '%s\n' "$ASSETS" | grep -c . )
 printf '%s\n' "$ASSETS" | sed 's/^/    /'
-[ "$N" -eq 8 ] && ok "8 assets" || bad "expected 8 assets, got $N"
+EXPECTED="xlings-$V-bundle.tar.gz xlings-$V.okb xlings-$V-linux-x86_64.tar.gz xlings-$V-linux-aarch64.tar.gz xlings-$V-macosx-arm64.tar.gz xlings-$V-windows-x86_64.zip"
+for a in $EXPECTED; do
+  for sidecar in "$a" "$a.sha256"; do
+    if printf '%s\n' "$ASSETS" | grep -qx "$sidecar"; then :; else bad "missing release asset: $sidecar"; fi
+  done
+done
+[ "$N" -eq 12 ] && ok "12 assets" || bad "expected 12 assets, got $N"
 
 note "2. sha256 computed here, vs the published sidecar"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -49,6 +58,12 @@ if [ -z "$REC" ]; then bad "could not read pkgs/x/xlings.lua"; else
       inb && /latest/ {print; exit}')
     if printf '%s' "$line" | grep -q "$V"; then ok "$plat latest -> $V"
     else bad "$plat latest does not name $V: ${line:-<not found>}"; fi
+    url=$(printf '%s' "$REC" | awk -v p="$plat" -v v="$V" '
+      $0 ~ "^[[:space:]]*"p"[[:space:]]*=" {inp=1}
+      inp && $0 ~ ("\\[\"" v "\"\\][[:space:]]*=") {iny=1}
+      iny && /\$\{name\}-\$\{version\}\.okb/ {print; exit}')
+    if [ -n "$url" ]; then ok "$plat entry $V is okb-only"
+    else bad "$plat entry $V has no .okb URL template"; fi
   done
 fi
 OPEN=$(gh pr list -R openxlings/xim-pkgindex --state open --json number,title \

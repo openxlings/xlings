@@ -45,7 +45,7 @@ XLINGS_BIN="$(find_xlings_bin)"
 # project declares a subos, and `-g` says "act on the home anyway".
 RUN_PROJ() {
   ( cd "$PROJ_DIR" && env -i HOME="$HOME" PATH=/usr/bin:/bin \
-      XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" </dev/null )
+      XLINGS_HOME="$HOME_DIR" XLINGS_CLOSED=1 "$XLINGS_BIN" "$@" </dev/null )
 }
 
 mkdir -p "$HOME_DIR/subos/default/bin" "$PROJ_DIR" "$RUNTIME_DIR"
@@ -88,17 +88,15 @@ cat > "$HOME_DIR/.xlings.json" <<JSON
   "index_repos": [{ "name": "xim", "url": "$LOCAL_INDEX_DIR" }] }
 JSON
 
-# The project declares its own subos. Without this the two resolvers agree and
-# the test proves nothing.
-cat > "$PROJ_DIR/.xlings.json" <<'JSON'
-{ "subos": "pa" }
-JSON
+# The project resolves nothing from the shell's environment (XLINGS_CLOSED=1): its own layer is all
+# it has. Without this the two resolvers agree and the test proves nothing.
+: > "$PROJ_DIR/xlings.toml"
 
 log "init sandbox"
 RUN_PROJ self init >/dev/null 2>&1 || fail "self init failed"
 
 GLOBAL_BIN="$HOME_DIR/subos/default/bin"
-PROJ_BIN="$PROJ_DIR/.xlings/subos/pa/bin"
+PROJ_BIN="$PROJ_DIR/.xlings/subos/_/bin"
 
 # ── S1: -g installs into the HOME's subos, not the project's ─────────
 log "S1: -g targets the home's subos from inside a project"

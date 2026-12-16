@@ -12,7 +12,7 @@ than shipped live in the design records, not here.
 | tree | reader | contents |
 |---|---|---|
 | `docs/**` | someone with a task in hand | how to use what xlings implements |
-| [`docs/luban/**`](luban/README.md) | someone running Luban environments, images or machines | Luban OS: editions, environments, images, the machine |
+| [Luban OS](https://github.com/luban-os/luban/blob/main/docs/README.md) (luban-os/luban) | someone running Luban environments, images or machines | Luban OS: editions, environments, images, the machine |
 | [`docs/specs/**`](specs/README.md) | someone implementing against a format or a protocol: index authors, agent and tool authors | formats, protocols and their rules |
 | [`docs/generated/**`](generated/command-reference.md) | anyone looking up a command | the command references, generated from the command trees |
 | `.agents/docs/**` | whoever changes xlings, and whoever later asks why | design records, measurements, what was refuted |
@@ -29,7 +29,7 @@ reader needs is written here or in a specification.
 | keep several versions of a tool | [03](03-packages-and-versions.md) |
 | give a project its own toolchain | [04](04-projects.md) |
 | run an agent or untrusted code in a sandbox | [10](10-subos.md), [11](11-sandbox-and-policy.md), [50](50-agents-and-machine-interface.md) |
-| make an environment, an image or a machine of its own | [Luban](luban/README.md) |
+| make an environment, an image or a machine of its own | [Luban](https://github.com/luban-os/luban/blob/main/docs/README.md) |
 | publish packages, or an index of your own | [30](30-authoring-a-package.md), [31](31-hosting-an-index.md) |
 | repair a home that misbehaves | [06](06-self-management.md) |
 | build xlings itself | [90](90-build-from-source.md) |
@@ -90,8 +90,8 @@ The first digit is the part; within a part the order is a reading order.
 | `install`, `use`, `remove`, `list`, `search` | [03](03-packages-and-versions.md) | `update`, `index` | [05](05-indexes-and-mirrors.md) |
 | `self update`, `self doctor`, `self clean` | [06](06-self-management.md) | `config` | [05](05-indexes-and-mirrors.md), [06](06-self-management.md) |
 | `subos new / use / exec / start / cp / remove` | [10](10-subos.md) | `subos config / status / log / report` | [11](11-sandbox-and-policy.md) |
-| `subos rollback / export / boot / pack` | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
-| every command and option | [generated](generated/command-reference.md) | `luban …` | [luban](luban/README.md), [generated](generated/luban-command-reference.md) |
+| `subos diff / pack`, roots | [12](12-roots-and-generations.md) | `interface` | [50](50-agents-and-machine-interface.md) |
+| every command and option | [generated](generated/command-reference.md) | `luban …` | [luban](https://github.com/luban-os/luban/blob/main/docs/README.md), [generated](https://github.com/luban-os/luban/blob/main/docs/generated/luban-command-reference.md) |
 
 **Files and keys**
 

@@ -4,7 +4,7 @@ import std;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
-import xlings.runtime.cancellation;
+import luban.runtime.cancellation;
 
 namespace xlings::capabilities {
 
@@ -25,7 +25,7 @@ class InstallPackages : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
     auto execute(Params params, EventStream& stream) -> Result override;
-    auto execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
 };
 
 // Pre-flight planning entry point. Resolves targets and emits the
@@ -98,6 +98,14 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The content port's `restore` (opensubos §6.1; design 2026-12-14 D93): a scope's packages as a
+// content generation, or a root generation's record, made the scope's again.
+class ScopeRestore : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class SystemStatus : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
@@ -164,7 +172,7 @@ class SubosExec : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
     auto execute(Params params, EventStream& stream) -> Result override;
-    auto execute(Params params, EventStream& stream, CancellationToken* cancel) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
 };
 
 class SubosStart : public Capability {
@@ -182,6 +190,13 @@ public:
 // The variables a sub-OS declares for the programs run in it, resolved (its
 // packages' environment: GL driver and EGL vendor paths and the like).
 class SubosEnv : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+// A scope's variables (design 2026-12-11 §5.7): read them, or set and unset a home environment's.
+class ScopeEnvs : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
     auto execute(Params params, EventStream& stream) -> Result override;

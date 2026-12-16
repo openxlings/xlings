@@ -17,7 +17,7 @@ $ErrorActionPreference = "Stop"
 $SCRIPT_DIR = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PROJECT_DIR = (Resolve-Path "$SCRIPT_DIR\..").Path
 
-$VERSION = (Select-String -Path "$PROJECT_DIR\src\core\config.cppm" -Pattern 'VERSION = "([^"]*)"' |
+$VERSION = (Select-String -Path "$PROJECT_DIR\libxlings\src\core\config.cppm" -Pattern 'VERSION = "([^"]*)"' |
   ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -First 1)
 if (-not $VERSION) { $VERSION = "0.2.0" }
 
@@ -84,32 +84,6 @@ foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path $d | Out-Null 
 
 Copy-Item $BIN_SRC "$OUT_DIR\bin\"
 
-# luban (Luban design A1.1): the Luban OS tool, its own package (it links
-# luban and modules/, nothing of the frontend). Here it manages Luban
-# environments on this PC (through WSL2); stage-0 is a Linux machine's.
-$lubanArgs = @("build", "-p", "luban-tool", "--profile", "dist")
-if ($env:MCPP_TARGET) { $lubanArgs += @("--target", $env:MCPP_TARGET) }
-& $MCPP_BIN @lubanArgs
-if ($LASTEXITCODE -ne 0) { Fail "mcpp build -p luban-tool failed" }
-$LUBAN_FILE = Get-ChildItem "$PROJECT_DIR\target" -Recurse -Filter "luban.exe" |
-  Where-Object { $_.FullName -match "[\\/]+bin[\\/]+luban-tool[\\/]+luban\.exe$" } |
-  Sort-Object LastWriteTime -Descending |
-  Select-Object -First 1
-if (-not $LUBAN_FILE) { Fail "luban.exe not found under target\*\bin\luban-tool" }
-Copy-Item $LUBAN_FILE.FullName "$OUT_DIR\bin\luban.exe"
-
-# xbus (design 2026-10-22 §8): what is on a bus, seen and used, beside luban.
-$xbusArgs = @("build", "-p", "xbus-tool", "--profile", "dist")
-if ($env:MCPP_TARGET) { $xbusArgs += @("--target", $env:MCPP_TARGET) }
-& $MCPP_BIN @xbusArgs
-if ($LASTEXITCODE -ne 0) { Fail "mcpp build -p xbus-tool failed" }
-$XBUS_FILE = Get-ChildItem "$PROJECT_DIR\target" -Recurse -Filter "xbus.exe" |
-  Where-Object { $_.FullName -match "[\\/]+bin[\\/]+xbus-tool[\\/]+xbus\.exe$" } |
-  Sort-Object LastWriteTime -Descending |
-  Select-Object -First 1
-if (-not $XBUS_FILE) { Fail "xbus.exe not found under target\*\bin\xbus-tool" }
-Copy-Item $XBUS_FILE.FullName "$OUT_DIR\bin\xbus.exe"
-
 # Release packages default to GLOBAL. Users can switch mirror locally after
 # install, and CI also keeps GLOBAL for github.com endpoints.
 $MIRROR = if ($env:XLINGS_RELEASE_MIRROR) { $env:XLINGS_RELEASE_MIRROR } else { "GLOBAL" }
@@ -148,7 +122,7 @@ Info "Package assembled: $OUT_DIR"
 # -- 4. Verification ---------------------------------------------
 Info "=== Verification ==="
 
-$requiredBins = @("bin\xlings.exe", "bin\luban.exe")
+$requiredBins = @("bin\xlings.exe")
 foreach ($f in $requiredBins) {
   if (-not (Test-Path "$OUT_DIR\$f")) { Fail "$f is missing" }
 }
@@ -214,6 +188,63 @@ if (Get-ChildItem -Path $OUT_DIR -Recurse -Force -Filter ".xlings-index-cache.js
   throw "an index cache is still in the package"
 }
 Info "OK: no index cache in the package"
+
+# -- 4h. Single-file entry: the carried image, snapshot and entry --
+#
+# The archive's bin\xlings.exe is the native entry with this architecture's ok image, the initial
+# home files and the contentless entry in its carried section (design 2026-12-14 E9, N3). It
+# bootstraps a cold home on first run and needs no external runner.
+Info "Building single-file entry (carried ok image, snapshot and entry)..."
+$sfPy = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "python3" }
+$sfArgs = @(
+  "$PROJECT_DIR\tools\ci\build_single_file.py",
+  "--project-dir", $PROJECT_DIR,
+  "--template", $OUT_DIR,
+  "--out", "$OUT_DIR\bin\xlings.exe",
+  "--arch", $ARCH,
+  "--version", $VERSION
+)
+if ($env:MCPP_TARGET) { $sfArgs += @("--target", $env:MCPP_TARGET) }
+& $sfPy @sfArgs
+if ($LASTEXITCODE -ne 0) { Fail "single-file build failed" }
+if (-not (Test-Path "$OUT_DIR\bin\xlings.exe")) { Fail "single-file entry missing after build" }
+Info "OK: single-file entry built (carried image + snapshot + contentless entry)"
+
+if (-not $env:SKIP_RUN_VERIFY) {
+  Info "Verify: single-file first run on a cold home..."
+  $sfHome = "$PROJECT_DIR\build\.single_file_verify"
+  if (Test-Path $sfHome) { Remove-Item -Recurse -Force $sfHome }
+  New-Item -ItemType Directory -Force -Path $sfHome, "$sfHome-home" | Out-Null
+  $oldHome = $env:XLINGS_HOME; $oldPg = $env:XLINGS_DATA; $oldSb = $env:XLINGS_SUBOS
+  $env:XLINGS_HOME = $sfHome
+  Remove-Item Env:XLINGS_DATA -ErrorAction SilentlyContinue
+  Remove-Item Env:XLINGS_SUBOS -ErrorAction SilentlyContinue
+  $sfOut = & "$OUT_DIR\bin\xlings.exe" --version 2>&1 | Out-String
+  $sfRc = $LASTEXITCODE
+  if ($sfRc -ne 0) { Fail "single-file first run failed: $sfOut" }
+  if ($sfOut -notmatch "xlings $VERSION") { Fail "single-file first run answered differently: $sfOut" }
+  if (Test-Path "$sfHome\.xlings-bootstrap") { Fail "single-file staging directory left behind" }
+  if (-not (Test-Path "$sfHome\data\xpkgs\xim-x-xlings\$VERSION\lib\x86_64\xlings.oke")) {
+    Fail "single-file first run did not install the carried image"
+  }
+  $docOut = & "$sfHome\bin\xlings.exe" self doctor 2>&1 | Out-String
+  if ($LASTEXITCODE -ne 0) { Fail "single-file home failed self doctor: $docOut" }
+  $env:XLINGS_HOME = $oldHome
+  if ($oldPg) { $env:XLINGS_DATA = $oldPg }
+  if ($oldSb) { $env:XLINGS_SUBOS = $oldSb }
+  # A newly written executable can still be held briefly (antivirus, the
+  # installer's last handle); cleanup is not the verification.
+  for ($attempt = 0; $attempt -lt 10; $attempt++) {
+    try {
+      if (Test-Path $sfHome) { Remove-Item -Recurse -Force $sfHome -ErrorAction Stop }
+      if (Test-Path "$sfHome-home") { Remove-Item -Recurse -Force "$sfHome-home" -ErrorAction Stop }
+      break
+    } catch {
+      Start-Sleep -Milliseconds 300
+    }
+  }
+  Info "OK: single-file first run bootstrapped a cold home"
+}
 
 # -- 5. Create archive -------------------------------------------
 Info ""

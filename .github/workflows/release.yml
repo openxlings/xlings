@@ -7,17 +7,12 @@ on:
         description: 'Release version (e.g., 0.2.0). Leave empty to use version from core/config.cppm'
         required: false
         type: string
-      # Luban's releases are paused (design 2026-12-05-fix-release-2026.12.5.3
-      # §3.6): without this a release is xlings' alone -- bin/luban still in
-      # each xlings archive, but no Luban OS app, xdesk, pointer theme or
-      # luban-* payloads, mirrors or index versions. tools/bump_index.py
-      # writes xlings only unless given --luban.
-      luban:
-        description: 'Also release Luban (the Luban OS app, xdesk, the pointer theme, luban-* payloads)'
+      channel:
+        description: 'release (published), prerelease (published, marked), or draft (a draft prerelease only its owner sees: what a candidate run is checked by)'
         required: false
-        type: boolean
-        default: false
-
+        default: release
+        type: choice
+        options: [release, prerelease, draft]
 env:
   GIT_TERMINAL_PROMPT: 0
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
@@ -42,16 +37,49 @@ env:
   # ⚠️ Below 2026.8.27.2 this pin cannot survive a packaging revision of a
   # runtime package -- it installs one version while declaring another. That
   # is what kept glibc 2.44.2 out of the index; see xlings#573.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
-  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
 
 jobs:
+  # The ok images of this release, built once for every system: the cross-platform okb archive
+  # carries them, and each platform's single-file entry embeds its own architecture's image.
+  build-okb-images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          sandbox: 'false'
+          save: 'false'
+          mcpp-cache: mcpp-v4-release-okb-
+
+      - name: The ok package (x86_64 and aarch64 images)
+        run: bash tools/ci/okb_package.sh image target/okb
+
+      - name: Upload the ok images
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb
+          if-no-files-found: error
+
   build-linux:
+    needs: build-okb-images
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: The runner's own tools (T0; nothing installed)
         run: |
@@ -105,6 +133,7 @@ jobs:
             ~/.mcpp
             !~/.mcpp/bmi
             !~/.mcpp/build-cache
+            !~/.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
             .mcpp
             !.mcpp/bmi
             !.mcpp/build-cache
@@ -196,7 +225,7 @@ jobs:
         if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
         shell: bash
         run: |
-          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
+          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
       - name: Prepare bootstrap package index
         run: |
@@ -296,6 +325,8 @@ jobs:
       # checks necessarily execute here and are not duplicated in the
       # workflow.
       - name: Build (linux_release)
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/x86_64/xlings.oke
         run: |
           chmod +x ./tools/linux_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/linux_release.sh
@@ -306,36 +337,19 @@ jobs:
           name: xlings-linux-x86_64
           path: build/xlings-*-linux-x86_64.tar.gz
 
-      # The Luban OS app (a window: glibc and X11, through SDL), released with
-      # this xlings as its own payload -- the index's xim:luban-os depends on
-      # the index's glibc and X11, which an install patches it onto.
-      - name: Build the Luban OS app (luban_os_release)
-        if: inputs.luban
+      - name: Host door (the ok package's, for this system)
+        shell: bash
         run: |
-          bash tools/ci/xlings_tools.sh patchelf
-          mcpp build -p luban-os --profile dist
-          bash luban/tools/luban_os_release.sh
-          # xdesk, the desktop compositor of the desktop editions: its own
-          # payload too (xim:xdesk).
-          mcpp build -p xdesk-app --profile dist
-          bash luban/tools/xdesk_release.sh
-          # The Luban pointer theme (luban:cursors), made by cursor-make from
-          # the text the Luban OS window carries.
-          mcpp build -p cursor-make --profile dist
-          bash luban/tools/cursors_release.sh
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
 
-      - name: Upload the Luban OS app
-        if: inputs.luban
+      - name: Upload the host door
         uses: actions/upload-artifact@v4
         with:
-          name: luban-os-linux-x86_64
-          path: |
-            build/luban-os-*-linux-x86_64.tar.gz
-            build/luban-os-*-linux-x86_64.tar.gz.sha256
-            build/xdesk-*-linux-x86_64.tar.gz
-            build/xdesk-*-linux-x86_64.tar.gz.sha256
-            build/luban-cursors-*.tar.gz
-            build/luban-cursors-*.tar.gz.sha256
+          name: xlings-door-linux-x86_64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
 
   # Cross-build the aarch64-linux-musl release artefact on an x86_64 runner via
   # mcpp's cross toolchain (xim:aarch64-linux-musl-gcc), with the mcpp the
@@ -343,11 +357,18 @@ jobs:
   # functional/network verify steps are skipped (SKIP_RUN_VERIFY/SKIP_NETWORK_VERIFY)
   # — self-init runs on the user's aarch64 device via `xlings self install`.
   build-linux-aarch64:
+    needs: build-okb-images
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: The runner's own tools (T0; nothing installed)
         run: |
@@ -411,6 +432,8 @@ jobs:
       # imports 'mcpp.libs.toml', and no dependency provides it as a host
       # module"). A release artifact is built by a released tool.
       - name: Build (linux_release — aarch64 cross)
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/aarch64/xlings.oke
         run: |
           chmod +x ./tools/linux_release.sh
           MCPP_TARGET=aarch64-linux-musl \
@@ -423,11 +446,34 @@ jobs:
           name: xlings-linux-aarch64
           path: build/xlings-*-linux-aarch64.tar.gz
 
+      - name: Host door (the ok package's, for this system)
+        shell: bash
+        env:
+          OKB_DOOR_ARCH: aarch64
+        run: |
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
+
+      - name: Upload the host door
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-door-linux-aarch64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
+
   build-macos:
+    needs: build-okb-images
     runs-on: macos-15
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: Install bootstrap xlings (pinned ${{ env.BOOTSTRAP_XLINGS_VERSION }})
         env:
@@ -477,6 +523,7 @@ jobs:
             ~/.mcpp
             !~/.mcpp/bmi
             !~/.mcpp/build-cache
+            !~/.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
             .mcpp
             !.mcpp/bmi
             !.mcpp/build-cache
@@ -541,8 +588,7 @@ jobs:
         if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
         shell: bash
         run: |
-          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
-
+          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
       - name: Prepare bootstrap package index
         run: |
@@ -645,6 +691,7 @@ jobs:
           # macos_release.sh asserts minos + no system libc++ dylib when
           # this env is set.
           MACOSX_DEPLOYMENT_TARGET: '14.0'
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/aarch64/xlings.oke
         run: |
           chmod +x ./tools/macos_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/macos_release.sh
@@ -655,30 +702,32 @@ jobs:
           name: xlings-macosx-arm64
           path: build/xlings-*-macosx-arm64.tar.gz
 
-      # The Luban OS app for macOS (part 4 §8.1): its own payload, the
-      # system's frameworks only (luban/tools/luban_os_release.sh checks).
-      - name: Build the Luban OS app (luban_os_release, macOS)
-        if: inputs.luban
-        env:
-          MACOSX_DEPLOYMENT_TARGET: '14.0'
+      - name: Host door (the ok package's, for this system)
+        shell: bash
         run: |
-          mcpp build -p luban-os --profile dist
-          bash luban/tools/luban_os_release.sh
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
 
-      - name: Upload the Luban OS app (macOS)
-        if: inputs.luban
+      - name: Upload the host door
         uses: actions/upload-artifact@v4
         with:
-          name: luban-os-macosx-arm64
-          path: |
-            build/luban-os-*-macosx-arm64.tar.gz
-            build/luban-os-*-macosx-arm64.tar.gz.sha256
+          name: xlings-door-macos-aarch64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
 
   build-windows:
+    needs: build-okb-images
     runs-on: windows-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
 
       - name: Install bootstrap xlings (pinned ${{ env.BOOTSTRAP_XLINGS_VERSION }})
         shell: pwsh
@@ -729,6 +778,7 @@ jobs:
             ~\.mcpp
             !~\.mcpp/bmi
             !~\.mcpp/build-cache
+            !~\.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
             .mcpp
             !.mcpp/bmi
             !.mcpp/build-cache
@@ -793,8 +843,7 @@ jobs:
         if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
         shell: bash
         run: |
-          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
-
+          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
       - name: Prepare bootstrap package index
         shell: pwsh
@@ -855,6 +904,8 @@ jobs:
       # not duplicated in the workflow.
       - name: Build (windows_release)
         shell: pwsh
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/x86_64/xlings.oke
         run: |
           & "$env:GITHUB_WORKSPACE\tools\windows_release.ps1"
 
@@ -864,49 +915,85 @@ jobs:
           name: xlings-windows-x86_64
           path: build/xlings-*-windows-x86_64.zip
 
-      # The Luban OS app for Windows (part 4 §8.2): its own payload.
-      - name: Build the Luban OS app (luban_os_release, Windows)
-        if: inputs.luban
-        shell: pwsh
+      - name: Host door (the ok package's, for this system)
+        shell: bash
         run: |
-          mcpp build -p luban-os --profile dist
-          if ($LASTEXITCODE -ne 0) { throw "mcpp build -p luban-os failed" }
-          & "$env:GITHUB_WORKSPACE\luban\tools\luban_os_release.ps1"
+          mkdir -p door/xlings-okb
+          echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
 
-      - name: Upload the Luban OS app (Windows)
-        if: inputs.luban
+      - name: Upload the host door
         uses: actions/upload-artifact@v4
         with:
-          name: luban-os-windows-x86_64
-          path: |
-            build/luban-os-*-windows-x86_64.zip
-            build/luban-os-*-windows-x86_64.zip.sha256
+          name: xlings-door-windows-x86_64
+          path: door/xlings-okb/libexec
+          if-no-files-found: error
+
+  # The universal release bundle and the raw ok package (design 2026-12-16 D131-D142): the
+  # expanded ok package (both architectures' images, built once above) with the four host doors
+  # and the common home seed becomes `xlings-<ver>-bundle.tar.gz`; the raw `xlings-<ver>.okb`
+  # from the image build is published beside it for package-manager installs and self updates.
+  package-bundle:
+    needs: [build-okb-images, build-linux, build-linux-aarch64, build-macos, build-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version
+        id: version
+        run: |
+          if [[ -n "${{ inputs.version }}" ]]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
+            [[ -n "$VER" ]] || { echo "Failed to read VERSION from libxlings/src/core/config.cppm." >&2; exit 1; }
+            echo "version=$VER" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: The ok images
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb-images
+          path: target/okb-images
+
+      - name: The host doors
+        uses: actions/download-artifact@v4
+        with:
+          pattern: xlings-door-*
+          merge-multiple: true
+          path: target/okb-doors
+
+      - name: Assemble the bundle and raw okb
+        run: |
+          ver="${{ steps.version.outputs.version }}"
+          bash tools/ci/bundle_package.sh "$ver" target/okb-images target/okb-doors target/release-assets
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-assets
+          path: target/release-assets/xlings-*
+          if-no-files-found: error
 
   prepare-candidates:
-    needs: [build-linux, build-linux-aarch64, build-macos, build-windows]
+    needs: [build-linux, build-linux-aarch64, build-macos, build-windows, package-bundle]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      # luban as its own payload (xim:luban): bin/luban of each xlings
-      # archive, before the sidecars so it gets its own.
-      - name: luban's payloads (luban_release)
-        if: inputs.luban
-        run: bash luban/tools/luban_release.sh artifacts artifacts/luban
       - name: Generate source-bound sidecars
-        run: bash tools/gen_release_sidecars.sh artifacts sidecars
+        run: |
+          # xlings-okb-images is an intermediate artifact (the raw okb package before the doors
+          # are added); its tar is not a release asset and must not get a published sidecar.
+          rm -rf artifacts/xlings-okb-images
+          bash tools/gen_release_sidecars.sh artifacts sidecars
       - uses: actions/upload-artifact@v4
         with:
           name: xlings-release-sidecars
           path: sidecars/*.sha256
-      - uses: actions/upload-artifact@v4
-        if: inputs.luban
-        with:
-          name: luban
-          path: artifacts/luban/luban-*
-
   candidate-linux-x86_64:
     needs: [prepare-candidates]
     runs-on: ubuntu-24.04
@@ -916,7 +1003,7 @@ jobs:
         with: {name: xlings-linux-x86_64, path: candidate}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
-      - run: bash tests/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-x86_64.tar.gz.sha256
+      - run: bash tests/e2e/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-x86_64.tar.gz.sha256
 
   candidate-linux-aarch64:
     needs: [prepare-candidates]
@@ -927,7 +1014,7 @@ jobs:
         with: {name: xlings-linux-aarch64, path: candidate}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
-      - run: bash tests/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-aarch64.tar.gz.sha256
+      - run: bash tests/e2e/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-linux-aarch64.tar.gz.sha256
 
   candidate-macos-arm64:
     needs: [prepare-candidates]
@@ -940,7 +1027,7 @@ jobs:
         with: {name: xlings-macosx-arm64, path: candidate}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
-      - run: bash tests/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-macosx-arm64.tar.gz.sha256
+      - run: bash tests/e2e/candidate-install/smoke.sh candidate/*.tar.gz sidecars/xlings-*-macosx-arm64.tar.gz.sha256
 
   candidate-windows-x86_64:
     needs: [prepare-candidates]
@@ -952,10 +1039,92 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
       - shell: pwsh
-        run: powershell -File tests/candidate-install/smoke.ps1 (Get-ChildItem candidate/*.zip).FullName (Get-ChildItem sidecars/xlings-*-windows-x86_64.zip.sha256).FullName
+        run: powershell -File tests/e2e/candidate-install/smoke.ps1 (Get-ChildItem candidate/*.zip).FullName (Get-ChildItem sidecars/xlings-*-windows-x86_64.zip.sha256).FullName
+
+  # The install-script path on all four systems (design 2026-12-16 V79): quick_install fetches
+  # the bundle from a local direct source, verifies its sidecar, unpacks it (tar.exe on Windows)
+  # and runs its host door's `self install`; the installed home works after the temp bundle is gone.
+  candidate-bundle:
+    needs: [prepare-candidates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-24.04, shell: bash}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm, shell: bash}
+          - {name: macos-arm64, runner: macos-15, shell: bash}
+          - {name: windows-x86_64, runner: windows-2022, shell: pwsh}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-assets, path: assets}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-release-sidecars, path: sidecars}
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: bash tests/e2e/candidate-install/bundle-smoke.sh assets/xlings-*-bundle.tar.gz sidecars/xlings-*-bundle.tar.gz.sha256
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundle = (Get-ChildItem assets/xlings-*-bundle.tar.gz).FullName
+          $sidecar = (Get-ChildItem sidecars/xlings-*-bundle.tar.gz.sha256).FullName
+          pwsh -NoProfile -File tests/e2e/candidate-install/bundle-smoke.ps1 -Bundle $bundle -Sidecar $sidecar
+
+  # The raw ok package loaded by this release's entry on each system (design 2026-12-16 V78):
+  # the archive holds both architectures' images and okb.json, this release's xlings-door loads
+  # it with --argv0=xlings, answers --version, and a home made by the bundle passes self doctor.
+  candidate-okb:
+    needs: [prepare-candidates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-24.04, shell: bash}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm, shell: bash}
+          - {name: macos-arm64, runner: macos-15, shell: bash}
+          - {name: windows-x86_64, runner: windows-2022, shell: bash}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-assets, path: assets}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-release-sidecars, path: sidecars}
+      - shell: bash
+        run: bash tests/e2e/candidate-install/okb-smoke.sh assets/xlings-*.okb sidecars/xlings-*.okb.sha256 assets/xlings-*-bundle.tar.gz
+
+  # The previous published client's upgrade path on every system (design 2026-12-16 V80,
+  # OLD-UPGRADE): 2026.12.5.3 installs this release from an okb-only local index through the
+  # single recipe's old-client branch (the host door extracted from the .okb), and the next
+  # `xlings` call runs the new version.
+  candidate-old-upgrade:
+    needs: [prepare-candidates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-24.04}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm}
+          - {name: macos-arm64, runner: macos-15}
+          - {name: windows-x86_64, runner: windows-2022}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-assets, path: assets}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-release-sidecars, path: sidecars}
+      - shell: bash
+        run: |
+          okb=$(ls assets/xlings-*.okb)
+          sidecar=$(ls sidecars/xlings-*.okb.sha256)
+          ver=${okb##*/xlings-}; ver=${ver%.okb}
+          bash tests/e2e/candidate-install/old-upgrade-smoke.sh "$ver" "$okb" "$sidecar" \
+            tests/e2e/candidate-install/old-upgrade-recipe.lua 2026.12.5.3
 
   create-release:
-    needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64]
+    needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64, candidate-bundle, candidate-okb, candidate-old-upgrade]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -969,9 +1138,9 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
             if [[ -z "$VER" ]]; then
-              echo "Failed to read VERSION from src/core/config.cppm." >&2
+              echo "Failed to read VERSION from libxlings/src/core/config.cppm." >&2
               echo "Either fix the source path or pass an explicit version via workflow_dispatch input." >&2
               exit 1
             fi
@@ -991,22 +1160,16 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
-          draft: false
-          prerelease: false
+          target_commitish: ${{ github.sha }}
+          draft: ${{ inputs.channel == 'draft' }}
+          prerelease: ${{ inputs.channel != 'release' }}
           files: |
             artifacts/xlings-linux-x86_64/xlings-*-linux-x86_64.tar.gz
-            artifacts/luban-os-linux-x86_64/luban-os-*-linux-x86_64.tar.gz
-            artifacts/luban-os-linux-x86_64/xdesk-*-linux-x86_64.tar.gz
-            artifacts/luban-os-linux-x86_64/luban-cursors-*.tar.gz
-            artifacts/luban-os-macosx-arm64/luban-os-*-macosx-arm64.tar.gz
-            artifacts/luban-os-windows-x86_64/luban-os-*-windows-x86_64.zip
             artifacts/xlings-linux-aarch64/xlings-*-linux-aarch64.tar.gz
             artifacts/xlings-macosx-arm64/xlings-*-macosx-arm64.tar.gz
             artifacts/xlings-windows-x86_64/xlings-*-windows-x86_64.zip
-            artifacts/luban/luban-*-linux-x86_64.tar.gz
-            artifacts/luban/luban-*-linux-aarch64.tar.gz
-            artifacts/luban/luban-*-macosx-arm64.tar.gz
-            artifacts/luban/luban-*-windows-x86_64.zip
+            artifacts/xlings-assets/xlings-*-bundle.tar.gz
+            artifacts/xlings-assets/xlings-*.okb
             artifacts/xlings-release-sidecars/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1017,6 +1180,8 @@ jobs:
   # the release. See .agents/docs/2026-06-22-index-as-resource-impl-plan.md.
   publish-index:
     needs: [create-release]
+    # Only a release is published to the index and mirrored; a prerelease or a draft is for checking.
+    if: ${{ inputs.channel == 'release' }}
     runs-on: ubuntu-latest
     # secrets aren't available in step if: — surface them as env, gate on env.
     env:
@@ -1032,7 +1197,7 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)
+            VER=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
             echo "version=$VER" >> "$GITHUB_OUTPUT"
           fi
 
@@ -1097,6 +1262,7 @@ jobs:
   # later files (e.g. windows/macos missing). Best-effort, non-blocking.
   mirror-binaries:
     needs: [create-release]
+    if: ${{ inputs.channel == 'release' }}
     runs-on: ubuntu-latest
     # Hard backstop: normal runtime is 2-5 min. Without this, a stalled
     # GitCode upload/verify pinned the job for 40+ min (v0.4.65). The script
@@ -1124,7 +1290,7 @@ jobs:
           if [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' src/core/config.cppm | head -1)" >> "$GITHUB_OUTPUT"
+            echo "version=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)" >> "$GITHUB_OUTPUT"
           fi
       # continue-on-error rather than `|| echo`: on 2026.7.27.0 this step
       # created the GitCode release, uploaded no assets, and reported
@@ -1138,22 +1304,9 @@ jobs:
         run: |
           chmod +x tools/gtc tools/mirror_xlings_res.sh tools/mirror_res.sh
           export PATH="$PWD/tools:$PATH"
-          # Each project on its own: a big asset a runner cannot upload to
-          # GitCode (expected; tools/mirror-latest.sh finishes it from a CN
-          # machine) used to end the step before luban-os and xdesk had even
-          # their GitHub release, which only this job can create.
-          rc=0
-          bash tools/mirror_xlings_res.sh "${{ steps.version.outputs.version }}" || rc=1
-          # luban, the Luban OS app, xdesk and the pointer theme beside it
-          # (xlings-res/luban, luban-os, xdesk, luban-cursors), when this
-          # release made them.
-          if [[ "${{ inputs.luban }}" == true ]]; then
-            bash tools/mirror_res.sh luban "${{ steps.version.outputs.version }}" || rc=1
-            bash tools/mirror_res.sh luban-os "${{ steps.version.outputs.version }}" || rc=1
-            bash tools/mirror_res.sh xdesk "${{ steps.version.outputs.version }}" || rc=1
-            bash tools/mirror_res.sh luban-cursors "${{ steps.version.outputs.version }}" || rc=1
-          fi
-          exit $rc
+          # A big asset a runner cannot upload to GitCode is expected; tools/mirror-latest.sh
+          # finishes it from a CN machine.
+          bash tools/mirror_xlings_res.sh "${{ steps.version.outputs.version }}"
 
       - name: Report mirror outcome
         if: ${{ always() && env.XLINGS_RES_TOKEN != '' }}

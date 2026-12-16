@@ -42,7 +42,8 @@ cleanup
 XLINGS_BIN="$(find_xlings_bin)"
 
 RUN() {
-  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "$@" )
+  xlings_args_ "$@"
+  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # A shim, invoked the way a user's shell would: through the subos bin dir, with

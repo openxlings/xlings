@@ -48,9 +48,10 @@ XLINGS_BIN="$(find_xlings_bin)"
 # stdin is closed for every run: a command that reads it here is a command
 # that would have hung.
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && timeout 30 env -i HOME="$HOME" PATH=/usr/bin:/bin \
       XLINGS_HOME="$HOME_DIR" XLINGS_ACTIVE_SUBOS=default \
-      "$XLINGS_BIN" "$@" </dev/null )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" </dev/null )
 }
 
 # The same, wrapped in a pseudo-terminal. This is the case the old TTY gate
@@ -375,7 +376,7 @@ log "N10: subos use with no name lists without blocking"
 rc="$(rc_of RUN subos use)"
 [[ "$rc" == "0" ]] || fail "N10: expected exit 0 for a listing, got $rc"
 out="$(RUN subos use 2>&1 || true)"
-grep -qiE "environments|子系统" <<<"$out" \
+grep -qiE "SubOSes|SubOS 列表" <<<"$out" \
   || fail "N10: the subos list was not printed:\n$out"
 if grep -qi "\[error\]" <<<"$out"; then
   fail "N10: a listing was rendered as an error:\n$out"

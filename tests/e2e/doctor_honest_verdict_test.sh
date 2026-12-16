@@ -41,8 +41,9 @@ XLINGS_BIN="$(find_xlings_bin)"
 # failed.
 RUN() {
   local home="$1"; shift
+  xlings_args_ "$@"
   ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
-      XLINGS_HOME="$home" XLINGS_LOCK_TIMEOUT=30 "$XLINGS_BIN" "$@" )
+      XLINGS_HOME="$home" XLINGS_LOCK_TIMEOUT=30 "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # A home with one registration and nothing else. `payload` decides whether the
@@ -104,7 +105,7 @@ cp "$XLINGS_BIN" "$S2/bin/xlings"
 S2_OUT="$(RUN "$S2" self doctor --fix 2>&1 || true)"
 grep -q 'dropped' <<<"$S2_OUT" || { printf '%s\n' "$S2_OUT" >&2
   fail "S2: the fixture did not reach a prune; the test proves nothing"; }
-grep -q 'OK — workspace, shims, and payloads are all consistent' <<<"$S2_OUT" \
+grep -q 'OK — subos [^:]*: workspace, shims, and payloads are all consistent' <<<"$S2_OUT" \
   && { printf '%s\n' "$S2_OUT" >&2
        fail "S2: a run that dropped a registration still reported OK"; }
 grep -q 'registration(s) dropped' <<<"$S2_OUT" \

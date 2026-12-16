@@ -12,7 +12,6 @@
 #
 # CI-only: it creates /xlings with sudo.
 #
-# xtest: covers=DEPLOY-M-SYSTEM,HOME-LAYER-RESOLVE requires=sudo,network
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 

@@ -2,18 +2,19 @@
 // directory of its own. Two flat archives (no wrapper directory) installed one
 // after the other used to merge into one shared tree, and a recipe moving
 // `lib/` from beside its archive took the other package's `lib/` with it.
-#include <gtest/gtest.h>
-import xlings.testkit;
-import xlings.testkit.fixture;
-#include "xlings/xtest.hpp"
-
+import luban.testkit;
+import luban.testkit.fixture;
 import std;
-import xlings.libs.json;
-import xlings.libs.sha256;
+import nlohmann.json;
+import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
 namespace xim = xlings::xim;
 
@@ -31,7 +32,7 @@ void flat_(const fs::path& index, const fs::path& served, const std::string& bas
         {.path = "lib/lib" + name + ".so", .content = name + "\n"}};
     auto written = xim::write_tar_gz_entries(archive, entries);
     if (!written) throw std::runtime_error(written.error());
-    const auto sha = xlings::sha256::hex(tk::read_file(archive));
+    const auto sha = luban::sha256::hex(tk::read_file(archive));
     const auto entry = std::format("{{ ['1.0.0'] = {{ url = '{}/{}-1.0.0.tar.gz', sha256 = {{ x86_64 = '{}', aarch64 = '{}' }} }} }}",
                                    base, name, sha, sha);
     tk::write_file(index / "pkgs" / name.substr(0, 1) / (name + ".lua"), std::format(R"LUA(
@@ -64,27 +65,14 @@ std::set<std::string> files_(const fs::path& dir) {
 
 }  // namespace
 
-XTEST(ExtractOwnDir, AFlatArchiveSeesOnlyItsOwnFiles, .area = "xim",
-      .covers = {"EXTRACT-OWN-DIR"}, .requires_ = {"xlings-bin"}) {
+E2E ExtractOwnDir__AFlatArchiveSeesOnlyItsOwnFiles{"ExtractOwnDir.AFlatArchiveSeesOnlyItsOwnFiles", tag{"area:xim"}, clause{"EXTRACT-OWN-DIR"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("extract-own-dir");
     const auto root = home.root() / "fixture";
     const auto primary = root / "primary", index = root / "index", served = root / "served";
     fs::create_directories(served);
     auto server = tk::fixture::Server::start(served);
-    ASSERT_TRUE(server) << server.error();
+    expect(fatal(static_cast<bool>(server))) << server.error();
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
-    tk::write_file(primary / "pkgs" / "p" / "patchelf.lua", R"LUA(
-package = {
-    spec = '1', name = 'patchelf', type = 'package', archs = {'x86_64', 'aarch64'},
-    xpm = { linux = { ['0.18.0'] = {} }, macosx = { ['0.18.0'] = {} }, windows = { ['0.18.0'] = {} } },
-}
-import('xim.libxpkg.pkginfo')
-function install()
-    os.mkdir(pkginfo.install_dir())
-    io.writefile(path.join(pkginfo.install_dir(), 'marker'), 'x')
-    return true
-end
-)LUA");
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     flat_(index, served, server->url(), "flata", "cp");
     flat_(index, served, server->url(), "flatb", "mv");
@@ -97,18 +85,18 @@ end
             {{"name", "fixture"}, {"url", index.generic_string()}, {"source", "git"}}})}};
     tk::write_file(home.dir() / ".xlings.json", config.dump());
     fs::create_directories(home.dir() / "bin");
-    fs::copy_file(tk::xlings_binary(), home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-    ASSERT_EQ(home.xlings({"self", "init"}).exit_code, 0);
+    tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
 
     for (const auto* name : {"fixture:flata@1.0.0", "fixture:flatb@1.0.0"}) {
         const auto r = home.xlings({"install", name, "-y"});
-        ASSERT_EQ(r.exit_code, 0) << r.transcript();
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     }
     const auto store = home.dir() / "data" / "xpkgs";
-    EXPECT_EQ(files_(store / "fixture-x-flata" / "1.0.0" / "lib"), (std::set<std::string>{"libflata.so"}));
-    EXPECT_EQ(files_(store / "fixture-x-flatb" / "1.0.0" / "lib"), (std::set<std::string>{"libflatb.so"}));
+    expect(eq(files_(store / "fixture-x-flata" / "1.0.0" / "lib"), (std::set<std::string>{"libflata.so"})));
+    expect(eq(files_(store / "fixture-x-flatb" / "1.0.0" / "lib"), (std::set<std::string>{"libflatb.so"})));
     // And nothing of either is left for the next package.
     std::error_code ec;
     for (const auto& e : fs::recursive_directory_iterator(home.dir() / "data" / "runtimedir", ec))
-        EXPECT_NE(e.path().filename(), "lib") << e.path();
-}
+        expect(ne(e.path().filename(), "lib")) << e.path();
+}};

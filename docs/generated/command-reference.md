@@ -2,7 +2,7 @@
 
 <!-- Generated from `xlings --command-reference-json`; do not edit by hand.
      Regenerate with:
-       python3 tests/scripts/test_generated_command_reference.py \
+       python3 tests/unit/scripts/test_generated_command_reference.py \
          --xlings <path-to-xlings> --write
 -->
 
@@ -12,7 +12,7 @@ Effect is what a command may do to the world (`read`, `reversible`, `irreversibl
 
 ## `xlings`
 
-Universal package management and SubOS environments
+Universal package management with SubOS isolation
 
 Options: `-h, --help` — Show help for the selected command; `--version` — Show version; `--agent-skill-doc` — Print how an agent uses the selected command; `-y, --yes` — Skip confirmation prompts; `--agent` — Use stable plain-text output; `-v, --verbose` — Enable verbose output; `-q, --quiet` — Suppress non-essential output; `--ui-mode <MODE>` — Frontend for this run (cli/tui/auto); `--home <DIR>` — Use this home for this run only, as XLINGS_HOME does
 
@@ -22,7 +22,7 @@ Install packages
 
 Effect: `reversible`; scope: `subos`
 
-Options: `-g, --global` — Use global scope; `-u, --use` — Activate installed version; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
+Options: `-g, --global` — Install into the shell's home SubOS, not into this project; `-u, --use` — Activate installed version; `--locked` — Install what xlings.lock says and refuse when it does not satisfy xlings.toml, resolving nothing again; `--no-declare` — Install without writing xlings.toml or xlings.lock; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
 
 ## `xlings download [packages]...` (more)
 
@@ -38,7 +38,7 @@ Remove a package
 
 Effect: `irreversible`; scope: `subos`
 
-Options: `-g, --global` — Use global scope; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this subos only, instead of the current one; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --older-than: list what would be removed, and change nothing
+Options: `-g, --global` — Act on the shell's home SubOS, not on this project; `--no-declare` — Remove it without taking it out of xlings.toml and xlings.lock; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this SubOS only, instead of the current one (in a project: its xlings.<name>.toml, before a home SubOS of that name); `--unused` — Remove every installed version that no SubOS or project uses; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --unused or --older-than: list what would be removed, and change nothing
 
 ## `xlings update [package] [version]`
 
@@ -52,7 +52,7 @@ Search for packages
 
 Effect: `read`; scope: `home`
 
-Options: `--category <NAME>` — Only packages in this category (luban-desktop: the desktops)
+Options: `--category <NAME>` — Only packages in this category (luban-desktop: the desktops); `--json` — Print the result as JSON on stdout (packages)
 
 ## `xlings list [filter]`
 
@@ -60,7 +60,7 @@ List installed packages
 
 Effect: `read`; scope: `subos`
 
-Options: `-a, --all` — Show every subos
+Options: `-a, --all` — Show every subos; `--json` — Print the result as JSON on stdout (installed_packages)
 
 ## `xlings info <package> [version]`
 
@@ -68,7 +68,7 @@ Show package information
 
 Effect: `read`; scope: `home`
 
-Options: `--all-versions` — Show every available version
+Options: `--all-versions` — Show every available version; `--json` — Print the result as JSON on stdout (package_info)
 
 ## `xlings why <package> [dep]` (more)
 
@@ -76,13 +76,15 @@ Show why a dependency resolved to the version it did
 
 Effect: `read`; scope: `subos`
 
+Options: `--json` — Print the result as JSON on stdout (resolutions)
+
 ## `xlings use <target> [version]`
 
 Switch tool version
 
 Effect: `reversible`; scope: `subos`
 
-Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release
+Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release; `--force` — Switch although a version that follows this tool would be left outside its range; `-g, --global` — Switch in the shell's SubOS, not the project's
 
 ## `xlings config`
 
@@ -90,25 +92,25 @@ Show or modify configuration
 
 Effect: `reversible`; scope: `home`
 
-Options: `--lang <LANG>` — Set language; `--mirror <MIRROR>` — Set mirror; `--runtime <LIBC@VERSION>` — Pin this home's default runtime (glibc@2.44.3), or follow the newest installed (glibc@latest); `--ui-mode <MODE>` — Set UI mode (cli/tui/auto); `--theme <THEME>` — Set colour theme (name, path, or list); `--interactive <BOOL>` — Inline prompts in tui mode; `--update-notice <BOOL>` — Say when a newer xlings is published; `--add-xpkg <FILE>` — Add package recipe; `--list-xpkg` — List local recipes and how they relate to the synced index; `--remove-xpkg <NAME>` — Remove one local recipe; `--clear-xpkg <all|stale|refused>` — Remove local recipes (all; stale = identical/behind the synced index; refused = the catalog does not take them); `--index-repo <NS:URL>` — Add index repository; `--rm-index-repo <NAME>` — Remove index repository; `--add-archives <DIR>` — Add a directory whose files are taken by content before the network; `--rm-archives <DIR>` — Remove an archive directory
+Options: `--lang <LANG>` — Set language; `--mirror <MIRROR>` — Set mirror; `--runtime <LIBC@VERSION>` — Pin this home's default runtime (glibc@2.44.3), or follow the newest installed (glibc@latest); `--ui-mode <MODE>` — Set UI mode (cli/tui/auto); `--theme <THEME>` — Set colour theme (name, path, or list); `--interactive <BOOL>` — Inline prompts in tui mode; `--update-notice <BOOL>` — Say when a newer xlings is published; `--index-ttl <SECONDS>` — How long after a check `update <package>` takes the index as current (default 600; 0: always check); `--add-xpkg <FILE>` — Add package recipe; `--list-xpkg` — List local recipes and how they relate to the synced index; `--remove-xpkg <NAME>` — Remove one local recipe; `--clear-xpkg <all|stale|refused>` — Remove local recipes (all; stale = identical/behind the synced index; refused = the catalog does not take them); `--index-repo <NS:URL>` — Add index repository; `--rm-index-repo <NAME>` — Remove index repository; `--add-archives <DIR>` — Add a directory whose files are taken by content before the network; `--rm-archives <DIR>` — Remove an archive directory; `--env <NAME=VALUE>` — Set a variable of the SubOS for every program run in it; `--prepend-env <NAME=VALUE>` — Put VALUE in front of a list variable (PATH-like) for every program run in the SubOS; `--unset-env <NAME>` — Remove a variable the SubOS sets; `--envs` — List the SubOS's variables: its own and its packages'; `--subos <NAME>` — With the --env options: this SubOS instead of the current one; `-g, --global` — With the --env options: the SubOS the shell is in, not the project's
 
 ## `xlings subos`
 
-Manage SubOS environments
+Manage SubOSes
 
 Effect: `irreversible`; scope: `home`
 
-## `xlings subos new <name>`
+## `xlings subos new [name]`
 
-Create a SubOS
+Create a SubOS; with --project a project's xlings.toml, or with a name a SubOS of the project beside it (xlings.<name>.toml)
 
 Effect: `reversible`; scope: `home`
 
-Options: `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — Make it a root: entered, exported or booted as /; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
+Options: `--project [DIR]` — Make this directory (or DIR) a project: write its xlings.toml; with a name, write xlings.<name>.toml, built on it; `--sandbox [PRESET]` — Declare its isolation once: dev (default), private or locked; `--storage <MODE>` — shared, tmpfs or image; `--image-size <SIZE>` — Image size; `--from <SOURCE>` — Fork source; `--runtime <SPEC>` — Runtime binding, e.g. glibc@2.44; `--rootfs` — A root, with --owner: its owner declares it; `--owner <JSON>` — The instance's owner file, as its owner wrote it; placed where the instance lives before its template's packages; `--proxy <URL>` — Its network goes only through this SOCKS5h proxy, from the first entry; `--domain <HOME>` — Build a rootfs at this logical home prefix in an owned namespace; `--domain-if-possible <HOME>` — As --domain where this host can build in a private namespace; otherwise in this home's prefix, said once; `--carrier <NAME>` — Where it runs: local, wsl2 (Windows) or vz (macOS); default chosen by what it is; `--abi <ABI>` — native (this machine's programs) or linux; `--dry-run` — With --from: what it would be made of (each layer, its index, its manifest), nothing made; `--offline-from <DIR>` — Payloads and an index to make it from first (DIR/payloads, DIR/index): no network for what they hold
 
 ## `xlings subos use [name]`
 
-Enter a SubOS
+Enter a SubOS, or in a project its SubOS
 
 Effect: `external`; scope: `subos`
 
@@ -116,11 +118,11 @@ Options: `--global` — Persist the active SubOS; `--shell [KIND]` — Emit shel
 
 ## `xlings subos list`
 
-List SubOS environments
+List SubOSes, and the project's own
 
 Effect: `read`; scope: `home`
 
-Options: `--all` — Also list the Luban systems (luban ls lists them as systems)
+Options: `--all` — Also list the Luban systems (luban ls lists them as systems); `--json` — Print the result as JSON on stdout (subos_list)
 
 ## `xlings subos remove <name>`
 
@@ -238,22 +240,6 @@ Effect: `reversible`; scope: `subos`
 
 Options: `--to <VERSION>` — This version of the edition, or the package that replaces it (ns:name[@version]); `--dry-run` — Show the plan only
 
-## `xlings subos rollback <name>`
-
-Move a root SubOS back to an earlier generation
-
-Effect: `reversible`; scope: `subos`
-
-Options: `--to <N>` — This generation (default: the one before); `--list` — List the generations
-
-## `xlings subos export <name>`
-
-Export a root SubOS as a directory or a tarball (an image a machine boots: luban export)
-
-Effect: `external`; scope: `host`
-
-Options: `--rootfs <DIR>` — A root directory (chroot, bwrap, nspawn); `--tar <FILE>` — A root tarball (docker import, podman import, wsl --import); `--disk <FILE>` — An ext4 filesystem image; `--size <SIZE>` — Disk size (default 4G); `--with-data` — Include /root, /home, /var, /srv, /opt
-
 ## `xlings subos diff <a> <b>`
 
 Compare the packages of two SubOS
@@ -315,6 +301,8 @@ Options: `--user` — Install into this home even when xlings is a system packag
 Show configuration
 
 Effect: `read`; scope: `home`
+
+Options: `--json` — Print the result as JSON on stdout (home_config)
 
 ## `xlings self clean`
 
@@ -399,6 +387,8 @@ Effect: `reversible`; scope: `home`
 List recorded generations
 
 Effect: `read`; scope: `home`
+
+Options: `--json` — Print the result as JSON on stdout (profile_generations)
 
 ## `xlings profile commit [reason]`
 

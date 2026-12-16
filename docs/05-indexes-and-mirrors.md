@@ -33,16 +33,19 @@ xlings install myteam:tool@2.3.1
 xlings config --rm-index-repo myteam
 ```
 
-Or in `.xlings.json` (home or project):
+Or in a project's `xlings.toml`:
 
-```json
-{
-  "index_repos": [
-    { "name": "myteam", "url": "https://git.example.com/team/pkgindex.git" },
-    { "name": "local-dev", "url": "/home/user/my-local-index" }
-  ]
-}
+```toml
+[[index_repos]]
+name = "myteam"
+url  = "https://git.example.com/team/pkgindex.git"
+
+[[index_repos]]
+name = "local-dev"
+url  = "/home/user/my-local-index"
 ```
+
+(the home's `.xlings.json` has the same list as `"index_repos"`).
 
 - `name` — the index's namespace, its directory, and which index it downloads:
   the three are the same thing, so `data/<name>` holds only that index.
@@ -104,6 +107,26 @@ xlings index list xim          # the published snapshots
 xlings index use xim 2026.10.11.1
 ```
 
+## Updating
+
+`xlings update` asks every index's publisher and says what each did in one line:
+
+```text
+✓ index   up to date: xim 9ba5231d, awesome 2026.12.5.3
+✓ index   updated xim 4f1a09c2 -> 9ba5231d (3.8 MB); current: awesome 2026.12.5.3
+```
+
+The pointer of a published index is a few kilobytes and is read every time; the artifact is downloaded,
+unpacked and swapped in only when the snapshot this client takes is not the one already in the
+index's directory. The catalog is built again only when an index changed, or when one is read in place
+from a source (a local path) that nothing can key a cache by. `-v` lists each step.
+
+`xlings update <package>` names a package: one that is not installed is said so without asking the
+network, and one that is takes the answer of a check made within the last `--index-ttl` seconds
+(`xlings config --index-ttl`; 600 by default, 0 asks every time). `xlings update` alone always asks,
+and so do `xlings self update` and an install that misses a package. The time of the last check is
+`data/index-checked.json` in the home, derived state an older client ignores.
+
 ## Mirrors
 
 ```bash
@@ -115,6 +138,16 @@ xlings config --mirror GLOBAL   # GitHub first
 |---|---|---|
 | GLOBAL | github.com/xlings-res | everywhere |
 | CN | gitcode.com/xlings-res | mainland China |
+
+A home may declare its settings in `~/.xlings/xlings.toml` (optional): `mirror`,
+`lang`, `ui_mode`, `theme`, `[tui]`, `index_repos`, `resource_servers`,
+`default_index`. A declared setting comes before what `xlings config` writes, so
+`config` does not change it (`cli.setting_declared`); `xlings config` shows the
+file. A project's own value still comes first in the project.
+
+```toml
+mirror = "CN"
+```
 
 A download that fails on one region is tried on the other. A failed download
 says whose fault it was: the source (wrong bytes, HTTP error — the next
@@ -140,7 +173,7 @@ its file name. Each download asks its sources in order, and the first file
 whose bytes have that digest is verified and installed as a downloaded one
 would be:
 
-1. the download cache (`data/runtimedir`, the file under the URL's name);
+1. the download cache (`data/runtimedir/downloads/<sha256>/<the URL's file name>`, or `url-<hash of the URL>` in place of the sha256 when the recipe states none: two archives of one name are two files; an archive kept at `data/runtimedir/<name>` by an older xlings still serves when its sha256 is the recipe's);
 2. the directory of `install --from <dir>`;
 3. the directories of `XLINGS_ARCHIVES` (separated like `PATH`);
 4. the directories of `.xlings.json` `archives`;
@@ -168,9 +201,9 @@ xlings install --from ./bundle gcc@16.1.0               # on the machine without
 `download` writes every archive the packages' closures download on this host
 (`--host <os>-<arch>` names another, such as `windows-x86_64`) into
 `archives/<sha256>-<file name>`; with `--with-index`, a snapshot of every index
-that resolved them into `index/<name>`; and the manifest `bundle.toml`. On
-Linux the closure includes `xim:patchelf`, which an install on a host without
-patchelf takes first. A directory that already holds a bundle is extended:
+that resolved them into `index/<name>`; and the manifest `bundle.toml`. The
+closure is the packages' own: payloads are relocated by xlings itself, so no tool is
+added to it. A directory that already holds a bundle is extended:
 archives and snapshots are added or replaced, and tables of the manifest that
 xlings does not know are kept.
 

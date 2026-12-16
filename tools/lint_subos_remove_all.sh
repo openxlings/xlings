@@ -24,12 +24,12 @@ MARK='subos-remove-all-ok:'
 bad=0
 
 lifecycle_files=(
-  src/core/subos/cmd.cpp
-  src/core/xself/install.cpp
-  src/core/xself/uninstall.cpp
+  libxlings/src/core/subos/cmd.cpp
+  libxlings/src/core/xself/install.cpp
+  libxlings/src/core/xself/uninstall.cpp
 )
 while IFS= read -r f; do lifecycle_files+=("$f"); done \
-  < <(find src/core/subos modules/subos -name '*.cpp' -o -name '*.cppm' | sort)
+  < <(find libxlings/src/core/subos modules/subos -name '*.cpp' -o -name '*.cppm' | sort)
 
 for f in "${lifecycle_files[@]}"; do
   [ -f "$f" ] || continue
@@ -46,7 +46,7 @@ while IFS= read -r hit; do
     echo "::error::remove_all on a subos path outside the deletion entry point: $hit"
     bad=$((bad + 1)) ;;
   esac
-done < <(grep -rn --include='*.cpp' --include='*.cppm' 'remove_all(' src modules \
+done < <(grep -rn --include='*.cpp' --include='*.cppm' 'remove_all(' libxlings src modules \
            | awk '{ code = $0; sub(/^[^:]*:[0-9]+:/, "", code)
                     if (code ~ /^[ \t]*\/\//) next
                     if (tolower(code) ~ /subos/) print }' || true)

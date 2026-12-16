@@ -18,10 +18,9 @@ docs/
 ├── 3x  extending             30 a package, 31 an index, 32 a SubOS template
 ├── 5x  contracts             50 agents and the machine interface, 51 supported platforms
 ├── 9x  xlings itself         90 build from source, 91 architecture, 92 release
-├── luban/                    Luban: its own README and 00–07, 91
 ├── specs/                    normative specifications, English only
 ├── generated/                command references, generated — never edited by hand
-└── zh/                       the Chinese mirror of every chapter and of luban/
+└── zh/                       the Chinese mirror of every chapter
 ```
 
 - A new chapter takes the next free number in its group; a file name is
@@ -37,8 +36,7 @@ docs/
   Both are changed in the same commit.
 - Line 3 of each is the language line:
   `**English** | [简体中文](zh/NN-name.md)` in English,
-  `[English](../NN-name.md) | **简体中文**` in Chinese (one more `../` under
-  `luban/`).
+  `[English](../NN-name.md) | **简体中文**` in Chinese. Luban OS's documents are luban-os/luban's.
 - The two have the **same `##` / `###` headings, in the same order**, and **the
   same code blocks, byte for byte** — comments inside code are English in both.
 - Links from `docs/zh/` go to the Chinese chapter when there is one, otherwise
@@ -50,7 +48,7 @@ docs/
 - Plain declarative sentences; say what a thing does to what. No promotion, no
   filler, no emoji outside the README files.
 - Commands shown must run as written against the current CLI (the docs test
-  parses every `xlings` / `luban` line of a `bash` block).
+  parses every `xlings` line of a `bash` block).
 - Diagrams in Mermaid, never ASCII art for anything but directory trees.
 - A spec starts with a status line: in force since which version, implemented
   where; an addition is marked with the client version that reads it.

@@ -2,7 +2,7 @@
 
 <!-- Generated from `xlings --xpkg-api-json` (libxpkg's interface manifest);
      do not edit by hand. Regenerate with:
-       python3 tests/scripts/test_generated_xpkg_hook_api.py \
+       python3 tests/unit/scripts/test_generated_xpkg_hook_api.py \
          --xlings <path-to-xlings> --write
 -->
 
@@ -35,6 +35,16 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 | `fs.write(path, text)` | action | the file at path holds text, its parents made | 0.0.68 | — |
 | `fs.chmod(path, mode)` | action | path has the mode: octal digits ("755") or "+x" | 0.0.68 | does nothing on Windows (after checking path exists) |
 | `fs.extract(archive, dir [, { strip = n }])` | action | dir holds the archive's members, the first n components of each path dropped; a member with fewer is an error | 0.0.68 | — |
+
+## `elf` — ELF files: the loader's fields, read and written
+
+`import("xim.libxpkg.elf")`
+
+| Name | Kind | Holds after it / answers | Since | Platforms |
+|---|---|---|---|---|
+| `elf.read(file) -> { interpreter, soname, needed, rpath, runpath, machine, bits, ok_image }` | query | the loader's fields of the file, absent ones left out; raises when it is not an ELF the host reads | 0.0.73 | the host decides what it reads; an ok image is read, never written |
+| `elf.edit(file, { interpreter = path, soname = name, rpath = { set \| add = "a:b" \| remove = true, shrink = true, kind = "rpath" \| "runpath" }, needed = { add = {..}, remove = {..}, replace = { old = new } } }) -> "unchanged" \| "in-place" \| "new-segment"` | action | file reads as the changes say, written once; a failure leaves it as it was and raises; a file already so changes nothing | 0.0.73 | — |
+| `elf.edit_many({ { file = f, <the changes of edit> }, ... }) -> { { way = ... } \| { error = ... }, ... }` | action | each file as edit does, the host free to run them together; one answer for each, in order, a failure of one a failure of that one only | 0.0.73 | — |
 
 ## `system` — programs and the install's directories
 
@@ -98,7 +108,7 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 
 | Name | Kind | Holds after it / answers | Since | Platforms |
 |---|---|---|---|---|
-| `xvm.add(name [, opt])` | declaration | register a program, library or version; opt.completion: the program's shell completion files | — | — |
+| `xvm.add(name [, opt])` | declaration | register a program, library or version; opt.completion: the program's shell completion files; opt.file, opt.format, opt.runner: its startable file, its program format and the runner that starts it (0.0.70) | — | — |
 | `xvm.files(opt)` | declaration | place a file of the payload into the SubOS | — | — |
 | `xvm.remove(name [, version])` | declaration | unregister it | — | — |
 | `xvm.use(name, version)` | declaration | make a version the active one | — | — |
@@ -132,7 +142,7 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 |---|---|---|---|---|
 | `elfpatch.set(opt)` | declaration | how the host patches the payload after install() | — | — |
 | `elfpatch.skip()` | declaration | the host patches nothing | — | — |
-| `elfpatch.set_interpreter(target, interpreter [, opt])` | action | the files' PT_INTERP is interpreter; raises when files are named and patchelf is missing | — | — |
+| `elfpatch.set_interpreter(target, interpreter [, opt])` | action | the files' PT_INTERP is interpreter; raises when files are named and the host lent no ELF writer | — | — |
 | `elfpatch.set_rpath(target, rpath [, opt])` | action | the files' search path is rpath; raises when files are named and the tool is missing | — | — |
 | `elfpatch.patch_elf_loader_rpath(target, opt) -> table` | action | loader and search path together; raises when files are named and the tool is missing | — | — |
 | `elfpatch.relocate_build_paths(opt)` | action | build-machine paths in the payload's text files rewritten | — | — |

@@ -33,8 +33,9 @@ if [[ "$(uname -s)" == "Linux" ]]; then
   fi
 
   INSTALLED_HOME="$INSTALL_USER_DIR/.xlings"
-  [[ -x "$INSTALLED_HOME/data/xpkgs/xim-x-patchelf/0.18.0/bin/patchelf" ]] || \
-    fail "self install without system git did not install patchelf from bundled index"
+  # Payloads are relocated by xlings itself: a self install puts no patchelf in the store.
+  [[ ! -e "$INSTALLED_HOME/data/xpkgs/xim-x-patchelf" ]] || \
+    fail "self install installed a patchelf: payloads are relocated in process"
   [[ -d "$INSTALLED_HOME/data/xim-pkgindex/pkgs" ]] || \
     fail "installed home missing bundled xim-pkgindex"
   installed_mirror="$(sed -n 's/.*"mirror"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$INSTALLED_HOME/.xlings.json" | head -1)"

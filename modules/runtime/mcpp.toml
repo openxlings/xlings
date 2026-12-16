@@ -1,19 +1,14 @@
-# Runtime primitives the xlings core and the SubOS core both use, and
-# neither may own.
+# The event model of a running operation, below everything that does one.
 #
-#   cancellation  cooperative cancellation. `std` only: `platform` depends on
-#                 it, and `platform` is imported by most of the product.
-#   guard         `UserConfirmed`, the token only `ask()` produces -- a
-#                 function that deletes user data takes one, so a code path
-#                 that never asked (a repair, an upgrade) cannot call it --
-#                 and the `Asker` port the interaction surfaces implement.
-#   observe       one event model and one journal (design §22): the
-#                 destructive-operation record, and a SubOS's audit written by
-#                 its supervisor outside the sandbox. Writing never fails the
-#                 operation it describes; lines carry names, never values, for
-#                 anything that can hold a secret; a journal rotates by size.
+#   event          what an operation says while it runs: progress, a log line, a fact, a
+#                  problem, a result -- values, not text for a person
+#   event_stream   one stream of them, with the consumers that listen to it and the answers a
+#                  question waits for
+#   capability     one named, typed operation: its parameters, its schema and its execution
+#                  over a stream (the machine interface's unit)
+#   task           a unit of work with a lifetime
 #
-# None of them knows about events on a screen, homes or sandboxes.
+# It imports nothing of xlings: the core, the renderers and the machine interface all stand on it.
 [package]
 namespace = "xlings"
 name      = "runtime"
@@ -23,4 +18,4 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-libs = { path = "../libs" }
+luban.runtime = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }   # the cancellation token

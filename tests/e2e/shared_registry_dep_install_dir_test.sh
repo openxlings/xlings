@@ -95,6 +95,7 @@ end
 LUA
 
 RUN() {
+  xlings_args_ "$@"
   ( cd /tmp && env -i \
       HOME="$USER_HOME" \
       USER=xlings-test \
@@ -104,7 +105,7 @@ RUN() {
       XLINGS_HOME="$REGISTRY_DIR" \
       XLINGS_PROJECT_DIR="$PROJECT_DIR" \
       MCPP_HOME="$MCPP_DECOY_HOME" \
-      "$XLINGS_BIN" "$@" )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 log "materialize the isolated global and project indexes"

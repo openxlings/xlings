@@ -8,43 +8,74 @@ release workflow is green: two steps run outside it.
 ## The version
 
 `YYYY.M.D.N`, `N` from 1; `.0` is reserved for a formal release. The version is
-in three places that must agree — `mcpp.toml`, `src/core/config.cppm` and
-`luban/os/service/src/service.cppm` (the Luban OS app's): luban and luban-os
-are released with the xlings beside them.
+in two places that must agree — `mcpp.toml` and `libxlings/src/core/config.cppm`. Luban OS (luban,
+luban-os, xdesk) is released from its own repositories (luban-os/*): an xlings archive carries
+xlings alone.
 
-**Luban's releases are paused** (design 2026-12-05-fix-release-2026.12.5.3
-§3.6), and so are its CI lanes. A release is xlings' alone unless the release
-workflow is run with `luban`: `bin/luban` stays in every xlings archive, the
-three versions still move together, but no Luban OS app, xdesk, pointer theme
-or `luban-*` payload is built, mirrored or written into the index -- the
-index's `luban`, `luban-os` and `xdesk` stay where they are, working with the
-newer xlings through `Port`'s protocol version. Luban's CI runs again when the
-repository variable `LUBAN_CI` is `on` (a PR: the label `ci:luban`).
+## Release artifacts
+
+Each artifact has a `.sha256` sidecar.
+
+- **Bundle** — `xlings-<version>-bundle.tar.gz`: the universal cold-start and install-script
+  bundle for Linux x86_64/aarch64, macOS arm64 and Windows x86_64. Its root carries both
+  architectures' ok images (`lib/<arch>/xlings.oke`), the four host doors
+  (`libexec/xlings/<os>-<arch>/xlings-door[.exe]`), the POSIX launcher `bin/xlings`, the Windows
+  door `bin/xlings.exe`, the initial home seed (`.xlings.json`, `config/themes/`,
+  `data/xim-pkgindex/`) and `mcpp-package.json`. `quick_install.sh`/`.ps1` fetch it and run the
+  host door's `self install`; the installed home no longer refers to the unpacked bundle.
+- **Raw ok package** — `xlings-<version>.okb`: the openkal-image ok package built once for both
+  architectures (`okb.json`, `x86_64/xlings.oke`, `aarch64/xlings.oke`). It is the payload of every
+  `xlings install xlings` and `xlings self update`. The release appends the four host doors under
+  `libexec/xlings/<os>-<arch>/` as extra archive members; loaders read the images, while an older
+  client's `xlings.lua` recipe extracts the host door as its native `xlings` entry.
+- **Platform single-file archives** — `xlings-<version>-<os>-<arch>.tar.gz`, `.zip` on Windows:
+  kept during the transition for copies of older `quick_install` scripts. The index no longer
+  refers to them; the new scripts prefer the bundle and fall back to these archives only when the
+  bundle asset is absent (HTTP 404), so pinned historical versions stay installable.
+
+The bundle and the raw ok package share the ok images built once on Linux and are checked by the
+release workflow's candidate jobs on every system.
+
+## Upgrades
+
+- A new install through `quick_install` bootstraps a new-architecture home from the bundle: the
+  store's `xim:xlings` image, the contentless door entry, the home seed and shim records.
+- `xlings install xlings` and `xlings self update` follow the index's okb-only entry. The recipe
+  registers `xlings.okb` with `format = "ok"` on the new client, whose entry carries libokrun; on
+  an older client it extracts the host door from the same `.okb` and registers the payload root,
+  whose `use` replaces the home entry with the door. No external `okrun` package is needed.
+- Historical versions keep their platform-archive entries; `xlings use xlings <version>` rolls
+  back across forms.
 
 ## Steps
 
 1. The change is merged (squash) to `main`.
-2. The release workflow builds Linux (x86_64, aarch64), macOS and Windows,
-   and publishes the GitHub release with a `.sha256` per asset; luban is also
-   its own asset (`luban-<version>-<platform>`, `bin/luban` of each xlings archive).
+2. The release workflow builds Linux (x86_64, aarch64), macOS and Windows, assembles the bundle
+   and the raw `.okb` from the shared images, checks every candidate on its system
+   (`candidate-bundle`, `candidate-okb`, `candidate-old-upgrade` and the transition
+   platform-archive candidates) and publishes the GitHub release with a `.sha256` per asset.
 3. **The China mirror**: the assets are pushed to GitCode from a machine in
-   China (`tools/mirror-latest.sh xlings`; with Luban, then `luban`, `luban-os`, `xdesk`,
-   `luban-cursors`), and each is verified by downloading it (GET, not HEAD) and comparing its sha256.
-4. **The index**: `pkgs/x/xlings.lua` in xim-pkgindex gets the new version for
-   every platform with its sha256, and `latest` points at it
-   (`tools/bump_index.py <version> <index>`); with Luban (`--luban`) so do
-   `pkgs/luban/luban.lua`, `luban-os.lua` and `pkgs/x/xdesk.lua` -- all four, or none -- and
-   `cursors.lua` when the pointer theme changed. These packages are not updated by the index's
-   bot: their versions are the release's.
+   China (`tools/mirror-latest.sh xlings`), and each is verified by downloading it (GET, not HEAD)
+   and comparing its sha256.
+4. **The index**: `tools/bump_index.py <version> <index>` reads only
+   `xlings-<version>.okb.sha256` and writes for every platform block an okb-only entry (the
+   explicit GLOBAL/CN `.okb` URL template, with the same digest for every architecture) and
+   `latest`. The package is not updated by the index's bot: its versions are the release's.
 5. CI runs on `main` again, and the published index artifact is rebuilt.
-   What tests the published experience waits for it: `xlings-ci-luban-fresh`
-   (while `LUBAN_CI` is `on`), started by the release, first waits until the
-   published index's `xlings` and `luban-os` `latest` are this version.
 6. The release is verified for real: a fresh install, the host matrix, the
    index's acceptance.
+
+## Retiring the transition
+
+After copies of older `quick_install` scripts are no longer expected: stop building, mirroring
+and publishing the platform single-file archives (the release then publishes the bundle, the raw
+`.okb` and their sidecars); the index entries remain okb-only and `tools/bump_index.py` does not
+change. Retiring old-client support is separate: declare the floor in `index-compat.json`
+(`requires.xlings.min`) after confirming the pointer's `history` carries an old-compatible
+snapshot, and direct a client below it to the `quick_install` reinstall command.
 
 ## What CI never does
 
 CI never pins a released xlings version for the fresh-install suite: it installs
 what `latest` resolves to, which is what a first-time user gets
-(`tests/fresh-install/no_xlings_version_pin_check.sh` enforces it).
+(`tests/e2e/fresh-install/no_xlings_version_pin_check.sh` enforces it).

@@ -1,6 +1,6 @@
 # `.xlings.json`
 
-> Status: in force. Read and written by `src/core/config.cppm`; checked and repaired
+> Status: in force. Read and written by `libxlings/src/core/config.cppm`; checked and repaired
 > by `xlings self doctor`. Additions are marked with the client version that reads them.
 
 ## Overview

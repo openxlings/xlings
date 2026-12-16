@@ -10,7 +10,6 @@
 #
 # CI-only: it runs as root in an archlinux container (`arch-package` job).
 #
-# xtest: covers=DEPLOY-S-AUR requires=root,network
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 TARBALL="$(realpath "${1:?usage: aur_package_test.sh <release tarball>}")"

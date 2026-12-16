@@ -1,8 +1,8 @@
 module xlings.home.format;
 
 import std;
-import xlings.libs.json;
-import xlings.platform;
+import nlohmann.json;
+import luban.platform;
 
 namespace xlings::home::format {
 

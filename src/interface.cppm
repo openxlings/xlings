@@ -73,7 +73,14 @@ namespace xlings::interface {
 // carries `versions`, the platform's concrete versions newest first (feature
 // `package_versions`); `subos __domain-check <home>` tries whether this host
 // builds a private domain there (feature `domain_check`, J47).
-export constexpr const char* kProtocolVersion = "1.20";
+export constexpr const char* kProtocolVersion = "1.21";
+
+// The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
+// provides, each name at the highest level it has, and what it needs of the program that drives
+// it. A client compares them instead of the protocol number; an unmet need says which side is
+// behind.
+export constexpr std::array<std::string_view, 2> kProvides{"xlings-interface=2", "presenter=1"};
+export constexpr std::array<std::string_view, 0> kNeeds{};
 
 // Convert any Event variant to one NDJSON line (no trailing newline).
 // Returns "" for events not surfaced to wire (e.g. CompletedEvent — the
@@ -85,7 +92,7 @@ std::string event_to_ndjson_line_(const Event& e);
 // thread, CancellationToken driving capability execution.
 class InterfaceSession {
 public:
-    InterfaceSession(EventStream& stream, CancellationToken& token);
+    InterfaceSession(EventStream& stream, luban::runtime::CancellationToken& token);
 
     ~InterfaceSession();
 
@@ -108,7 +115,7 @@ private:
     void handle_stdin_line_(std::string_view line);
 
     EventStream& stream_;
-    CancellationToken& token_;
+    luban::runtime::CancellationToken& token_;
     std::mutex io_mtx_;
     // A duplicate of fd 1 taken at construction time, before any capability
     // runs. Every NDJSON line this session writes goes out through it
@@ -126,7 +133,6 @@ private:
     // half a second later (measured 517 ms for `payload_status`).
     std::mutex wake_mtx_;
     std::condition_variable_any wake_cv_;
-    std::array<int, 2> stopPipe_ { -1, -1 };
     std::jthread heartbeat_thread_;
     std::jthread stdin_thread_;
 };

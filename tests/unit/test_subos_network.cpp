@@ -1,83 +1,81 @@
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
+import luban.testkit;
 import std;
-import xlings.platform;
-import xlings.subos.network;
-import xlings.subos.policy;
-import xlings.subos.spec;
-import xlings.subos.caps;
-import xlings.confine.provider;
-import xlings.confine;
+import luban.platform;
+import luban.subos.network;
+import luban.subos.policy;
+import luban.subos.spec;
+import luban.subos.caps;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 
-namespace network = xlings::subos::network;
-namespace platform = xlings::platform;
-namespace tk = xlings::testkit;
-namespace policy = xlings::subos::policy;
-namespace spec = xlings::subos::spec;
+import mcpplibs.mtest;
 
-XTEST(SubosNetwork, ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes,
-      .area = "subos") {
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace network = luban::subos::network;
+namespace tk = luban::testkit;
+namespace policy = luban::subos::policy;
+namespace spec = luban::subos::spec;
+
+UTest SubosNetwork__ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes{"SubosNetwork.ProxyUrlsRejectCredentialsAndNonRemoteDnsSchemes", tag{"area:subos"}, [] {
     for (const auto* url : {"http://proxy:80", "socks5://proxy:1080", "socks5h://user:secret@proxy:1080",
                             "socks5h://proxy:0", "socks5h://proxy:65536", "socks5h://proxy:80/path"})
-        EXPECT_FALSE(network::parse_proxy(url)) << url;
-    const auto ipv6 = network::parse_proxy("socks5h://[::1]:1080");
-    ASSERT_TRUE(ipv6);
-    EXPECT_EQ(ipv6->host, "::1");
-    EXPECT_EQ(ipv6->port, 1080);
-    auto pinned = policy::preset(policy::Preset::Dev);
-    pinned.net = policy::Net::Proxy;
+        expect(!static_cast<bool>(luban::subos::network::parse_proxy(url))) << url;
+    const auto ipv6 = luban::subos::network::parse_proxy("socks5h://[::1]:1080");
+    expect(fatal(static_cast<bool>(ipv6)));
+    expect(eq(ipv6->host, "::1"));
+    expect(eq(ipv6->port, 1080));
+    auto pinned = luban::subos::policy::preset(luban::subos::policy::Preset::Dev);
+    pinned.net = luban::subos::policy::Net::Proxy;
     pinned.proxy = "socks5h://declared:1080";
-    EXPECT_FALSE(policy::apply(pinned, {.proxy = "socks5h://other:1080"}));
-    EXPECT_TRUE(policy::apply(pinned, {.proxy = pinned.proxy}));
-}
+    expect(!static_cast<bool>(luban::subos::policy::apply(pinned, {.proxy = "socks5h://other:1080"})));
+    expect(static_cast<bool>(luban::subos::policy::apply(pinned, {.proxy = pinned.proxy})));
+}};
 
 // bwrap makes the proxy's network namespace (only lo): on a host restricting
 // unprivileged user namespaces only the bwrap its setup exempts may.
-XTEST(SubosNetwork, BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway,
-      .area = "subos") {
-    auto requested = policy::preset(policy::Preset::Dev);
-    requested.net = policy::Net::Proxy;
+UTest SubosNetwork__BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway{"SubosNetwork.BwrapMakesTheProxyNamespaceAndTheCompilerRoutesThroughTheGateway", tag{"area:subos"}, [] {
+    auto requested = luban::subos::policy::preset(luban::subos::policy::Preset::Dev);
+    requested.net = luban::subos::policy::Net::Proxy;
     requested.proxy = "socks5h://proxy.example:1080";
-    xlings::subos::caps::Caps caps;
+    luban::subos::caps::Caps caps;
     caps.platform = "linux";
-    caps.bwrap = xlings::subos::caps::Backend{.name = "bwrap", .bin = "/bwrap", .usable = true};
+    caps.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/bwrap", .usable = true};
     caps.userns = true;
-    const auto compiled = xlings::confine::compile(requested, {.home = "/h"}, caps,
+    const auto compiled = luban::subos::backend::compile(requested, {.home = "/h"}, caps,
         {.instance = "box", .instance_dir = "/h/subos/box", .argv = {"true"},
          .host_exists = [](std::string_view) { return true; }});
-    ASSERT_TRUE(compiled);
-    EXPECT_TRUE(compiled->unshare_net);
-    EXPECT_TRUE(compiled->net_proxy);
-    EXPECT_FALSE(compiled->net_nat);
-    EXPECT_EQ(compiled->env.at("ALL_PROXY"), "socks5h://127.0.0.1:1080");
-    const auto argv = xlings::confine::provider::bwrap_argv(*compiled);
-    EXPECT_NE(std::ranges::find(argv, "--unshare-net"), argv.end());
-    EXPECT_EQ(compiled->describe()["net"]["dns"], "remote");
+    expect(fatal(static_cast<bool>(compiled)));
+    expect(static_cast<bool>(compiled->unshare_net));
+    expect(static_cast<bool>(compiled->net_proxy));
+    expect(!static_cast<bool>(compiled->net_nat));
+    expect(eq(compiled->env.at("ALL_PROXY"), "socks5h://127.0.0.1:1080"));
+    const auto argv = luban::subos::backend::provider::bwrap_argv(*compiled);
+    expect(ne(std::ranges::find(argv, "--unshare-net"), argv.end()));
+    expect(eq(compiled->describe()["net"]["dns"], "remote"));
     for (const auto* other : {"macos", "windows"}) {
         caps.platform = other;
-        requested.needs["net"] = policy::Need::Must;
-        EXPECT_FALSE(xlings::confine::compile(requested, {.home = "/h"}, caps,
-            {.instance = "box", .instance_dir = "/h/subos/box", .host_exists = [](std::string_view) { return true; }}));
+        requested.needs["net"] = luban::subos::policy::Need::Must;
+        expect(!static_cast<bool>(luban::subos::backend::compile(requested, {.home = "/h"}, caps,
+            {.instance = "box", .instance_dir = "/h/subos/box", .host_exists = [](std::string_view) { return true; }})));
     }
-}
+}};
 
-XTEST(SubosNetwork, AuditRefusalPrecedesAnyDialOfTheDeclaredProxy,
-      .area = "subos", .requires_ = {"linux"}) {
-    auto upstream = platform::LoopbackListener::open();
-    ASSERT_TRUE(upstream) << upstream.error();
-    auto resolved = network::resolve_proxy("socks5h://127.0.0.1:" + std::to_string(upstream->port()));
-    ASSERT_TRUE(resolved) << resolved.error();
-    network::Relay relay{std::move(*resolved)};
-    const auto listening = platform::network::listen_loopback(0);
-    ASSERT_TRUE(listening) << listening.error();
-    struct Owned { int fd; ~Owned() { platform::close_fd(fd); } } listener{*listening};
-    const auto port = platform::network::bound_port(listener.fd);
-    ASSERT_TRUE(port);
+UTest SubosNetwork__AuditRefusalPrecedesAnyDialOfTheDeclaredProxy{"SubosNetwork.AuditRefusalPrecedesAnyDialOfTheDeclaredProxy", tag{"area:subos"}, only{mcpplibs::mtest::platform::linux}, [] {
+    auto upstream = luban::platform::LoopbackListener::open();
+    expect(fatal(static_cast<bool>(upstream))) << upstream.error();
+    auto resolved = luban::subos::network::resolve_proxy("socks5h://127.0.0.1:" + std::to_string(upstream->port()));
+    expect(fatal(static_cast<bool>(resolved))) << resolved.error();
+    luban::subos::network::Relay relay{std::move(*resolved)};
+    const auto listening = luban::platform::network::listen_loopback(0);
+    expect(fatal(static_cast<bool>(listening))) << listening.error();
+    struct Owned { int fd; ~Owned() { luban::platform::close_fd(fd); } } listener{*listening};
+    const auto port = luban::platform::network::bound_port(listener.fd);
+    expect(fatal(static_cast<bool>(port)));
     std::atomic<bool> done { false };
     std::string clientError;
     std::jthread client([&] {
-        auto socket = platform::TcpStream::connect_loopback(*port);
+        auto socket = luban::platform::TcpStream::connect_loopback(*port);
         if (!socket) { clientError = socket.error(); done = true; return; }
         const std::string greeting{'\5', '\1', '\0'};
         if (!socket->send_all(greeting, std::chrono::seconds(2))) { clientError = "send greeting"; done = true; return; }
@@ -94,22 +92,22 @@ XTEST(SubosNetwork, AuditRefusalPrecedesAnyDialOfTheDeclaredProxy,
         if (!response || *response != 0) clientError = "audit refusal must close without CONNECT acknowledgement";
         done = true;
     });
-    std::vector<network::Event> events;
+    std::vector<luban::subos::network::Event> events;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!done && std::chrono::steady_clock::now() < deadline) {
-        auto accepted = platform::network::accept(listener.fd);
-        ASSERT_TRUE(accepted);
-        if (accepted->has_value()) ASSERT_TRUE(relay.add(**accepted));
+        auto accepted = luban::platform::network::accept(listener.fd);
+        expect(fatal(static_cast<bool>(accepted)));
+        if (accepted->has_value()) expect(fatal(static_cast<bool>(relay.add(**accepted))));
         relay.tick([&](const auto& event) { events.push_back(event); return false; });
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     client.join();
-    EXPECT_TRUE(clientError.empty()) << clientError;
-    ASSERT_EQ(events.size(), 1);
-    EXPECT_EQ(events[0].event, "connect-attempt");
-    EXPECT_EQ(events[0].target, "must-never-resolve.invalid");
-    EXPECT_TRUE(events[0].remote_dns);
+    expect(static_cast<bool>(clientError.empty())) << clientError;
+    expect(fatal(eq(events.size(), 1)));
+    expect(eq(events[0].event, "connect-attempt"));
+    expect(eq(events[0].target, "must-never-resolve.invalid"));
+    expect(static_cast<bool>(events[0].remote_dns));
     const auto outbound = upstream->accept(std::chrono::milliseconds(20));
-    ASSERT_TRUE(outbound);
-    EXPECT_FALSE(outbound->has_value()) << "audit failure must precede the host proxy connect";
-}
+    expect(fatal(static_cast<bool>(outbound)));
+    expect(!static_cast<bool>(outbound->has_value())) << "audit failure must precede the host proxy connect";
+}};

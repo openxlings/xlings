@@ -8,13 +8,8 @@ on:
     branches: [main, master, 'release/**']
   pull_request:
     branches: [main, master, 'release/**']
-  # A run of a branch by hand: Luban's tests and builds when asked.
+  # A run of a branch by hand.
   workflow_dispatch:
-    inputs:
-      luban:
-        description: Run Luban's tests and builds too (they are paused)
-        type: boolean
-        default: false
 
 # A newer push to the same PR supersedes the run in flight; main and release
 # branches keep every run (each one is a commit that landed).
@@ -23,12 +18,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Luban's CI is paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
-  # its tests and builds run only when the repository variable LUBAN_CI is
-  # `on`, on a PR labelled `ci:luban`, or in a run dispatched with `luban`
-  # (xlings-ci-linux.yml says the rest).
-  LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   GIT_TERMINAL_PROMPT: 0
+  # The oldest macOS the shipped binary runs on (its minos), not the runner's: GitHub no longer offers macos-14,
+  # and macos-15 (arm64) is the oldest runner it does; an SDK of 15 builds for 14.0.
   MACOSX_DEPLOYMENT_TARGET: "14.0"
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
   # endpoints (which need auth and aren't reachable in CI).
@@ -41,13 +33,19 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
-  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
 
 jobs:
   build-and-test:
+    # A run that ends "The job was not acquired by Runner of type hosted even after multiple attempts" with no
+    # step is GitHub's macOS arm64 capacity, not this workflow: rerun the failed job.
     runs-on: macos-15
+    # actions: read -- the ok package lane fetches the Linux workflow's package for this commit.
+    permissions:
+      contents: read
+      actions: read
 
     steps:
       - name: Checkout
@@ -103,6 +101,7 @@ jobs:
             ~/.mcpp
             !~/.mcpp/bmi
             !~/.mcpp/build-cache
+            !~/.mcpp/git   # a git dependency's checkout (base by its branch) is fetched, never restored
             .mcpp
             !.mcpp/bmi
             !.mcpp/build-cache
@@ -194,7 +193,7 @@ jobs:
         if: env.XLINGS_KEEP_RESTORED_BMIS != '1'
         shell: bash
         run: |
-          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache
+          rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
 
       - name: Prepare bootstrap package index
         run: |
@@ -229,8 +228,10 @@ jobs:
           # The pin comes from .xlings.json at runtime, not a literal -- a
           # literal here is a value that changes, and the next mcpp bump would
           # leave every workflow switching to the previous one.
-          pin="$(python3 -c 'import json;print(json.load(open(".xlings.json"))["workspace"]["mcpp"])' 2>/dev/null || true)"
-          [ -n "$pin" ] && xlings use mcpp "$pin" || true
+          for tool in mcpp mtest; do
+            pin="$(python3 -c "import json;print(json.load(open('.xlings.json'))['workspace']['$tool'])" 2>/dev/null || true)"
+            [ -n "$pin" ] && xlings use "$tool" "$pin" || true
+          done
 
           mcpp self version
 
@@ -289,40 +290,16 @@ jobs:
 
       # ── Phase 1.5: Unit Tests ────────────────────────────────────
 
+      # The capabilities this lane promises (tests/README.md): a case that
+      # needs one of them and finds it missing FAILS the job instead of
+      # skipping.
       - name: Build and run unit tests
-        env:
-          XDEV_LANE: macos-unit
-          XDEV_LANE_CAPS: macos,posix,pty,xlings-bin,sandbox
-          XDEV_SUMMARY: "1"
         run: |
           mcpp build
-          mcpp build -p luban-tool
-          # The Luban OS app (a window) and xbus, for Luban's tests: its
-          # headless tests (SDL's offscreen driver) find it beside bin/xlings.
-          if [[ "$LUBAN_CI" == on ]]; then
-            mcpp build -p xbus-tool
-            mcpp build -p luban-os
-          fi
-          mcpp build -p xdev
-          # A member's binary lands under the root's target/ or the member's
-          # own, depending on the mcpp version.
-          # The newest: a restored target may keep an older configuration's build beside this one's.
-          xdev="$(find target apps/xdev -name xdev -type f -perm -111 2>/dev/null | xargs ls -t | head -1)"
-          [[ -n "$xdev" ]] || { echo "::error::mcpp build -p xdev produced no xdev"; find . -name 'xdev*' -not -path './.git/*' | head; exit 1; }
-          xdev="$GITHUB_WORKSPACE/$xdev"
-          export XDEV_BIN="$xdev"
-          mkdir -p target/xdev/macos-xdev
-          printf '{"name":"macos-xdev","platform":"macos","run":"%s:%s","probes":{}}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > target/xdev/macos-xdev/lane.json
-          XTEST_META_OUT="$GITHUB_WORKSPACE/target/xdev/macos-xdev/meta.ndjson" \
-          XTEST_RESULTS_OUT="$GITHUB_WORKSPACE/target/xdev/macos-xdev/cases.ndjson" \
-            mcpp test -p xdev
-          # One build of every test (mcpp's patterns cannot leave a tree out);
-          # Luban's are not run while its CI is paused.
-          # Plain output: the JSON form's records name every source of every
-          # test, and none of a compiler's errors.
-          mcpp test --no-run
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          "$xdev" test --no-build "${skip[@]}" --out target/xdev/macos-unit
+          # The C++ programs, built by mtest's host (mcpp test --no-run) and
+          # run.
+          python3 tools/ci/tests.py run --out target/mtest/macos-unit \
+            --caps macos,posix,pty,xlings-bin,sandbox -- --set cxx
 
       # A separate step, `if: failure()`, and not an `|| { ... }` on one
       # command.
@@ -333,6 +310,18 @@ jobs:
       # reached: the diagnostic existed, never ran, and the failure looked
       # exactly the same as if it had. Measured 2026-08-06 -- a whole CI round
       # spent adding index-content output that could not print.
+
+      # The ok package as the program under test (convergence D80): the Linux workflow's package for
+      # this commit, this system's host door, okrun 0.8.0 installed through xlings.
+      - name: E2E with the ok package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OKB_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          bash tools/ci/okb_package.sh fetch target/okb
+          bash tools/ci/okb_package.sh door target/okb/xlings-okb
+          bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/macos-okb macos,posix,pty,xlings-bin
       - name: Diagnose a failed mcpp build
         if: failure()
         run: |
@@ -366,9 +355,10 @@ jobs:
         run: |
           # Multiple fingerprint dirs can exist (build + test fingerprints
           # differ); pick the newest binary, same as the release stage-2 fix.
-          BIN=$(ls -t $(find target -type f -path '*/bin/xlings') 2>/dev/null | head -1)
+          # The ok package (target/okb) is an openkal image, not a Mach-O.
+          BIN=$(ls -t $(find target -type f -path '*/bin/xlings' -not -path 'target/okb/*') 2>/dev/null | head -1)
           test -n "$BIN" || { echo "xlings binary not found"; exit 1; }
-          echo "all candidates:"; find target -type f -path '*/bin/xlings' | head -5
+          echo "all candidates:"; find target -type f -path '*/bin/xlings' -not -path 'target/okb/*' | head -5
           echo "selected: $BIN"
           echo "=== LC_BUILD_VERSION ==="
           otool -l "$BIN" | grep -A4 LC_BUILD_VERSION | head -6
@@ -390,6 +380,8 @@ jobs:
       # ── Phase 2: Build via Release Script ───────────────────────
 
       - name: Build (macos_release)
+        env:
+          XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb/xlings-okb/lib/aarch64/xlings.oke
         run: |
           chmod +x ./tools/macos_release.sh
           SKIP_NETWORK_VERIFY=1 ./tools/macos_release.sh
@@ -410,7 +402,7 @@ jobs:
       - name: Candidate cold-home lifecycle
         run: |
           shasum -a 256 build/release.tar.gz > build/release.tar.gz.sha256
-          bash tests/candidate-install/smoke.sh \
+          bash tests/e2e/candidate-install/smoke.sh \
             build/release.tar.gz build/release.tar.gz.sha256
 
       - name: "E2E-02: Release Self Install"
@@ -425,7 +417,7 @@ jobs:
         env:
           XLINGS_NON_INTERACTIVE: 1
         run: |
-          bash tests/scripts/test_quick_install.sh
+          bash tests/e2e/install/test_quick_install.sh
 
       - name: "E2E-04: Release Subos + d2x Reuse + RPATH"
         run: |
@@ -476,8 +468,10 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-macos-unit
+          name: mtest-macos-unit
           path: |
-            target/xdev/
+            .mtest/
+            target/mtest/
             target/xtest-artifacts/
+          include-hidden-files: true
           if-no-files-found: ignore

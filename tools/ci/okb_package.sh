@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# xlings as an ok package (convergence design D78-D80; design 2026-12-14 E8): the images of both
+# architectures, built once on Linux, and each system's native entry (xlings-door, linking libokrun
+# and serving as host door, runner and shim dispatcher) beside them. A lane runs the e2e cases with
+# the package's launcher as the program under test; the launcher uses the package's own entry.
+#
+#   tools/ci/okb_package.sh image <out-dir>     build the images (x86_64, aarch64) and pack them:
+#                                               <out-dir>/xlings-okb.tar.gz, the package's directory
+#   tools/ci/okb_package.sh door <package-dir>  build this system's xlings-door (apps/door) and place
+#                                               it at libexec/xlings/<os>-<arch>/ (OKB_DOOR_ARCH: cross-built for
+#                                               another architecture of Linux)
+#   tools/ci/okb_package.sh fetch <out-dir>     another lane: the Linux workflow's package for this
+#                                               commit (OKB_COMMIT: a pull request's head, else
+#                                               GITHUB_SHA), waiting until it is attached
+#
+# The launcher `mcpp pack` writes starts the image with the runner and its arguments; xlings
+# dispatches a shim by the name it was started as, so the launcher passes that name (`okrun
+# --argv0`). mcpp's launcher does not yet (an issue of mcpp's, xlings#741); this adds it.
+set -euo pipefail
+cmd="${1:?usage: okb_package.sh image|door|fetch <dir>}"
+dir="${2:?usage: okb_package.sh image|door|fetch <dir>}"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+
+case "$cmd" in
+image)
+  mkdir -p "$dir"
+  log="$(mktemp)"
+  stamp="$(mktemp)"
+  if ! mcpp pack --target x86_64-openkal --target aarch64-openkal --pkg-format okb -o "$dir/" >"$log" 2>&1; then
+    cat "$log"; exit 1
+  fi
+  tail -n 5 "$log"
+  pkg="$(find "$root/target/dist" -maxdepth 1 -type d -name 'xlings-*-openkal' -newer "$stamp" | head -1)"
+  [[ -n "$pkg" && -f "$pkg/mcpp-package.json" ]] || { echo "okb_package: no package directory under target/dist" >&2; exit 1; }
+  launcher="$pkg/bin/xlings"
+  grep -q 'exec "$runner" "$image" "$@"' "$launcher" \
+    || { echo "okb_package: the launcher's start line is not the one this script knows" >&2; exit 1; }
+  python3 - "$launcher" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = 'exec "$runner" "$image" "$@"'
+new = """door="$top/libexec/xlings/$os-$arch/xlings-door"
+[ -x "$door" ] || door="$door.exe"
+if [ -x "$door" ]; then exec "$door" --argv0="$0" -- "$image" "$@"; fi
+exec "$runner" --argv0="$0" "$image" "$@" """
+new = new.rstrip(" ")
+assert old in s, "launcher line"
+open(p, "w").write(s.replace(old, new, 1))
+PY
+  for arch in x86_64 aarch64; do
+    [[ -f "$pkg/lib/$arch/xlings.oke" ]] || { echo "okb_package: no $arch image in $pkg" >&2; exit 1; }
+  done
+  rm -rf "$dir/xlings-okb"
+  cp -a "$pkg" "$dir/xlings-okb"
+  tar -C "$dir" -czf "$dir/xlings-okb.tar.gz" xlings-okb
+  echo "okb package: $dir/xlings-okb ($(du -sh "$dir/xlings-okb" | cut -f1))"
+  ;;
+door)
+  [[ -f "$dir/mcpp-package.json" ]] || { echo "okb_package: $dir is not an ok package" >&2; exit 1; }
+  case "$(uname -s)" in
+    Linux) os=linux ;; Darwin) os=macos ;; MINGW*|MSYS*|CYGWIN*) os=windows ;; *) os="$(uname -s | tr '[:upper:]' '[:lower:]')" ;;
+  esac
+  case "$(uname -m)" in x86_64|amd64|AMD64) arch=x86_64 ;; aarch64|arm64|ARM64) arch=aarch64 ;; *) arch="$(uname -m)" ;; esac
+  # A door cross-built for another architecture of Linux (the release builds aarch64 on x86_64).
+  arch="${OKB_DOOR_ARCH:-$arch}"
+  args=(--profile dist)
+  # Linux: one static program, as the release's xlings is.
+  [[ "$os" == linux ]] && args+=(--target "$arch-linux-musl")
+  # A door is the contentless entry: no carried image in this build.
+  ( unset XLINGS_CARRIED_BIN; cd "$root/apps/door" && MCPP_JOBS="${MCPP_JOBS:-24}" mcpp build "${args[@]}" )
+  exe=xlings-door; [[ "$os" == windows ]] && exe=xlings-door.exe
+  built="$(find "$root/apps/door/target" -type f -name "$exe" -path '*/bin/*' -newer "$root/apps/door/mcpp.toml" | xargs ls -t | head -1)"
+  [[ -n "$built" ]] || { echo "okb_package: apps/door built no $exe" >&2; exit 1; }
+  mkdir -p "$dir/libexec/xlings/$os-$arch"
+  cp "$built" "$dir/libexec/xlings/$os-$arch/$exe"
+  chmod +x "$dir/libexec/xlings/$os-$arch/$exe"
+  # Windows has one architecture and one launcher: the door is also the launcher the package
+  # starts (design 2026-12-14 E8: the entry is its own runner and door).
+  if [[ "$os" == windows ]]; then
+    mkdir -p "$dir/bin"
+    cp "$built" "$dir/bin/xlings.exe"
+    chmod +x "$dir/bin/xlings.exe"
+  fi
+  echo "door: $dir/libexec/xlings/$os-$arch/$exe"
+  ;;
+fetch)
+  # A pull request's run is of its merge commit (GITHUB_SHA); the Linux workflow's runs are listed
+  # by the head they were made for.
+  commit="${OKB_COMMIT:-${GITHUB_SHA:?fetch needs OKB_COMMIT or GITHUB_SHA}}"
+  mkdir -p "$dir"
+  # The Linux workflow builds the package once; its run for this commit attaches it.
+  for attempt in $(seq 1 60); do
+    run="$(gh run list --workflow xlings-ci-linux.yml --commit "$commit" --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+    if [[ -n "$run" ]] && gh run download "$run" -n xlings-okb -D "$dir" 2>/dev/null; then
+      tar -C "$dir" -xzf "$dir/xlings-okb.tar.gz"
+      echo "okb package from run $run: $dir/xlings-okb"
+      exit 0
+    fi
+    sleep 30
+  done
+  echo "okb_package: the Linux workflow attached no package for $commit within 30 minutes" >&2
+  exit 1
+  ;;
+*) echo "usage: okb_package.sh image|door|fetch <dir>" >&2; exit 2 ;;
+esac

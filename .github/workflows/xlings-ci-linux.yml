@@ -8,13 +8,8 @@ on:
     branches: [main, master, 'release/**']
   pull_request:
     branches: [main, master, 'release/**']
-  # A run of a branch by hand: the whole matrix, Luban's lanes when asked.
+  # A run of a branch by hand: the whole matrix.
   workflow_dispatch:
-    inputs:
-      luban:
-        description: Run Luban's tests and jobs too (they are paused)
-        type: boolean
-        default: false
 
 # A newer push to the same PR supersedes the run in flight; main and release
 # branches keep every run (each one is a commit that landed).
@@ -23,18 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Luban's CI is paused (design 2026-12-05-fix-release-2026.12.5.3 §3.6):
-  # its tests (luban/tests), its jobs and its release artifacts run only when
-  # the repository variable LUBAN_CI is `on`, on a PR labelled `ci:luban`, or
-  # in a run dispatched with `luban`. Off, the tests are left out of every
-  # lane (`xdev --skip-tree luban/tests`) and the report keeps Luban's
-  # requirement IDs declared, not required (`xdev report --declared`). A job
-  # cannot read this env in its `if:`; those repeat the expression.
-  LUBAN_CI: ${{ (vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true) && 'on' || 'off' }}
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
   # while both PRs are in flight; the repository variable is unset when the
   # index PR merges): what CI installs its tools from (tools/ci/xlings_tools.sh)
-  # and what the tool table is held to (tools/lint_tools_provenance.sh).
+  # and what the tool table is held to (luban-os/base tools/lint_tools_provenance.sh).
   XLINGS_TOOLS_INDEX_REF: ${{ vars.XLINGS_INDEX_UNDER_TEST || 'main' }}
   XLINGS_PROVENANCE_INDEX_REF: ${{ vars.XLINGS_INDEX_UNDER_TEST || 'main' }}
   GIT_TERMINAL_PROMPT: 0
@@ -49,29 +36,39 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.11.23.1
-  # Must contain the mcpp version pinned in .xlings.json (2026.11.27.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: aa282e8d900b974d1ecbd8ef1b1f37c0de3515e8
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
+  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
+  # The tests' machines (mtest.toml sets, `mtest run --shard i/n`): the C++
+  # programs over UNIT_SHARDS machines, instrumented over ASAN_SHARDS (a root's scenarios are
+  # Luban's, in luban-os/luban). A shard takes the round's build and
+  # runs its share, TEST_JOBS programs at once. mtest divides a set by
+  # program, so a set has no more shards than programs (`cxx` has two,
+  # tests/unit and tests/e2e: a third machine would be given nothing).
+  UNIT_SHARDS: 2
+  ASAN_SHARDS: 2
+  TEST_JOBS: 4
 
 # The shape of a round (tests/README.md, "Parallel runs"):
 #
-#   plan ─┬─ release ─────────────┬─ e2e, isolation-fix, host-matrix, arch-package, root, filesystems,
-#         │  (the one release     │  plan-distro → distro → wsl-import
+#   plan ─┬─ release ─────────────┬─ e2e, isolation-fix, host-matrix, arch-package, root, filesystems
+#         │  (the one release     │
 #         │   build)              └─ (acceptance takes it when it is ready)
-#         ├─ build ─┬─ unit (i/n) ... tests/lanes.toml [unit]: n machines, each
-#         │         │                 building and running whole families of tests
+#         ├─ build ─┬─ unit (i/n) ... the C++ programs (mtest set `cxx`) over
+#         │         │                 UNIT_SHARDS machines
 #         │         └─ acceptance ... checks, then the static gates on the release
-#         ├─ desktop-payloads ....... the app's and xdesk's release payloads
-#         └─ build-asan ─ asan (i/n)  main and `ci:asan`: [asan], instrumented
-#   report (every lane's runs, one requirement map)
+#         └─ build-asan ─ asan (i/n)  main and `ci:asan`: instrumented, ASAN_SHARDS
+#   report (every job's mtest store: one group, its gate)
 #
 # Built once, reused: `build` makes the development build every lane runs on,
-# from the last round's state (only what changed is rebuilt), and the lanes
-# take it as it is; a test shard builds only the families it runs. Nothing
-# waits for what it does not use: the release build is not behind the tests.
+# the test programs included, from the last round's state (only what changed
+# is rebuilt), and the lanes take it as it is. Every run goes through
+# tools/ci/tests.py: mtest with the job's promises (--caps, --pass, --count),
+# joined to this CI run's group. Nothing waits for what it does not use: the
+# release build is not behind the tests.
 jobs:
-  # Seconds, no build: the repository's rules, and each lane's matrix from
-  # tests/lanes.toml. A broken rule stops the round before any machine builds.
+  # Seconds, no build: the repository's rules, and each lane's matrix. A
+  # broken rule stops the round before any machine builds.
   plan:
     runs-on: ubuntu-24.04
     outputs:
@@ -85,10 +82,10 @@ jobs:
       # deliberately has no `pull_request` trigger — a rule enforced only after
       # merge is a rule that gets merged. Milliseconds, no build, no network.
       - name: fresh-install must track the published latest
-        run: bash tests/fresh-install/no_xlings_version_pin_check.sh
+        run: bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh
 
       # Repository rules, every tools/lint_*.sh: a subos is deleted in one
-      # place (user data); system headers only in modules/platform; platform
+      # place (user data); system headers only in base's luban.platform; platform
       # selection is `if constexpr`; package layers import downward only.
       # Milliseconds, no build. A new lint joins by being a tools/lint_*.sh.
       - name: repository lints (tools/lint_*.sh)
@@ -99,50 +96,45 @@ jobs:
           done
           exit $rc
 
-      # Shards are weighed by measured durations (main's latest report), taken
-      # once here so every shard of the round divides the same way.
-      - name: Measured durations, from main's history
-        uses: actions/cache/restore@v4
-        with:
-          path: target/xdev/history
-          key: xdev-history-v1-linux-${{ github.sha }}
-          restore-keys: xdev-history-v1-linux-
-
-      - name: Attach them for the shards
-        if: hashFiles('target/xdev/history/timings.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-shard-timings
-          path: target/xdev/history/timings.json
-
-      - name: Lanes (tests/lanes.toml)
+      - name: Shards
         id: lanes
         run: |
-          for lane in unit asan; do
-            echo "$lane=$(python3 tools/ci/lane_matrix.py "$lane")" | tee -a "$GITHUB_OUTPUT"
-          done
+          shards() { python3 -c 'import json, sys; n = int(sys.argv[1]); print(json.dumps([f"{i}/{n}" for i in range(1, n + 1)]))' "$1"; }
+          { echo "unit=$(shards "$UNIT_SHARDS")"; echo "asan=$(shards "$ASAN_SHARDS")"; } | tee -a "$GITHUB_OUTPUT"
 
   # The ONE release build of this commit on Linux x86_64, and nothing else:
-  # every lane that runs the release (e2e, distro, the host matrix, the
-  # Windows WSL 2 lane, acceptance) starts the moment it is attached.
+  # every lane that runs the release (e2e, the host matrix, acceptance) starts the moment it is
+  # attached.
   release:
-    needs: plan
+    needs: [plan, image]
     runs-on: ubuntu-24.04
+    env:
+      XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/x86_64/xlings.oke
     outputs:
       release_ready: ${{ steps.candidate.outcome == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: The ok images for the single-file entry
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb-artifact
+
+      - name: Unpack the ok images
+        run: |
+          mkdir -p target/okb-images
+          tar -C target/okb-images -xzf target/okb-artifact/xlings-okb.tar.gz
+
       - name: Linux toolchain
         uses: ./.github/actions/linux-toolchain
         with:
           mcpp-cache: mcpp-v4-ci-linux-release-
 
-
-      # The candidate and the static xdev the downstream lanes run, from the
-      # last round's release build when there is one (only what changed is
-      # rebuilt; a published release is built from nothing, release.yml).
+      # The candidate the downstream lanes run, from the last round's release
+      # build when there is one (only what changed is rebuilt; a published
+      # release is built from nothing, release.yml).
       - name: The release candidate
         uses: ./.github/actions/linux-build
         with:
@@ -160,7 +152,7 @@ jobs:
         id: candidate
         run: |
           sha256sum build/release.tar.gz > build/release.tar.gz.sha256
-          bash tests/candidate-install/smoke.sh \
+          bash tests/e2e/candidate-install/smoke.sh \
             build/release.tar.gz build/release.tar.gz.sha256
 
       - name: Attach artifact
@@ -171,13 +163,6 @@ jobs:
           path: |
             build/release.tar.gz
             build/xlings-*-linux-x86_64.tar.gz
-
-      - name: Attach xdev
-        uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: xdev-linux-build
-          path: target/xdev/runner/bin/xdev
 
       - name: Diagnose a failed mcpp build
         if: failure()
@@ -207,14 +192,11 @@ jobs:
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
 
-  # The Luban OS app's, xdesk's and the pointer theme's release payloads, as
-  # release.yml makes them (a glibc program, the system's loader, no RPATH,
-  # its NEEDED checked; every shape in the theme): a release must not be the
-  # first to find the packaging broken.
-  # Its own optimized build, beside the others.
-  desktop-payloads:
+  # xlings as an ok package (convergence design D78-D80): the images of both architectures built
+  # once, here, and packed with Linux's host door; every okb lane (this workflow's, aarch64's,
+  # macOS' and Windows') takes this package for its commit.
+  image:
     needs: plan
-    if: vars.LUBAN_CI == 'on' || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -223,37 +205,123 @@ jobs:
       - name: Linux toolchain
         uses: ./.github/actions/linux-toolchain
         with:
-          mcpp-cache: mcpp-v4-ci-linux-desktop-
           sandbox: 'false'
+          # Its own mcpp home: the image toolchain (llvm, the openkal sysroot) is laid
+          # out over the native jobs' otherwise, and a home another job saved half
+          # of refuses the sysroot update ("unobserved entry preserved").
+          mcpp-cache: mcpp-v4-ci-image-
 
-      - name: Luban OS, xdesk and pointer theme release payloads
+      - name: The ok package (x86_64 and aarch64 images)
+        run: bash tools/ci/okb_package.sh image target/okb
+
+      - name: Attach the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb/xlings-okb.tar.gz
+          if-no-files-found: error
+
+  # The e2e cases with the ok package as the program under test on Linux x86_64 (D80): its image
+  # run by okrun 0.8.0, which this machine installs through xlings, and Linux's host door.
+  okb:
+    needs: [plan, build, image]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          save: 'false'
+
+      - name: The round's development build
+        uses: ./.github/actions/linux-build
+        with:
+          state: consume
+
+      - name: The ok package
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb
+
+      - name: Linux's host door in the package
         run: |
-          bash tools/ci/xlings_tools.sh patchelf
-          mcpp build -p luban-os --profile dist
-          bash luban/tools/luban_os_release.sh
-          mcpp build -p xdesk-app --profile dist
-          bash luban/tools/xdesk_release.sh
-          mcpp build -p cursor-make --profile dist
-          bash luban/tools/cursors_release.sh
+          tar -C target/okb -xzf target/okb/xlings-okb.tar.gz
+          bash tools/ci/okb_package.sh door target/okb/xlings-okb
 
-      # XBus's numbers (design 2026-10-22 §9), reported, not yet a gate: a
-      # call, a stream's bytes, a region's references, on this runner.
-      - name: XBus performance (reported)
-        continue-on-error: true
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
+
+      - name: Prepare fixture index repo
+        run: bash tests/e2e/prepare_fixture_index.sh
+
+      - name: E2E with the ok package
+        run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS" --exclude-tag gap:okb-machine-etc
+
+      - name: Attach the run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtest-linux-okb
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  # The same on Linux aarch64: the package's aarch64 image, this machine's door and okrun. The test
+  # programs are built here (the round's build state is x86_64's).
+  okb-aarch64:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          save: 'false'
+          mcpp-cache: mcpp-v4-ci-okb-aarch64-
+
+      - name: The test programs
+        run: bash tools/ci/dev_build.sh dev
+
+      - name: The ok package
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-okb
+          path: target/okb
+
+      - name: Linux aarch64's host door in the package
         run: |
-          mcpp build -p xbus-tool --profile release
-          xbus=$(ls -t target/*/*/bin/xbus-tool/xbus | head -1)
-          {
-            echo '### XBus performance (this runner, reported)'
-            echo '```'
-            for b in call ping pubsub stream region; do "$xbus" bench "$b"; done
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          for b in call ping pubsub stream region; do "$xbus" bench "$b" --json; done > target/xbus-bench.ndjson
+          tar -C target/okb -xzf target/okb/xlings-okb.tar.gz
+          bash tools/ci/okb_package.sh door target/okb/xlings-okb
 
-      - name: Diagnose a failed mcpp build
-        if: failure()
-        run: bash tools/ci/diagnose_mcpp.sh
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
+
+      - name: Prepare fixture index repo
+        run: bash tests/e2e/prepare_fixture_index.sh
+
+      # A group of its own: the group's coverage asks every case that ran on a host to pass there, and
+      # this host runs the set for the images alone -- the cases that need a sandbox or the native
+      # program skip here, and pass on x86_64. The lane is judged by this job.
+      - name: E2E with the ok package
+        run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb-aarch64 linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS" --group "okb-aarch64-$GITHUB_RUN_ID" --exclude-tag gap:okb-machine-etc
+
+      - name: Attach the run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtest-linux-okb-aarch64
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   # The same for the instrumented build, where the asan lane runs.
   build-asan:
@@ -281,9 +349,8 @@ jobs:
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
 
-  # The C++ tests, over tests/lanes.toml [unit].shards machines. Each takes
-  # the round's build, builds its share of the test binaries a family per
-  # mcpp call, and runs them [unit].jobs at a time.
+  # The C++ tests (mtest set `cxx`), over UNIT_SHARDS machines. Each takes
+  # the round's build, the test programs included, and runs its share.
   unit:
     needs: [plan, build]
     name: unit (${{ matrix.shard }})
@@ -293,10 +360,9 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.unit) }}
     env:
-      # The capabilities this lane promises (tests/README.md): a test that
-      # needs one of them and finds it missing FAILS instead of skipping.
-      XDEV_LANE: linux-unit
-      XDEV_LANE_CAPS: linux,posix,pty,xlings-bin,userns,mntns-owner,bwrap,sandbox,pasta,landlock,network
+      # The network cases run here (XLINGS_TEST_NETWORK, the capability
+      # `network`).
+      XLINGS_TEST_NETWORK: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -306,56 +372,40 @@ jobs:
         with:
           save: 'false'
 
-
       - name: The round's development build
         uses: ./.github/actions/linux-build
         with:
           state: consume
 
-      - name: The fonts Luban OS ships (its layout baselines')
-        if: env.LUBAN_CI == 'on'
-        run: bash tools/ci/luban_fonts.sh
-
-      - name: Measured durations, as the plan job took them
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: linux-shard-timings
-          path: ${{ runner.temp }}/timings
-
+      # The capabilities this lane promises (tests/README.md): a case that
+      # needs one of them and finds it missing FAILS the job instead of
+      # skipping.
       - name: Tests (shard ${{ matrix.shard }})
         run: |
           shard='${{ matrix.shard }}'
-          timings=()
-          [[ -f "$RUNNER_TEMP/timings/timings.json" ]] && timings=(--timings "$RUNNER_TEMP/timings/timings.json")
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          "$XDEV" test --lane-config unit --shard "$shard" "${timings[@]}" "${skip[@]}" --out "target/xdev/linux-unit-${shard%%/*}"
+          python3 tools/ci/tests.py run --out "target/mtest/linux-unit-${shard%%/*}" \
+            --caps linux,posix,pty,xlings-bin,userns,mntns-owner,bwrap,sandbox,pasta,landlock,network \
+            -- --set cxx --shard "$shard" --jobs "$TEST_JOBS"
 
       - name: Attach the run
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-linux-unit-${{ strategy.job-index }}
-          path: target/xdev/
+          name: mtest-linux-unit-${{ strategy.job-index }}
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
           if-no-files-found: ignore
-
-      # The Luban OS window as its tests saw it (every view, three sizes,
-      # English and Chinese, a desktop and the Host key's menu): for people.
-      - name: Attach the Luban OS screenshots
-        uses: actions/upload-artifact@v4
-        if: always() && hashFiles('target/xtest-artifacts/luban-os/**') != ''
-        with:
-          name: luban-os-screenshots
-          path: target/xtest-artifacts/luban-os/
 
       - name: Diagnose a failed mcpp build
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
 
-  # What runs on a development build and needs no release (xdev's own tests,
-  # the contract scripts, openkal beside this toolchain, the lints as
-  # evidence), then the static gates on the release build, fetched as soon as
-  # the release job attaches it.
+  # What runs on a development build and needs no release (the contract
+  # scripts, openkal beside this toolchain, the lints as evidence), then the
+  # static gates on the release build, fetched as soon as the release job
+  # attaches it.
   acceptance:
     needs: build
     runs-on: ubuntu-24.04
@@ -371,41 +421,17 @@ jobs:
         with:
           save: 'false'
 
-
       - name: The round's development build
         uses: ./.github/actions/linux-build
         with:
           state: consume
 
-      - name: The fonts Luban OS ships (its layout baselines')
-        if: env.LUBAN_CI == 'on'
-        run: bash tools/ci/luban_fonts.sh
-
-      - name: The static gates' programs
-        run: |
-          # Built now, run on the release build once it is attached.
-          luban=(); [[ "$LUBAN_CI" == on ]] && luban=(e2e/test_luban)
-          for test in e2e/test_domain_source e2e/test_domain_producer e2e/test_subos_perf e2e/test_home_perf \
-                      unit/test_root_generation_perf "${luban[@]}" e2e/test_hook_runtime \
-                      e2e/test_subos_network; do
-            mcpp test --no-run "$test"
-          done
-
-      - name: xdev's own tests
-        run: |
-          mkdir -p target/xdev/linux-xdev
-          printf '{"name":"linux-xdev","platform":"linux","run":"%s:%s","probes":{}}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > target/xdev/linux-xdev/lane.json
-          # XDEV_BIN: the CLI cases drive the xdev just built.
-          XDEV_BIN="$XDEV" \
-          XTEST_META_OUT="$GITHUB_WORKSPACE/target/xdev/linux-xdev/meta.ndjson" \
-          XTEST_RESULTS_OUT="$GITHUB_WORKSPACE/target/xdev/linux-xdev/cases.ndjson" \
-            mcpp test -p xdev
-
+      # The scripts drive the round's development build (mtest.toml hands them XLINGS_BIN).
       - name: Multiplatform contract scripts
-        env:
-          XDEV_LANE: linux-contracts
         run: |
-          "$XDEV" test --no-mcpp --suite contract-scripts --out target/xdev/linux-contracts
+          bin="$(ls -t "$GITHUB_WORKSPACE"/target/x86_64-linux-gnu/*/bin/xlings | head -1)"
+          test -x "$bin"
+          XLINGS_BIN="$bin" python3 tools/ci/tests.py run --out target/mtest/linux-contracts -- --tag suite:contract-scripts
 
       # openkal beside this toolchain's runtimes (design part 3 §4.3): glibc,
       # and the static musl target the release uses.
@@ -422,14 +448,12 @@ jobs:
             grep -q '^kal_version=' <<<"$out"
           done
 
-      # The same repository lints as the plan job, through xdev this time,
+      # The same repository lints as the plan job, through mtest this time,
       # so what they cover (LAYOUT-DEPS ...) is evidence in the requirement
-      # report and not only a green step.
+      # ledger and not only a green step.
       - name: Repository lints (requirement evidence)
-        env:
-          XDEV_LANE: linux-lint
         run: |
-          "$XDEV" test --no-mcpp --suite lint --out target/xdev/linux-lint
+          python3 tools/ci/tests.py run --out target/mtest/linux-lint -- --tag suite:lint
 
       - name: The release build of this commit
         env:
@@ -441,35 +465,19 @@ jobs:
           test -x "$candidate"
           echo "XLINGS_BIN=$candidate" >> "$GITHUB_ENV"
 
-      - name: Static domain lifecycle, checked system source and image export
+      - name: Static domain lifecycle, checked system source and exported system home
         id: static_domain
         continue-on-error: true
-        env:
-          XDEV_LANE: linux-static-domain
         run: |
-          status=0
-          "$XDEV" test e2e/test_domain_source --no-build --require-metadata \
-            --out target/xdev/linux-static-domain || status=$?
-          "$XDEV" test e2e/test_domain_producer --no-build --require-metadata \
-            --out target/xdev/linux-static-domain-producer || status=$?
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          results = [json.loads(line) for directory in ('linux-static-domain', 'linux-static-domain-producer')
-                     for line in Path(f'target/xdev/{directory}/cases.ndjson').read_text().splitlines()]
-          for case in ('DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedImage',
-                       'RootExport.OwnsBorrowedClosureAndOmitsOtherScopeVersions',
-                       'DomainProducer.InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData'):
-              checked = [row for row in results if row.get('test') == case]
-              assert len(checked) == 1 and checked[0]['status'] == 'pass', f'{case} must actually pass'
-          PY
-          exit "$status"
+          python3 tools/ci/tests.py run --out target/mtest/linux-static-domain \
+            --pass DomainSourceProducer.ReusesOnlyCheckedReadonlyBytesAndExportsAnOwnedHome \
+            --pass RootExport.OwnsBorrowedClosureAndOmitsOtherScopeVersions \
+            --pass DomainProducer.InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData \
+            -- --program tests/e2e --case 'DomainSourceProducer.*' --case 'RootExport.*' --case 'DomainProducer.*'
 
       - name: Static SubOS performance budgets
         id: static_perf
         continue-on-error: true
-        env:
-          XDEV_LANE: linux-static-perf
         run: |
           # Timing budgets are asserted here, where each case runs alone --
           # and after what the steps before wrote has reached the disk: a
@@ -477,37 +485,11 @@ jobs:
           # xlings (median 5.14 ms once, right after a release payload build).
           sync
           export XLINGS_PERF_BUDGETS=1
-          status=0
-          "$XDEV" test e2e/test_subos_perf --no-build --require-metadata \
-            --out target/xdev/linux-static-perf || status=$?
-          "$XDEV" test unit/test_root_generation_perf --no-build --require-metadata \
-            --out target/xdev/linux-static-generation-perf || status=$?
-          # A home of 5,000 registrations and 10 projects: one package's
-          # use / install / remove / doctor within their budgets.
-          "$XDEV" test e2e/test_home_perf --no-build --require-metadata \
-            --out target/xdev/linux-static-home-perf || status=$?
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          for directory, count in (('linux-static-perf', 4), ('linux-static-generation-perf', 3),
-                                   ('linux-static-home-perf', 1)):
-              results = [json.loads(line) for line in Path(f'target/xdev/{directory}/cases.ndjson').read_text().splitlines()]
-              assert len(results) == count and all(row['status'] == 'pass' for row in results), results
-          PY
-          exit "$status"
-
-      # Luban OS as a first-time user meets it: the quick start makes a real
-      # system (downloaded, set up), its console opens and runs what is typed;
-      # an exported system is imported and has what it carried. With the
-      # release client: a development build cannot enter a root.
-      - name: Luban OS first use, with the release client
-        id: first_use
-        if: env.LUBAN_CI == 'on'
-        env:
-          XDEV_LANE: linux-luban-os-first-use
-          XDEV_LANE_CAPS: linux,posix,pty,xlings-bin,static-xlings,userns,bwrap,sandbox,network
-        run: |
-          "$XDEV" test e2e/test_luban --no-build --require-metadata --out target/xdev/linux-luban-os-first-use
+          # The SubOS's budgets and a home of 5,000 registrations and 10
+          # projects: one package's use / install / remove / doctor within
+          # their budgets (a root generation's are base's). Each case alone.
+          python3 tools/ci/tests.py run --out target/mtest/linux-static-perf --count 5 \
+            -- --case 'SubosPerf.*' --case 'HomePerf.*' --jobs 1
 
       # The Luban host machine's root on Linux (#724): the carrier image, a
       # recipe whose hook starts a program it was given. What only Windows
@@ -515,10 +497,12 @@ jobs:
       - name: A hook's runtime in the host machine's root, with the release client
         id: hook_runtime
         env:
-          XDEV_LANE: linux-hook-runtime
-          XDEV_LANE_CAPS: linux,posix,xlings-bin,static-xlings,userns,bwrap,network
+          XLINGS_TEST_NETWORK: '1'
         run: |
-          "$XDEV" test e2e/test_hook_runtime --no-build --require-metadata --out target/xdev/linux-hook-runtime
+          python3 tools/ci/tests.py run --out target/mtest/linux-hook-runtime \
+            --caps linux,posix,xlings-bin,static-xlings,userns,bwrap,network \
+            --pass HookRuntime.AHostMachineLikeRootRunsAHooksDownloadedProgram \
+            -- --program tests/e2e --case 'HookRuntime.*'
 
       # net=nat under a root supervisor, as a WSL 2 carrier runs it (#732):
       # root through sudo, with the release client. A development build's
@@ -526,17 +510,22 @@ jobs:
       # namespace cannot read the runner's files.
       - name: net=nat as root, with the release client
         env:
-          XDEV_LANE: linux-nat-root
-          XDEV_LANE_CAPS: linux,posix,xlings-bin,static-xlings,userns,bwrap,sandbox,pasta,sudo,network
+          XLINGS_TEST_NETWORK: '1'
         run: |
-          "$XDEV" test e2e/test_subos_network --no-build --require-metadata --out target/xdev/linux-nat-root
+          python3 tools/ci/tests.py run --out target/mtest/linux-nat-root \
+            --caps linux,posix,xlings-bin,static-xlings,userns,bwrap,sandbox,pasta,sudo,network \
+            -- --program tests/e2e --case 'SubosNetworkE2E.*'
 
       - name: Attach the runs
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-linux-acceptance
-          path: target/xdev/
+          name: mtest-linux-acceptance
+          path: |
+            .mtest/
+            target/mtest/
+            target/xtest-artifacts/
+          include-hidden-files: true
           if-no-files-found: ignore
 
       - name: Diagnose a failed mcpp build
@@ -553,13 +542,13 @@ jobs:
             [[ "$outcome" == success ]] || { echo "::error::static acceptance is incomplete or failed"; exit 1; }
           done
 
-  # The shell e2e suite, against the release build.
+  # The shell e2e suite, against the release build (mtest's set `shell`:
+  # tests/e2e/run_one.sh runs each script). The job has no build of the C++
+  # tests: mtest runs the scripts only (tests.py --no-host).
   e2e:
     needs: release
     if: ${{ !cancelled() && needs.release.outputs.release_ready == 'true' }}
     runs-on: ubuntu-24.04
-    env:
-      XDEV_LANE: linux-e2e
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -568,17 +557,14 @@ jobs:
         run: |
           for t in curl git cc make jq tar xz python3; do command -v "$t" >/dev/null || { echo "::error::the runner image has no $t"; exit 1; }; done
 
-      - name: Fetch the release artifact and xdev
+      - name: Fetch the release artifact
         uses: actions/download-artifact@v4
         with:
           name: xlings-linux-x86_64
           path: build
 
-      - name: Fetch xdev
-        uses: actions/download-artifact@v4
-        with:
-          name: xdev-linux-build
-          path: xdev-artifact
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
 
       - name: Prepare fixture index repo
         run: |
@@ -591,9 +577,7 @@ jobs:
           bin="$(find "$GITHUB_WORKSPACE/build/extracted" -path '*/bin/xlings' -type f | head -1)"
           [[ -x "$bin" ]] || { echo "::error::no bin/xlings in the release artifact"; exit 1; }
           echo "XLINGS_BIN=$bin" >> "$GITHUB_ENV"
-          xdev="$(find "$GITHUB_WORKSPACE/xdev-artifact" -name xdev -type f | head -1)"
-          chmod +x "$xdev"
-          echo "XDEV=$xdev" >> "$GITHUB_ENV"
+          echo "XLINGS_TARBALL=$GITHUB_WORKSPACE/build/release.tar.gz" >> "$GITHUB_ENV"
 
       - name: "E2E-01: Bootstrap Home (portable + installed)"
         run: |
@@ -601,16 +585,17 @@ jobs:
 
       - name: "E2E suite (E2E-02..E2E-42, timed)"
         run: |
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          "$XDEV" test --no-mcpp --suite e2e-shell "${skip[@]}" --tarball build/release.tar.gz \
-            --out target/xdev/linux-e2e
+          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-e2e -- --set shell --jobs "$TEST_JOBS"
 
       - name: Attach the e2e run
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-linux-e2e
-          path: target/xdev/
+          name: mtest-linux-e2e
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # The root repair for AppArmor-restricted user namespaces, on a runner
@@ -618,15 +603,25 @@ jobs:
   # /usr/lib/xlings/bwrap and an AppArmor profile with sudo, which is why it
   # has a runner of its own.
   isolation-fix:
-    needs: release
+    needs: [release, build]
     if: ${{ !cancelled() && needs.release.outputs.release_ready == 'true' }}
     runs-on: ubuntu-24.04
-    env:
-      XDEV_LANE: linux-isolation-fix
-      XDEV_LANE_CAPS: linux,xlings-bin,sudo,network
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # The round's build, with the runner's restriction left on (sandbox: false): the C++ case of
+      # a bwrap that fails as the restriction makes it fail runs here, where no host bwrap works.
+      - name: Linux toolchain
+        uses: ./.github/actions/linux-toolchain
+        with:
+          save: 'false'
+          sandbox: 'false'
+
+      - name: The round's development build
+        uses: ./.github/actions/linux-build
+        with:
+          state: consume
 
       - name: Fetch the release artifact
         uses: actions/download-artifact@v4
@@ -634,31 +629,36 @@ jobs:
           name: xlings-linux-x86_64
           path: build
 
-      - name: Fetch xdev
-        uses: actions/download-artifact@v4
-        with:
-          name: xdev-linux-build
-          path: xdev-artifact
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
 
       - name: Binary under test
         run: |
           mkdir -p build/extracted
           tar -xzf build/release.tar.gz -C build/extracted
           echo "XLINGS_BIN=$(find "$GITHUB_WORKSPACE/build/extracted" -path '*/bin/xlings' -type f | head -1)" >> "$GITHUB_ENV"
-          xdev="$(find "$GITHUB_WORKSPACE/xdev-artifact" -name xdev -type f | head -1)"
-          chmod +x "$xdev"
-          echo "XDEV=$xdev" >> "$GITHUB_ENV"
+
+      - name: A failed probe on the restricted host, before the repair
+        run: |
+          python3 tools/ci/tests.py run --out target/mtest/linux-isolation-probe \
+            --caps linux,xlings-bin \
+            --pass SubosIsolation.AFailedProbeQuotesBwrapAndNeverAdvisesASysctl \
+            -- --program tests/e2e --case 'SubosIsolation.AFailedProbeQuotesBwrapAndNeverAdvisesASysctl'
 
       - name: self doctor --isolation --fix
         run: |
-          "$XDEV" test --no-mcpp --suite isolation-fix --require-metadata --out target/xdev/linux-isolation-fix
+          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-isolation-fix --count 3 \
+            -- --tag suite:isolation-fix --jobs 1
 
       - name: Attach the run
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-linux-isolation-fix
-          path: target/xdev/
+          name: mtest-linux-isolation-fix
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # The host matrix's smoke legs on this build (Luban OS design part 2 §5):
@@ -746,11 +746,26 @@ jobs:
           sudo mount -o loop,uid="$(id -u)",gid="$(id -g)" "$RUNNER_TEMP/fat.img" /mnt/fat
           grep -E " /mnt/(nfs|fat) " /proc/mounts
 
-      - name: "NFSv3: install, place, remove"
-        run: bash tests/e2e/nfs_home_test.sh build/release.tar.gz /mnt/nfs
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
 
-      - name: "FAT: refused at its making"
-        run: bash tests/e2e/fat_home_test.sh build/release.tar.gz /mnt/fat
+      # NFSv3 (install, place, remove) and FAT (refused at its making), as mtest programs: their
+      # clause (ATOMIC-PUBLICATION) is evidence of this CI group.
+      - name: A home on NFSv3 and on FAT
+        run: |
+          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-filesystems \
+            -- --tag suite:filesystems --jobs 1
+
+      - name: Attach the run
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtest-linux-filesystems
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   # Deployment S as a distribution ships it (design part 2 §5): the AUR
   # recipe built from THIS build's release artifact, installed with pacman,
@@ -762,9 +777,10 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: archlinux:latest
+    # The tools from the published index: switching to a branch's needs git and Python, which the
+    # image has neither of (its package manager is the subject, not a tool source).
     env:
-      XDEV_LANE: linux-arch-package
-      XDEV_LANE_CAPS: linux,root,network
+      XLINGS_TOOLS_INDEX_REF: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -775,237 +791,44 @@ jobs:
           name: xlings-linux-x86_64
           path: build
 
-      - name: Fetch xdev
-        uses: actions/download-artifact@v4
-        with:
-          name: xdev-linux-build
-          path: xdev-artifact
+      # The engine, and the Python its wrapper is, from xlings: the image has
+      # neither, and its package manager is the subject, not a tool source.
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
+
+      - name: Python (tools/ci/tests.py)
+        run: |
+          bash tools/ci/xlings_tools.sh python
+          dir="${RUNNER_TEMP:-/tmp}/python-bin"
+          # The package's own python3, not its shim: a shim hands the tools home (XLINGS_HOME) to
+          # what it starts, and so to every test.
+          py="$(ls -d "${XLINGS_TOOLS_HOME:-${RUNNER_TEMP:-/tmp}/xlings-tools}"/data/xpkgs/xim-x-python/*/bin/python3 | tail -1)"
+          mkdir -p "$dir" && ln -sf "$py" "$dir/python3"
+          echo "$dir" >> "$GITHUB_PATH"
 
       - name: Package, install, use
         run: |
-          xdev="$(find "$GITHUB_WORKSPACE/xdev-artifact" -name xdev -type f | head -1)"
-          chmod +x "$xdev"
-          "$xdev" test --no-mcpp --suite aur --tarball build/release.tar.gz \
-            --out target/xdev/linux-arch-package
+          export XLINGS_TARBALL="$GITHUB_WORKSPACE/build/release.tar.gz"
+          python3 tools/ci/tests.py run --no-host --out target/mtest/linux-arch-package --count 1 \
+            -- --tag suite:aur
 
       - name: Attach the run
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-linux-arch-package
-          path: target/xdev/
+          name: mtest-linux-arch-package
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # The root projection (SubOS design part 2): Luban roots from the published
   # editions -- entered in bwrap, exported to docker, booted under qemu with
   # their own kernel -- against THIS build's release binary (static: an
   # exported image's xlings runs with no host under it).
-  plan-distro:
-    needs: release
-    if: ${{ !cancelled() && needs.release.outputs.release_ready == 'true' }}
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: xdev-linux-build
-          path: xdev-artifact
-      - name: Restore measured main-branch shard weights
-        uses: actions/cache/restore@v4
-        with:
-          path: target/xdev/history
-          key: xdev-history-v1-linux-${{ github.sha }}
-          restore-keys: xdev-history-v1-linux-
-      - name: Plan root scenarios with the local selector
-        id: plan
-        run: |
-          xdev="$(find "$GITHUB_WORKSPACE/xdev-artifact" -name xdev -type f | head -1)"
-          test -n "$xdev"
-          chmod +x "$xdev"
-          weights=()
-          if [[ -f target/xdev/history/timings.json ]]; then weights+=(--timings target/xdev/history/timings.json); fi
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          matrix="$("$xdev" ci plan --no-mcpp --suite distro --platform linux --lane main --shards "$(python3 tools/ci/lane_matrix.py --count distro)" --require-metadata "${weights[@]}" "${skip[@]}")"
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-  distro:
-    needs: [release, plan-distro]
-    if: ${{ !cancelled() && needs.release.outputs.release_ready == 'true' && needs.plan-distro.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan-distro.outputs.matrix) }}
-    runs-on: ubuntu-24.04
-    env:
-      XDEV_LANE: linux-distro-${{ strategy.job-index }}
-      XDEV_LANE_CAPS: linux,xlings-bin,bwrap,userns,network,docker,qemu,sudo
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Fetch the release artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: xlings-linux-x86_64
-          path: build
-
-      - name: Fetch xdev
-        uses: actions/download-artifact@v4
-        with:
-          name: xdev-linux-build
-          path: xdev-artifact
-
-      - name: Lane capabilities (bwrap, qemu, kvm)
-        run: |
-          # Every tool from the index (tools/ci/xlings_tools.sh): the images
-          # themselves are written in-process (no xorriso, no qemu-img).
-          bash tools/ci/xlings_tools.sh bwrap qemu-system e2fsprogs edk2-firmware limine
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          # KVM when the runner has it: a boot in seconds instead of a minute.
-          if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
-
-      - name: Binary under test
-        run: |
-          mkdir -p build/extracted
-          tar -xzf build/release.tar.gz -C build/extracted
-          echo "XLINGS_BIN=$(find "$GITHUB_WORKSPACE/build/extracted" -path '*/bin/xlings' -type f | head -1)" >> "$GITHUB_ENV"
-          xdev="$(find "$GITHUB_WORKSPACE/xdev-artifact" -name xdev -type f | head -1)"
-          chmod +x "$xdev"
-          echo "XDEV=$xdev" >> "$GITHUB_ENV"
-
-      - name: Roots, images, boots
-        run: |
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          "$XDEV" test --no-mcpp --suite distro --lane main --shard '${{ matrix.shard }}' "${skip[@]}" \
-            --require-metadata --out target/xdev/linux-distro-${{ strategy.job-index }}
-
-      # The luban-tiny tarball the image scenario exported, for wsl --import.
-      - name: Attach the root tarball
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: luban-tiny-tar
-          path: /tmp/xlings-e2e-*/rootfs_image/tiny.tar.gz
-          if-no-files-found: ignore
-
-      - name: Attach the run
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: xdev-linux-distro-${{ strategy.job-index }}
-          path: target/xdev/
-          if-no-files-found: ignore
-
-  # EXPORT-WSL (design part 2 §13): the tarball a Linux build exported,
-  # imported by Windows -- on WSL 2, which the hosted Windows runners have
-  # (#672: the WSL1 action this lane used answered 403 on every run, and the
-  # check it ran never read the root's os-release). Blocking: a failed import
-  # or run is red. WSL 2 that cannot be set up twice is the environment's,
-  # said by its own step, as in xlings-ci-windows.yml's luban-wsl2 lane.
-  wsl-import:
-    needs: distro
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - name: Fetch the root tarball
-        uses: actions/download-artifact@v4
-        with:
-          name: luban-tiny-tar
-          path: root
-
-      - name: WSL 2 (the runner's environment)
-        id: setup
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.22
-          wsl-version: 2
-
-      - name: WSL 2 (the runner's environment, again)
-        id: setup_again
-        if: steps.setup.outcome != 'success'
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Alpine-3.22
-          wsl-version: 2
-
-      - name: The runner's WSL 2 is there
-        if: steps.setup.outcome != 'success' && steps.setup_again.outcome != 'success'
-        shell: pwsh
-        run: |
-          Write-Host "::error::the runner's WSL 2 could not be set up twice (the environment, not xlings): see the two setup steps"
-          exit 1
-
-      # --exec: the command line goes to /bin/sh as argv, not through the
-      # distribution's default shell, which expanded $ID before the root's
-      # os-release was read.
-      - name: wsl --import, run
-        id: run
-        shell: pwsh
-        run: |
-          $env:WSL_UTF8 = '1'
-          $tar = Get-ChildItem -Recurse root -Filter tiny.tar.gz | Select-Object -First 1
-          if (-not $tar) { throw "no tarball from the distro job" }
-          New-Item -ItemType Directory -Force C:\luban | Out-Null
-          wsl --import luban C:\luban $tar.FullName --version 2
-          if ($LASTEXITCODE -ne 0) { throw "wsl --import failed" }
-          $out = (wsl -d luban --exec /bin/sh -c '. /etc/os-release; echo "os=$ID/$VARIANT_ID"; xlings --version') -join "`n"
-          $out
-          if (-not ($out -match "os=luban/tiny")) { throw "not luban tiny: $out" }
-          if (-not ($out -match "(?m)^xlings ")) { throw "no xlings: $out" }
-
-      - name: Record
-        if: always()
-        shell: pwsh
-        run: |
-          $dir = "target/xdev/windows-wsl"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          $name = "wsl: subos export --tar imports with wsl --import (WSL 2)"
-          ('{"name":"windows-wsl","platform":"windows","run":"' + $env:GITHUB_RUN_ID + ':' + $env:GITHUB_RUN_ATTEMPT + '","probes":{}}') | Set-Content "$dir/lane.json"
-          ('{"test":"' + $name + '","area":"scenario","covers":["EXPORT-WSL"],"requires":[],"proves":"flow"}') | Set-Content "$dir/meta.ndjson"
-          if ("${{ steps.run.outcome }}" -eq "success") { $st = "pass"; $msg = "" }
-          elseif ("${{ steps.setup.outcome }}" -ne "success" -and "${{ steps.setup_again.outcome }}" -ne "success") { $st = "fail"; $msg = "the runner's WSL 2 could not be set up (the environment)" }
-          else { $st = "fail"; $msg = "the import or the run failed; see the job log" }
-          ('{"test":"' + $name + '","status":"' + $st + '","ms":0,"message":"' + $msg + '"}') | Set-Content "$dir/scripts.ndjson"
-
-      - name: Attach the run
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xdev-linux-wsl
-          path: target/xdev/
-
-  # Luban's own layers (luban-os/luban-os-ci, design 2026-10-21 §9.6): this
-  # build handed to its L2 -- a system's xlings in a machine -- which reports
-  # there. Dispatching another organization's workflow takes a token of the
-  # maintainer's (LUBAN_OS_CI_TOKEN: actions write on luban-os/luban-os-ci);
-  # without it the job says so and passes, as the layers only report yet (E4).
-  luban-os-ci:
-    needs: release
-    if: >-
-      needs.release.outputs.release_ready == 'true' && (vars.LUBAN_CI == 'on'
-      || contains(github.event.pull_request.labels.*.name, 'ci:luban') || inputs.luban == true)
-    runs-on: ubuntu-24.04
-    env:
-      GH_TOKEN: ${{ secrets.LUBAN_OS_CI_TOKEN }}
-    steps:
-      - name: Dispatch L2 with this build
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::no LUBAN_OS_CI_TOKEN: luban-os-ci's L2 was not dispatched for this build (./run.sh L2 --bin <this build> runs it on a computer)"
-            exit 0
-          fi
-          gh workflow run layers.yml -R luban-os/luban-os-ci -f layer=L2 -f xlings_run="${{ github.run_id }}" \
-            -f index="${{ vars.XLINGS_INDEX_UNDER_TEST || '' }}"
-          echo "luban-os-ci L2 dispatched for run ${{ github.run_id }}: https://github.com/luban-os/luban-os-ci/actions" >> "$GITHUB_STEP_SUMMARY"
-
-  # One report for the Linux lanes, in the step summary.
   report:
-    needs: [release, build, unit, acceptance, asan, e2e, isolation-fix, arch-package, distro, wsl-import]
+    needs: [release, build, unit, acceptance, asan, e2e, okb, okb-aarch64, isolation-fix, filesystems, arch-package]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -1022,7 +845,7 @@ jobs:
         run: |
           gh api --paginate --slurp \
             "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            | python3 tools/ci/select_run_artifacts.py xdev-linux- > "$RUNNER_TEMP/lane-artifact-ids"
+            | python3 tools/ci/select_run_artifacts.py mtest-linux- > "$RUNNER_TEMP/lane-artifact-ids"
           echo "ids=$(cat "$RUNNER_TEMP/lane-artifact-ids")" >> "$GITHUB_OUTPUT"
 
       - name: Fetch the runs
@@ -1031,72 +854,32 @@ jobs:
           artifact-ids: ${{ steps.lane-artifacts.outputs.ids }}
           path: runs
 
-      - name: Restore main-branch execution history
-        uses: actions/cache/restore@v4
-        with:
-          path: target/xdev/history
-          key: xdev-history-v1-linux-${{ github.sha }}
-          restore-keys: xdev-history-v1-linux-
+      - name: The tests' engine
+        uses: ./.github/actions/mtest
 
-      - name: Report
+      # Every job's store taken into one group (this CI run), its report, and
+      # the gate: failures, budgets, the requirement ledgers -- a line of
+      # tests/ledgers/ with no
+      # passing case and no waiver fails -- and every program against the
+      # hosts that ran it. Windows' ledger (`hosts`) is noted, not judged.
+      - name: Gate
         run: |
-          xdev="$(find runs -name xdev -type f | head -1)"
-          [[ -n "$xdev" ]] || { echo "no xdev binary: the build job failed before building it"; exit 1; }
-          chmod +x "$xdev"
-          args=()
-          for d in $(find runs -name lane.json -exec dirname {} \;); do args+=(--in "$d"); done
-          # --fail-uncovered: a `required` ID in tests/requirements.toml (xlings')
-          # or luban/tests/requirements.toml (Luban's) with no test, or a test
-          # naming an ID neither declares, fails.
-          history=()
-          if [[ -f target/xdev/history/trend.json ]]; then history+=(--trend target/xdev/history/trend.json); fi
-          mkdir -p target/xdev/current-report
-          status=0
-          # Luban's IDs: required when its tests ran, declared (a test of
-          # xlings' may name one) while they are paused.
-          luban=(--declared luban/tests/requirements.toml)
-          [[ "$LUBAN_CI" == on ]] && luban=(--requirements luban/tests/requirements.toml)
-          "$xdev" report "${args[@]}" "${history[@]}" --summary \
-            --requirements tests/requirements.toml "${luban[@]}" --fail-uncovered \
-            --write target/xdev/current-report --timings-out target/xdev/current-report/timings.json || status=$?
-          python3 - <<'PY' || status=1
-          import json
-          from pathlib import Path
-          report = json.loads(Path('target/xdev/current-report/report.json').read_text())
-          # Windows quoting and a project on another volume than the home
-          # have their own mandatory Windows gates.
-          elsewhere = {'SUBOS-CMD-WIN-QUOTING', 'PLACE-CROSS-VOLUME'}
-          missing = [name for name, evidence in report['requirements'].items()
-                     if name not in elsewhere and not evidence['passed_by']]
-          assert not missing, f'required behavior lacks passing execution evidence: {missing}'
-          PY
-          if [[ -f target/xdev/current-report/trend.json && -f target/xdev/current-report/timings.json ]]; then
-            mkdir -p target/xdev/history
-            cp target/xdev/current-report/{trend,timings}.json target/xdev/history/
-          fi
-          exit "$status"
+          python3 tools/ci/tests.py gate --host linux --in runs --set full
 
-      - name: Attach reports and retained trends
+      - name: Attach the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xdev-linux-report
-          path: target/xdev/current-report
+          name: mtest-linux-report
+          path: .mtest/
+          include-hidden-files: true
           retention-days: 90
           if-no-files-found: ignore
 
-      - name: Retain main-branch trends for subsequent plans
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('target/xdev/history/trend.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: target/xdev/history
-          key: xdev-history-v1-linux-${{ github.sha }}
-
   # The C++ tests instrumented (mcpp.toml `[profile.asan]`, issue #433: a
   # use-after-free reached three releases undetected because nothing ran the
-  # tests instrumented), over tests/lanes.toml [asan].shards machines: the
-  # instrumented build is most of the time, and a shard builds only its
-  # families. Off the PR critical path: every push to main and release/**,
+  # tests instrumented), over ASAN_SHARDS machines: the instrumented build
+  # is most of the time. Off the PR critical path: every push to main and release/**,
   # and a PR labelled `ci:asan`. A HARD gate: a failure on main is a
   # regression to revert or fix at once.
   #
@@ -1114,7 +897,9 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.asan) }}
     env:
-      XDEV_LANE: linux-asan
+      # The instrumented build measures its instrumentation: timing budgets
+      # are the static performance lane's (test_root_generation_perf).
+      XLINGS_TEST_INSTRUMENTED: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -1133,31 +918,21 @@ jobs:
           profile: asan
           state: consume
 
-      - name: The fonts Luban OS ships (its layout baselines')
-        if: env.LUBAN_CI == 'on'
-        run: bash tools/ci/luban_fonts.sh
-
-      - name: Measured durations, as the plan job took them
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: linux-shard-timings
-          path: ${{ runner.temp }}/timings
-
       - name: Tests (asan, shard ${{ matrix.shard }})
         run: |
           shard='${{ matrix.shard }}'
-          timings=()
-          [[ -f "$RUNNER_TEMP/timings/timings.json" ]] && timings=(--timings "$RUNNER_TEMP/timings/timings.json")
-          skip=(); [[ "$LUBAN_CI" == on ]] || skip=(--skip-tree luban/tests)
-          "$XDEV" test --lane-config asan --shard "$shard" "${timings[@]}" "${skip[@]}" --out "target/xdev/linux-asan-${shard%%/*}"
+          python3 tools/ci/tests.py run --out "target/mtest/linux-asan-${shard%%/*}" --host-args "--profile asan" \
+            -- --set cxx --shard "$shard" --jobs 2
 
       - name: Attach the run
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xdev-linux-asan-${{ strategy.job-index }}
-          path: target/xdev/
+          name: mtest-linux-asan-${{ strategy.job-index }}
+          path: |
+            .mtest/
+            target/mtest/
+          include-hidden-files: true
           if-no-files-found: ignore
 
       - name: Diagnose a failed mcpp build

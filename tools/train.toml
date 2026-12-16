@@ -1,0 +1,14 @@
+# The train manifest (design 2026-12-11 §26.1): the set of commits, one per
+# repository, that passed together. Branch dependencies move, so the gates
+# (G1 to G3) judge by this file, not by whatever a branch resolves to today.
+# A CI run prints the commits it resolved; the set that passed is written here.
+#
+# [[repo]]
+# name   = "<owner>/<repository>"
+# branch = "eco/split"
+# commit = "<the commit that passed with the others>"
+
+[[repo]]
+name   = "openxlings/xlings"
+branch = "eco/split"
+commit = ""   # written when a set passes; the repositories below join at their checkpoints

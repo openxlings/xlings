@@ -1,6 +1,7 @@
 export module xlings.store;
 
 import std;
+import luban.subos.rootfs;
 
 // The payload store's roots (SubOS design part 3 §7.1).
 //
@@ -15,9 +16,8 @@ export namespace xlings::store {
 
 namespace fs = std::filesystem;
 
-// The payload `p` lives in: <...>/xpkgs/<package>/<version>, or nullopt for a
-// path outside a store (a sysroot link, the client itself).
-std::optional<fs::path> payload_root(const fs::path& p);
+// The payload `p` lives in (the store path's shape, which a root's links share: luban.subos.rootfs).
+using luban::subos::rootfs::payload_root;
 
 // One retained generation's links, as its owner read them.
 struct RootSet {

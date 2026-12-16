@@ -56,7 +56,7 @@ EOF
 # This test used to count `patchelf` invocations through a recorder on PATH:
 # scan_payload forked it twice per ELF, so the count was a direct measure of
 # how much got scanned. The audit now reads PT_INTERP and DT_RUNPATH in-process
-# (xlings.core.elfread) and forks nothing, so that measure is gone -- along
+# (luban.okelf) and forks nothing, so that measure is gone -- along
 # with the property that made it possible, which was that a script on PATH
 # could change what the audit concluded.
 #
@@ -91,12 +91,13 @@ audited_payloads() {
 
 RUN() {
   local doctor_home="${DOCTOR_HOME_OVERRIDE:-$HOME_DIR}"
+  xlings_args_ "$@"
   ( cd /tmp && exec env -i HOME="$HOME" \
       PATH="$RECORDER_DIR:/usr/bin:/bin" \
       XLINGS_HOME="$doctor_home" \
       DOCTOR_GETENT_TRACE="$GETENT_TRACE" \
       DOCTOR_OUTPUT_FILE="$OUT_FILE" \
-      "$XLINGS_BIN" "$@" )
+      "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
 # Observe real descendants through /proc. The old coordinate probe launches

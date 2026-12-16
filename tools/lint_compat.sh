@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
-# What exists only for a released older version lives in luban/os/compat
-# (design 2026-10-19 §15.3): elsewhere in luban/ and apps/ (their tests
-# aside, as tests/ are), no frozen edition
-# name (subos:luban-*) and no released version written into code. A version
-# constant (kVersion) and comments are not branches.
+# Compatibility code is found in one place and removed in one step (design 2026-12-14, E15).
+#
+#   * a `COMPAT(<since> -> drop in <version>)` or `COMPAT(<since> -> permanent ...)` marker says
+#     when the code began and when it ends; a marker of any other shape is a finding;
+#   * the code of a compatibility shim lives under a `compat/` directory (libxlings/src/compat,
+#     modules/<m>/src/compat), in a namespace named for the version it dates from;
+#   * every file under a compat directory carries at least one marker.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-
+cd "$(git rev-parse --show-toplevel)"
 fail=0
-report() { echo "lint_compat: $1"; fail=1; }
 
+shape='COMPAT\([^)]*(->|→)[[:space:]]*(drop in [^)]+|permanent[^)]*)\)'
 while IFS= read -r hit; do
-    report "$hit: a frozen edition name outside luban/os/compat (use luban::compat)"
-done < <(grep -rn --include='*.cpp' --include='*.cppm' '"subos:luban-' luban apps \
-            | grep -v '^luban/os/compat/' | grep -v '^luban/tests/' | grep -v '^[^:]*:[0-9]*:[[:space:]]*//' || true)
+  line=${hit#*:}; line=${line#*:}
+  grep -Eq "$shape" <<<"$line" || { echo "compat marker without a start and an end: $hit"; fail=1; }
+done < <(git grep -n 'COMPAT(' -- 'src' 'modules' 'apps' 'tools' ':!tools/lint_compat.sh' || true)
 
-while IFS= read -r hit; do
-    report "$hit: a released version in code outside luban/os/compat (a compatibility judgement belongs there)"
-done < <(grep -rnE --include='*.cpp' --include='*.cppm' '"20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?"' luban apps \
-            | grep -v '^luban/os/compat/' | grep -v '^luban/specs/' | grep -v '^luban/tests/' | grep -v 'kVersion' \
-            | grep -v '^[^:]*:[0-9]*:[[:space:]]*//' || true)
+while IFS= read -r dir; do
+  while IFS= read -r file; do
+    grep -Eq "$shape" "$file" || { echo "no compat marker in $file"; fail=1; }
+  done < <(git ls-files "$dir" | grep -E '\.(cpp|cppm)$' || true)
+done < <(git ls-files -- 'libxlings/src/compat' 'modules/*/src/compat' | xargs -r -n1 dirname | sort -u)
 
-if [ "$fail" -ne 0 ]; then exit 1; fi
-echo "compat lint: PASS (old versions are luban/os/compat's)"
+if git ls-files | grep -qE '(^|/)compact(/|\.cppm)'; then
+  echo "a 'compact' path: compatibility code is under compat/"; fail=1
+fi
+[ $fail -eq 0 ] && echo "compat: ok"
+exit $fail

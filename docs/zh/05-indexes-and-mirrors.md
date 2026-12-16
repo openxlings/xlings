@@ -32,16 +32,19 @@ xlings install myteam:tool@2.3.1
 xlings config --rm-index-repo myteam
 ```
 
-或写在 `.xlings.json`（home 或项目）里：
+或写在项目的 `xlings.toml` 里：
 
-```json
-{
-  "index_repos": [
-    { "name": "myteam", "url": "https://git.example.com/team/pkgindex.git" },
-    { "name": "local-dev", "url": "/home/user/my-local-index" }
-  ]
-}
+```toml
+[[index_repos]]
+name = "myteam"
+url  = "https://git.example.com/team/pkgindex.git"
+
+[[index_repos]]
+name = "local-dev"
+url  = "/home/user/my-local-index"
 ```
+
+（home 的 `.xlings.json` 里是同一份列表，键为 `"index_repos"`）。
 
 - `name`——索引的命名空间、它的目录、以及它下载哪一份索引：三者是同一件事，所以 `data/<name>` 只装这个索引。
 - `url`——Git 远程地址，或本地路径（支持 `file:///` 和相对路径）。
@@ -96,6 +99,22 @@ xlings index list xim          # the published snapshots
 xlings index use xim 2026.10.11.1
 ```
 
+## 更新
+
+`xlings update` 向每个索引的发布方询问，并用一行说明每个索引做了什么：
+
+```text
+✓ index   up to date: xim 9ba5231d, awesome 2026.12.5.3
+✓ index   updated xim 4f1a09c2 -> 9ba5231d (3.8 MB); current: awesome 2026.12.5.3
+```
+
+发布索引的指针只有几 KB，每次都读取；只有当本客户端会取的快照不是索引目录里已有的那一个时，才下载、解包并换入
+制品。只有某个索引变了，或某个索引直接从来源（本地路径）读取、没有可作缓存键的标识时，才重建目录。`-v` 列出每一步。
+
+`xlings update <包>` 指名一个包：未安装的包直接说明，不询问网络；已安装的包采用 `--index-ttl` 秒内的检查结果
+（`xlings config --index-ttl`；默认 600，0 表示每次都询问）。单独的 `xlings update`、`xlings self update`
+以及缺包时的安装总是询问。上次检查的时间在 home 的 `data/index-checked.json`，是派生状态，旧客户端会忽略。
+
 ## 镜像
 
 ```bash
@@ -107,6 +126,14 @@ xlings config --mirror GLOBAL   # GitHub first
 |---|---|---|
 | GLOBAL | github.com/xlings-res | 全球 |
 | CN | gitcode.com/xlings-res | 中国大陆 |
+
+home 可以在 `~/.xlings/xlings.toml`（可选）里声明它的设置：`mirror`、`lang`、`ui_mode`、`theme`、`[tui]`、
+`index_repos`、`resource_servers`、`default_index`。声明的设置先于 `xlings config` 写的，所以 `config` 不改它
+（`cli.setting_declared`）；`xlings config` 显示这个文件。在项目里，项目自己的值仍然优先。
+
+```toml
+mirror = "CN"
+```
 
 在一个区域下载失败会去另一个区域重试。下载失败时会说明是谁的问题：源（字节不对、HTTP 错误——换下一个候选）、
 传输（超时、读不全——重试）、还是本机（磁盘满——不再尝试其他候选，也不怪罪任何一方）。
@@ -123,7 +150,7 @@ xlings config --mirror GLOBAL   # GitHub first
 一个归档的身份是其配方给出的 sha256，而不是它的 URL 或文件名。每次下载按顺序询问各来源，第一个字节具有该摘要的文件经校验后，
 按下载所得的文件安装：
 
-1. 下载缓存（`data/runtimedir`，以 URL 的文件名存放的文件）；
+1. 下载缓存（`data/runtimedir/downloads/<sha256>/<URL 的文件名>`；配方没有写 sha256 时用 `url-<URL 的哈希>` 代替：同名的两个归档是两个文件；旧版 xlings 放在 `data/runtimedir/<文件名>` 的归档，sha256 与配方一致时仍然可用）；
 2. `install --from <dir>` 的目录；
 3. `XLINGS_ARCHIVES` 中的目录（分隔方式与 `PATH` 相同）；
 4. `.xlings.json` 的 `archives` 中的目录；
@@ -148,7 +175,7 @@ xlings install --from ./bundle gcc@16.1.0               # on the machine without
 
 `download` 把这些包的依赖闭包在本宿主上下载的每个归档（`--host <os>-<arch>` 指定另一个宿主，例如 `windows-x86_64`）
 写入 `archives/<sha256>-<文件名>`；给出 `--with-index` 时，把解析出它们的每个索引的快照写入 `index/<name>`；并写出清单
-`bundle.toml`。在 Linux 上，闭包包含 `xim:patchelf`，没有 patchelf 的宿主上的安装会先安装它。已含有 bundle 的目录会被扩充：
+`bundle.toml`。闭包就是这些包自己的：载荷由 xlings 自己重定位，不再加入任何工具。已含有 bundle 的目录会被扩充：
 归档与快照被加入或替换，清单中 xlings 不认识的表被保留。
 
 `install --from` 使 bundle 成为第一个归档目录，并使其中的快照成为这条命令唯一的索引：解析时不获取任何索引，

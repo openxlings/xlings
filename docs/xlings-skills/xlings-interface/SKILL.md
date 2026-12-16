@@ -25,4 +25,6 @@ xlings interface install_packages --args-file ./args.json
 
 ## Related
 
-`--command-reference-json` (the command tree), `--json` on queries, the root sheet (exit status).
+`--command-reference-json` (the command tree), `--diagnostic-codes-json` (every diagnostic code
+and its ways out; the diagnostic event carries one's record), `--json` on queries, the root
+sheet (exit status).

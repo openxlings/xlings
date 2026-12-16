@@ -5,51 +5,52 @@
 //
 // XLINGS_INTENT_GOLDEN_WRITE=1 rewrites the golden; a change to it is a
 // change to what a sandbox IS and is reviewed as one.
-#include <gtest/gtest.h>
-import xlings.testkit;
-#include "xlings/xtest.hpp"
-
+import luban.testkit;
 import std;
-import xlings.libs.json;
-import xlings.libs.sha256;
-import xlings.subos.home_view;
-import xlings.subos.policy;
-import xlings.subos.caps;
-import xlings.subos.spec;
-import xlings.confine.provider;
-import xlings.confine;
+import nlohmann.json;
+import luban.sha.sha256;
+import luban.subos.home_view;
+import luban.subos.policy;
+import luban.subos.caps;
+import luban.subos.spec;
+import luban.subos.backend.provider;
+import luban.subos.backend;
 
-namespace tk = xlings::testkit;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace cap = luban::testkit::cap;
+namespace tk = luban::testkit;
 namespace fs = std::filesystem;
-namespace pol = xlings::subos::policy;
-namespace sp = xlings::subos::spec;
-namespace caps = xlings::subos::caps;
-namespace pv = xlings::confine::provider;
-using xlings::subos::HomeView;
+namespace pol = luban::subos::policy;
+namespace sp = luban::subos::spec;
+namespace caps = luban::subos::caps;
+namespace pv = luban::subos::backend::provider;
+using luban::subos::HomeView;
 
 namespace {
 
 fs::path golden_path() {
-    return fs::path(__FILE__).parent_path().parent_path() / "fixtures/intent-eq/golden.tsv";
+    return fs::path(std::source_location::current().file_name()).parent_path().parent_path() / "fixtures/intent-eq/golden.tsv";
 }
 
-caps::Caps host(int which) {
-    caps::Caps c;
+luban::subos::caps::Caps host(int which) {
+    luban::subos::caps::Caps c;
     c.platform = "linux";
     c.kernel = "6.8.0";
     switch (which) {
     case 0:   // everything
-        c.bwrap = caps::Backend{.name = "bwrap", .bin = "/opt/bwrap", .source = "root-owned", .usable = true};
-        c.proot = caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
+        c.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/opt/bwrap", .source = "root-owned", .usable = true};
+        c.proot = luban::subos::caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
         c.userns = true;
         c.pasta = fs::path("/opt/pasta");
         c.seccomp = true;
         c.landlock_abi = 3;
         break;
     case 1:   // bwrap found but cannot make a namespace; proot is there
-        c.bwrap = caps::Backend{.name = "bwrap", .bin = "/usr/bin/bwrap", .source = "system", .usable = false,
+        c.bwrap = luban::subos::caps::Backend{.name = "bwrap", .bin = "/usr/bin/bwrap", .source = "system", .usable = false,
                                 .probe_output = "bwrap: setting up uid map: Permission denied\n"};
-        c.proot = caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
+        c.proot = luban::subos::caps::Backend{.name = "proot", .bin = "/opt/proot", .source = "payload", .usable = true};
         c.pasta_missing = "pasta (passt) is not installed";
         break;
     case 2:   // nothing
@@ -117,9 +118,9 @@ sp::Request request_of(int storage, bool interactive, int grants, bool root, std
     return r;
 }
 
-nlohmann::json outcome(const pol::Policy& p, const caps::Caps& c, const sp::Request& r) {
+nlohmann::json outcome(const pol::Policy& p, const luban::subos::caps::Caps& c, const sp::Request& r) {
     const HomeView home{"/h/.xlings"};
-    auto compiled = xlings::confine::compile(p, home, c, r);
+    auto compiled = luban::subos::backend::compile(p, home, c, r);
     if (!compiled) {
         nlohmann::json j{{"refused", nlohmann::json::array()}};
         for (const auto& u : compiled.error().missing)
@@ -129,7 +130,7 @@ nlohmann::json outcome(const pol::Policy& p, const caps::Caps& c, const sp::Requ
     const auto& s = *compiled;
     nlohmann::json j{{"spec", s.describe()}};
     j["backend_bin"] = s.backend_bin.generic_string();
-    if (s.backend == sp::Backend::Bwrap || s.backend == sp::Backend::Fake) j["argv"] = pv::bwrap_argv(s, 7);
+    if (s.backend == sp::Backend::Bwrap || s.backend == sp::Backend::Fake) j["argv"] = pv::bwrap_argv(s);
     if (s.backend == sp::Backend::Proot) j["argv"] = pv::proot_argv(s);
     // An unprivileged supervisor, the identity the goldens were written for:
     // the runner's own (root in a container) would change them.
@@ -209,32 +210,31 @@ std::vector<Case> cases() {
 
 }  // namespace
 
-XTEST(IntentEq, TheCompiledSandboxIsByteIdenticalToTheRecordedGolden,
-      .area = "subos", .covers = {"INTENT-EQ"}, .requires_ = {"posix"}) {
+UTest IntentEq__TheCompiledSandboxIsByteIdenticalToTheRecordedGolden{"IntentEq.TheCompiledSandboxIsByteIdenticalToTheRecordedGolden", tag{"area:subos"}, clause{"INTENT-EQ"}, except{mcpplibs::mtest::platform::windows}, [] {
     // One line per case: its name, a summary, and the sha256 of everything
     // it compiled to (description, argv, environment). A difference prints
     // the whole of what it compiles to now.
     const auto all = cases();
-    ASSERT_GE(all.size(), 500u);
+    expect(fatal(ge(all.size(), 500u)));
     std::vector<std::string> lines;
     for (const auto& c : all)
-        lines.push_back(std::format("{}\t{}\t{}", c.name, summary(c.result), xlings::sha256::hex(c.result.dump())));
+        lines.push_back(std::format("{}\t{}\t{}", c.name, summary(c.result), luban::sha256::hex(c.result.dump())));
     if (const char* w = std::getenv("XLINGS_INTENT_GOLDEN_WRITE"); w && std::string_view(w) == "1") {
         fs::create_directories(golden_path().parent_path());
         std::ofstream out(golden_path(), std::ios::binary);
         for (const auto& l : lines) out << l << '\n';
-        GTEST_SKIP() << "golden written: " << golden_path().string();
+        skip((std::ostringstream{} << "golden written: " << golden_path().string()).str());
     }
     std::ifstream in(golden_path(), std::ios::binary);
-    ASSERT_TRUE(in) << "no golden at " << golden_path().string() << " (XLINGS_INTENT_GOLDEN_WRITE=1)";
+    expect(fatal(static_cast<bool>(in))) << "no golden at " << golden_path().string() << " (XLINGS_INTENT_GOLDEN_WRITE=1)";
     std::vector<std::string> golden;
     for (std::string l; std::getline(in, l);) golden.push_back(l);
-    ASSERT_EQ(golden.size(), lines.size());
+    expect(fatal(eq(golden.size(), lines.size())));
     int differing = 0;
     for (std::size_t i = 0; i != lines.size(); ++i) {
         if (lines[i] == golden[i]) continue;
-        if (++differing <= 3) ADD_FAILURE() << "case differs\n  golden: " << golden[i] << "\n  now:    "
+        if (++differing <= 3) expect(false) << "case differs\n  golden: " << golden[i] << "\n  now:    "
                                             << lines[i] << "\n  " << all[i].result.dump();
     }
-    EXPECT_EQ(differing, 0);
-}
+    expect(eq(differing, 0));
+}};

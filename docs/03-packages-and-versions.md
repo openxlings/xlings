@@ -2,7 +2,7 @@
 
 **English** | [简体中文](zh/03-packages-and-versions.md)
 
-Any number of versions of a tool live side by side; each environment (SubOS)
+Any number of versions of a tool live side by side; each SubOS (SubOS)
 chooses its own active one, and the payloads are stored once and shared.
 
 ## Install a version
@@ -18,6 +18,10 @@ Versions install next to each other. A payload lives at
 for the official one); it appears in the directory and in the coordinate on
 the command line.
 
+An install declares what it is given in the SubOS it acts on (`xlings.toml` and `xlings.lock`, see
+[Projects](04-projects.md)): after the two commands above, the SubOS declares `gcc = "16.1.0"`, and that is the
+version that runs. Installing a version only to have it beside the others is `xlings install gcc@14.2.0 --no-declare`.
+
 ## Switch the active version
 
 ```bash
@@ -25,7 +29,11 @@ xlings use gcc 14.2.0
 xlings use gcc@14.2.0     # the same
 ```
 
-After the switch, `gcc` in this environment is 14.2.0. A package that belongs to
+Where a SubOS declares the package, `use` of another version is refused (`xvm.pinned_by_declaration`) and
+names the command that changes it: `xlings install gcc@14.2.0` writes the new version into the declaration. Packages
+no declaration names switch with `use` as always.
+
+After the switch, `gcc` in this SubOS is 14.2.0. A package that belongs to
 a release group (gcc provides `gcc`, `g++`, `cpp`, …) switches as a group.
 
 **A program the new release does not have is named.** If the old release
@@ -39,6 +47,26 @@ you left, and `use` says so:
 ```
 
 `--strict` refuses such a switch and changes nothing.
+
+### What depends on the version you leave
+
+A package that needs another program runs on the version it resolved to when it was installed
+(`bound`, the default): switching the program afterwards does not move it, and when the new version
+is outside the range the package requires, `use` says once which version it keeps running on. A
+package whose recipe says `bind = "follow"` runs on whichever version the scope has active, within
+its range; a switch that would leave it outside the range is refused, naming it, its range and
+the installed versions every such package allows, and changes nothing:
+
+```text
+[error] zlib 4.0.0 would leave app 1.0.0 outside the range it requires
+        app 1.0.0 follows zlib: requires `>=1 <4`
+        use a version every dependent allows: xlings use zlib 3.1.0
+        or switch anyway:                     xlings use zlib 4.0.0 --force
+```
+
+`--force` switches anyway; `xlings subos new <name> --from <current>` switches in a SubOS
+of its own. Only the packages that are active, and the versions their `bound` dependencies resolved
+to, are asked: what depends on those is not moved by the switch.
 
 ### Without a version: done when certain, listed when not
 
@@ -110,8 +138,8 @@ own view of them. A payload is deleted when the last view that uses it lets go.
 
 ### Installing again, and `--reconfig`
 
-A payload in the store is configured once per environment: its commands
-registered, its sysroot links made, its environment recorded. Each environment's
+A payload in the store is configured once per SubOS: its commands
+registered, its sysroot links made, its SubOS recorded. Each SubOS's
 `.xlings.json` records which packages it configured, at which recipe revision:
 
 ```bash
@@ -122,7 +150,7 @@ xlings install chatgpt --reconfig   # configure the whole closure again
 
 It configures again on its own when the package is first installed in another
 SubOS, when the recipe raised its `revision`, and after a `remove` here. A
-damaged environment is repaired with `--reconfig` or `xlings self doctor --fix`.
+damaged SubOS is repaired with `--reconfig` or `xlings self doctor --fix`.
 
 ### A newer packaging of the same version
 
@@ -136,7 +164,7 @@ interface payload_status`, mcpp's builds) keeps the installed payload while it i
 recipe raises only when the new revision fixes something every installed payload
 has.
 
-Every install starts from an environment whose references resolve: an active
+Every install starts from a SubOS whose references resolve: an active
 version or an `installed[]` entry whose registration is gone (left by a hand
 edit or an interrupted removal) is dropped, and the install says so. It used to
 refuse every later install of a package that registers the same command.
@@ -218,24 +246,29 @@ xlings subos exec dev-latest -- gcc --version    # 16.1.0
 - `--all` — every installed version of it
 - `--all-subos` — in every SubOS that has it
 - `--subos <NAME>` — in that SubOS
+- `--unused` — every version that no SubOS or project uses
 - `--older-than <VERSION>` — every version older than that one that nothing
   uses, in every SubOS (`--dry-run` lists them)
 
 ```bash
 xlings remove gcc --all-subos
 xlings remove gcc --subos probe
+xlings remove mcpp --unused --dry-run
 xlings remove mcpp --older-than 2026.10.1 --dry-run
 ```
 
-A payload another environment still uses is kept. `--older-than` lists what it
-removes (with sizes) and what it keeps and why — active in a SubOS or a project,
+A payload another SubOS still uses is kept. `--unused` and `--older-than` list what they
+remove (with sizes) and what they keep and why — active in a SubOS or a project,
 the xlings that is running, linked by another package — then asks once.
 
 A version is refused only when removing it breaks a package that depends on it:
-one linked against that payload, or one that runs its programs and would have no
-installed version left that meets its constraint. One that only runs the program
-and still has another version is told which version stays. `--force` removes it
-anyway.
+one linked against that payload, one bound to that version (the default: it runs
+on exactly the version its install resolved, and the refusal names it), or one
+that follows the scope's version and would have no installed version left in its
+range. A scope's `[bindings]` turns a binding into a follow, and back. A runner is refused
+the same way when a program of the format it runs resolves to it and no other
+installed runner would. `--force` removes it anyway; `xlings self doctor` then
+names each program whose runner cannot be chosen, with its install.
 
 ## Platforms
 

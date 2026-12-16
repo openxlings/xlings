@@ -24,7 +24,7 @@ INSTALLED_HOME="$INSTALL_USER_DIR/.xlings"
 [[ -f "$INSTALLED_HOME/config/shell/xlings-profile.sh" ]] || fail "installed home missing shell profile"
 
 # 0.4.8 collapsed to a single canonical entry point. The xim/xvm/xself/xsubos/
-# xinstall shims were removed (see src/core/compact/xself.cppm).
+# xinstall shims were removed (see libxlings/src/core/compact/xself.cppm).
 [[ -x "$INSTALLED_HOME/subos/default/bin/xlings" ]] || fail "shim xlings missing after self install"
 for legacy in xim xvm xsubos xself xinstall; do
   [[ ! -e "$INSTALLED_HOME/subos/default/bin/$legacy" ]] || \
@@ -38,10 +38,10 @@ HOME="$INSTALL_USER_DIR" PATH="$INSTALLED_PATH" env -u XLINGS_HOME \
   "$INSTALLED_HOME/bin/xlings" --verbose config >/dev/null 2>&1 \
   || fail "installed home config command failed"
 
-# Verify patchelf was installed as runtime dependency (Linux only)
+# Payloads are relocated by xlings itself (luban.okelf): no tool is installed beside it.
 if [[ "$(uname -s)" == "Linux" ]]; then
-  [[ -x "$INSTALLED_HOME/data/xpkgs/xim-x-patchelf/0.18.0/bin/patchelf" ]] || \
-    fail "patchelf binary not found after self install"
+  [[ ! -e "$INSTALLED_HOME/data/xpkgs/xim-x-patchelf" ]] || \
+    fail "self install put a patchelf in the store: payloads are relocated in process"
 fi
 
 # Installing over a home replaces what the release SHIPS and nothing else.

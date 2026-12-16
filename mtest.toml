@@ -1,0 +1,285 @@
+# How xlings' tests are run, selected, divided and judged (design 2026-12-11 §16.1, X1).
+#
+# The C++ tests are mcpplibs.mtest programs that `mcpp test` builds (tests/**):
+# each case states its kind, places, capabilities, clauses and resources in code. This file
+# states what code cannot: the shell suites, the sets CI runs, the requirement ledgers and the
+# hosts a case must pass on. `mtest run`, `mtest gate` and `mtest report` read it; `mcpp test`
+# builds and runs the same programs.
+
+[project]
+store = ".mtest"
+jobs  = 0
+
+[host]
+kind = "mcpp"
+
+# The shell suite of the release: one program per script, run against the release tarball
+# ($XLINGS_TARBALL) by tests/e2e/run_one.sh, which gives a script the tarball when its row in
+# run_all.sh asks for it and answers 77 (a skip) for a script that is not in the suite. The scripts
+# share the fixture index (tests/fixtures/xim-pkgindex), which some of them change while they run
+# (a sub-index, its cache), so they hold it one at a time, as run_all.sh ran them; other programs run
+# beside them.
+[discover.e2e-shell]
+globs     = ["tests/e2e/*_test.sh"]
+command   = ["bash", "tests/e2e/run_one.sh", "{name}"]
+kind      = "e2e"
+timeout   = "20m"
+skip_exit = 77
+tags      = ["shell"]
+resources = ["serial:fixture-index"]
+
+# The requirements (mtest's layout: tests/ledgers/, design 2026-12-11 D43): each line of a ledger's
+# file is met by a passing case's clause (`clause{"ID"}`) over the runs of a group of a set that runs
+# every case (`full`), or waived below with its reason; a waiver a case has made stale fails the gate.
+# An isolation requirement is met only by a case that runs a real sandbox, which states
+# `clause{"isolation:ID"}` beside the ID. Each ledger is judged by the CI group its evidence is in
+# (`hosts`): the Linux workflow's for xlings' requirements, the Windows workflow's for what only
+# Windows proves. Luban OS's, base's, hal's and xdesk's are judged in their own repositories.
+[ledger.requirements]
+file     = "tests/ledgers/requirements.txt"
+evidence = "clauses"
+hosts    = ["linux"]
+
+[ledger.isolation]
+file     = "tests/ledgers/isolation.txt"
+evidence = "clauses"
+hosts    = ["linux"]
+
+[ledger.windows]
+file     = "tests/ledgers/windows.txt"
+evidence = "clauses"
+hosts    = ["windows"]
+
+# Requirements designed and not met yet: what each waits for.
+
+[[ledger.requirements.waiver]]
+item   = "OPENKAL-COEXIST"
+reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through openkal beside the native packages it starts"
+
+# The sets CI runs (tests/README.md).
+# The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
+[sets.cxx]
+programs = ["tests/unit", "tests/e2e", "tests/libxlings"]
+
+[sets.unit]
+kinds = ["unit"]
+
+[sets.e2e]
+kinds        = ["e2e"]
+exclude_tags = ["shell"]
+
+[sets.shell]
+tags = ["shell"]
+
+# The desktop's cases (a virtual display, the compositor): those tagged `desktop`.
+[sets.desktop]
+tags = ["desktop"]
+
+# `mtest ci plan`: a selection divided among CI's hosts by each host's history.
+[ci.plan]
+hosts      = ["linux", "macos", "windows"]
+shard      = "15m"
+max_shards = 8
+unknown    = "30s"
+
+[retry]
+flaky = 2
+
+[store]
+keep_days = 30
+keep_runs = 200
+
+# The suites of scripts that are not the release's shell suite (they were tests/suites.toml): one
+# program per command, level 0 (its exit status is its result), tagged with its suite; a job runs
+# one with `mtest run --tag suite:<name>`. {xlings} is $XLINGS_BIN, {tarball} $XLINGS_TARBALL.
+
+[programs."contract-scripts/test_quick_install"]
+command = ["bash", "-c", "bash tests/e2e/install/test_quick_install.sh"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[cases."contract-scripts/test_quick_install"]
+clauses = ["QUICK-INSTALL-BUNDLE"]
+
+[cases."contract-scripts/test_bump_index"]
+clauses = ["INDEX-WRITE"]
+
+[programs."contract-scripts/test_release_candidate_gate"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_release_candidate_gate.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_index_pointer_history"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_index_pointer_history.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_bump_index"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_bump_index.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_libxlings_docs"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_libxlings_docs.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_version_consistency"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_version_consistency.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_selector_contrast"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_selector_contrast.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_docs"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_docs.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_generated_command_reference"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_command_reference.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_generated_xpkg_hook_api"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_xpkg_hook_api.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_generated_diagnostic_codes"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_generated_diagnostic_codes.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[cases."tests/e2e/index_artifact_update_test.sh"]
+clauses = ["INDEX-CONDITIONAL"]
+
+[cases."contract-scripts/test_generated_diagnostic_codes"]
+clauses = ["DIAG-CODE-TABLE"]
+
+[programs."contract-scripts/test_cli_spec_parity"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_cli_spec_parity.py --xlings ${XLINGS_BIN}"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."contract-scripts/test_ci_tests"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_ci_tests.py"]
+tags = ["suite:contract-scripts"]
+
+[programs."contract-scripts/test_i18n_coverage"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_i18n_coverage.py"]
+tags = ["suite:contract-scripts"]
+# platforms: linux
+
+[programs."lint/no_xlings_version_pin_check"]
+command = ["bash", "-c", "bash tests/e2e/fresh-install/no_xlings_version_pin_check.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_subos_remove_all"]
+command = ["bash", "-c", "bash tools/lint_subos_remove_all.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_scope_paths"]
+command = ["bash", "-c", "bash tools/lint_scope_paths.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_platform_headers"]
+command = ["bash", "-c", "bash tools/lint_platform_headers.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_platform_branches"]
+command = ["bash", "-c", "bash tools/lint_platform_branches.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_layer_deps"]
+command = ["bash", "-c", "bash tools/lint_layer_deps.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_host_door"]
+command = ["bash", "-c", "bash tools/lint_host_door.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_tool_resolve"]
+command = ["bash", "-c", "bash tools/lint_tool_resolve.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_host_deps"]
+command = ["bash", "-c", "bash tools/lint_host_deps.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_test_tree"]
+command = ["bash", "-c", "bash tools/lint_test_tree.sh"]
+tags = ["suite:lint"]
+
+[programs."lint/lint_privacy"]
+command = ["bash", "-c", "bash tools/lint_privacy.sh"]
+tags = ["suite:lint"]
+
+[programs."isolation-fix/isolation_doctor_fix_test"]
+command = ["bash", "-c", "bash tests/e2e/isolation_doctor_fix_test.sh"]
+tags = ["suite:isolation-fix"]
+# platforms: linux
+
+[programs."isolation-fix/system_install_test"]
+command = ["bash", "-c", "bash tests/e2e/system_install_test.sh"]
+tags = ["suite:isolation-fix"]
+# platforms: linux
+
+[programs."isolation-fix/system_layer_test"]
+command = ["bash", "-c", "bash tests/e2e/system_layer_test.sh"]
+tags = ["suite:isolation-fix"]
+# platforms: linux
+
+[programs."aur/aur_package_test"]
+command = ["bash", "-c", "bash tests/e2e/aur_package_test.sh ${XLINGS_TARBALL}"]
+tags = ["suite:aur"]
+# platforms: linux
+
+# A home on the filesystems people put one on (xlings-ci-linux.yml's filesystems job mounts them):
+# NFSv3 without renameat2's flags, FAT without symbolic links.
+[programs."filesystems/nfs_home_test"]
+command = ["bash", "-c", "bash tests/e2e/nfs_home_test.sh \"${XLINGS_TARBALL:-build/release.tar.gz}\" \"${HM_NFS:-/mnt/nfs}\""]
+tags = ["suite:filesystems"]
+# platforms: linux
+
+[programs."filesystems/fat_home_test"]
+command = ["bash", "-c", "bash tests/e2e/fat_home_test.sh \"${XLINGS_TARBALL:-build/release.tar.gz}\" \"${HM_FAT:-/mnt/fat}\""]
+tags = ["suite:filesystems"]
+# platforms: linux
+
+# What the scripts cover: the clauses of their one case (a script states none itself). An ID of
+# kind "isolation" is covered by a script that runs a real sandbox, written `isolation:<ID>`.
+
+[cases."aur/aur_package_test"]
+clauses = ["DEPLOY-S-AUR"]
+
+[cases."filesystems/fat_home_test"]
+clauses = ["ATOMIC-PUBLICATION"]
+
+[cases."isolation-fix/isolation_doctor_fix_test"]
+clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-RESTRICTED-HOST", "UX-AGENT-NO-PROMPT"]
+
+[cases."filesystems/nfs_home_test"]
+clauses = ["ATOMIC-PUBLICATION"]
+
+[cases."isolation-fix/system_install_test"]
+clauses = ["HOME-SYSTEM-MODE", "DEPLOY-S-ENTRY"]
+
+[cases."isolation-fix/system_layer_test"]
+clauses = ["DEPLOY-M-SYSTEM", "HOME-LAYER-RESOLVE"]
+
+[cases."lint/lint_layer_deps"]
+clauses = ["LAYOUT-DEPS", "LUBAN-ARCH-DEPS"]
+
+[cases."lint/lint_host_deps"]
+clauses = ["HOST-DEPS-T0"]
+
+[cases."lint/lint_tool_resolve"]
+clauses = ["TOOL-RESOLVE"]
+
+[cases."contract-scripts/test_ci_tests"]
+clauses = ["CI-GATE-GROUP", "F13"]
+
