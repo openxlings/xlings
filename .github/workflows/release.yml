@@ -970,6 +970,12 @@ jobs:
           cp -a target/okb-images/xlings-okb target/okb/xlings-okb
           mkdir -p target/okb/xlings-okb/libexec
           cp -a target/okb-doors/. target/okb/xlings-okb/libexec/
+          # Actions artifacts carry content without modes: restore the executable bits the package
+          # runs on a user's machine before it is packed.
+          if [[ -f target/okb/xlings-okb/bin/xlings ]]; then
+            chmod +x target/okb/xlings-okb/bin/xlings
+          fi
+          find target/okb/xlings-okb/libexec -type f -name 'xlings-door*' -exec chmod +x {} +
           # Windows starts the package through `bin/xlings.exe` (its entry is its own runner); the
           # door artifact carries it beside the host doors under libexec.
           win_door="target/okb/xlings-okb/libexec/xlings/windows-x86_64/xlings-door.exe"

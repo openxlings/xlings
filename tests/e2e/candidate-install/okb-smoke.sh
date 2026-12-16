@@ -31,7 +31,11 @@ for arch in x86_64 aarch64; do
 done
 # The doors of the four systems the release is for: one archive, every system.
 for system in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
-  ls "$pkg/libexec/xlings/$system"/xlings-door* >/dev/null 2>&1 || fail "no host door for $system in the package"
+  door=$(ls "$pkg/libexec/xlings/$system"/xlings-door* 2>/dev/null | head -1)
+  [[ -n "$door" ]] || fail "no host door for $system in the package"
+  if [[ $windows == 0 && "$system" != windows-* ]]; then
+    [[ -x "$door" ]] || fail "the host door for $system is not executable"
+  fi
 done
 
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1 ;; *) windows=0 ;; esac
@@ -55,7 +59,9 @@ native_bin=$(find "$native_root" -path '*/bin/xlings*' -type f \( -name xlings -
 # with no external runner installed (design 2026-12-14 E8, N3).
 entry="$pkg/bin/xlings"; [[ $windows == 1 ]] && entry="$pkg/bin/xlings.exe"
 [[ -e "$entry" ]] || fail "the package has no bin/xlings"
-chmod +x "$entry" 2>/dev/null || true
+if [[ $windows == 0 ]]; then
+  [[ -x "$entry" ]] || fail "the package's bin/xlings is not executable"
+fi
 version=$("$entry" --version 2>&1) || fail "the launcher did not run: $version"
 echo "$version"
 grep -q '^xlings ' <<<"$version" || fail "the launcher answered --version with: $version"
