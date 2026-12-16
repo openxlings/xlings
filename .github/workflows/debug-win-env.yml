@@ -25,19 +25,30 @@ jobs:
           $env:XLINGS_NON_INTERACTIVE = "1"
           function Set-Path { $env:Path = "$($pkg.FullName)\subos\current\bin;$($pkg.FullName)\bin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:ProgramFiles\Git\usr\bin;$env:ProgramFiles\Git\cmd" }
           Set-Path
-          & "$($pkg.FullName)\bin\xlings.exe" self init
-          Set-Path
-          & "$($pkg.FullName)\bin\xlings.exe" update
-          $lua = "$($pkg.FullName)\data\xim-pkgindex\pkgs\s\shortcut-tool.lua"
-          $text = [IO.File]::ReadAllText($lua)
-          $needle = 'system.exec("cscript //Nologo //B " .. vbs_path)'
-          $inject = 'system.run("set > D:\\a\\_temp\\shim-env.txt")' + [char]10 + 'system.run("where cscript > D:\\a\\_temp\\shim-where.txt 2>&1")' + [char]10 + 'system.run("echo %PATH% > D:\\a\\_temp\\shim-path.txt")'
-          if (-not $text.Contains($needle)) { Write-Host "NEEDLE MISSING" }
-          $text = $text.Replace($needle, $inject + [char]10 + "  " + $needle)
-          [IO.File]::WriteAllText($lua, $text)
-          Write-Host "=== running install in one plan ==="
-          & "$($pkg.FullName)\bin\xlings.exe" install -y xim:shortcut-tool@0.0.1 xim:git@2.51.1 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\git-out.txt"
+          @'
+{"version":"0.4.0","mirror":"GLOBAL","activeSubos":"default","subos":{"default":{"dir":""}},"index_repos":[{"name":"xim","url":"https://github.com/openxlings/xim-pkgindex.git"}]}
+'@ | Set-Content -Path "$($pkg.FullName)\.xlings.json" -Encoding ascii
+          $min = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:ProgramFiles\Git\usr\bin;$env:ProgramFiles\Git\cmd"
+          $env:Path = "$($pkg.FullName)\bin;$min"
+          xlings self init
+          $env:Path = "$($pkg.FullName)\subos\current\bin;$($pkg.FullName)\bin;$min"
+          xlings update
+          Get-ChildItem "$($pkg.FullName)\data" -Recurse -Filter "shortcut-tool.lua" -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "PATCH=$($_.FullName)"
+            $text = [IO.File]::ReadAllText($_.FullName)
+            $needle = 'system.exec("cscript //Nologo //B " .. vbs_path)'
+            $inject = 'system.run("set > D:\\a\\_temp\\shim-env.txt")' + [char]10 + 'system.run("where cscript > D:\\a\\_temp\\shim-where.txt 2>&1")' + [char]10 + 'system.run("echo %PATH% > D:\\a\\_temp\\shim-path.txt")'
+            if (-not $text.Contains($needle)) { Write-Host "NEEDLE MISSING" }
+            $text = $text.Replace($needle, $inject + [char]10 + "  " + $needle)
+            [IO.File]::WriteAllText($_.FullName, $text)
+          }
+          $inst = Join-Path $env:TEMP 'sub_index_search_test'
+          New-Item -ItemType Directory -Force -Path $inst | Out-Null
+          Push-Location $inst
+          Write-Host "=== running d2mcpp install ==="
+          xlings install d2x:d2mcpp -y 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\git-out.txt"
           Write-Host "PLAN_RC=$LASTEXITCODE"
+          Pop-Location
           foreach ($f in @("D:\a\_temp\shim-env.txt", "D:\a\_temp\shim-where.txt", "D:\a\_temp\shim-path.txt", "$env:RUNNER_TEMP\shim-out.txt")) {
             Write-Host "=== $f ==="
             if (Test-Path $f) { Get-Content $f -Raw } else { Write-Host "missing" }
