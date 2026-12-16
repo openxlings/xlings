@@ -51,3 +51,7 @@ jobs:
           if (Test-Path $out) { Get-Content $out -Tail 150 }
           Write-Host "--- stderr"
           if (Test-Path $err) { Get-Content $err -Tail 150 }
+          Write-Host "--- carriers tree"
+          if (Test-Path "$PKG_DIR\carriers") {
+            Get-ChildItem "$PKG_DIR\carriers" -Recurse -File | ForEach-Object { "$($_.Length) $($_.FullName)" } | Select-Object -First 80
+          }
