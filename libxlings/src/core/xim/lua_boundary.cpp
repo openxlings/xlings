@@ -1200,16 +1200,25 @@ int worker_main(int argc, char* argv[]) {
     // net=proxy: the loopback gateway, here, in the namespace bwrap made, for the worker's whole
     // life -- a thread started before the trace below, so the filter (which binds the thread that
     // puts it up and those it starts after) does not see the gateway's own handoffs.
-    if constexpr (luban::platform::is_linux) {
-        if (channel.bridge) {
+    if (channel.bridge) {
+        if (!luban::platform::on_linux()) return 125;
+        if constexpr (!mcpplibs::os::is_openkal)
             (void)luban::platform::network::enable_loopback();
-            const auto listener = luban::platform::network::listen_loopback(luban::subos::network::GATEWAY_PORT);
-            if (!listener)
-                return 125;
-            std::thread([bridge = static_cast<int>(channel.bridge->handle()), fd = *listener] {
-                (void)luban::subos::network::gateway_run(bridge, fd);
-            }).detach();
-        }
+        auto listener = mcpplibs::os::net::loopback_listener::listen(luban::subos::network::GATEWAY_PORT);
+        if (!listener) return 125;
+        auto bridge = std::make_shared<mcpplibs::os::channel::endpoint>(std::move(*channel.bridge));
+        std::thread([bridge, listener = std::move(*listener)]() mutable {
+            for (;;) {
+                auto client = listener.accept();
+                if (!client) return;
+                auto adopted = mcpplibs::os::channel::endpoint::adopt(client->link());
+                const auto word = mcpplibs::os::channel::detail::stream_of(adopted);
+                if (!word) continue;
+                auto view = mcpplibs::os::channel::stream::view(word);
+                const mcpplibs::os::channel::stream* const one = &view;
+                if (!bridge->send("proxy-client", {}, std::span{&one, 1})) return;
+            }
+        }).detach();
     }
     // A Landlock worker (launch, inside a Luban system) fences its writes
     // before it reads a request; a fence that cannot be put up ends it.
