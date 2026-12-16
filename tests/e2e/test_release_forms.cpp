@@ -335,6 +335,12 @@ E2E ReleaseForms__BundleInstallFromThePackageRootWithoutXlingsHome{"ReleaseForms
     // temporary sub-index marker.
     const auto binary = tk::xlings_binary();
     expect(fatal(fs::is_regular_file(binary))) << binary;
+    // The ok-package lane runs the tests under the package launcher: copying that script (or its
+    // dummy image) does not make a runnable bundle; the dev-binary lane exercises this path.
+    const auto manifest = binary.parent_path().parent_path() / "mcpp-package.json";
+    if (fs::is_regular_file(manifest)
+        && tk::read_file(manifest).find("\"launch\"") != std::string::npos)
+        return;
     fs::copy_file(binary, bundle / "bin" / "xlings",
                   fs::copy_options::overwrite_existing);
     fs::copy_file(binary, bundle / "libexec" / "xlings" / "linux-x86_64" / "xlings-door",
