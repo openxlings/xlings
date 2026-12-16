@@ -28,17 +28,16 @@ jobs:
           & "$($pkg.FullName)\bin\xlings.exe" self init
           Set-Path
           & "$($pkg.FullName)\bin\xlings.exe" update
-          & "$($pkg.FullName)\bin\xlings.exe" install xim:shortcut-tool@0.0.1 -y
-          $lua = "$($pkg.FullName)\data\xpkgs\xim-x-shortcut-tool\0.0.1\shortcut-tool.lua"
+          $lua = "$($pkg.FullName)\data\xim-pkgindex\pkgs\s\shortcut-tool.lua"
           $text = [IO.File]::ReadAllText($lua)
           $needle = 'system.exec("cscript //Nologo //B " .. vbs_path)'
           $inject = 'system.run("set > D:\\a\\_temp\\shim-env.txt")' + [char]10 + 'system.run("where cscript > D:\\a\\_temp\\shim-where.txt 2>&1")' + [char]10 + 'system.run("echo %PATH% > D:\\a\\_temp\\shim-path.txt")'
           if (-not $text.Contains($needle)) { Write-Host "NEEDLE MISSING" }
           $text = $text.Replace($needle, $inject + [char]10 + "  " + $needle)
           [IO.File]::WriteAllText($lua, $text)
-          Write-Host "=== running git install (expect failure after dumps) ==="
-          & "$($pkg.FullName)\bin\xlings.exe" install xim:git@2.51.1 -y 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\git-out.txt"
-          Write-Host "GIT_RC=$LASTEXITCODE"
+          Write-Host "=== running install in one plan ==="
+          & "$($pkg.FullName)\bin\xlings.exe" install -y xim:shortcut-tool@0.0.1 xim:git@2.51.1 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\git-out.txt"
+          Write-Host "PLAN_RC=$LASTEXITCODE"
           foreach ($f in @("D:\a\_temp\shim-env.txt", "D:\a\_temp\shim-where.txt", "D:\a\_temp\shim-path.txt", "$env:RUNNER_TEMP\shim-out.txt")) {
             Write-Host "=== $f ==="
             if (Test-Path $f) { Get-Content $f -Raw } else { Write-Host "missing" }
