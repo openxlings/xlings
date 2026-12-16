@@ -14,6 +14,7 @@ import luban.platform;
 import luban.platform.target;
 import xlings.compat.companions;
 import luban.subos.home_view;
+import luban.subos.tools;
 
 namespace xlings::subos_carrier {
 
@@ -150,6 +151,17 @@ std::expected<fs::path, std::string> guest_program_(const fs::path& home, const 
     return std::unexpected("xim:" + package + "@" + match->version + " holds no " + program);
 }
 
+// The trust roots a machine's HTTPS needs before its package manager can install ca-certificates:
+// the host home's ca-certificates payload, else the system bundle it runs with.
+std::optional<fs::path> host_ca_bundle(const luban::subos::HomeView& home) {
+    if (auto payload = luban::subos::tools::payload_file(home, "ca-certificates", "cacert.pem")) return payload;
+    std::error_code ec;
+    for (const auto* candidate : {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+                                  "/etc/ssl/cert.pem"})
+        if (fs::is_regular_file(candidate, ec)) return fs::path(candidate);
+    return std::nullopt;
+}
+
 std::expected<fs::path, std::string> image(const luban::subos::HomeView& home, std::span<const luban::subos::carrier::ImageFile> files) {
     auto guest = linux_xlings(home.home);
     if (!guest) return std::unexpected(guest.error());
@@ -165,6 +177,13 @@ std::expected<fs::path, std::string> image(const luban::subos::HomeView& home, s
                            .directory = f.directory});
     }
     entries.push_back({.path = "xlings/bin/xlings", .from = *guest, .mode = 0755});
+    // A machine's HTTPS trust: the guest needs it to fetch the index and install packages.
+    if (auto bundle = host_ca_bundle(home)) {
+        entries.push_back({.path = "etc/ssl", .directory = true});
+        entries.push_back({.path = "etc/ssl/certs", .directory = true});
+        entries.push_back({.path = "etc/ssl/certs/ca-certificates.crt", .from = *bundle, .mode = 0644});
+        entries.push_back({.path = "etc/ssl/cert.pem", .from = *bundle, .mode = 0644});
+    }
     // The guest's userland, as a Linux has it: a shell and its tools for a
     // package's hooks (busybox; its applets are linked at the first probe:
     // carrier::guest_probe), and bwrap for what a root's making runs inside

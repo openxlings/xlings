@@ -65,5 +65,5 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 mcpplibs.mwrap.libarchive = "3.8.7.1"
 # The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
 mcpplibs.mwrap.libc = "17.0.0.1"
-mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg.git", rev = "961598e79d71c0f52032f0af36704f738262d518" }   # 0.0.74: per-version deps tables, ELF writer, program formats; copies keep the execute property
+mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg.git", rev = "8ee0604bc95feb7bbe2f88477000d84a7aade6b8" }   # 0.0.74: per-version deps tables, ELF writer, program formats; copies keep the execute property
 

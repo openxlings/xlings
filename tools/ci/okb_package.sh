@@ -78,6 +78,7 @@ door)
   # Windows has one architecture and one launcher: the door is also the launcher the package
   # starts (design 2026-12-14 E8: the entry is its own runner and door).
   if [[ "$os" == windows ]]; then
+    mkdir -p "$dir/bin"
     cp "$built" "$dir/bin/xlings.exe"
     chmod +x "$dir/bin/xlings.exe"
   fi
