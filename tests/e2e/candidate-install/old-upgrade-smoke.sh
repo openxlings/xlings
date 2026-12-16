@@ -145,12 +145,15 @@ json.dump({
 }, open(sys.argv[1], "w"))
 PY
 
+# A user's shell has the home's bin on PATH (self init adds it); the old client's `self update`
+# runs `xlings use xlings latest` through PATH.
+user_path="$home/bin:$PATH"
 if [[ "$os" == windows ]]; then
   clean_env=(env -u XLINGS_HOME -u XLINGS_ACTIVE_SUBOS -u XLINGS_SUBOS_MODE -u XLINGS_SUBOS_LIB \
     -u XLINGS_BIN -u XLINGS_SHIM_DEPTH -u XLINGS_VERSION -u XLINGS_BASE_URL \
-    PATH="$PATH" HOME="$fakehome_env" USERPROFILE="$fakehome_env" USER="${USER:-user}" XLINGS_HOME="$home_env")
+    PATH="$user_path" HOME="$fakehome_env" USERPROFILE="$fakehome_env" USER="${USER:-user}" XLINGS_HOME="$home_env")
 else
-  clean_env=(env -i PATH="$PATH" HOME="$fakehome_env" USERPROFILE="$fakehome_env" XLINGS_HOME="$home_env")
+  clean_env=(env -i PATH="$user_path" HOME="$fakehome_env" USERPROFILE="$fakehome_env" XLINGS_HOME="$home_env")
 fi
 run_old() {
   (cd "$work" && "${clean_env[@]}" XLINGS_NON_INTERACTIVE=1 NO_COLOR=1 \
