@@ -1006,7 +1006,11 @@ jobs:
         with:
           path: artifacts
       - name: Generate source-bound sidecars
-        run: bash tools/gen_release_sidecars.sh artifacts sidecars
+        run: |
+          # xlings-okb-images is an intermediate artifact (the raw okb package before the doors
+          # are added); its tar is not a release asset and must not get a published sidecar.
+          rm -rf artifacts/xlings-okb-images
+          bash tools/gen_release_sidecars.sh artifacts sidecars
       - uses: actions/upload-artifact@v4
         with:
           name: xlings-release-sidecars
