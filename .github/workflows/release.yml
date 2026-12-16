@@ -1121,7 +1121,7 @@ jobs:
           sidecar=$(ls sidecars/xlings-*.okb.sha256)
           ver=${okb##*/xlings-}; ver=${ver%.okb}
           bash tests/e2e/candidate-install/old-upgrade-smoke.sh "$ver" "$okb" "$sidecar" \
-            tests/fixtures/xim-pkgindex/pkgs/x/xlings.lua 2026.12.5.3
+            tests/e2e/candidate-install/old-upgrade-recipe.lua 2026.12.5.3
 
   create-release:
     needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64, candidate-bundle, candidate-okb, candidate-old-upgrade]

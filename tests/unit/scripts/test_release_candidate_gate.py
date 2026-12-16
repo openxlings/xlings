@@ -19,12 +19,15 @@ if "  package-bundle:" not in text or "bash tools/ci/bundle_package.sh" not in t
     raise SystemExit("the release bundle and raw ok package are not assembled before candidates")
 if "rm -rf artifacts/xlings-okb-images" not in text:
     raise SystemExit("the intermediate ok-image artifact is not excluded from published sidecars")
+if "old-upgrade-recipe.lua" not in text:
+    raise SystemExit("the old-client candidate does not use the in-tree recipe fixture")
 for smoke in ("tests/e2e/candidate-install/bundle-smoke.sh",
               "tests/e2e/candidate-install/bundle-smoke.ps1",
               "tests/e2e/candidate-install/okb-smoke.sh",
-              "tests/e2e/candidate-install/old-upgrade-smoke.sh"):
+              "tests/e2e/candidate-install/old-upgrade-smoke.sh",
+              "tests/e2e/candidate-install/old-upgrade-recipe.lua"):
     if not (Path(__file__).resolve().parents[3] / smoke).is_file():
-        raise SystemExit(f"candidate smoke script is missing: {smoke}")
+        raise SystemExit(f"candidate smoke input is missing: {smoke}")
 root = Path(__file__).resolve().parents[3]
 smokes = [(root / "tests/e2e/candidate-install/smoke.sh").read_text(),
           (root / "tests/e2e/candidate-install/smoke.ps1").read_text()]
