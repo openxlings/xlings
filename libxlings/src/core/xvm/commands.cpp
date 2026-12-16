@@ -26,6 +26,7 @@ import xlings.core.xvm.inspect;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.switch_plan;
+import xlings.core.xvm.runner;
 import xlings.core.xvm.graph;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.materialize;
@@ -658,6 +659,24 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         if (found != candidateActive.end() && found->second == key) candidateActive.erase(found);
     }
     reclaim_conflicting_file_bindings(candidateDb, candidateActive, to_switch, p.homeDir.string());
+    // Before an ok-form xlings becomes active, the home's entry must be able to load its image
+    // (design 2026-12-16 §5.4, ENTRY-FLOOR): probe in a temporary home; failure leaves the active
+    // version untouched and names the reinstall command.
+    if (const auto activeXlings = candidateActive.find("xlings"); activeXlings != candidateActive.end()) {
+        if (const auto* vd = get_vdata(candidateDb, "xlings", activeXlings->second); vd && vd->format == "ok" && !vd->file.empty()) {
+            auto rel = vd->file;
+            const auto host = runner::host_format();
+            const auto arch = host.substr(host.find('-') + 1);
+            for (auto at = rel.find("${arch}"); at != std::string::npos; at = rel.find("${arch}", at + arch.size()))
+                rel.replace(at, 7, arch);
+            const auto payload = fs::path(expand_path(vd->path, p.homeDir.string()));
+            const auto image = payload / rel;
+            if (auto probed = xself::probe_ok_image(p.homeDir, image, strip_namespace(activeXlings->second)); !probed) {
+                log::error("{}", probed.error());
+                return 1;
+            }
+        }
+    }
     // Only what this switch moves: the release being used (its own links are
     // placed again, so `use` repairs them) and every name whose activation
     // changes (members, a reclaimed file binding) -- materialize's one rule.
@@ -756,7 +775,10 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
     // reflect the switch.
     if (is_xlings_binary(target) && fs::exists(xlings_bin)) {
         auto* vd = get_vdata(db, target, resolved);
-        if (vd && !vd->path.empty()) {
+        // A new architecture entry (the contentless door) stays in place and dispatches the
+        // active version by shim record, so native/ok switches keep it; an older entry is still
+        // replaced by the active payload as before.
+        if (vd && !vd->path.empty() && !xself::entry_supports_loader(xlings_bin)) {
             auto active_bin = fs::path(vd->path)
                             / ("xlings" + std::string(shim_ext));
             if (fs::exists(active_bin)) {

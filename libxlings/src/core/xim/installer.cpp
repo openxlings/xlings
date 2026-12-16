@@ -377,10 +377,15 @@ normalize_xpkg_registration_plan(
         // `operation.alias`, not `registrationNode.alias`: the latter is
         // filled in further down and is still empty here.
         if (kind == "program" && operation.alias.empty()) {
-            registrationNode.runnable = !xvm::resolve_executable(
-                sourceName.empty() ? operation.name : sourceName,
-                registrationNode.path,
-                Config::paths().homeDir.string()).empty();
+            // A program format with its own payload file (design 2026-12-11 X4a: an okb or
+            // another image) has no native executable under the payload root to resolve.
+            if (!operation.format.empty() && operation.format != "native" && !operation.file.empty())
+                registrationNode.runnable = true;
+            else
+                registrationNode.runnable = !xvm::resolve_executable(
+                    sourceName.empty() ? operation.name : sourceName,
+                    registrationNode.path,
+                    Config::paths().homeDir.string()).empty();
         }
         // Stored verbatim. The core does not rewrite what a recipe wrote --
         // it only expands its OWN marker at execution time

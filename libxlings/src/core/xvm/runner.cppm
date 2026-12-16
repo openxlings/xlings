@@ -65,4 +65,8 @@ VersionDB without(const VersionDB& db, std::string_view package, std::string_vie
 std::vector<std::string> command_line(const RunsCommand& command, std::string_view program,
                                       std::string_view file, std::string_view argv0);
 
+
+// Whether the entry's built-in libokrun (`version`) satisfies an `ok` runner condition; an empty
+// condition names the built-in row (xim:okrun, any version).
+bool entry_okrun_meets(std::string_view condition, std::string_view version);
 }  // namespace xlings::xvm::runner

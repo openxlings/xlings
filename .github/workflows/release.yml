@@ -929,10 +929,11 @@ jobs:
           path: door/xlings-okb/libexec
           if-no-files-found: error
 
-  # The one archive of the release for every system (design 2026-12-14, R1): the ok package -- the
-  # images of both architectures, built once, here -- with the host door each build job made for its
-  # system. It is run by okrun on any of them.
-  package-okb:
+  # The universal release bundle and the raw ok package (design 2026-12-16 D131-D142): the
+  # expanded ok package (both architectures' images, built once above) with the four host doors
+  # and the common home seed becomes `xlings-<ver>-bundle.tar.gz`; the raw `xlings-<ver>.okb`
+  # from the image build is published beside it for package-manager installs and self updates.
+  package-bundle:
     needs: [build-okb-images, build-linux, build-linux-aarch64, build-macos, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -963,42 +964,20 @@ jobs:
           merge-multiple: true
           path: target/okb-doors
 
-      - name: One archive
+      - name: Assemble the bundle and raw okb
         run: |
           ver="${{ steps.version.outputs.version }}"
-          mkdir -p target/okb
-          cp -a target/okb-images/xlings-okb target/okb/xlings-okb
-          mkdir -p target/okb/xlings-okb/libexec
-          cp -a target/okb-doors/. target/okb/xlings-okb/libexec/
-          # Actions artifacts carry content without modes: restore the executable bits the package
-          # runs on a user's machine before it is packed.
-          if [[ -f target/okb/xlings-okb/bin/xlings ]]; then
-            chmod +x target/okb/xlings-okb/bin/xlings
-          fi
-          find target/okb/xlings-okb/libexec -type f -name 'xlings-door*' -exec chmod +x {} +
-          # Windows starts the package through `bin/xlings.exe` (its entry is its own runner); the
-          # door artifact carries it beside the host doors under libexec.
-          win_door="target/okb/xlings-okb/libexec/xlings/windows-x86_64/xlings-door.exe"
-          if [[ -f "$win_door" ]]; then
-            mkdir -p target/okb/xlings-okb/bin
-            cp "$win_door" target/okb/xlings-okb/bin/xlings.exe
-            chmod +x target/okb/xlings-okb/bin/xlings.exe
-          fi
-          find target/okb/xlings-okb/libexec -type f | sort
-          mv target/okb/xlings-okb "target/okb/xlings-$ver-okb"
-          mkdir -p target/okb-asset
-          tar -C target/okb -czf "target/okb-asset/xlings-$ver-okb.tar.gz" "xlings-$ver-okb"
-          ls -l target/okb-asset
+          bash tools/ci/bundle_package.sh "$ver" target/okb-images target/okb-doors target/release-assets
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: xlings-okb
-          path: target/okb-asset/xlings-*-okb.tar.gz
+          name: xlings-assets
+          path: target/release-assets/xlings-*
           if-no-files-found: error
 
   prepare-candidates:
-    needs: [build-linux, build-linux-aarch64, build-macos, build-windows, package-okb]
+    needs: [build-linux, build-linux-aarch64, build-macos, build-windows, package-bundle]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1062,31 +1041,90 @@ jobs:
       - shell: pwsh
         run: powershell -File tests/e2e/candidate-install/smoke.ps1 (Get-ChildItem candidate/*.zip).FullName (Get-ChildItem sidecars/xlings-*-windows-x86_64.zip.sha256).FullName
 
-  # The single archive, started on each system the way a user does (design 2026-12-14, R1).
+  # The install-script path on all four systems (design 2026-12-16 V79): quick_install fetches
+  # the bundle from a local direct source, verifies its sidecar, unpacks it (tar.exe on Windows)
+  # and runs its host door's `self install`; the installed home works after the temp bundle is gone.
+  candidate-bundle:
+    needs: [prepare-candidates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-24.04, shell: bash}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm, shell: bash}
+          - {name: macos-arm64, runner: macos-15, shell: bash}
+          - {name: windows-x86_64, runner: windows-2022, shell: pwsh}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-assets, path: assets}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-release-sidecars, path: sidecars}
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: bash tests/e2e/candidate-install/bundle-smoke.sh assets/xlings-*-bundle.tar.gz sidecars/xlings-*-bundle.tar.gz.sha256
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundle = (Get-ChildItem assets/xlings-*-bundle.tar.gz).FullName
+          $sidecar = (Get-ChildItem sidecars/xlings-*-bundle.tar.gz.sha256).FullName
+          pwsh -NoProfile -File tests/e2e/candidate-install/bundle-smoke.ps1 -Bundle $bundle -Sidecar $sidecar
+
+  # The raw ok package loaded by this release's entry on each system (design 2026-12-16 V78):
+  # the archive holds both architectures' images and okb.json, this release's xlings-door loads
+  # it with --argv0=xlings, answers --version, and a home made by the bundle passes self doctor.
   candidate-okb:
     needs: [prepare-candidates]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: linux-x86_64, runner: ubuntu-24.04, native: xlings-linux-x86_64, shell: bash}
-          - {name: linux-aarch64, runner: ubuntu-24.04-arm, native: xlings-linux-aarch64, shell: bash}
-          - {name: macos-arm64, runner: macos-15, native: xlings-macosx-arm64, shell: bash}
-          - {name: windows-x86_64, runner: windows-2022, native: xlings-windows-x86_64, shell: bash}
+          - {name: linux-x86_64, runner: ubuntu-24.04, shell: bash}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm, shell: bash}
+          - {name: macos-arm64, runner: macos-15, shell: bash}
+          - {name: windows-x86_64, runner: windows-2022, shell: bash}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: '${{ matrix.native }}', path: candidate}
-      - uses: actions/download-artifact@v4
-        with: {name: xlings-okb, path: okb}
+        with: {name: xlings-assets, path: assets}
       - uses: actions/download-artifact@v4
         with: {name: xlings-release-sidecars, path: sidecars}
       - shell: bash
-        run: bash tests/e2e/candidate-install/okb-smoke.sh okb/xlings-*-okb.tar.gz sidecars/xlings-*-okb.tar.gz.sha256 candidate/xlings-*
+        run: bash tests/e2e/candidate-install/okb-smoke.sh assets/xlings-*.okb sidecars/xlings-*.okb.sha256 assets/xlings-*-bundle.tar.gz
+
+  # The previous published client's upgrade path on every system (design 2026-12-16 V80,
+  # OLD-UPGRADE): 2026.12.5.3 installs this release from an okb-only local index through the
+  # single recipe's old-client branch (the host door extracted from the .okb), and the next
+  # `xlings` call runs the new version.
+  candidate-old-upgrade:
+    needs: [prepare-candidates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, runner: ubuntu-24.04}
+          - {name: linux-aarch64, runner: ubuntu-24.04-arm}
+          - {name: macos-arm64, runner: macos-15}
+          - {name: windows-x86_64, runner: windows-2022}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-assets, path: assets}
+      - uses: actions/download-artifact@v4
+        with: {name: xlings-release-sidecars, path: sidecars}
+      - shell: bash
+        run: |
+          okb=$(ls assets/xlings-*.okb)
+          sidecar=$(ls sidecars/xlings-*.okb.sha256)
+          ver=${okb##*/xlings-}; ver=${ver%.okb}
+          bash tests/e2e/candidate-install/old-upgrade-smoke.sh "$ver" "$okb" "$sidecar" \
+            tests/fixtures/xim-pkgindex/pkgs/x/xlings.lua 2026.12.5.3
 
   create-release:
-    needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64, candidate-okb]
+    needs: [candidate-linux-x86_64, candidate-linux-aarch64, candidate-macos-arm64, candidate-windows-x86_64, candidate-bundle, candidate-okb, candidate-old-upgrade]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -1129,7 +1167,8 @@ jobs:
             artifacts/xlings-linux-aarch64/xlings-*-linux-aarch64.tar.gz
             artifacts/xlings-macosx-arm64/xlings-*-macosx-arm64.tar.gz
             artifacts/xlings-windows-x86_64/xlings-*-windows-x86_64.zip
-            artifacts/xlings-okb/xlings-*-okb.tar.gz
+            artifacts/xlings-assets/xlings-*-bundle.tar.gz
+            artifacts/xlings-assets/xlings-*.okb
             artifacts/xlings-release-sidecars/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

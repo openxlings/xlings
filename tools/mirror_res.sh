@@ -23,7 +23,10 @@ case "$PROJ" in
   xlings)
     : "${SRC_REPO:=openxlings/xlings}"
     p="xlings-${VER}"
-    DEFAULT_ASSETS="${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256 ${p}-linux-aarch64.tar.gz ${p}-linux-aarch64.tar.gz.sha256 ${p}-macosx-arm64.tar.gz ${p}-macosx-arm64.tar.gz.sha256 ${p}-windows-x86_64.zip ${p}-windows-x86_64.zip.sha256"
+    # Current release forms first (design 2026-12-16 D131-D142): the bundle and the raw okb
+    # (the index's okb-only entries point here); the platform single-file archives stay mirrored
+    # as the transition compatibility assets until they retire.
+    DEFAULT_ASSETS="${p}-bundle.tar.gz ${p}-bundle.tar.gz.sha256 ${p}.okb ${p}.okb.sha256 ${p}-linux-x86_64.tar.gz ${p}-linux-x86_64.tar.gz.sha256 ${p}-linux-aarch64.tar.gz ${p}-linux-aarch64.tar.gz.sha256 ${p}-macosx-arm64.tar.gz ${p}-macosx-arm64.tar.gz.sha256 ${p}-windows-x86_64.zip ${p}-windows-x86_64.zip.sha256"
     ;;
   mcpp)
     : "${SRC_REPO:=mcpp-community/mcpp}"

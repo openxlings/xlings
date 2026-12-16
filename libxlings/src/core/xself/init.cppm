@@ -61,6 +61,47 @@ export bool ensure_home_layout(const fs::path& home_dir);
 // writes the shim records and removes the staging directory. Idempotent; does nothing when the
 // variables are absent or the store already has the version.
 export void bootstrap_carried_home(const std::filesystem::path& staging, const std::string& version);
+
+// A release bundle (design 2026-12-16 D131-D142): a package tree carrying both architectures'
+// images, the host doors, a POSIX launcher and the initial home seed. Recognised after
+// detect_source_dir() by mcpp-package.json beside libexec/xlings/ or lib/<arch>/xlings.oke.
+export bool is_bundle_source(const std::filesystem::path& root);
+export std::filesystem::path bundle_host_entry(const std::filesystem::path& bundle);
+export std::filesystem::path bundle_host_door(const std::filesystem::path& bundle);
+export std::filesystem::path bundle_host_image(const std::filesystem::path& bundle);
+
+// Bootstrap an ok home from an image and its contentless entry (a bundle's host door or the
+// carried single-file first run): place the image in the store's `xim:xlings` payload, write the
+// entry to the payload and home bin, seed the home's initial files (when seed_dir names a bundle),
+// lay the home out, register `xim:xlings <version>` as the active ok form (migrating an old native
+// registration of the same home while keeping its packages and subos), and refresh shim records.
+// `payload_file` is the image's path inside the payload (`xlings.okb` or `lib/${arch}/xlings.oke`).
+// Returns an error naming the missing or unreadable file; writes nothing before validation.
+export std::expected<void, std::string> bootstrap_ok_home(
+    const std::filesystem::path& home,
+    const std::string& version,
+    const std::filesystem::path& image_source,
+    const std::filesystem::path& entry_source,
+    std::string_view payload_file,
+    const std::filesystem::path& seed_dir = {});
+
+// The way back when an in-place upgrade cannot work: the install script, which installs the
+// bundle over the home and keeps what is in it (design 2026-12-16 §5.4).
+export std::string entry_reinstall_command();
+
+// True when this home's entry is the native door from this architecture's build (it carries the
+// hidden image-loader command): such an entry stays in place across native/ok switches and
+// dispatches by shim record. An older entry (no loader) is replaced by the active payload as before.
+export bool entry_supports_loader(const std::filesystem::path& entry);
+
+// Before an ok-form xlings becomes active, load its image through the home's own entry in a
+// temporary home and ask its version (design 2026-12-16 §5.4, ENTRY-FLOOR): the entry's protocol
+// and libokrun must accept the candidate. An older entry (one that predates `__entry-loader`) is
+// not probed; the old-client alias path uses its own okrun runner. Never writes the real home.
+export std::expected<void, std::string> probe_ok_image(
+    const std::filesystem::path& home,
+    const std::filesystem::path& image,
+    std::string_view expected_version = {});
 // When a tool shim reaches the full image through a stale or absent record, rewrite the records
 // before dispatch (design 2026-12-14 E7): the next call takes the native entry's direct path.
 export void refresh_shim_record_if_stale(const std::string& program_name, const std::filesystem::path& invoked);

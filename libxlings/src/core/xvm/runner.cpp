@@ -191,6 +191,18 @@ std::expected<std::optional<Choice>, Refusal> resolve(const VersionDB& db, const
     return std::unexpected(Refusal{std::format("no installed package runs {}", format), {}});
 }
 
+bool entry_okrun_meets(std::string_view condition, std::string_view version) {
+    const auto parsed = parse_condition(std::string(condition));
+    if (!parsed) return false;
+    const auto& c = *parsed;
+    if (!c.package.empty() && bare_package_(c.package) != "okrun") return false;
+    if (!c.exact.empty()) return c.exact == version;
+    if (c.range.empty()) return true;
+    const auto v = semver::parse(std::string(version));
+    const auto r = semver::parse_range(c.range);
+    return v && r && semver::satisfies(*v, *r);
+}
+
 VersionDB without(const VersionDB& db, std::string_view package, std::string_view version) {
     VersionDB out = db;
     for (auto& [target, info] : out)

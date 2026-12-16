@@ -9,6 +9,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.xself.init;
 import xlings.core.xself.doctor;
+import xlings.core.xself.theme_resources;
 import luban.journal;
 import luban.platform;
 import xlings.compat.companions;
@@ -77,7 +78,7 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
 }  // namespace
 
 std::span<const home::format::Step> format_steps() {
-    static const std::array<home::format::Step, 4> value{{
+    static const std::array<home::format::Step, 5> value{{
         // The directories and the marker every home of this layout has
         // (ensure_home_layout, idempotent): a home an older client made lacks
         // the newer ones.
@@ -93,6 +94,16 @@ std::span<const home::format::Step> format_steps() {
          [](const fs::path& h) -> std::expected<std::string, std::string> {
              if (!ensure_home_layout(h)) return std::unexpected("the home's directories could not be made");
              return std::string("the home's directories and marker are this layout's");
+         }},
+        // The shipped example themes xlings owns: an okb payload carries no config tree, so the
+        // image refreshes them on the upgrade (design 2026-12-16 D136/§5.5). Per file: a person's
+        // own theme is untouched.
+        {"shipped-themes",
+         [](const fs::path& h) { return theme_resources::stale(h); },
+         [](const fs::path& h) -> std::expected<std::string, std::string> {
+             if (!theme_resources::sync(h))
+                 return std::unexpected("the shipped themes could not be written");
+             return std::string("the shipped example themes are this build's");
          }},
         // Stage-0 is the program `luban-init` (it was xlings itself under the name xlings-init): a
         // machine booting `init=<home>/boot/xlings-init` boots the stage-0 beside it from now on.

@@ -98,6 +98,19 @@ for style in ("Plain", "Framed", "Inline"):
     if f"SelectorStyle::{style}" not in sel_src:
         failures.append(f"selector.cpp does not render SelectorStyle::{style}")
 
+# The image carries the shipped themes for the homes a package install upgrades without a payload
+# tree: the embedded literals must stay byte-identical to the repository's files.
+embedded_src = (ROOT / "libxlings/src/core/xself/theme_resources.cppm").read_text()
+for name in ("mono", "high-contrast"):
+    ident = name.replace("-", "_")
+    m = re.search(rf'inline constexpr std::string_view {ident} = R"THEME\((.*?)\)THEME";', embedded_src, re.S)
+    if not m:
+        failures.append(f"theme_resources.cppm has no literal for {name}")
+        continue
+    disk = (ROOT / "config" / "themes" / f"{name}.json").read_text()
+    if m.group(1) != disk:
+        failures.append(f"theme_resources.cppm {name} differs from config/themes/{name}.json")
+
 if failures:
     print("selector contrast: FAILED", file=sys.stderr)
     for f in failures:

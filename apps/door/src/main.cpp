@@ -34,6 +34,8 @@ namespace fs = std::filesystem;
 namespace rec = xlings::entry::record;
 
 std::string arch_name();
+void apply_env(const rec::Record& r);
+int exec_target(const std::string& file, int argc, char** argv);
 
 // The single-file container (design 2026-12-14 E9, N3): a 64 KiB header followed by the ok image,
 // the initial home files and the contentless entry. The ok image begins on a 64 KiB boundary so it
@@ -257,6 +259,70 @@ std::string arch_name() {
     return a == "arm64" ? "aarch64" : a;
 }
 
+// The image or okb the home's active `xlings` workspace names (an old client's registration, or a
+// native rollback target whose payload root carries the door and the okb): the fallback when no
+// shim record exists yet.
+fs::path find_active_xlings_payload_image(const fs::path& home) {
+    std::error_code ec;
+    const auto arch = arch_name();
+    const auto strip_ns = [](std::string s) {
+        const auto at = s.find(':');
+        return at == std::string::npos ? s : s.substr(at + 1);
+    };
+    auto read_json = [&](const fs::path& path) -> nlohmann::json {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return nlohmann::json{};
+        return nlohmann::json::parse(in, nullptr, false);
+    };
+    const auto cfg = read_json(home / ".xlings.json");
+    if (!cfg.is_object()) return {};
+    const auto versions_it = cfg.find("versions");
+    if (versions_it == cfg.end() || !versions_it->is_object()) return {};
+    const auto target_it = versions_it->find("xlings");
+    if (target_it == versions_it->end() || !target_it->is_object()) return {};
+    const auto entries_it = target_it->find("versions");
+    if (entries_it == target_it->end() || !entries_it->is_object()) return {};
+
+    const auto scope = home / "subos" / active_subos_of(home);
+    const auto ws = read_json(scope / ".xlings.json");
+    if (!ws.is_object()) return {};
+    const auto workspace_it = ws.find("workspace");
+    if (workspace_it == ws.end() || !workspace_it->is_object()) return {};
+    const auto active_it = workspace_it->find("xlings");
+    if (active_it == workspace_it->end()) return {};
+    std::string active;
+    if (active_it->is_string()) active = active_it->get<std::string>();
+    else if (active_it->is_object() && active_it->contains("active") && (*active_it)["active"].is_string())
+        active = (*active_it)["active"].get<std::string>();
+    if (active.empty()) return {};
+
+    const nlohmann::json* data = nullptr;
+    for (auto it = entries_it->begin(); it != entries_it->end(); ++it)
+        if (it.key() == active) { data = &it.value(); break; }
+    if (!data)
+        for (auto it = entries_it->begin(); it != entries_it->end(); ++it)
+            if (strip_ns(it.key()) == strip_ns(active)) { data = &it.value(); break; }
+    if (!data || !data->is_object()) return {};
+    std::string path = data->value("path", std::string{});
+    if (path.empty()) return {};
+    if (path.starts_with("${XLINGS_HOME}"))
+        path = home.string() + path.substr(std::string("${XLINGS_HOME}").size());
+    fs::path payload(path);
+    const auto format = data->value("format", std::string{});
+    auto file = data->value("file", std::string{});
+    if (format == "ok" && !file.empty()) {
+        for (auto at = file.find("${arch}"); at != std::string::npos; at = file.find("${arch}", at + arch.size()))
+            file.replace(at, 7, arch);
+        const auto candidate = payload / file;
+        if (fs::is_regular_file(candidate, ec)) return candidate;
+    }
+    const auto okb = payload / "xlings.okb";
+    if (fs::is_regular_file(okb, ec)) return okb;
+    const auto image = payload / "lib" / arch / "xlings.oke";
+    if (fs::is_regular_file(image, ec)) return image;
+    return {};
+}
+
 // Where the full xlings image lives: in the store's ok form, beside the entry's payload, or in the
 // home's image directory.
 fs::path find_xlings_image(const fs::path& home) {
@@ -359,7 +425,66 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
         // The version is in the store already: run the store's image (the single file is no longer
         // read after its first run).
     }
-    const auto image = find_xlings_image(home);
+    // The active `xlings` registration decides which image runs (design 2026-12-16 §5.4): the
+    // shim record written beside the scope's shims names this version's image (an okb payload or a
+    // store image) or a native rollback target. A record that is absent, stale or marked fallback
+    // leaves the store image lookup below as before.
+    {
+        std::error_code sec;
+        fs::path scope;
+        const auto argvPath = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
+        if (argvPath.has_parent_path() && argvPath.parent_path().filename() == "bin") {
+            const auto candidate = argvPath.parent_path().parent_path();
+            if (candidate.parent_path().filename() == "subos" && candidate.parent_path().parent_path() == home)
+                scope = candidate;
+        }
+        if (scope.empty()) scope = home / "subos" / active_subos_of(home);
+        auto loaded = rec::read(rec::record_file(scope, "xlings"));
+        if (loaded && !loaded->fallback && loaded->name == "xlings" && rec::fresh(*loaded)
+            && !loaded->file.empty() && fs::exists(loaded->file, sec)) {
+            apply_env(*loaded);
+            if (loaded->format == "native") {
+                const auto self = luban::platform::get_executable_path();
+                std::error_code cec;
+                if (fs::weakly_canonical(loaded->file, cec) != fs::weakly_canonical(self, cec))
+                    return exec_target(loaded->file, argc, argv);
+            } else if (loaded->format == "ok") {
+                if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
+                    char why[512] = {};
+                    okrun_options options{};
+                    const auto self = luban::platform::get_executable_path().string();
+                    options.loader = self.c_str();
+                    const auto homeText = home.string();
+                    std::vector<const char*> storage;
+                    storage.push_back(argv[0] ? argv[0] : "xlings");
+                    storage.push_back("__entry-home");
+                    storage.push_back(homeText.c_str());
+                    storage.push_back("__door-program");
+                    storage.push_back(self.c_str());
+                    if (!handoff.empty()) {
+                        storage.push_back("__exec-handoff");
+                        storage.push_back(handoff.c_str());
+                    }
+                    for (int i = 1; i < argc; ++i) storage.push_back(argv[i]);
+                    if (int rc = okrun_run_file(loaded->file.c_str(), static_cast<int>(storage.size()),
+                                                storage.data(), &options, why, sizeof why)) {
+                        std::println(std::cerr, "xlings: {}", why);
+                        return rc;
+                    }
+                    return 0;
+                }
+                std::vector<std::string> words;
+                for (auto w : loaded->run) {
+                    for (auto at = w.find("${file}"); at != std::string::npos; at = w.find("${file}", at + loaded->file.size()))
+                        w.replace(at, 7, loaded->file);
+                    words.push_back(std::move(w));
+                }
+                if (!words.empty()) return exec_target(words.front(), argc, argv);
+            }
+        }
+    }
+    auto image = find_active_xlings_payload_image(home);
+    if (image.empty()) image = find_xlings_image(home);
     if (image.empty()) {
         std::println(std::cerr, "xlings: no xlings image found (home {}); run this from a release archive or install xlings",
                      home.string());
@@ -458,9 +583,15 @@ int exec_loader(const std::string& self, const fs::path& home, const std::string
     }
 }
 
+// The marker a new-architecture entry carries (design 2026-12-16 §5.4, ENTRY-FLOOR/C209): xlings
+// scans an entry binary for it before probing a candidate through the hidden loader, and keeps the
+// contentless door in place across native/ok switches.
+const char* volatile kLoaderProtocolMarker = "XLINGS_DOOR_LOADER_V1";
+
 // The okrun role for an ok record: the program's start arguments carry the home, and the
 // environment is this process's (apply_env ran before the start).
 int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
+    (void)kLoaderProtocolMarker;
     const auto self = luban::platform::get_executable_path().string();
     std::vector<const char*> storage;
     storage.push_back(argv0);

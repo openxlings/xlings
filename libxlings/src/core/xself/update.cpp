@@ -16,11 +16,7 @@ namespace {
 // The way back when updating in place cannot work: the install script
 // installs over the home and keeps what is in it (`self install`'s normal
 // path), on every platform.
-std::string reinstall_command_() {
-    if (luban::platform::on_windows())
-        return "irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex";
-    return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
-}
+std::string reinstall_command_() { return entry_reinstall_command(); }
 
 // A step run as a child process: its own output is kept for a failure and shown live under -v, and
 // what the step shows by default is the one line that says what it did (design 2026-12-14 D101).

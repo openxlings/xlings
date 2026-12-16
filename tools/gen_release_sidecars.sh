@@ -33,7 +33,7 @@ while IFS= read -r file; do
     name=$(basename "$file")
     (cd "$dir" && sha256 "$name") > "$outdir/$name.sha256"
     count=$((count + 1))
-done < <(find "$artifacts" -type f \( -name '*.tar.gz' -o -name '*.zip' \) | sort)
+done < <(find "$artifacts" -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.okb' \) | sort)
 
 if [[ $count -eq 0 ]]; then
     echo "no release archives found under $artifacts" >&2

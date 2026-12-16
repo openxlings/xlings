@@ -17,7 +17,11 @@ OLD, NEW = "2026.1.1.1", "2026.1.2.1"
 
 def entry(version, digests):
     lines = "".join(f'                    {arch} = "{d}",\n' for arch, d in sorted(digests.items()))
-    return (f'            ["{version}"] = {{\n                url = "XLINGS_RES",\n'
+    return (f'            ["{version}"] = {{\n'
+            f'                url = {{\n'
+            f'                    GLOBAL = "https://github.com/xlings-res/xlings/releases/download/${{version}}/${{name}}-${{version}}.okb",\n'
+            f'                    CN = "https://gitcode.com/xlings-res/xlings/releases/download/${{version}}/${{name}}-${{version}}.okb",\n'
+            f'                }},\n'
             f'                sha256 = {{\n{lines}                }},\n            }},\n')
 
 
@@ -31,10 +35,9 @@ def recipe(blocks):
 
 
 RECIPES = {
-    "pkgs/x/xlings.lua": ("xlings", {"linux": ["x86_64", "aarch64"], "macosx": ["aarch64"], "windows": ["x86_64"]}),
+    "pkgs/x/xlings.lua": {"linux": ["x86_64", "aarch64"], "macosx": ["aarch64"], "windows": ["x86_64"]},
 }
-ASSET = {("linux", "x86_64"): "linux-x86_64.tar.gz", ("linux", "aarch64"): "linux-aarch64.tar.gz",
-         ("macosx", "aarch64"): "macosx-arm64.tar.gz", ("windows", "x86_64"): "windows-x86_64.zip"}
+ASSET = "okb"
 # A block may carry what is not a version (deps, a comment) before its latest.
 HEAD = {"linux": '            deps = {\n                "xim:glibc",\n            },\n',
         "macosx": "            -- written by xlings' release\n"}
@@ -45,8 +48,8 @@ def digest(product, platform, arch, version):
 
 
 def index_at(work, version):
-    for path, (product, platforms) in RECIPES.items():
-        blocks = [block(p, version, {a: digest(product, p, a, version) for a in arches}, HEAD.get(p, ""))
+    for path, platforms in RECIPES.items():
+        blocks = [block(p, version, {a: digest("xlings", "okb", "okb", version) for a in arches}, HEAD.get(p, ""))
                   for p, arches in platforms.items()]
         (work / path).parent.mkdir(parents=True, exist_ok=True)
         (work / path).write_text(recipe(blocks))
@@ -55,12 +58,9 @@ def index_at(work, version):
 def sidecars(work, version, skip=None):
     out = work / "sha"
     out.mkdir(exist_ok=True)
-    for product, platforms in RECIPES.values():
-        for platform, arches in platforms.items():
-            for arch in arches:
-                name = f"{product}-{version}-{ASSET[(platform, arch)]}"
-                if name != skip:
-                    (out / f"{name}.sha256").write_text(f"{digest(product, platform, arch, version)}  {name}\n")
+    name = f"xlings-{version}.okb"
+    if name != skip:
+        (out / f"{name}.sha256").write_text(f"{digest('xlings', 'okb', 'okb', version)}  {name}\n")
     return out
 
 
@@ -72,11 +72,11 @@ def run(work, version, sha):
 def expected(version_old, version_new):
     """What a hand-written bump looks like: latest moved, the new entry above the old one."""
     texts = {}
-    for path, (product, platforms) in RECIPES.items():
+    for path, platforms in RECIPES.items():
         blocks = []
         for p, arches in platforms.items():
-            old = block(p, version_old, {a: digest(product, p, a, version_old) for a in arches}, HEAD.get(p, ""))
-            new = entry(version_new, {a: digest(product, p, a, version_new) for a in arches})
+            old = block(p, version_old, {a: digest("xlings", "okb", "okb", version_old) for a in arches}, HEAD.get(p, ""))
+            new = entry(version_new, {a: digest("xlings", "okb", "okb", version_new) for a in arches})
             moved = old.replace(f'{{ ref = "{version_old}" }},\n', f'{{ ref = "{version_new}" }},\n' + new)
             blocks.append(moved)
         texts[path] = recipe(blocks)
@@ -112,10 +112,10 @@ def test_a_missing_asset_writes_nothing():
         work = Path(tmp)
         index_at(work / "idx", OLD)
         before = {p: (work / "idx" / p).read_text() for p in RECIPES}
-        missing = f"xlings-{NEW}-linux-aarch64.tar.gz"
+        missing = f"xlings-{NEW}.okb"
         result = run(work, NEW, sidecars(work, NEW, skip=missing))
         assert result.returncode != 0
-        assert missing in result.stderr, result.stderr
+        assert (missing + ".sha256") in result.stderr, result.stderr
         assert before == {p: (work / "idx" / p).read_text() for p in RECIPES}
 
 
@@ -126,7 +126,7 @@ def test_macos_arm64_assets_are_the_index_aarch64():
         assert run(work, NEW, sidecars(work, NEW)).returncode == 0
         text = (work / "idx/pkgs/x/xlings.lua").read_text()
         mac = text[text.index("        macosx = {"):text.index("        windows = {")]
-        assert f'aarch64 = "{digest("xlings", "macosx", "aarch64", NEW)}"' in mac, mac
+        assert f'aarch64 = "{digest("xlings", "okb", "okb", NEW)}"' in mac, mac
 
 
 def test_an_older_version_is_added_without_moving_latest():

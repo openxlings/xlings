@@ -1178,3 +1178,39 @@ LIBXLINGS-HOME
 # a consumer (open, index, resolve, plan, apply, list, activate, plan a removal, apply it), each
 # operation returning a value or a problem and printing nothing
 LIBXLINGS-FLOW
+
+# ── release, install and upgrade (design 2026-12-16 supplement eight) ─────────────────────────────
+
+# a bundle's self install and the single-file first run register the same ok home: the image in the
+# store, the contentless host door as entry and payload, the home seed, the active ok registration
+# and its shim record; an existing home keeps its packages and subos and migrates its old native
+# registration in place; a damaged bundle names the asset and missing path and changes nothing
+BUNDLE-BOOTSTRAP
+
+# one recipe serves both payloads: a raw .okb is kept at the payload root and registered as format
+# "ok" through the capability probe on the new client; a historical platform archive is moved and
+# registered by bindir; no external okrun package is installed
+RECIPE-PAYLOAD-BRANCH
+
+# the capability probe is true on the new libxpkg and false on the old one, never reading a client
+# version number
+CLIENT-CAPABILITY
+
+# switching between ok and native versions in one home keeps the new-architecture entry in place
+# and updates the record: ok versions name their image as @loader, native versions their payload
+# binary
+ROLLBACK-FORMATS
+
+# before an ok-form xlings becomes active, the home entry loads it in a temporary home and answers
+# its version; failure keeps the active version, names the quick_install reinstall command and
+# writes nothing into the real home; an old entry without the loader protocol is not probed
+ENTRY-FLOOR
+
+# quick_install fetches the universal bundle asset and installs it, falling back to the historical
+# platform archive only when a release has no bundle
+QUICK-INSTALL-BUNDLE
+
+# bump_index.py writes okb-only entries (explicit GLOBAL/CN .okb URL templates, one digest for
+# every arch) and latest from the .okb sidecar alone; a missing sidecar writes nothing and a
+# second run changes nothing
+INDEX-WRITE

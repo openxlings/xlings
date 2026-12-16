@@ -98,6 +98,12 @@ command = ["bash", "-c", "bash tests/e2e/install/test_quick_install.sh"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
+[cases."contract-scripts/test_quick_install"]
+clauses = ["QUICK-INSTALL-BUNDLE"]
+
+[cases."contract-scripts/test_bump_index"]
+clauses = ["INDEX-WRITE"]
+
 [programs."contract-scripts/test_release_candidate_gate"]
 command = ["bash", "-c", "python3 tests/unit/scripts/test_release_candidate_gate.py"]
 tags = ["suite:contract-scripts"]

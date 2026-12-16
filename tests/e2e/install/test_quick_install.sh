@@ -53,8 +53,9 @@ cleanup() {
 trap cleanup EXIT
 
 serve="$root/serve"
-# The installer looks for a top-level `xlings-*` directory in the archive.
-stage="$root/stage/xlings-${VERSION}"
+# The installer looks for a top-level `xlings-*` directory in the archive. The bundle is the
+# asset new releases publish (design 2026-12-16); the stub inside stands for its host door.
+stage="$root/stage/xlings-${VERSION}-bundle"
 mkdir -p "$serve" "$stage/bin" "$root/fakehome"
 
 # A stand-in for the release binary. What is under test is the installer, and
@@ -75,8 +76,8 @@ esac
 STUB
 chmod +x "$stage/bin/xlings"
 
-asset="xlings-${VERSION}-${PLATFORM}-${ARCH}.tar.gz"
-tar -czf "$serve/$asset" -C "$root/stage" "xlings-${VERSION}"
+asset="xlings-${VERSION}-bundle.tar.gz"
+tar -czf "$serve/$asset" -C "$root/stage" "xlings-${VERSION}-bundle"
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "$serve" && sha256sum "$asset" > "$asset.sha256")
 else
@@ -160,4 +161,36 @@ set -e
 [[ ! -e "$install_home/bin/xlings" ]] \
   || fail "a missing sidecar still left a binary installed"
 
-echo "quick_install.sh: ok (installed; tampered and missing sidecars both rejected)"
+# --- an older release without a bundle falls back to its platform archive -----
+# Existing releases never gained a bundle asset; a pinned historical version still installs from
+# the platform single-file archive, which is what CI's pinned bootstrap does until it moves.
+legacy_serve="$root/serve-legacy"
+legacy_stage="$root/legacy-stage"
+mkdir -p "$legacy_serve" "$legacy_stage/xlings-${VERSION}"
+cp -a "$stage/." "$legacy_stage/xlings-${VERSION}/"
+legacy_asset="xlings-${VERSION}-${PLATFORM}-${ARCH}.tar.gz"
+tar -czf "$legacy_serve/$legacy_asset" -C "$legacy_stage" "xlings-${VERSION}"
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$legacy_serve" && sha256sum "$legacy_asset" > "$legacy_asset.sha256")
+else
+  (cd "$legacy_serve" && shasum -a 256 "$legacy_asset" > "$legacy_asset.sha256")
+fi
+legacy_port=$((23000 + $$ % 19000))
+python3 -m http.server "$legacy_port" --bind 127.0.0.1 --directory "$legacy_serve" \
+  >"$root/server-legacy.log" 2>&1 &
+legacy_pid=$!
+trap 'kill "$legacy_pid" 2>/dev/null || true; cleanup' EXIT
+for _ in $(seq 1 50); do
+  curl -fsS "http://127.0.0.1:$legacy_port/$legacy_asset.sha256" -o /dev/null 2>/dev/null && break
+  sleep 0.1
+done
+rm -rf "$install_home"
+set +e
+output=$(HOME="$root/fakehome" XLINGS_HOME="$install_home" XLINGS_NON_INTERACTIVE=1 NO_COLOR=1 \
+  XLINGS_VERSION="$VERSION" XLINGS_BASE_URL="http://127.0.0.1:$legacy_port" \
+    bash "$SCRIPT" 2>&1); status=$?
+set -e
+[[ $status -eq 0 && -x "$install_home/bin/xlings" ]] \
+  || { echo "$output"; fail "a release with only the platform archive did not fall back to it"; }
+
+echo "quick_install.sh: ok (bundle installed; tampered and missing sidecars rejected; legacy fallback)"

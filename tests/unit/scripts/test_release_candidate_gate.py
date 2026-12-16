@@ -4,7 +4,8 @@ import re
 
 text = (Path(__file__).resolve().parents[3] / ".github/workflows/release.yml").read_text()
 jobs = ["candidate-linux-x86_64", "candidate-linux-aarch64",
-        "candidate-macos-arm64", "candidate-windows-x86_64"]
+        "candidate-macos-arm64", "candidate-windows-x86_64",
+        "candidate-bundle", "candidate-okb", "candidate-old-upgrade"]
 for job in jobs:
     if not re.search(rf"^  {re.escape(job)}:", text, re.MULTILINE):
         raise SystemExit(f"missing release gate job: {job}")
@@ -14,6 +15,16 @@ if not match or any(job not in match.group(1) for job in jobs):
 prefix = text[:text.index("  create-release:")]
 if "Generate source-bound sidecars" not in prefix:
     raise SystemExit("sidecars are not generated before candidate validation")
+if "  package-bundle:" not in text or "bash tools/ci/bundle_package.sh" not in text:
+    raise SystemExit("the release bundle and raw ok package are not assembled before candidates")
+if "rm -rf artifacts/xlings-okb-images" not in text:
+    raise SystemExit("the intermediate ok-image artifact is not excluded from published sidecars")
+for smoke in ("tests/e2e/candidate-install/bundle-smoke.sh",
+              "tests/e2e/candidate-install/bundle-smoke.ps1",
+              "tests/e2e/candidate-install/okb-smoke.sh",
+              "tests/e2e/candidate-install/old-upgrade-smoke.sh"):
+    if not (Path(__file__).resolve().parents[3] / smoke).is_file():
+        raise SystemExit(f"candidate smoke script is missing: {smoke}")
 root = Path(__file__).resolve().parents[3]
 smokes = [(root / "tests/e2e/candidate-install/smoke.sh").read_text(),
           (root / "tests/e2e/candidate-install/smoke.ps1").read_text()]
@@ -58,7 +69,7 @@ if "prepare_fixture_index.sh" not in native_job:
 for powershell_test in sorted((root / "tests").rglob("*.ps1")):
     # tests/e2e/runtime/ holds leftover run artifacts, not tests -- including
     # whole extracted xlings homes with their own .ps1 files.
-    if "runtime" in powershell_test.relative_to(root).parts:
+    if any(part in powershell_test.relative_to(root).parts for part in ("runtime", "fixtures")):
         continue
     # Libraries are dot-sourced INTO a test; an `exit 0` there would end the
     # caller mid-run, which is the opposite of the fix.

@@ -226,17 +226,16 @@ function Resolve-SourceCandidate {
             throw "XLINGS_BASE_URL requires an explicit version"
         }
         $versionNum = Get-VersionNumber $RequestedVersion
-        $zipName = "xlings-$versionNum-windows-$PackageArch.zip"
-        $assetUrl = "$($Source.WebBase)/$zipName"
+        $bundleName = "xlings-$versionNum-bundle.tar.gz"
+        $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
         return [pscustomobject]@{
-            Source      = $Source.Name
-            Tag         = $versionNum
-            Version     = $versionNum
-            VersionKey  = (Get-VersionSortKey $versionNum)
-            ProbeMs     = 0
-            ZipName     = $zipName
-            Url         = $assetUrl
-            ChecksumUrl = "$assetUrl.sha256"
+            Source       = $Source.Name
+            Tag          = $versionNum
+            Version      = $versionNum
+            VersionKey   = (Get-VersionSortKey $versionNum)
+            ProbeMs      = 0
+            BaseUrl      = $Source.WebBase
+            ArchiveNames = @($bundleName, $legacyName)
         }
     }
 
@@ -246,28 +245,32 @@ function Resolve-SourceCandidate {
     # measures the source.
     if ($RequestedVersion) {
         $versionNum = Get-VersionNumber $RequestedVersion
-        $zipName = "xlings-$versionNum-windows-$PackageArch.zip"
+        $bundleName = "xlings-$versionNum-bundle.tar.gz"
+        $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
         $lastError = $null
         foreach ($tag in (Get-TagCandidates -RequestedVersion $RequestedVersion -PreferVTag $Source.PreferVTag)) {
-            $assetUrl = "$($Source.WebBase)/$($Source.Repo)/releases/download/$tag/$zipName"
-            $timer = [System.Diagnostics.Stopwatch]::StartNew()
-            try {
-                Invoke-WebRequest -Uri $assetUrl -Headers @{ Range = "bytes=0-0" } -UseBasicParsing `
-                    -UserAgent "xlings-quick-install" -ErrorAction Stop | Out-Null
-                $timer.Stop()
-                return [pscustomobject]@{
-                    Source      = $Source.Name
-                    Tag         = $tag
-                    Version     = $versionNum
-                    VersionKey  = (Get-VersionSortKey $versionNum)
-                    ProbeMs     = [int]$timer.ElapsedMilliseconds
-                    ZipName     = $zipName
-                    Url         = $assetUrl
-                    ChecksumUrl = "$assetUrl.sha256"
+            $baseUrl = "$($Source.WebBase)/$($Source.Repo)/releases/download/$tag"
+            foreach ($assetName in @($bundleName, $legacyName)) {
+                $assetUrl = "$baseUrl/$assetName"
+                $timer = [System.Diagnostics.Stopwatch]::StartNew()
+                try {
+                    Invoke-WebRequest -Uri $assetUrl -Headers @{ Range = "bytes=0-0" } -UseBasicParsing `
+                        -UserAgent "xlings-quick-install" -ErrorAction Stop | Out-Null
+                    $timer.Stop()
+                    $names = if ($assetName -eq $bundleName) { @($bundleName, $legacyName) } else { @($legacyName) }
+                    return [pscustomobject]@{
+                        Source       = $Source.Name
+                        Tag          = $tag
+                        Version      = $versionNum
+                        VersionKey   = (Get-VersionSortKey $versionNum)
+                        ProbeMs      = [int]$timer.ElapsedMilliseconds
+                        BaseUrl      = $baseUrl
+                        ArchiveNames = $names
+                    }
+                } catch {
+                    $timer.Stop()
+                    $lastError = $_.Exception.Message
                 }
-            } catch {
-                $timer.Stop()
-                $lastError = $_.Exception.Message
             }
         }
         throw "release '$RequestedVersion' not found on $($Source.Name): $lastError"
@@ -281,25 +284,33 @@ function Resolve-SourceCandidate {
     }
 
     $versionNum = Get-VersionNumber $tag
-    $zipName = "xlings-$versionNum-windows-$PackageArch.zip"
-    $assetUrl = Get-ReleaseAsset -Release $release -AssetName $zipName
+    $bundleName = "xlings-$versionNum-bundle.tar.gz"
+    $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
+    $names = @($bundleName, $legacyName)
+    $assetUrl = $null
+    $chosen = $null
+    foreach ($assetName in $names) {
+        $assetUrl = Get-ReleaseAsset -Release $release -AssetName $assetName
+        if ($assetUrl) { $chosen = $assetName; break }
+    }
     if (-not $assetUrl) {
-        throw "asset '$zipName' not found in $($Source.Name) release '$tag'"
+        throw "asset '$bundleName' not found in $($Source.Name) release '$tag'"
     }
 
+    $baseUrl = $assetUrl -replace '/[^/]+$', ''
     if ($Source.Repo -eq $OFFICIAL_REPO -and $GITHUB_MIRROR) {
-        $assetUrl = "$($Source.WebBase)/$($Source.Repo)/releases/download/$tag/$zipName"
+        $baseUrl = "$($Source.WebBase)/$($Source.Repo)/releases/download/$tag"
     }
+    $ordered = @($chosen) + @($names | Where-Object { $_ -ne $chosen })
 
     [pscustomobject]@{
-        Source  = $Source.Name
-        Tag     = $tag
-        Version = $versionNum
-        VersionKey = (Get-VersionSortKey $versionNum)
-        ProbeMs = $probe.ProbeMs
-        ZipName = $zipName
-        Url     = $assetUrl
-        ChecksumUrl = "$assetUrl.sha256"
+        Source       = $Source.Name
+        Tag          = $tag
+        Version      = $versionNum
+        VersionKey   = (Get-VersionSortKey $versionNum)
+        ProbeMs      = $probe.ProbeMs
+        BaseUrl      = $baseUrl
+        ArchiveNames = $ordered
     }
 }
 
@@ -337,6 +348,31 @@ function Test-ZipPackage {
     }
 }
 
+function Test-GzipPackage {
+    param([string]$Path)
+
+    if (-not (Test-Path $Path)) { return $false }
+    $file = Get-Item $Path
+    if ($file.Length -lt 4) { return $false }
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $first = $stream.ReadByte()
+        $second = $stream.ReadByte()
+        return ($first -eq 0x1f -and $second -eq 0x8b)
+    } finally {
+        $stream.Dispose()
+    }
+}
+
+function Get-HttpStatus {
+    param([object]$ErrorRecord)
+    try {
+        $response = $ErrorRecord.Exception.Response
+        if ($response -and $response.StatusCode) { return [int]$response.StatusCode }
+    } catch { }
+    return $null
+}
+
 function Download-ReleasePackage {
     param(
         [object[]]$Sources,
@@ -370,49 +406,68 @@ function Download-ReleasePackage {
     }
 
     foreach ($candidate in $orderedCandidates) {
-        $zipPath = $null
-
-        try {
-            $zipPath = Join-Path $TempDir $candidate.ZipName
-
-            Log-Info "Version:      $($candidate.Tag)"
-            Log-Info "Package:      $($candidate.ZipName)"
-            Log-Info "Source:       $($candidate.Source) ($($candidate.ProbeMs)ms)"
-            Log-Info "Download URL: $($candidate.Url)"
+        Log-Info "Version:      $($candidate.Tag)"
+        Log-Info "Source:       $($candidate.Source) ($($candidate.ProbeMs)ms)"
+        foreach ($name in $candidate.ArchiveNames) {
+            $archivePath = Join-Path $TempDir $name
+            $url = "$($candidate.BaseUrl)/$name"
+            Log-Info "Package:      $name"
+            Log-Info "Download URL: $url"
             Log-Info "Downloading..."
 
             $progressPref = $ProgressPreference
             $ProgressPreference = 'SilentlyContinue'
             try {
-                Invoke-WebRequest -Uri $candidate.Url -OutFile $zipPath -UseBasicParsing -UserAgent "xlings-quick-install" -ErrorAction Stop
-                $sidecarPath = "$zipPath.sha256"
-                Invoke-WebRequest -Uri $candidate.ChecksumUrl -OutFile $sidecarPath -UseBasicParsing -UserAgent "xlings-quick-install" -ErrorAction Stop
+                try {
+                    Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing -UserAgent "xlings-quick-install" -ErrorAction Stop
+                } catch {
+                    $status = Get-HttpStatus $_
+                    if ($status -eq 404) {
+                        $ProgressPreference = $progressPref
+                        Remove-Item -Force $archivePath -ErrorAction SilentlyContinue
+                        Log-Warn "asset $name not found; trying the next asset"
+                        continue
+                    }
+                    throw
+                }
+                $sidecarPath = "$archivePath.sha256"
+                Invoke-WebRequest -Uri "$url.sha256" -OutFile $sidecarPath -UseBasicParsing -UserAgent "xlings-quick-install" -ErrorAction Stop
+            } catch {
+                $lastError = $_.Exception.Message
+                $ProgressPreference = $progressPref
+                Remove-Item -Force $archivePath, "$archivePath.sha256" -ErrorAction SilentlyContinue
+                Log-Warn "$($candidate.Source) download failed: $lastError"
+                break
             } finally {
                 $ProgressPreference = $progressPref
             }
 
-            if (-not (Test-ZipPackage $zipPath)) {
-                throw "downloaded file is not a zip package"
-            }
+            try {
+                if ($name -like '*.tar.gz') {
+                    if (-not (Test-GzipPackage $archivePath)) { throw "downloaded file is not a gzip archive" }
+                } elseif (-not (Test-ZipPackage $archivePath)) {
+                    throw "downloaded file is not a zip package"
+                }
 
-            $sidecar = (Get-Content -Raw -Path $sidecarPath).Trim()
-            if ($sidecar -notmatch '^(?<hash>[0-9a-fA-F]{64})(?:\s+\*?\S+)?$') {
-                throw "checksum sidecar is missing or malformed"
-            }
-            $actualHash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash
-            if ($actualHash -ne $Matches.hash) {
-                throw "SHA256 checksum mismatch for $($candidate.ZipName)"
-            }
+                $sidecar = (Get-Content -Raw -Path "$archivePath.sha256").Trim()
+                if ($sidecar -notmatch '^(?<hash>[0-9a-fA-F]{64})(?:\s+\*?\S+)?$') {
+                    throw "checksum sidecar is missing or malformed"
+                }
+                $actualHash = (Get-FileHash -Algorithm SHA256 -Path $archivePath).Hash
+                if ($actualHash -ne $Matches.hash) {
+                    throw "SHA256 checksum mismatch for $name"
+                }
 
-            return [pscustomobject]@{
-                Candidate = $candidate
-                ZipPath   = $zipPath
-            }
-        } catch {
-            $lastError = $_.Exception.Message
-            Log-Warn "$($candidate.Source) download failed: $lastError"
-            if ($zipPath -and (Test-Path $zipPath)) {
-                Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
+                return [pscustomobject]@{
+                    Candidate   = $candidate
+                    ArchivePath = $archivePath
+                    ArchiveName = $name
+                }
+            } catch {
+                $lastError = $_.Exception.Message
+                Remove-Item -Force $archivePath, "$archivePath.sha256" -ErrorAction SilentlyContinue
+                Log-Warn "$($candidate.Source) download failed: $lastError"
+                break
             }
         }
     }
@@ -433,12 +488,24 @@ try {
     }
 
     $download = Download-ReleasePackage -Sources (Resolve-ReleaseCandidates) -RequestedVersion $Version -PackageArch $arch -TempDir $tempDir
-    $zipPath = $download.ZipPath
+    $archivePath = $download.ArchivePath
+    $archiveName = $download.ArchiveName
     $selected = $download.Candidate
     Log-Info "Selected source: $($selected.Source)"
 
     Log-Info "Extracting..."
-    Expand-Archive -Path $zipPath -DestinationPath $tempDir -Force
+    if ($archiveName -like '*.tar.gz') {
+        $tarExe = Join-Path $env:SystemRoot "System32\tar.exe"
+        if (-not (Test-Path $tarExe)) {
+            throw "Windows tar.exe is required to unpack $archiveName"
+        }
+        & $tarExe -xzf $archivePath -C $tempDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "tar.exe failed to unpack $archiveName"
+        }
+    } else {
+        Expand-Archive -Path $archivePath -DestinationPath $tempDir -Force
+    }
 
     $extractDir = Get-ChildItem -Path $tempDir -Directory -Filter "xlings-*" | Select-Object -First 1
     $xlingsBin = if ($extractDir) { Join-Path $extractDir.FullName "bin\xlings.exe" } else { $null }

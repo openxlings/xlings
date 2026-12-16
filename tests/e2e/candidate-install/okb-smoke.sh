@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# The single archive of the release, as a user runs it (design 2026-12-14, R1): one archive that
-# holds the ok package -- the images of both architectures -- and the host door of every system.
-# It is checked by its sidecar, then started on this system the way a user does: the package's
-# launcher using its own native entry (no external okrun), answering --version, a home made by it,
-# and the doctor satisfied with that home.
+# The raw ok package loaded by this release's entry on each system (design 2026-12-16 V78,
+# OKB-RAW): the `.okb` holds both architectures' images and okb.json, this release's xlings-door
+# loads it with --argv0=xlings, answers --version, and a home made by the bundle passes
+# self doctor with the raw image.
 #
-#   okb-smoke.sh <xlings-<ver>-okb.tar.gz> <its .sha256> <the native candidate: .tar.gz or .zip>
+#   okb-smoke.sh <xlings-<ver>.okb> <its .sha256> <xlings-<ver>-bundle.tar.gz>
 set -euo pipefail
 
 fail() { echo "candidate-okb: $*" >&2; exit 1; }
 
-okb=${1:?okb archive required}
+okb=${1:?raw okb required}
 sidecar=${2:?sidecar required}
-native=${3:?native candidate required}
+bundle=${3:?bundle archive required}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -22,55 +21,76 @@ if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum "$okb" | awk '{
 else actual=$(shasum -a 256 "$okb" | awk '{print $1}'); fi
 [[ "$actual" == "$expected" ]] || fail "$(basename "$okb") is $actual; $(basename "$sidecar") says $expected"
 
-mkdir -p "$work/package" "$work/native"
-tar -xzf "$okb" -C "$work/package"
-pkg=$(find "$work/package" -mindepth 1 -maxdepth 1 -type d | head -1)
-[[ -f "$pkg/mcpp-package.json" ]] || fail "$(basename "$okb") holds no ok package"
-for arch in x86_64 aarch64; do
-  [[ -f "$pkg/lib/$arch/xlings.oke" ]] || fail "no $arch image in the package"
-done
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1 ;; *) windows=0 ;; esac
-# The doors of the four systems the release is for: one archive, every system.
-for system in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
-  door=$(ls "$pkg/libexec/xlings/$system"/xlings-door* 2>/dev/null | head -1)
-  [[ -n "$door" ]] || fail "no host door for $system in the package"
-  if [[ $windows == 0 && "$system" != windows-* ]]; then
-    [[ -x "$door" ]] || fail "the host door for $system is not executable"
-  fi
-done
+py=$(command -v python3 || command -v python || true)
+[[ -n "$py" ]] || fail "python is needed to inspect the okb archive"
+"$py" - "$okb" <<'PY'
+import sys, zipfile
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+if "okb.json" not in names:
+    raise SystemExit("okb.json is missing from the archive")
+for arch in ("x86_64", "aarch64"):
+    if f"{arch}/xlings.oke" not in names:
+        raise SystemExit(f"the {arch} image is missing from the archive")
+for system, door in (("linux-x86_64", "xlings-door"), ("linux-aarch64", "xlings-door"),
+                     ("macos-aarch64", "xlings-door"), ("windows-x86_64", "xlings-door.exe")):
+    if f"libexec/xlings/{system}/{door}" not in names:
+        raise SystemExit(f"the host door of {system} is missing from the archive")
+PY
 
-case "$native" in
-  *.zip)
-    if command -v unzip >/dev/null 2>&1; then
-      unzip -q "$native" -d "$work/native" || fail "$(basename "$native") did not unpack"
-    else
-      # PowerShell does not know a POSIX path of this shell: it is given the system's own.
-      powershell -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$(cd "$(dirname "$native")" && pwd)/$(basename "$native")")' -DestinationPath '$(cygpath -w "$work/native")' -Force" \
-        || fail "$(basename "$native") did not unpack"
-    fi ;;
-  *) tar -xzf "$native" -C "$work/native" || fail "$(basename "$native") did not unpack" ;;
+mkdir -p "$work/unpacked" "$work/fakehome"
+tar -xzf "$bundle" -C "$work/unpacked"
+bundle_root=$(find "$work/unpacked" -mindepth 1 -maxdepth 1 -type d | head -1)
+[[ -n "$bundle_root" ]] || fail "the bundle unpacked to nothing"
+
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) os=windows ;;
+  Darwin*) os=macos ;;
+  *) os=linux ;;
 esac
-native_root=$(find "$work/native" -mindepth 1 -maxdepth 1 -type d | head -1)
-[[ -n "$native_root" ]] || fail "the native candidate unpacked to nothing"
-native_bin=$(find "$native_root" -path '*/bin/xlings*' -type f \( -name xlings -o -name xlings.exe \) | head -1)
-[[ -n "$native_bin" ]] || fail "the native candidate has no bin/xlings"
+case "$(uname -m)" in
+  x86_64|amd64|AMD64) arch=x86_64 ;;
+  aarch64|arm64|ARM64) arch=aarch64 ;;
+  *) fail "unsupported architecture $(uname -m)" ;;
+esac
+system="$os-$arch"
+door_member="libexec/xlings/$system/xlings-door"
+[[ "$os" == windows ]] && door_member="$door_member.exe"
+# Run the host door carried inside the raw .okb, the file an older client's recipe extracts as
+# its native entry; the bundle's copy is checked by candidate-bundle.
+door="$work/host-door"
+[[ "$os" == windows ]] && door="$door.exe"
+"$py" - "$okb" "$door_member" "$door" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    with archive.open(sys.argv[2]) as src, open(sys.argv[3], "wb") as dst:
+        dst.write(src.read())
+PY
+[[ -f "$door" ]] || fail "could not extract the host door $door_member from the .okb"
+chmod +x "$door" 2>/dev/null || true
 
-# The package carries its native entry (the door) and the image of each architecture: it runs
-# with no external runner installed (design 2026-12-14 E8, N3).
-entry="$pkg/bin/xlings"; [[ $windows == 1 ]] && entry="$pkg/bin/xlings.exe"
-[[ -e "$entry" ]] || fail "the package has no bin/xlings"
-if [[ $windows == 0 ]]; then
-  [[ -x "$entry" ]] || fail "the package's bin/xlings is not executable"
+home="$work/home"
+fakehome="$work/fakehome"
+entry_name=xlings; [[ "$os" == windows ]] && entry_name=xlings.exe
+bundle_entry="$bundle_root/bin/$entry_name"
+[[ -f "$bundle_entry" ]] || fail "the bundle has no bin/$entry_name"
+if [[ "$os" == windows ]]; then
+  # Keep the Windows environment a native program needs (SystemRoot, ComSpec, TEMP); clear only
+  # the shell's xlings state, which would point the test at the agent's real home.
+  clean_env=(env -u XLINGS_HOME -u XLINGS_ACTIVE_SUBOS -u XLINGS_SUBOS_MODE -u XLINGS_SUBOS_LIB \
+    -u XLINGS_BIN -u XLINGS_SHIM_DEPTH -u XLINGS_VERSION -u XLINGS_BASE_URL \
+    PATH="$PATH" HOME="$fakehome" USERPROFILE="$fakehome" XLINGS_HOME="$home")
+else
+  clean_env=(env -i PATH="$PATH" HOME="$fakehome" USERPROFILE="$fakehome" XLINGS_HOME="$home")
 fi
-version=$("$entry" --version 2>&1) || fail "the launcher did not run: $version"
-echo "$version"
-grep -q '^xlings ' <<<"$version" || fail "the launcher answered --version with: $version"
+(cd "$bundle_root" && "${clean_env[@]}" XLINGS_NON_INTERACTIVE=1 NO_COLOR=1 \
+  XLINGS_INSTALL_MIRROR=GLOBAL "$bundle_entry" self install) \
+  || fail "the bundle's self install failed"
+[[ -x "$home/bin/$entry_name" || -f "$home/bin/$entry_name" ]] || fail "the bundle install made no home entry"
 
-# A home made by the package, and a doctor satisfied with it.
-home="$work/okb-home"
-mkdir -p "$home"
-XLINGS_HOME="$home" HOME="$work" "$entry" self init \
-  || fail "self init through the package failed"
-XLINGS_HOME="$home" HOME="$work" "$entry" self doctor \
-  || fail "self doctor through the package reports a defect in the home it made"
+version=$("${clean_env[@]}" "$door" --argv0=xlings -- "$okb" --version 2>&1) \
+  || fail "this release's entry could not load the raw .okb: $version"
+echo "$version"
+grep -q '^xlings ' <<<"$version" || fail "the raw .okb answered --version with: $version"
+"${clean_env[@]}" "$door" --argv0=xlings -- "$okb" self doctor \
+  || fail "self doctor with the raw .okb reports a defect in the home"
 echo "candidate-okb: ok ($(basename "$okb"))"

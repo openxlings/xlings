@@ -615,6 +615,24 @@ int cmd_install(EventStream& stream) {
 
     auto pkgVersion = read_version_from_json(srcDir);
     if (pkgVersion.empty()) pkgVersion = std::string(Info::VERSION);
+    // A release bundle (design 2026-12-16 §5.1/§5.3) carries both architectures' images, the host
+    // doors and the initial home seed. Its host door and image are checked before anything is
+    // written; a missing one names the asset and the path.
+    const bool bundleSource = is_bundle_source(srcDir);
+    if (bundleSource) {
+        const auto image = bundle_host_image(srcDir);
+        const auto door = bundle_host_door(srcDir);
+        const auto asset = std::format("xlings-{}-bundle", pkgVersion);
+        std::error_code bec;
+        if (!fs::is_regular_file(image, bec) || !fs::is_regular_file(door, bec)) {
+            const auto missing = !fs::is_regular_file(image, bec) ? image : door;
+            const auto rel = missing.lexically_relative(srcDir);
+            log::error("[xlings:self] {} is incomplete: missing {}", asset,
+                       rel.empty() ? missing.string() : rel.string());
+            log::error("  the bundle is damaged; nothing was changed -- download it again");
+            return 1;
+        }
+    }
     auto existingHome = detect_existing_home();
     auto targetHome = existingHome.empty() ? default_home() : existingHome;
     auto installedVersion = read_version_from_json(targetHome);
@@ -809,6 +827,34 @@ int cmd_install(EventStream& stream) {
     fs::create_directories(targetHome);
 
     std::error_code ec;
+
+    if (bundleSource) {
+        const auto bootstrapped = bootstrap_ok_home(targetHome, pkgVersion,
+                                                    bundle_host_image(srcDir), bundle_host_door(srcDir),
+                                                    "lib/${arch}/xlings.oke", srcDir);
+        if (!bootstrapped) {
+            log::error("[xlings:self] {}", bootstrapped.error());
+            log::error("  the install did not complete; the previous home state was kept");
+            return 1;
+        }
+        configure_install_mirror_(targetHome, existingMirror, false);
+        luban::platform::make_files_executable(targetHome / "bin");
+        setup_shell_profiles(targetHome);
+        const auto verifyBin = targetHome / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+        if (fs::exists(verifyBin)) {
+            auto [rc, out] = luban::platform::run_command_capture("\"" + verifyBin.string() + "\" -h");
+            if (rc != 0) log::warn("[xlings:self] verification failed");
+        }
+        if (home::describe(targetHome, home::Source::Env).user_owned())
+            luban::subos::door::give_to_invoker(targetHome);
+        std::println("\n[xlings:self] install: {} ({}) - ok", utils::native_path_string(targetHome), pkgVersion);
+        std::println("");
+        std::println("  run 'xlings -h' to get started");
+        if (luban::platform::on_posix()) std::println("  restart shell or: source ~/.bashrc");
+        else std::println("  restart terminal to refresh PATH");
+        std::println("");
+        return 0;
+    }
 
     // 1. Replace what the release ships. Only THAT: this step used to delete
     //    every top-level entry except data/, subos/ and .xlings.json, so

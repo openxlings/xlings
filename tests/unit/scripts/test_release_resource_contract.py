@@ -9,6 +9,11 @@ def test_release_publishes_sha256_sidecars():
     workflow = (ROOT / ".github/workflows/release.yml").read_text()
     assert "gen_release_sidecars.sh" in workflow
     assert "artifacts/xlings-release-sidecars/*.sha256" in workflow
+    # The release forms of design 2026-12-16: the universal bundle and the raw ok package are
+    # published beside the transition platform archives, each with a sidecar.
+    assert "artifacts/xlings-assets/xlings-*-bundle.tar.gz" in workflow
+    assert "artifacts/xlings-assets/xlings-*.okb" in workflow
+    assert "bash tools/ci/bundle_package.sh" in workflow
 
 
 def test_published_sidecars_verify_where_the_user_checks_them():
@@ -34,12 +39,15 @@ def test_published_sidecars_verify_where_the_user_checks_them():
         artifacts.mkdir(parents=True)
         asset = artifacts / "xlings-9999.0.0.1-linux-x86_64.tar.gz"
         asset.write_bytes(b"not really a tarball, but it hashes the same way")
+        okb = artifacts / "xlings-9999.0.0.1.okb"
+        okb.write_bytes(b"not really an ok package, but it hashes the same way")
 
         sidecars = temp / "sidecars"
         subprocess.run(
             ["bash", str(ROOT / "tools/gen_release_sidecars.sh"),
              str(temp / "artifacts"), str(sidecars)],
             check=True, capture_output=True, text=True)
+        assert (sidecars / "xlings-9999.0.0.1.okb.sha256").is_file()
 
         # What a user downloads: the archive and its sidecar, side by side,
         # somewhere else entirely.
@@ -67,6 +75,10 @@ def test_published_sidecars_verify_where_the_user_checks_them():
 def test_xlings_resource_mirror_includes_sha256_sidecars():
     script = (ROOT / "tools/mirror_res.sh").read_text()
     xlings_case = script.split("  xlings)", 1)[1].split("    ;;", 1)[0]
+    assert "-bundle.tar.gz " in xlings_case
+    assert "-bundle.tar.gz.sha256 " in xlings_case
+    assert "${p}.okb " in xlings_case
+    assert "${p}.okb.sha256 " in xlings_case
     assert "linux-x86_64.tar.gz.sha256" in xlings_case
     assert "linux-aarch64.tar.gz.sha256" in xlings_case
     assert "macosx-arm64.tar.gz.sha256" in xlings_case

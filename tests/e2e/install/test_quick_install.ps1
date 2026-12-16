@@ -41,20 +41,21 @@ if ($arch -ne "x86_64") {
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("xlings-qi-" + [System.Guid]::NewGuid().ToString("N"))
 $serve = Join-Path $work "serve"
 $stage = Join-Path $work "stage"
-$pkg = Join-Path $stage "xlings-$version"
+$pkg = Join-Path $stage "xlings-$version-bundle"
 $fakeHome = Join-Path $work "fakehome"
 New-Item -ItemType Directory -Force -Path (Join-Path $pkg "bin"), $serve, $fakeHome | Out-Null
 
-# Enough of a package for the installer's own validity check to pass. It is
+# Enough of a bundle for the installer's own validity check to pass. Its bin/xlings.exe is
 # not a runnable PE, so `self install` is expected to fail -- see the header.
 [System.IO.File]::WriteAllBytes((Join-Path $pkg "bin\xlings.exe"), [byte[]]@(0x4D, 0x5A))
 
-$zipName = "xlings-$version-windows-$arch.zip"
-$zipPath = Join-Path $serve $zipName
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath)
-$goodHash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLowerInvariant()
-Set-Content -Path "$zipPath.sha256" -Value "$goodHash  $zipName" -Encoding ascii
+$archiveName = "xlings-$version-bundle.tar.gz"
+$archivePath = Join-Path $serve $archiveName
+$tarExe = Join-Path $env:SystemRoot "System32\tar.exe"
+& $tarExe -czf $archivePath -C $stage "xlings-$version-bundle"
+if ($LASTEXITCODE -ne 0) { throw "tar.exe could not stage the bundle" }
+$goodHash = (Get-FileHash -Algorithm SHA256 -Path $archivePath).Hash.ToLowerInvariant()
+Set-Content -Path "$archivePath.sha256" -Value "$goodHash  $archiveName" -Encoding ascii
 
 $port = 22000 + (Get-Random -Maximum 20000)
 $listener = [System.Net.HttpListener]::new()
@@ -122,18 +123,18 @@ try {
     # --- a tampered sidecar must stop it -----------------------------------
     $first = if ($goodHash[0] -ne '0') { '0' } else { '1' }
     $flipped = $first + $goodHash.Substring(1)
-    Set-Content -Path "$zipPath.sha256" -Value "$flipped  $zipName" -Encoding ascii
+    Set-Content -Path "$archivePath.sha256" -Value "$flipped  $archiveName" -Encoding ascii
     Assert-StoppedAtChecksum -Output (Invoke-Installer) -What "a checksum mismatch"
 
     # --- a missing sidecar must stop it, not be skipped --------------------
-    Remove-Item -Force "$zipPath.sha256"
+    Remove-Item -Force "$archivePath.sha256"
     $output = Invoke-Installer
     if ($output -match "Extracting\.\.\.") {
         Write-Host $output
         throw "a missing sidecar was treated as 'nothing to verify'"
     }
 
-    Write-Host "quick_install.ps1: ok (verified; tampered and missing sidecars both rejected)"
+    Write-Host "quick_install.ps1: ok (bundle unpacked; tampered and missing sidecars both rejected)"
 } finally {
     $listener.Stop()
     $listener.Close()

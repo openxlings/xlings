@@ -16,6 +16,7 @@ import luban.platform;
 import luban.subos.door;
 import xlings.compat.xself;
 import xlings.core.xself.profile_resources;
+import xlings.core.xself.theme_resources;
 import luban.subos.manifest;
 import xlings.core.xim.commands;
 import xlings.core.xim.retention;
@@ -24,6 +25,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.shim_table;
+import xlings.core.xvm.registration;
 import xlings.entry.record;
 import xlings.core.xvm.runner;
 import xlings.core.xvm.shim_identity;
@@ -385,7 +387,8 @@ void ensure_home_config_defaults_(const fs::path& home_dir) {
     restamp_versions_db_if_equal(home_dir, json);
 }
 
-bool ensure_home_layout(const fs::path& home_dir) {
+namespace {
+bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
     std::error_code ec;
     if (home_dir.empty()) return false;
 
@@ -476,6 +479,9 @@ bool ensure_home_layout(const fs::path& home_dir) {
 
 
     ensure_home_config_defaults_(home_dir);
+    // The shipped example themes are xlings-owned files: self init and install refresh them from
+    // the image (an okb payload carries images only; design 2026-12-16 D136/§5.5).
+    (void)theme_resources::sync(home_dir, true);
 
     ensure_system_entry_link(home_dir);
     auto xlings_bin = xlings_binary_in_home(home_dir);
@@ -504,29 +510,36 @@ bool ensure_home_layout(const fs::path& home_dir) {
         //
         // Not fatal on failure: the table is derived and converges on the next
         // install / use, and a home whose shims are laid out IS laid out.
-        const auto sync = sync_shim_tables();
-        if (!sync.root_error.empty()) return false;
-        if (sync.changed()) {
-            log::info("routing table: +{} -{} ~{} shim(s)",
-                      sync.added, sync.removed, sync.repointed);
-        }
+        if (sync_routes) {
+            const auto sync = sync_shim_tables();
+            if (!sync.root_error.empty()) return false;
+            if (sync.changed()) {
+                log::info("routing table: +{} -{} ~{} shim(s)",
+                          sync.added, sync.removed, sync.repointed);
+            }
 
-        // Every other bin directory too. The table sync above covers the
-        // scope and the global subos; a home an older client upgraded has
-        // stale shims in every subos and every project (#615), and this is
-        // the path `self init` / `self install` give it back through.
-        const auto repoint = repoint_stale_shims(home_dir);
-        if (repoint.repointed != 0) {
-            log::info("re-pointed {} shim(s) to the entry binary",
-                      repoint.repointed);
-        }
-        for (const auto& [path, why] : repoint.failed) {
-            log::warn("could not re-point {}: {}", Config::display_path(path),
-                      why);
+            // Every other bin directory too. The table sync above covers the
+            // scope and the global subos; a home an older client upgraded has
+            // stale shims in every subos and every project (#615), and this is
+            // the path `self init` / `self install` give it back through.
+            const auto repoint = repoint_stale_shims(home_dir);
+            if (repoint.repointed != 0) {
+                log::info("re-pointed {} shim(s) to the entry binary",
+                          repoint.repointed);
+            }
+            for (const auto& [path, why] : repoint.failed) {
+                log::warn("could not re-point {}: {}", Config::display_path(path),
+                          why);
+            }
         }
     }
 
     return true;
+}
+}  // namespace
+
+bool ensure_home_layout(const fs::path& home_dir) {
+    return ensure_home_layout_(home_dir, true);
 }
 
 int cmd_init(const InitOptions& opts) {
@@ -690,54 +703,434 @@ xvm::TableReport apply_shim_table(const fs::path& subos_dir,
     return xvm::apply_table(diff, subos_dir / "bin", entry);
 }
 
+namespace {
+
+std::string host_arch_() {
+    const auto host = xvm::runner::host_format();
+    return host.substr(host.find('-') + 1);
+}
+
+std::string payload_entry_name_() {
+    return "xlings" + std::string(luban::platform::exe_suffix());
+}
+
+bool same_path_(const fs::path& a, const fs::path& b) {
+    if (a.empty() || b.empty()) return false;
+    std::error_code ec;
+    if (fs::equivalent(a, b, ec) && !ec) return true;
+    return fs::absolute(a, ec).lexically_normal() == fs::absolute(b, ec).lexically_normal();
+}
+
+void copy_file_binary_(const fs::path& from, const fs::path& to, std::error_code& ec) {
+    std::ifstream in(from, std::ios::binary);
+    if (!in) { ec = std::make_error_code(std::errc::io_error); return; }
+    fs::create_directories(to.parent_path(), ec);
+    if (ec) return;
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    if (!out) { ec = std::make_error_code(std::errc::io_error); return; }
+    out << in.rdbuf();
+    if (!out) ec = std::make_error_code(std::errc::io_error);
+}
+
+// Copies the files a bundle owns under config/ (themes), leaving config/shell to the profile
+// writer and any other user file alone.
+void copy_seed_config_(const fs::path& seed, const fs::path& home) {
+    const auto src_root = seed / "config";
+    std::error_code ec;
+    if (!fs::is_directory(src_root, ec)) return;
+    for (const auto& entry : fs::recursive_directory_iterator(src_root, ec)) {
+        if (ec) break;
+        if (!entry.is_regular_file(ec)) continue;
+        auto rel = fs::relative(entry.path(), src_root, ec);
+        if (ec || rel.empty() || *rel.begin() == "shell") continue;
+        std::error_code cec;
+        copy_file_binary_(entry.path(), home / "config" / rel, cec);
+        if (cec)
+            log::warn("[xlings:self] could not copy {}: {}", entry.path().string(), cec.message());
+    }
+}
+
+void copy_seed_data_(const fs::path& seed, const fs::path& home) {
+    std::error_code ec;
+    const auto src = seed / "data";
+    if (!fs::is_directory(src, ec)) return;
+    // Existing homes keep their data/ and subos/ (design 2026-12-16 §5.3).
+    if (fs::exists(home / "data", ec)) return;
+    std::error_code cec;
+    fs::copy(src, home / "data",
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing, cec);
+    if (cec)
+        log::warn("[xlings:self] could not seed data/: {}", cec.message());
+}
+
+std::expected<void, std::string> write_versions_db_(const fs::path& home,
+                                                    const nlohmann::json& doc,
+                                                    const xvm::VersionDB& db) {
+    const auto cfg = home / ".xlings.json";
+    try {
+        luban::platform::write_file_atomic(cfg.string(), doc.dump(2));
+    } catch (const std::exception& e) {
+        return std::unexpected(std::format("{}: {}", cfg.string(), e.what()));
+    }
+    std::error_code sec, tec;
+    const auto size = fs::file_size(cfg, sec);
+    const auto mtime = fs::last_write_time(cfg, tec);
+    const auto dbPath = versions_db_path(home);
+    if (sec || tec) return {};
+    try {
+        nlohmann::json wrapper = nlohmann::json::object();
+        wrapper["format"] = 1;
+        wrapper["stamp"] = versions_db_stamp(size, mtime);
+        wrapper["versions"] = xvm::versions_to_record(db, home.string());
+        fs::create_directories(dbPath.parent_path(), sec);
+        luban::platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
+    } catch (const std::exception& e) {
+        // The home config stays the authoritative copy when the derived DB cannot be written.
+        log::debug("[xlings:self] could not write {}: {}", dbPath.string(), e.what());
+        std::error_code rec;
+        fs::remove(dbPath, rec);
+    }
+    return {};
+}
+
+}  // namespace
+
+bool is_bundle_source(const fs::path& root) {
+    std::error_code ec;
+    if (root.empty() || !fs::is_regular_file(root / "mcpp-package.json", ec)) return false;
+    if (fs::is_directory(root / "libexec" / "xlings", ec)) return true;
+    return fs::is_regular_file(root / "lib" / host_arch_() / "xlings.oke", ec);
+}
+
+fs::path bundle_host_entry(const fs::path& bundle) {
+    return bundle / "bin" / payload_entry_name_();
+}
+
+fs::path bundle_host_door(const fs::path& bundle) {
+    const auto host = xvm::runner::host_format();
+    return bundle / "libexec" / "xlings" / host / ("xlings-door" + std::string(luban::platform::exe_suffix()));
+}
+
+fs::path bundle_host_image(const fs::path& bundle) {
+    return bundle / "lib" / host_arch_() / "xlings.oke";
+}
+
+std::string entry_reinstall_command() {
+    if (luban::platform::on_windows())
+        return "irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex";
+    return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
+}
+
+bool entry_supports_loader(const fs::path& entry) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (entry.empty() || !fs::is_regular_file(entry, ec)) return false;
+    std::ifstream in(entry, std::ios::binary);
+    if (!in) return false;
+    bool found = false;
+    std::string carry;
+    constexpr std::string_view needle = "XLINGS_DOOR_LOADER_V1";
+    std::vector<char> chunk(1u << 20);
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        const auto got = static_cast<std::size_t>(in.gcount());
+        if (got == 0) break;
+        std::string buf;
+        buf.reserve(carry.size() + got);
+        buf += carry;
+        buf.append(chunk.data(), got);
+        if (std::string_view(buf).find(needle) != std::string_view::npos) { found = true; break; }
+        const std::size_t keep = std::min<std::size_t>(needle.size() - 1, buf.size());
+        carry.assign(buf.end() - static_cast<std::ptrdiff_t>(keep), buf.end());
+    }
+    return found;
+}
+
+std::expected<void, std::string> probe_ok_image(const fs::path& home,
+                                                const fs::path& image,
+                                                std::string_view expected_version) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto entry = xlings_binary_in_home(home);
+    if (entry.empty() || !fs::is_regular_file(entry, ec))
+        return {};  // no entry yet: nothing to probe through
+    // An entry from before the door's loader role cannot load an okb itself; those homes run the
+    // old client's alias branch. Only an entry that carries the hidden loader command is probed.
+    if (!entry_supports_loader(entry)) return {};
+    if (!fs::is_regular_file(image, ec))
+        return std::unexpected(std::format("the candidate image is missing: {}", image.string()));
+    const auto tmp_root = fs::temp_directory_path(ec);
+    if (ec) return std::unexpected(std::format("cannot create a temporary probe home: {}", ec.message()));
+    const auto probe_home = tmp_root / std::format("xlings-entry-probe-{}-{}",
+        luban::platform::get_pid(),
+        static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(probe_home, ec);
+    if (ec) return std::unexpected(std::format("cannot create {}: {}", probe_home.string(), ec.message()));
+    const auto cleanup = [&] {
+        std::error_code rec;
+        fs::remove_all(probe_home, rec);
+    };
+    const auto command = luban::platform::shell_quote(entry.string()) + " __entry-loader " +
+        luban::platform::shell_quote(probe_home.string()) + " xlings " +
+        luban::platform::shell_quote(image.string()) + " --version 2>&1";
+    auto [rc, out] = luban::platform::run_command_capture(command);
+    cleanup();
+    if (rc == 0 && (expected_version.empty() || out.find(expected_version) != std::string::npos))
+        return {};
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ')) out.pop_back();
+    while (!out.empty() && (out.front() == ' ' || out.front() == '\n' || out.front() == '\r')) out.erase(out.begin());
+    std::string why = out;
+    if (why.size() > 300) why = why.substr(0, 300) + "...";
+    if (why.empty()) why = std::format("exit {}", rc);
+    return std::unexpected(std::format(
+        "the installed xlings entry cannot load the candidate image{}: {}\n"
+        "  the active version was not changed; reinstall the entry with: {}",
+        expected_version.empty() ? std::string{} : std::format(" {}", expected_version),
+        why, entry_reinstall_command()));
+}
+
+std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
+                                                   const std::string& version,
+                                                   const fs::path& image_source,
+                                                   const fs::path& entry_source,
+                                                   std::string_view payload_file,
+                                                   const fs::path& seed_dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto entry_name = payload_entry_name_();
+    const auto set_error = [](std::string message) { return std::unexpected(std::move(message)); };
+    if (home.empty()) return set_error("no home directory to bootstrap into");
+    if (version.empty()) return set_error("no xlings version to bootstrap");
+    if (!fs::is_regular_file(image_source, ec))
+        return set_error(std::format("host image is missing: {}", image_source.string()));
+    if (!fs::is_regular_file(entry_source, ec))
+        return set_error(std::format("host door entry is missing: {}", entry_source.string()));
+
+    const auto payload = home / "data" / "xpkgs" / "xim-x-xlings" / version;
+    const auto image = payload / "lib" / host_arch_() / "xlings.oke";
+    const auto payload_entry = payload / "bin" / entry_name;
+    const auto home_entry = home / "bin" / entry_name;
+
+    // 1. Seed the home's initial files before the layout reads its configuration.
+    const bool had_data = fs::exists(home / "data", ec);
+    if (!seed_dir.empty()) {
+        copy_seed_data_(seed_dir, home);
+        copy_seed_config_(seed_dir, home);
+    }
+    // The layout asks the index once for the runtime (ensure_subos_manifest_); on a fresh home with
+    // a bundled snapshot an empty sub-index list keeps that first look local. A bundle's seed
+    // carries that marker for the same reason when its own root runs as the process home; the
+    // target home's copy is removed after the bootstrap, as the carried first run does, so the
+    // first package install fetches them.
+    const auto seed_marker = seed_dir.empty()
+        ? fs::path{} : seed_dir / "data" / "xim-index-repos" / "xim-indexrepos.json";
+    const bool seed_has_marker = !seed_marker.empty() && fs::exists(seed_marker, ec);
+    const auto sub_indexes_marker = home / "data" / "xim-index-repos" / "xim-indexrepos.json";
+    bool seeded_sub_indexes = false;
+    if (!fs::exists(sub_indexes_marker, ec)) {
+        fs::create_directories(sub_indexes_marker.parent_path(), ec);
+        luban::platform::write_file_atomic(sub_indexes_marker.string(), "{}\n");
+        seeded_sub_indexes = true;
+    } else if (!had_data && seed_has_marker) {
+        seeded_sub_indexes = true;
+    }
+    struct MarkerCleanup {
+        fs::path path;
+        bool active;
+        ~MarkerCleanup() {
+            if (!active) return;
+            std::error_code rec;
+            fs::remove(path, rec);
+        }
+    } marker_guard{sub_indexes_marker, seeded_sub_indexes};
+    fs::create_directories(payload / "lib" / host_arch_(), ec);
+    fs::create_directories(payload / "bin", ec);
+    if (ec) return set_error(std::format("cannot create {}: {}", payload.string(), ec.message()));
+    if (!same_path_(image_source, image)) {
+        copy_file_binary_(image_source, image, ec);
+        if (ec) return set_error(std::format("cannot write {}: {}", image.string(), ec.message()));
+    }
+    if (!same_path_(entry_source, payload_entry) &&
+        !luban::platform::atomic_replace_executable(entry_source, payload_entry))
+        return set_error(std::format("cannot place the payload entry {}", payload_entry.string()));
+
+    // 2. Home config: merge the seed's defaults into an existing document (keeping user fields),
+    //    update the release version, and read the versions database it carries.
+    const auto cfg_path = home / ".xlings.json";
+    nlohmann::json doc = nlohmann::json::object();
+    if (fs::exists(cfg_path, ec)) {
+        auto content = luban::platform::read_file_to_string(cfg_path.string());
+        doc = nlohmann::json::parse(content, nullptr, false);
+        if (doc.is_discarded() || !doc.is_object())
+            return set_error(std::format("{}: unreadable home configuration; fix or remove it before installing",
+                                         cfg_path.string()));
+    }
+    if (!seed_dir.empty()) {
+        const auto seed_cfg = seed_dir / ".xlings.json";
+        if (fs::exists(seed_cfg, ec)) {
+            auto parsed = nlohmann::json::parse(luban::platform::read_file_to_string(seed_cfg.string()),
+                                                nullptr, false);
+            if (parsed.is_discarded() || !parsed.is_object())
+                return set_error(std::format("{}: unreadable bundle home seed", seed_cfg.string()));
+            for (auto it = parsed.begin(); it != parsed.end(); ++it)
+                if (!doc.contains(it.key())) doc[it.key()] = it.value();
+        }
+    }
+    doc["version"] = "v" + version;
+    try {
+        fs::create_directories(home, ec);
+        luban::platform::write_file_atomic(cfg_path.string(), doc.dump(2));
+    } catch (const std::exception& e) {
+        return set_error(std::format("{}: {}", cfg_path.string(), e.what()));
+    }
+
+    // 3. Home entry: the contentless host door atomically replaces a previous native entry; the
+    //    system package's link is kept when this is a system-managed deployment.
+    const bool system_entry = luban::platform::on_posix() &&
+        home::describe_entry(luban::platform::get_executable_path(), home).system;
+    if (system_entry) {
+        ensure_system_entry_link(home);
+    } else {
+        fs::create_directories(home / "bin", ec);
+        if (!luban::platform::atomic_replace_executable(entry_source, home_entry))
+            return set_error(std::format("cannot place the home entry {}", home_entry.string()));
+    }
+
+    // 4. Layout first: its defaults and subos manifest exist before the registration is written.
+    //    When the process home is a release package root rather than the install target (the
+    //    install script runs `bin/xlings self install` from the unpacked bundle), the routing
+    //    table belongs to the target and is written below; do not sync the source home's.
+    if (!ensure_home_layout_(home, same_path_(Config::paths().homeDir, home)))
+        return set_error(std::format("cannot lay out the home {}", home.string()));
+
+    // 5. Register xim:xlings <version> as an ok-form program and make it active in the home's
+    //    active subos, migrating any previous native registration of this home in place.
+    auto refreshed = home::read_json_for_update(cfg_path);
+    if (!refreshed) return set_error(refreshed.error());
+    auto& latest = *refreshed;
+    latest["version"] = "v" + version;
+    xvm::VersionDB db;
+    if (latest.contains("versions"))
+        db = xvm::versions_from_record(latest["versions"], home.string());
+
+    const std::string active_name = [&] {
+        if (latest.contains("activeSubos") && latest["activeSubos"].is_string()) {
+            const auto n = latest["activeSubos"].get<std::string>();
+            if (!n.empty()) return n;
+        }
+        return std::string("default");
+    }();
+    const auto subos_dir = luban::subos::HomeView{home}.instance(active_name);
+    const auto ws_path = subos_dir / ".xlings.json";
+    nlohmann::json ws_doc = nlohmann::json::object();
+    if (fs::exists(ws_path, ec)) {
+        ws_doc = nlohmann::json::parse(luban::platform::read_file_to_string(ws_path.string()), nullptr, false);
+        if (ws_doc.is_discarded() || !ws_doc.is_object())
+            return set_error(std::format("{}: unreadable subos state; fix or remove it before installing",
+                                         ws_path.string()));
+    }
+    auto sws = xvm::subos_workspace_from_json(ws_doc.value("workspace", nlohmann::json::object()));
+
+    const std::string version_key = "xim:" + version;
+    if (auto it = db.find("xlings"); it != db.end()) {
+        for (auto vi = it->second.versions.begin(); vi != it->second.versions.end();) {
+            if (xvm::strip_namespace(vi->first) != version) { ++vi; continue; }
+            const bool same_key = vi->first == version_key;
+            const bool owned = vi->second.bindingGroup &&
+                vi->second.bindingGroup->provider == "xim:xlings" &&
+                vi->second.bindingGroup->providerVersion == version;
+            if (same_key && owned) { ++vi; continue; }
+            const auto old_key = vi->first;
+            vi = it->second.versions.erase(vi);
+            if (auto act = sws.active.find("xlings");
+                act != sws.active.end() && act->second == old_key)
+                act->second = version_key;
+            if (auto inst = sws.installed.find("xlings"); inst != sws.installed.end())
+                std::erase(inst->second, old_key);
+        }
+    }
+
+    xvm::RegistrationBatch batch;
+    batch.provider = "xim:xlings";
+    batch.providerVersion = version;
+    batch.primaryTarget = "xlings";
+    batch.useAfterInstall = true;
+    xvm::RegistrationNode node;
+    node.target = "xlings";
+    node.version = version_key;
+    node.path = payload.string();
+    node.kind = "program";
+    node.sourceName = "xlings";
+    node.destinationName = "xlings";
+    node.file = std::string(payload_file);
+    node.format = "ok";
+    node.runnable = true;
+    batch.nodes.push_back(std::move(node));
+    auto registered = xvm::apply_registration_batch(db, sws.active, sws.installed, batch);
+    if (!registered)
+        return set_error(std::format("cannot register xim:xlings@{}: {}", version, registered.error().message));
+
+    ws_doc["workspace"] = xvm::subos_workspace_to_json(sws);
+    try {
+        fs::create_directories(ws_path.parent_path(), ec);
+        luban::platform::write_file_atomic(ws_path.string(), ws_doc.dump(2));
+    } catch (const std::exception& e) {
+        return set_error(std::format("{}: {}", ws_path.string(), e.what()));
+    }
+    latest["versions"] = xvm::versions_to_record(db, home.string());
+    latest["dbIndex"] = xvm::program_index_to_json(db);
+    if (auto written = write_versions_db_(home, latest, db); !written)
+        return set_error(written.error());
+
+    // 6. Routing records and shim tables for the home that was bootstrapped.
+    if (same_path_(Config::paths().homeDir, home)) {
+        Config::reload_state();
+        const auto sync = sync_shim_tables();
+        if (!sync.root_error.empty()) return set_error(sync.root_error);
+    } else {
+        const auto entry = xlings_binary_in_home(home);
+        if (!entry.empty()) {
+            if (auto failures = ensure_subos_shims(subos_dir / "bin", entry, home); failures != 0)
+                log::warn("[xlings:self] {} shim(s) could not be written into {}",
+                          failures, (subos_dir / "bin").string());
+            std::vector<xvm::ProjectContribution> none;
+            const auto desired = xvm::compute_desired(db, sws.active, none);
+            auto actual = xvm::scan_actual(subos_dir / "bin", entry);
+            const std::vector<std::string> reserved(SHIM_NAMES_BASE.begin(), SHIM_NAMES_BASE.end());
+            auto diff = xvm::plan_table(desired, actual, reserved);
+            if (!diff.empty()) (void)xvm::apply_table(diff, subos_dir / "bin", entry);
+            xvm::ShimRecordContext rctx;
+            rctx.home_dir = home;
+            xvm::write_shim_records(subos_dir, sws.active, db, none, rctx);
+        }
+    }
+    return {};
+}
+
 void bootstrap_carried_home(const fs::path& staging, const std::string& version) {
     const fs::path home = Config::paths().homeDir;
-    const std::string arch = [] {
-        const auto host = xvm::runner::host_format();
-        return host.substr(host.find('-') + 1);
-    }();
-    const auto payload = home / "data" / "xpkgs" / "xim-x-xlings" / version;
-    const auto image = payload / "lib" / arch / "xlings.oke";
     std::error_code ec;
     // A fresh home has the bundled index snapshot but no sub-index list yet; the marker keeps
     // the layout's runtime lookup reading that snapshot instead of fetching sub-indexes.
-    const auto subIndexes = home / "data" / "xim-index-repos" / "xim-indexrepos.json";
-    const bool seededSubIndexes = !fs::exists(subIndexes, ec);
+    const auto subIndexesFile = home / "data" / "xim-index-repos" / "xim-indexrepos.json";
+    const bool seededSubIndexes = !fs::exists(subIndexesFile, ec);
     if (seededSubIndexes) {
-        fs::create_directories(subIndexes.parent_path(), ec);
-        luban::platform::write_file_atomic(subIndexes.string(), "{}\n");
+        fs::create_directories(subIndexesFile.parent_path(), ec);
+        luban::platform::write_file_atomic(subIndexesFile.string(), "{}\n");
     }
-    if (!fs::exists(image, ec)) {
-        fs::create_directories(image.parent_path(), ec);
-        fs::create_directories(payload / "bin", ec);
-        if (fs::exists(staging / "xlings.oke", ec)) {
-            fs::copy_file(staging / "xlings.oke", image, fs::copy_options::overwrite_existing, ec);
-            if (ec) log::warn("[xlings:entry] cannot place {}: {}", image.string(), ec.message());
-        }
-        const auto entry_name = "xlings" + std::string(luban::platform::exe_suffix());
-        if (fs::exists(staging / "entry", ec)) {
-            const auto target = payload / "bin" / entry_name;
-            fs::copy_file(staging / "entry", target, fs::copy_options::overwrite_existing, ec);
-            if (!ec) luban::platform::make_files_executable(payload / "bin");
-        }
+    const auto arch = host_arch_();
+    auto bootstrapped = bootstrap_ok_home(home, version,
+                                          staging / "xlings.oke",
+                                          staging / "entry",
+                                          std::format("lib/${{arch}}/xlings.oke"),
+                                          {});
+    if (!bootstrapped) {
+        log::warn("[xlings:entry] cannot bootstrap {}: {}", home.string(), bootstrapped.error());
     }
-    // The home's entry: a system package's binary is linked (its package manager updates it);
-    // otherwise the carried contentless entry serves the home, unless the home is the self-contained
-    // package already running this entry.
-    if (luban::platform::on_posix() && home::describe_entry(luban::platform::get_executable_path(), home).system)
-        ensure_system_entry_link(home);
-    else if (xlings_binary_in_home(home).empty() && fs::exists(staging / "entry", ec)) {
-        const auto entry_name = "xlings" + std::string(luban::platform::exe_suffix());
-        fs::create_directories(home / "bin", ec);
-        fs::copy_file(staging / "entry", home / "bin" / entry_name,
-                      fs::copy_options::overwrite_existing, ec);
-        if (!ec) luban::platform::make_files_executable(home / "bin");
-    }
-    ensure_home_layout(home);
-    (void)sync_shim_tables();
     // A home that received no sub-index snapshot fetches them on its first install, not here.
-    if (seededSubIndexes) fs::remove(subIndexes, ec);
+    if (seededSubIndexes) fs::remove(subIndexesFile, ec);
     fs::remove_all(staging, ec);
+    (void)arch;
 }
 
 void refresh_shim_record_if_stale(const std::string& program_name, const fs::path& invoked) {
