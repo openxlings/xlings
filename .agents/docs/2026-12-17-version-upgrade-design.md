@@ -333,7 +333,8 @@ $ xlings self update
 ```
 $ xlings self update --check
 ▸ xlings  2026.12.18.1 is available (this is 2026.12.17.1)
-⚠ xlings 2026.12.17.1: <summary> · fixed in 2026.12.18.1 · xlings self update
+⚠ advisory <summary> · fixed in 2026.12.18.1
+  → xlings self update
 ```
 
 **其他命令之后的提示**：

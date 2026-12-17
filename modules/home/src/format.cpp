@@ -167,38 +167,47 @@ std::vector<fs::path> backups(const fs::path& home) {
 
 Report run(const fs::path& home, std::span<const Step> steps, const RunOptions& options) {
     Report report;
-    std::vector<const Step*> due;
-    for (const auto& step : steps) {
+    // Each step is asked whether it is needed when its turn comes: an earlier step can make a later
+    // one needed. The backup is taken once, before the first step that is needed, of what every
+    // step declares (an environment file is small; what a step does not touch is kept unchanged).
+    // A step that cannot say whether it is needed failed, and runs nothing.
+    const auto needed = [&](const Step& step) {
+        if (!step.needed) return true;
         try {
-            if (step.needed && !step.needed(home)) continue;
-            due.push_back(&step);
+            return step.needed(home);
         } catch (const std::exception& e) {
             report.failed.emplace_back(std::string(step.name), e.what());
         } catch (...) {
             report.failed.emplace_back(std::string(step.name), "failed");
         }
-    }
+        return false;
+    };
     const auto writes_of = [&](const Step& step) {
         try { return step.writes ? step.writes(home) : std::vector<fs::path>{}; } catch (...) { return std::vector<fs::path>{}; }
     };
-    std::vector<fs::path> kept;
-    for (const auto* step : due)
-        for (auto& f : writes_of(*step))
-            if (std::ranges::find(kept, f) == kept.end()) kept.push_back(std::move(f));
-    if (!kept.empty()) report.backup = keep_(home, kept, options);
-    for (const auto* step : due) {
-        const auto snap = snapshot_(writes_of(*step));
+    bool kept = false;
+    for (const auto& step : steps) {
+        if (!needed(step)) continue;
+        if (!kept) {
+            kept = true;
+            std::vector<fs::path> files;
+            for (const auto& s : steps)
+                for (auto& f : writes_of(s))
+                    if (std::ranges::find(files, f) == files.end()) files.push_back(std::move(f));
+            if (!files.empty()) report.backup = keep_(home, files, options);
+        }
+        const auto snap = snapshot_(writes_of(step));
         try {
-            auto done = step->apply(home);
+            auto done = step.apply(home);
             if (done) {
-                report.done.emplace_back(std::string(step->name), *done);
+                report.done.emplace_back(std::string(step.name), *done);
                 continue;
             }
-            report.failed.emplace_back(std::string(step->name), done.error());
+            report.failed.emplace_back(std::string(step.name), done.error());
         } catch (const std::exception& e) {
-            report.failed.emplace_back(std::string(step->name), e.what());
+            report.failed.emplace_back(std::string(step.name), e.what());
         } catch (...) {
-            report.failed.emplace_back(std::string(step->name), "failed");
+            report.failed.emplace_back(std::string(step.name), "failed");
         }
         restore_(snap);
     }

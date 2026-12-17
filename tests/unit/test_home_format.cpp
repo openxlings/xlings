@@ -97,3 +97,21 @@ UTest HomeFormat__AnUpgradeKeepsWhatItRewritesAndAFailedStepPutsItBack{"HomeForm
     expect(fs::exists(report.backup / "manifest.json"));
     expect(eq(fmt::backups(home).size(), std::size_t{1}));
 }};
+
+// Each step is asked whether it is needed when its turn comes: an earlier step can make it needed.
+UTest HomeFormat__AnEarlierStepCanMakeALaterOneNeeded{"HomeFormat.AnEarlierStepCanMakeALaterOneNeeded", tag{"area:self"}, clause{"HOME-FORMAT-STEPS"}, [] {
+    auto h = luban::testkit::Home::isolated("home-format-order");
+    const auto marker = h.dir() / "moved";
+    const std::array<fmt::Step, 2> steps{{
+        {"moves", [](const fs::path&) { return true; },
+         [marker](const fs::path&) -> std::expected<std::string, std::string> {
+             luban::testkit::write_file(marker, "x");
+             return std::string("moved");
+         }},
+        {"follows", [marker](const fs::path&) { return fs::exists(marker); },
+         [](const fs::path&) -> std::expected<std::string, std::string> { return std::string("followed"); }},
+    }};
+    const auto report = fmt::run(h.dir(), steps);
+    expect(fatal(eq(report.done.size(), 2u)));
+    expect(eq(report.done[1].first, "follows"));
+}};
