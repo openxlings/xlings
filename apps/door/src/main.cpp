@@ -261,9 +261,22 @@ std::string arch_name() {
     return a == "arm64" ? "aarch64" : a;
 }
 
+// The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
+// running it, and replaces the home's entry only with a door of a later release. Bumped with
+// mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.18.1";
+
+std::string door_release() {
+    const std::string_view marker(kDoorBuild);
+    return std::string(marker.substr(marker.find('=') + 1));
+}
+
 // What runs as xlings when no shim record answers (design 2026-12-17 D144): the scope's or the
 // home's registration; a home with none, the newest image in the store, then the ones beside the
-// entry (a release root, a system package's /usr/lib/xlings).
+// entry (a release root, a system package's /usr/lib/xlings), then the image of this door's own
+// release in the default home's store: a door copied out of its home into a tool's private one
+// (mcpp copies the xlings it finds on PATH into its registry) still runs its release there
+// (design 2026-12-18 D177).
 namespace resolve = xlings::entry::resolve;
 
 resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) {
@@ -271,12 +284,16 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
     if (auto target = resolve::registered(home, scope, arch); target.kind != resolve::Target::Kind::None)
         return target;
     const auto dir = luban::platform::get_executable_path().parent_path();
+    const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings" / "data" / "xpkgs" / "xim-x-xlings"
+                     / door_release();
     return resolve::unregistered(home, arch, {
         dir.parent_path() / "lib" / arch / "xlings.oke",
         dir.parent_path() / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / arch / "xlings.oke",
         home / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / "xlings" / "current" / arch / "xlings.oke",
+        own / "lib" / arch / "xlings.oke",
+        own / "xlings.okb",
     });
 }
 
@@ -534,11 +551,6 @@ int exec_loader(const std::string& self, const fs::path& home, const std::string
 // scans an entry binary for it before probing a candidate through the hidden loader, and keeps the
 // contentless door in place across native/ok switches.
 const char* volatile kLoaderProtocolMarker = "XLINGS_DOOR_LOADER_V1";
-
-// The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
-// running it, and replaces the home's entry only with a door of a later release. Bumped with
-// mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.18.1";
 
 // The okrun role for an ok record: the program's start arguments carry the home, and the
 // environment is this process's (apply_env ran before the start).

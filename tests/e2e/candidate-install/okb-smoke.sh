@@ -75,8 +75,9 @@ PY
 [[ -f "$door" ]] || fail "could not extract the host door $door_member from the .okb"
 chmod +x "$door" 2>/dev/null || true
 
-home="$work/home"
 fakehome="$work/fakehome"
+# The default home of the process ($HOME/.xlings), as an installed user's is.
+home="$fakehome/.xlings"
 entry_name=xlings; [[ "$os" == windows ]] && entry_name=xlings.exe
 bundle_entry="$bundle_root/bin/$entry_name"
 [[ -f "$bundle_entry" ]] || fail "the bundle has no bin/$entry_name"
@@ -100,4 +101,18 @@ echo "$version"
 grep -q '^xlings ' <<<"$version" || fail "the raw .okb answered --version with: $version"
 "${clean_env[@]}" "$door" --argv0=xlings -- "$okb" self doctor \
   || fail "self doctor with the raw .okb reports a defect in the home"
+
+# A door copied out of its home into a tool's private one (mcpp copies the xlings on PATH into its
+# registry, `<registry>/bin/xlings`, and runs `self init` there): it runs the image of its own
+# release from the default home's store (design 2026-12-18 D177). xlings 2026.12.17.1 exited 127.
+registry="$work/registry"
+mkdir -p "$registry/bin"
+cp "$home/bin/$entry_name" "$registry/bin/$entry_name"
+copied_env=("${clean_env[@]}")
+copied_env[${#copied_env[@]}-1]="XLINGS_HOME=$registry"
+version=$("${copied_env[@]}" "$registry/bin/$entry_name" --version 2>&1) \
+  || fail "a door copied out of its home could not run its release: $version"
+grep -q '^xlings ' <<<"$version" || fail "a copied door answered --version with: $version"
+"${copied_env[@]}" XLINGS_NON_INTERACTIVE=1 NO_COLOR=1 "$registry/bin/$entry_name" self init >/dev/null \
+  || fail "self init in a copied door's home failed"
 echo "candidate-okb: ok ($(basename "$okb"))"

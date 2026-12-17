@@ -38,7 +38,9 @@ The entry (`<home>/bin/xlings`, the contentless door) resolves, in order:
    version;
 5. a home without any registration (a cold home, a release root, a system package): the newest
    image in the store by version order (`lib/<arch>/xlings.oke`, then `xlings.okb`), then the
-   images beside the entry.
+   images beside the entry, then the image of the door's own release (its `XLINGS_DOOR_BUILD`) in
+   the default home's store: a door copied out of its home into a tool's private one (mcpp's
+   registry, `<registry>/bin/xlings`) runs its release there.
 
 An older client's registration of an okb payload (its payload root registered as a native
 `bindir`, with `xlings.okb` there) is read as that okb until the home step `self-registration`

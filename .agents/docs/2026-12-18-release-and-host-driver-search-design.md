@@ -1,7 +1,7 @@
 # 2026.12.18 发布的补充：发布形态、宿主驱动的库查找与 hook 的依赖上下文（补充十）
 
-- 日期：2026-12-18。状态：D163 到 D176 已定（2026-12-18）；D165、D168、D169、D171、D172、D175 按推荐的做法取定，
-  理由与不取的做法记在各自的行中。D163、D164 的 xlings 部分、D165 到 D167、D169、D176 已实现（§8.4）；D168、D170
+- 日期：2026-12-18。状态：D163 到 D177 已定（2026-12-18）；D165、D168、D169、D171、D172、D175 按推荐的做法取定，
+  理由与不取的做法记在各自的行中。D163、D164 的 xlings 部分、D165 到 D167、D169、D176、D177 已实现（§8.4）；D168、D170
   随索引的根治配方实现。前提实测 V111 的 X11 部分已完成并通过（§2.4），Wayland、其他驱动版本与 WSL2 待测。验证项见 §6；
   实施计划、任务依赖与实施状态在 §8。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充十**，补充九
@@ -142,6 +142,7 @@
 | D174 | **每个仓库一个 PR。** libxpkg 一个（`host_libdirs` 与构建记录，发布 0.0.76）；xlings 并入 PR #774；xim-pkgindex 的根治改动一个。索引另有两个 PR 是必要的：D173 的缺陷修复须先于提升下限合入并发布指针，旧客户端回退到的快照才包含它；发布后的 `bump_index` 由发布流程产生 | D173 并入根治的索引 PR：低于下限的客户端停在不含该修复的快照上；xlings 另开 PR：见 D164 | 已定（2026-12-18） |
 | D175 | **版本保持 2026.12.18.1，预发布重出。** 现有预发布及其标签删除，从 PR #774 新的头提交重新出预发布验证；正式发布在合入后从 `main` 出 | 升到 2026.12.18.2：补充九、规范与兼容标记中以 2026.12.18.1 标注的生效版本都要改，而预发布从未被索引或 `latest` 指向；保留旧预发布到正式发布：它不含新增的改动，验证不到 | 已定（2026-12-18） |
 | D176 | **旧项目文件转换出的 `xlings.toml` 可由命令写入。** 2026.12.17.1 起，项目的 `.xlings.json` 在第一次写作用域的命令时转换为 `xlings.toml`；按平台声明的条目（`"mcpp": { "linux": "…" }`）被写成 `[dependencies.mcpp]` 子表，而声明的写者只读一行一个条目，之后每个向该项目声明的命令都在安装之后失败（libxpkg 的 macOS、Windows CI 因此失败）。转换改为把按平台的条目写成行内表（`mcpp = { linux = "…" }`），与写者读取的形式一致；按平台声明的条目仍不由命令改写（规范 `xlings-toml.md`）。CI 中只为本次任务安装的工具以 `-g` 装入 home 的 SubOS | 写者读取子表：写者以行为单位保证其余字节不变，读子表要扩大它的语法；保留现状：带按平台条目的旧项目在新版本上不能再声明任何包 | 已定（2026-12-18），已实现（PR #774；libxpkg 的 CI 在其 PR 中） |
+| D177 | **复制出 home 的 door 仍运行其发行版。** mcpp 把 PATH 上的 xlings（"它自带的与 PATH 上的取较新者"）作为单个文件复制到其 registry（`<registry>/bin/xlings`）并在那里运行 `self init`；2026.12.17.1 起该文件是不含客户端的 door，registry 中没有镜像，于是以 127 退出（libxpkg 的 macOS、Windows CI 因此失败，mcpp 2026.11.22.1 与 2026.12.13.2 相同）。door 在既无登记、store 与入口旁也无镜像时，取默认 home 的 store 中**它自己的发行版**（其 `XLINGS_DOOR_BUILD`）的镜像运行；规范 `self-update.md` §2 第 5 条；发布候选的 `okb-smoke.sh` 在四个系统上复制 door 并运行 `--version` 与 `self init` | 只向 mcpp 提 issue：已发布的 mcpp 在装有 2026.12.17.1 及以后版本的机器上首次初始化 registry 时一直失败；door 携带镜像（单文件形态）作为 home 的入口：每个 home 的入口重复一份镜像，且入口前移的规则要改；在 door 中按 PATH 或位置猜测来源 home：复制之后来源已不可知，版本号是唯一与复制一同保留的事实 | 已定（2026-12-18），已实现（PR #774）；向 mcpp 提 issue：复制 xlings 的发布布局而非单个文件 |
 
 ## 5. 设计要点
 
@@ -326,7 +327,10 @@ L1 ─ P1 ───────────────────────�
 | X4 | 安装流程为每个节点提供构建记录；hook 协议携带 `resolved_build_deps` 与 `host_libdirs` |
 | X5 | 单元：`test_abi`（内容与顺序、链接、不变不写、过期与删除、宿主 `ldconfig` 的格式）、`test_lua_protocol`、`test_view_declaration`（D176）；e2e：`config_hook_resolves_declared_dep_test.sh`（`config()` 中按名字解析构建依赖，不成为运行时记录）；ledger `LOADER-CACHE`、`LOADER-CACHE-CURRENT`、`HOOK-BUILD-RECORDS` |
 | X6 | `docs/specs/derived-state.md` §7；`docs/30-authoring-a-package.md`（中英）；`graphics-stack-spec.md` §4 的机制说明；本补充 |
-| X7 到 X9、P1、P2、G1、S1、C1 | 按 §8.2 的顺序进行 |
+| D177 | `apps/door/src/main.cpp`（door 的镜像查找末项）、`docs/specs/self-update.md` §2、`tests/e2e/candidate-install/okb-smoke.sh`；本地：复制的 door 在空 registry 中运行默认 home 里同版本的镜像，缺少时仍以 127 说明 |
+| P1 | xim-pkgindex 分支 `feat/host-driver-cache`（基于 I1）：`nvidia-gl-host-link` 0.2.0、`wsl-gl-host-link` 0.2.0 声明 `host_libdirs`，NVIDIA 去掉包装库与 patchelf、不向 SubOS 的 lib 声明驱动；`libglvnd` 修订 2 以 `elf.edit` 写 DT_RUNPATH；静态用例 `tests/test_host_driver_cache.py`。`graphics` 的 `libgallium` 追加与 `.wiring` 判定待随 G1（WSL2）修改 |
+| X8（本地部分） | 隔离 home、P1 分支、PR 的构建，真实安装流程：缓存含驱动目录与 19 个闭包目录（libX11、libXext、libdrm、libxcb、mesa、wayland 等），`abi/etc/ld.so.cache` 链接到载荷的缓存；DT_RUNPATH 消费者以两种 PT_INTERP 得到 NVIDIA EGL 设备、EGL on X11 64 个窗口配置、GLX 15 个配置，Vulkan 得到 RTX 4080；未声明的宿主库打不开；`self doctor` 报告过期缓存，`--fix` 重写，卸载删除缓存与链接（V112 的 X11、580 部分，V113、V114、V119 的本地部分） |
+| X7、X8（发布部分）、X9、P2、G1、S1、C1 | 按 §8.2 的顺序进行 |
 
 ## 附录 A：多角度检查
 

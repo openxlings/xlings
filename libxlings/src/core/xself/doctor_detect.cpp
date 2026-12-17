@@ -1601,9 +1601,9 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                     .target = stale.string(),
                     .detail = libs.dirs.empty()
                         ? std::format("{}: nothing declares host libraries any more", stale.string())
-                        : std::format("{}: missing or older than what {} declare", stale.string(),
-                                      libs.declarers.size() == 1 ? libs.declarers.front()
-                                          : std::format("{} packages", libs.declarers.size())),
+                        : std::format("{}: missing or older than what {}", stale.string(),
+                                      libs.declarers.size() == 1 ? libs.declarers.front() + " declares"
+                                          : std::format("{} packages declare", libs.declarers.size())),
                     .remedy = "xlings self doctor --fix",
                 });
             if (!libs.dirs.empty()) {
