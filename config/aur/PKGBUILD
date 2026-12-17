@@ -21,6 +21,9 @@ license=('Apache-2.0')
 depends=()
 optdepends=('bubblewrap: kernel-enforced SubOS sandboxes'
             'passt: private networks (net=nat) for SubOS sandboxes')
+# The image is an ok image whose notes describe its own segments; stripped, it no longer loads.
+# Both files are installed as released.
+options=('!strip' '!debug')
 if [[ -n ${XLINGS_LOCAL_TARBALL:-} ]]; then
     source=("$XLINGS_LOCAL_TARBALL")
     sha256sums=('SKIP')
