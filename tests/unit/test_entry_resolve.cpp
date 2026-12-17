@@ -90,6 +90,22 @@ UTest EntryResolve__BrokenRegistrationIsNamedNotGuessed{"EntryResolve.BrokenRegi
     expect(t.what.find("2026.12.18.1") != std::string::npos) << t.what;
 }};
 
+UTest EntryResolve__AnUnregisteredSelectionRunsItsOwnStoreImage{"EntryResolve.AnUnregisteredSelectionRunsItsOwnStoreImage", clause{"ENTRY-RESOLVE"}, [] {
+    auto h = tk::Home::isolated("entry-resolve-unregistered");
+    const auto home = h.dir();
+    // The home config lost its registrations; the selected version's image is in the store, beside
+    // a newer one that is not selected.
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.18.1/lib/x86_64/xlings.oke", "oke");
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.19.1/lib/x86_64/xlings.oke", "oke");
+    write_home(home, "", "xim:2026.12.18.1");
+    const auto t = rs::registered(home, home / "subos" / "default", "x86_64");
+    expect(eq(t.kind, rs::Target::Kind::Image));
+    expect(eq(t.file, home / "data/xpkgs/xim-x-xlings/2026.12.18.1/lib/x86_64/xlings.oke"));
+    // Neither registered nor in the store: named, not guessed.
+    write_home(home, "", "xim:2026.12.20.1");
+    expect(eq(rs::registered(home, home / "subos" / "default", "x86_64").kind, rs::Target::Kind::Broken));
+}};
+
 UTest EntryResolve__OlderClientRegistration{"EntryResolve.OlderClientRegistration", clause{"ENTRY-RESOLVE"}, [] {
     auto h = tk::Home::isolated("entry-resolve-compat");
     const auto home = h.dir();

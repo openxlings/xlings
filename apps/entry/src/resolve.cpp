@@ -105,6 +105,11 @@ Target from_registration(const fs::path& home, std::string_view selection, std::
             if (strip_namespace(it.key()) == strip_namespace(selection)) data = &it.value();
     }
     if (!data || !data->is_object()) {
+        // The selected version where its install places it in the store (a home config reset or
+        // edited by hand drops the registration, not the payload): the same version, never another.
+        const auto stored = home / "data" / "xpkgs" / "xim-x-xlings" / strip_namespace(selection);
+        for (const auto& image : {stored / "lib" / std::string(arch) / "xlings.oke", stored / "xlings.okb"})
+            if (is_file(image)) return {.kind = Target::Kind::Image, .file = image, .source = std::string(source)};
         broken.what = std::format("xlings {} is selected ({}) but not registered", selection, source);
         return broken;
     }

@@ -30,7 +30,9 @@ The entry (`<home>/bin/xlings`, the contentless door) resolves, in order:
 1. the scope's `xlings` shim record, when fresh;
 2. the home's (the default SubOS's) `xlings` shim record, when fresh and the scope selects none;
 3. the scope's selection, then the home's, through the registration: `format = "ok"` runs its
-   `file`; a native registration runs its program;
+   `file`; a native registration runs its program; a selection without a registration runs the
+   selected version's image in the store; a door registered as a program is no client, and the
+   entry goes on as for a home without registrations;
 4. a selection whose registration or payload cannot be used: the entry names it and its repair
    (`xlings self doctor --fix`, or the install script) and exits 127; it never runs another
    version;
