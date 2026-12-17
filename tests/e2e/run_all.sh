@@ -275,6 +275,10 @@ TESTS=(
     # record, which it deactivates and reports as scope_repaired. C2 and S2
     # fail on 2026.10.16.2.
     "E2E-133|payload_currency_scope_repair_test.sh||"
+    # A hook's io.popen, os.iorun and os.execute run through the host's process
+    # layer (design 2026-12-18 D178, xlings#775): an image on Windows has no
+    # /bin/sh, and 2026.12.17.1's io.popen answered nil there.
+    "E2E-134|hook_process_layer_test.sh||"
 )
 
 # ── orphan check: a test that runs NOWHERE looks exactly like one that passes ──
