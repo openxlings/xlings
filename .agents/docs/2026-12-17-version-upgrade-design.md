@@ -140,7 +140,7 @@
 | D156 | **升级规范。** 每个发布都遵守 §5.12：支持的直接升级起点（两个条件的交集：过去 6 个月内的发布，且不低于 xim-pkgindex 当前可用的最小客户端版本，即最新快照 `index-compat.json` 的 `requires.xlings.min`）；每次持久状态的变化要交付的东西（格式步骤、`writes`、ledger 条目、旧 home 测试、规范表格的一行）；进程间协议的兼容下限；回退的保证；兼容代码的退役 | 不立规范：每次升级都靠个人记忆，本次的问题就是这样漏掉的；只按时间取窗口：索引下限以下的客户端读不了最新快照，承诺做不到；只按索引下限：下限长期不动时，窗口会无限延长，门禁与兼容代码都跟着膨胀；窗口取 12 个月：门禁要测更老的起点，兼容代码要多留半年 | 已定（2026-12-17） |
 | D157 | **交付：一个 xlings PR，commit 即检查点；base 不改；索引写公告的工具另提 PR。** commit 记录进度，不要求单个 commit 可构建；PR 以 squash 合入，只要求 PR 的最终状态能构建、通过 lint 与 CI | 拆成多个 xlings PR：同一条升级路径被分在几次发布里，中间版本仍有问题；要求每个 commit 都可构建：squash 之后不留下这些 commit，等待逐个构建只拖慢进度 | 已定（2026-12-17） |
 | D158 | **索引不回退，随修复版更新。** 索引 `latest` 现指向 `2026.12.17.1`，不改回；本设计的修复版通过包含 §6 新场景的 `candidate-old-upgrade` 之后，由 `bump_index.py` 写入新版本与 `latest` | 先把 `latest` 改回 `2026.12.5.3`：多一次索引发布与 CDN 等待；`2026.12.17.1` 还没有用户，收益不抵成本 | 已定（2026-12-17） |
-| D159 | **发布物收敛为一份跨平台归档加 okb。** 发布只产出 `xlings-<ver>-bundle.tar.gz`（四个系统的门、两个架构的镜像、home 种子）、`xlings-<ver>.okb`、各自的 `.sha256` 与 `SHA256SUMS`。平台单文件归档不再构建、不再发布（修订补充八 D131 ③、D138）；`quick_install` 对缺少 bundle 的历史版本仍回退到它们已发布的平台归档；AUR 的 PKGBUILD 从 bundle 安装（门为 `/usr/bin/xlings`，镜像为 `/usr/lib/xlings/<arch>/xlings.oke`） | 继续发布平台归档：每个系统多一套构建、一组候选与一份镜像上传，而索引与升级都不引用它们；只发 okb：冷启动没有原生入口 | 已定（2026-12-17） |
+| D159 | **发布物收敛为 openkal 镜像的两种形态。** 发布只产出 openkal bundle `xlings-<ver>-openkal-bundle.tar.gz`（解压为 `xlings-<ver>-openkal-bundle/`：四个系统的门、两个架构的镜像、home 种子；冷启动与安装脚本用）、okb `xlings-<ver>.okb`（已安装的 xlings 所取的包），以及各自的 `.sha256`。名字里的 `openkal` 标明形态：以后 openkal 的分发按 bundle 与 okb 两种形态命名。平台单文件归档不再构建、不再发布（修订补充八 D131 ③、D138）；`quick_install` 对缺少 bundle 的历史版本仍回退到它们已发布的平台归档；AUR 的 PKGBUILD 从 openkal bundle 安装（门为 `/usr/bin/xlings`，镜像为 `/usr/lib/xlings/<arch>/xlings.oke`，不剥离） | 继续发布平台归档：每个系统多一套构建、一组候选与一份镜像上传，而索引与升级都不引用它们；只发 okb：冷启动没有原生入口 | 已定（2026-12-17） |
 | D160 | **发布工作流六段。** 版本 → 镜像（一次）→ 门（四个系统的矩阵，共用工具链动作）→ 装配（bundle、okb、校验文件）→ 候选（四个系统的矩阵，每格依次运行 bundle、okb、旧客户端升级三个冒烟）→ 发布（`draft`、`prerelease`、`release`）；索引与镜像只在 `release` 渠道运行。工具链的准备（引导 xlings、缓存、mcpp）是一个跨系统的组合动作 `.github/actions/toolchain`，不再在四个作业里各写一遍 | 保留四个平台作业与三组候选矩阵：1300 余行，四份几乎相同的引导步骤各自漂移 | 已定（2026-12-17） |
 | D161 | **CI 用发布的形态测发布。** Linux CI 的 `release` 作业改为 `bundle`：用本轮的镜像与 Linux 两个架构的门（aarch64 交叉构建）装配一份 Linux bundle，运行 bundle 与旧客户端升级的冒烟（含 V88–V90）；主机矩阵与 AUR 作业消费这份 bundle。主机矩阵对已发布版本下载其 bundle，没有 bundle 的历史版本下载平台归档 | 继续在 CI 构建平台单文件：CI 测的形态与发布的形态不同，发布的问题到发布时才暴露 | 已定（2026-12-17） |
 | D162 | **发布流程的验证。** 修复版在合入前，由草稿 PR 的分支派发 `release.yml` 的 `draft` 渠道，得到一份草稿发布，四个系统的候选在其中运行；再以 `prerelease` 渠道发布一次，用公开资产验证 `quick_install`（`XLINGS_VERSION` 固定为该版本）与旧客户端升级。合入之后以 `release` 渠道发布正式版本，随后镜像与写索引 | 合入后直接发布：发布工作流本身的改动没有在真实资产上验证过 | 已定（2026-12-17） |
@@ -462,7 +462,7 @@ version      读 config.cppm 或输入
 images       ubuntu：mcpp pack → 两架构的 xlings.oke（一次）
 doors        矩阵 linux-x86_64 / linux-aarch64 / macos-arm64 / windows-x86_64：
              .github/actions/toolchain → okb_package.sh door
-assemble     bundle_package.sh → bundle.tar.gz、.okb、.sha256、SHA256SUMS
+assemble     bundle_package.sh → openkal-bundle.tar.gz、.okb，各自的 .sha256
 candidates   矩阵（四个系统）：bundle-smoke → okb-smoke → old-upgrade-smoke
 release      draft | prerelease | release
 index、mirror 仅 release 渠道

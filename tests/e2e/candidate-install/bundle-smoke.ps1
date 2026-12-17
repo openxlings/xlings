@@ -12,7 +12,7 @@ if ($line -notmatch '^(?<hash>[0-9a-fA-F]{64})(?:\s+\*?\S+)?$') { throw "malform
 if ((Get-FileHash -Algorithm SHA256 $Bundle).Hash -ne $Matches.hash) { throw "checksum mismatch" }
 
 $name = Split-Path -Leaf $Bundle
-if ($name -notmatch '^xlings-(?<version>.+)-bundle\.tar\.gz$') { throw "bundle name has no version: $name" }
+if ($name -notmatch '^xlings-(?<version>.+)-openkal-bundle\.tar\.gz$') { throw "bundle name has no version: $name" }
 $version = $Matches.version
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 $script = Join-Path $root "tools\other\quick_install.ps1"

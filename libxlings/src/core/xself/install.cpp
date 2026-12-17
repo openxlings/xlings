@@ -622,7 +622,7 @@ int cmd_install(EventStream& stream) {
     if (bundleSource) {
         const auto image = bundle_host_image(srcDir);
         const auto door = bundle_host_door(srcDir);
-        const auto asset = std::format("xlings-{}-bundle", pkgVersion);
+        const auto asset = std::format("xlings-{}-openkal-bundle", pkgVersion);
         std::error_code bec;
         if (!fs::is_regular_file(image, bec) || !fs::is_regular_file(door, bec)) {
             const auto missing = !fs::is_regular_file(image, bec) ? image : door;

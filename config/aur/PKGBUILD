@@ -10,9 +10,9 @@
 # use, and it is user data -- removing this package never touches it.
 #
 # CI builds this package from the bundle under test:
-#   XLINGS_LOCAL_TARBALL=/path/xlings-<ver>-bundle.tar.gz makepkg
+#   XLINGS_LOCAL_TARBALL=/path/xlings-<ver>-openkal-bundle.tar.gz makepkg
 pkgname=xlings
-pkgver=2026.12.17.1
+pkgver=2026.12.18.1
 pkgrel=1
 pkgdesc="Universal package infrastructure with OS-like SubOS isolation"
 arch=('x86_64')
@@ -28,12 +28,12 @@ if [[ -n ${XLINGS_LOCAL_TARBALL:-} ]]; then
     source=("$XLINGS_LOCAL_TARBALL")
     sha256sums=('SKIP')
 else
-    source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-bundle.tar.gz")
+    source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-openkal-bundle.tar.gz")
     sha256sums=('9d7ed24e6095bb3c29548807598ad1aa698d7a9a98a2fe6d813bddc83e6ad742')
 fi
 
 package() {
-  local bundle="$srcdir/xlings-${pkgver}-bundle"
+  local bundle="$srcdir/xlings-${pkgver}-openkal-bundle"
   install -Dm755 "$bundle/libexec/xlings/linux-x86_64/xlings-door" "$pkgdir/usr/bin/xlings"
   install -Dm644 "$bundle/lib/x86_64/xlings.oke" "$pkgdir/usr/lib/xlings/x86_64/xlings.oke"
 }

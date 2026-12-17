@@ -35,7 +35,7 @@ esac
 )SH";
 
 fs::path write_bundle_(const fs::path& root, std::string_view version, bool broken = false) {
-    const auto bundle = root / std::format("xlings-{}-bundle", version);
+    const auto bundle = root / std::format("xlings-{}-openkal-bundle", version);
     tk::write_file(bundle / "mcpp-package.json", "{}");
     tk::write_file(bundle / ".xlings.json", Json{
         {"activeSubos", "default"}, {"subos", {{"default", {{"dir", ""}}}}},
@@ -187,7 +187,7 @@ E2E ReleaseForms__ABrokenBundleChangesNothing{"ReleaseForms.ABrokenBundleChanges
     const auto installed = self_install_(home, bundle);
     expect(ne(installed.exit_code, 0)) << installed.transcript();
     const auto output = installed.transcript();
-    expect(ne(output.find("xlings-2026.12.17.1-bundle"), std::string::npos)) << output;
+    expect(ne(output.find("xlings-2026.12.17.1-openkal-bundle"), std::string::npos)) << output;
     expect(ne(output.find("libexec/xlings/linux-" + host_arch_() + "/xlings-door"), std::string::npos))
         << output;
     expect(eq(tk::read_file(home.dir() / ".xlings.json"), before));

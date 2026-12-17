@@ -16,26 +16,30 @@ xlings alone.
 
 ## Release artifacts
 
-Each artifact has a `.sha256` sidecar.
+Each artifact has a `.sha256` sidecar. xlings is distributed as openkal images, in two forms: the
+openkal bundle, an archive that starts on every supported system by itself, and the okb, the package
+an xlings already installed takes.
 
-- **Bundle** — `xlings-<version>-bundle.tar.gz`: the universal cold-start and install-script
+- **openkal bundle** — `xlings-<version>-openkal-bundle.tar.gz` (unpacked to
+  `xlings-<version>-openkal-bundle/`): the universal cold-start and install-script
   bundle for Linux x86_64/aarch64, macOS arm64 and Windows x86_64. Its root carries both
   architectures' ok images (`lib/<arch>/xlings.oke`), the four host doors
   (`libexec/xlings/<os>-<arch>/xlings-door[.exe]`), the POSIX launcher `bin/xlings`, the Windows
   door `bin/xlings.exe`, the initial home seed (`.xlings.json`, `config/themes/`,
   `data/xim-pkgindex/`) and `mcpp-package.json`. `quick_install.sh`/`.ps1` fetch it and run the
   host door's `self install`; the installed home no longer refers to the unpacked bundle.
-- **Raw ok package** — `xlings-<version>.okb`: the openkal-image ok package built once for both
+- **okb** — `xlings-<version>.okb`: the openkal-image ok package built once for both
   architectures (`okb.json`, `x86_64/xlings.oke`, `aarch64/xlings.oke`). It is the payload of every
   `xlings install xlings` and `xlings self update`. The release appends the four host doors under
   `libexec/xlings/<os>-<arch>/` as extra archive members; loaders read the images, while an older
   client's `xlings.lua` recipe extracts the host door as its native `xlings` entry.
 The platform single-file archives (`xlings-<version>-<os>-<arch>.tar.gz`, `.zip` on Windows) are
 no longer released (design 2026-12-17 D159). The install scripts fall back to them only for a
-version that has no bundle (HTTP 404), so pinned historical versions stay installable; the AUR
-package installs the bundle's door and image.
+version that has no openkal bundle (HTTP 404), so pinned historical versions stay installable; the
+AUR package (`config/aur/PKGBUILD`) installs the openkal bundle's door and image, unstripped, and
+takes the released version and the bundle's sha256 after the release.
 
-The bundle and the raw ok package share the ok images built once on Linux and are checked by the
+The openkal bundle and the okb share the ok images built once on Linux and are checked by the
 release workflow's candidate on every system.
 
 ## Upgrades

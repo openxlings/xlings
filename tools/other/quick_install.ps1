@@ -226,7 +226,7 @@ function Resolve-SourceCandidate {
             throw "XLINGS_BASE_URL requires an explicit version"
         }
         $versionNum = Get-VersionNumber $RequestedVersion
-        $bundleName = "xlings-$versionNum-bundle.tar.gz"
+        $bundleName = "xlings-$versionNum-openkal-bundle.tar.gz"
         $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
         return [pscustomobject]@{
             Source       = $Source.Name
@@ -245,7 +245,7 @@ function Resolve-SourceCandidate {
     # measures the source.
     if ($RequestedVersion) {
         $versionNum = Get-VersionNumber $RequestedVersion
-        $bundleName = "xlings-$versionNum-bundle.tar.gz"
+        $bundleName = "xlings-$versionNum-openkal-bundle.tar.gz"
         $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
         $lastError = $null
         foreach ($tag in (Get-TagCandidates -RequestedVersion $RequestedVersion -PreferVTag $Source.PreferVTag)) {
@@ -284,7 +284,7 @@ function Resolve-SourceCandidate {
     }
 
     $versionNum = Get-VersionNumber $tag
-    $bundleName = "xlings-$versionNum-bundle.tar.gz"
+    $bundleName = "xlings-$versionNum-openkal-bundle.tar.gz"
     $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
     $names = @($bundleName, $legacyName)
     $assetUrl = $null

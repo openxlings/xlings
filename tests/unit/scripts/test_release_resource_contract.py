@@ -10,7 +10,7 @@ def test_release_publishes_sha256_sidecars():
     assert "gen_release_sidecars.sh" in workflow
     # The release forms (design 2026-12-17 D159): the cross-platform bundle and the raw ok package,
     # each with its sidecar.
-    assert "assets/xlings-*-bundle.tar.gz" in workflow
+    assert "assets/xlings-*-openkal-bundle.tar.gz" in workflow
     assert "assets/xlings-*.okb" in workflow
     assert "assets/*.sha256" in workflow
     assert "bash tools/ci/bundle_package.sh" in workflow
@@ -76,8 +76,8 @@ def test_published_sidecars_verify_where_the_user_checks_them():
 def test_xlings_resource_mirror_includes_sha256_sidecars():
     script = (ROOT / "tools/mirror_res.sh").read_text()
     xlings_case = script.split("  xlings)", 1)[1].split("    ;;", 1)[0]
-    assert "-bundle.tar.gz " in xlings_case
-    assert "-bundle.tar.gz.sha256 " in xlings_case
+    assert "-openkal-bundle.tar.gz " in xlings_case
+    assert "-openkal-bundle.tar.gz.sha256 " in xlings_case
     assert "${p}.okb " in xlings_case
     assert "${p}.okb.sha256" in xlings_case
 

@@ -21,14 +21,14 @@ pacman -Sy --noconfirm --needed base-devel >/dev/null  # host-dep-ok: the AUR pa
 for u in builder alice bob; do id "$u" >/dev/null 2>&1 || useradd -m "$u"; done
 
 # `head` closes the pipe early; tar's SIGPIPE is not a failure of this test.
-ver="$( (tar tzf "$TARBALL" || true) | head -1 | sed -E 's|^xlings-([^/]*)-bundle/?.*$|\1|')"
+ver="$( (tar tzf "$TARBALL" || true) | head -1 | sed -E 's|^xlings-([^/]*)-openkal-bundle/?.*$|\1|')"
 work="$(mktemp -d)"
 cp config/aur/PKGBUILD "$work/"
 sed -i "s/^pkgver=.*/pkgver=$ver/" "$work/PKGBUILD"
-cp "$TARBALL" "$work/xlings-$ver-bundle.tar.gz"
+cp "$TARBALL" "$work/xlings-$ver-openkal-bundle.tar.gz"
 chown -R builder "$work"
 log "makepkg $ver"
-su builder -c "cd '$work' && XLINGS_LOCAL_TARBALL=xlings-$ver-bundle.tar.gz makepkg --noconfirm" >/dev/null
+su builder -c "cd '$work' && XLINGS_LOCAL_TARBALL=xlings-$ver-openkal-bundle.tar.gz makepkg --noconfirm" >/dev/null
 pacman -U --noconfirm "$work"/xlings-"$ver"-*.pkg.tar.zst >/dev/null  # host-dep-ok: the AUR package is the subject
 
 log "1. the package holds the entry and its image, nothing else"

@@ -137,17 +137,17 @@ jobs:
       - name: The install script (bundle)
         if: runner.os != 'Windows'
         shell: bash
-        run: bash tests/e2e/candidate-install/bundle-smoke.sh assets/xlings-*-bundle.tar.gz assets/xlings-*-bundle.tar.gz.sha256
+        run: bash tests/e2e/candidate-install/bundle-smoke.sh assets/xlings-*-openkal-bundle.tar.gz assets/xlings-*-openkal-bundle.tar.gz.sha256
       - name: The install script (bundle)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $bundle = (Get-ChildItem assets/xlings-*-bundle.tar.gz).FullName
-          $sidecar = (Get-ChildItem assets/xlings-*-bundle.tar.gz.sha256).FullName
+          $bundle = (Get-ChildItem assets/xlings-*-openkal-bundle.tar.gz).FullName
+          $sidecar = (Get-ChildItem assets/xlings-*-openkal-bundle.tar.gz.sha256).FullName
           pwsh -NoProfile -File tests/e2e/candidate-install/bundle-smoke.ps1 -Bundle $bundle -Sidecar $sidecar
       - name: The okb
         shell: bash
-        run: bash tests/e2e/candidate-install/okb-smoke.sh assets/xlings-*.okb assets/xlings-*.okb.sha256 assets/xlings-*-bundle.tar.gz
+        run: bash tests/e2e/candidate-install/okb-smoke.sh assets/xlings-*.okb assets/xlings-*.okb.sha256 assets/xlings-*-openkal-bundle.tar.gz
       - name: An older client's upgrade
         shell: bash
         run: |
@@ -170,7 +170,7 @@ jobs:
           draft: ${{ inputs.channel == 'draft' }}
           prerelease: ${{ inputs.channel != 'release' }}
           files: |
-            assets/xlings-*-bundle.tar.gz
+            assets/xlings-*-openkal-bundle.tar.gz
             assets/xlings-*.okb
             assets/*.sha256
         env:

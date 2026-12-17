@@ -7,7 +7,7 @@
 # package metadata and the POSIX launcher) and the raw `xlings-<version>.okb` from the image build.
 # <doors-dir> holds the four systems' `xlings/<os>-<arch>/xlings-door[.exe]` trees from the platform
 # builds. The output is:
-#   <out-dir>/xlings-<version>-bundle.tar.gz   universal cold-start/install-script bundle
+#   <out-dir>/xlings-<version>-openkal-bundle.tar.gz   universal cold-start/install-script bundle
 #   <out-dir>/xlings-<version>.okb             raw ok package for package-manager installs and updates;
 #                                              carries the four host doors under libexec/xlings/ so
 #                                              an older client's recipe installs the host door as its
@@ -37,7 +37,7 @@ fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/xlings-bundle.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-bundle="$work/xlings-$VER-bundle"
+bundle="$work/xlings-$VER-openkal-bundle"
 cp -a "$source_tree" "$bundle"
 mkdir -p "$bundle/libexec"
 cp -a "$DOORS/." "$bundle/libexec/"
@@ -69,7 +69,7 @@ done
   || fail "bundle seed has no empty sub-index marker"
 
 mkdir -p "$OUT"
-tar -C "$work" -czf "$OUT/xlings-$VER-bundle.tar.gz" "xlings-$VER-bundle"
+tar -C "$work" -czf "$OUT/xlings-$VER-openkal-bundle.tar.gz" "xlings-$VER-openkal-bundle"
 cp "$raw_okb" "$OUT/xlings-$VER.okb"
 # Append the host doors to the raw okb (the images stay in place and aligned; okrun ignores extra
 # members): an older client's recipe extracts the host door from it as its native xlings launcher.

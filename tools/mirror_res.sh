@@ -25,7 +25,7 @@ case "$PROJ" in
     p="xlings-${VER}"
     # The release forms (design 2026-12-17 D159): the cross-platform bundle and the raw okb (the
     # index's okb-only entries point here), each with its sidecar.
-    DEFAULT_ASSETS="${p}-bundle.tar.gz ${p}-bundle.tar.gz.sha256 ${p}.okb ${p}.okb.sha256"
+    DEFAULT_ASSETS="${p}-openkal-bundle.tar.gz ${p}-openkal-bundle.tar.gz.sha256 ${p}.okb ${p}.okb.sha256"
     ;;
   mcpp)
     : "${SRC_REPO:=mcpp-community/mcpp}"

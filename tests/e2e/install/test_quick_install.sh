@@ -55,7 +55,7 @@ trap cleanup EXIT
 serve="$root/serve"
 # The installer looks for a top-level `xlings-*` directory in the archive. The bundle is the
 # asset new releases publish (design 2026-12-16); the stub inside stands for its host door.
-stage="$root/stage/xlings-${VERSION}-bundle"
+stage="$root/stage/xlings-${VERSION}-openkal-bundle"
 mkdir -p "$serve" "$stage/bin" "$root/fakehome"
 
 # A stand-in for the release binary. What is under test is the installer, and
@@ -76,8 +76,8 @@ esac
 STUB
 chmod +x "$stage/bin/xlings"
 
-asset="xlings-${VERSION}-bundle.tar.gz"
-tar -czf "$serve/$asset" -C "$root/stage" "xlings-${VERSION}-bundle"
+asset="xlings-${VERSION}-openkal-bundle.tar.gz"
+tar -czf "$serve/$asset" -C "$root/stage" "xlings-${VERSION}-openkal-bundle"
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "$serve" && sha256sum "$asset" > "$asset.sha256")
 else

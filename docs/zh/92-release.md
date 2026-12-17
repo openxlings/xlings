@@ -12,21 +12,23 @@ xlings 的一个版本怎样到达用户。release 工作流变绿并不代表�
 
 ## 发布产物
 
-每个产物附一份 `.sha256` sidecar。
+每个产物附一份 `.sha256` sidecar。xlings 以 openkal 镜像分发，有两种形态：openkal bundle，一个在每个受支持系统上
+自行启动的归档；okb，已安装的 xlings 所取的包。
 
-- **bundle**——`xlings-<version>-bundle.tar.gz`：面向 Linux x86_64/aarch64、macOS arm64、Windows x86_64 的通用冷启动与安装脚本包。根目录含两种架构的 ok 镜像
+- **openkal bundle**——`xlings-<version>-openkal-bundle.tar.gz`（解压为 `xlings-<version>-openkal-bundle/`）：面向 Linux x86_64/aarch64、macOS arm64、Windows x86_64 的通用冷启动与安装脚本包。根目录含两种架构的 ok 镜像
   （`lib/<arch>/xlings.oke`）、四个系统的宿主门（`libexec/xlings/<os>-<arch>/xlings-door[.exe]`）、
   POSIX 启动器 `bin/xlings`、Windows 门 `bin/xlings.exe`、初始 home 种子（`.xlings.json`、`config/themes/`、
   `data/xim-pkgindex/`）与 `mcpp-package.json`。`quick_install.sh`/`.ps1` 取它并运行宿主门的 `self install`；
   安装后的 home 不再引用解压出的 bundle。
-- **原始 ok 包**——`xlings-<version>.okb`：一次为两种架构构建的 openkal-image ok 包（`okb.json`、
+- **okb**——`xlings-<version>.okb`：一次为两种架构构建的 openkal-image ok 包（`okb.json`、
   `x86_64/xlings.oke`、`aarch64/xlings.oke`）。它是所有 `xlings install xlings` 与 `xlings self update` 的载荷。
   发布流程把四个宿主门以额外成员的形式追加在 `libexec/xlings/<os>-<arch>/` 下：加载器只读镜像，
   旧客户端的 `xlings.lua` 配方则从中解出宿主门作为其原生 `xlings` 入口。
 平台单文件归档（`xlings-<version>-<os>-<arch>.tar.gz`，Windows 为 `.zip`）不再发布（设计 2026-12-17 D159）。
-安装脚本只在某个版本没有 bundle（HTTP 404）时回退到它们，因此固定的历史版本仍可安装；AUR 包安装 bundle 中的门与镜像。
+安装脚本只在某个版本没有 openkal bundle（HTTP 404）时回退到它们，因此固定的历史版本仍可安装；AUR 包（`config/aur/PKGBUILD`）
+安装 openkal bundle 中的门与镜像，不剥离，并在发布之后写入发布的版本与 bundle 的 sha256。
 
-bundle 与原始 ok 包共用 Linux 上构建一次的 ok 镜像，并由发布工作流在每个系统的候选中检查。
+openkal bundle 与 okb 共用 Linux 上构建一次的 ok 镜像，并由发布工作流在每个系统的候选中检查。
 
 ## 升级
 

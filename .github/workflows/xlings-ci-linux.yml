@@ -181,7 +181,7 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
       - name: The bundle through the install script
-        run: bash tests/e2e/candidate-install/bundle-smoke.sh target/assets/xlings-*-bundle.tar.gz target/assets/xlings-*-bundle.tar.gz.sha256
+        run: bash tests/e2e/candidate-install/bundle-smoke.sh target/assets/xlings-*-openkal-bundle.tar.gz target/assets/xlings-*-openkal-bundle.tar.gz.sha256
 
       - name: An older client's upgrade through the okb
         run: |
@@ -841,7 +841,7 @@ jobs:
 
       - name: Package, install, use
         run: |
-          export XLINGS_TARBALL="$(ls "$GITHUB_WORKSPACE"/build/xlings-*-bundle.tar.gz)"
+          export XLINGS_TARBALL="$(ls "$GITHUB_WORKSPACE"/build/xlings-*-openkal-bundle.tar.gz)"
           python3 tools/ci/tests.py run --no-host --out target/mtest/linux-arch-package --count 1 \
             -- --tag suite:aur
 

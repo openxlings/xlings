@@ -27,7 +27,7 @@ ASSETS=$(gh api "repos/openxlings/xlings/releases" --jq \
   ".[] | select(.tag_name==\"v$V\") | .assets[].name" 2>/dev/null | sort)
 N=$(printf '%s\n' "$ASSETS" | grep -c . )
 printf '%s\n' "$ASSETS" | sed 's/^/    /'
-EXPECTED="xlings-$V-bundle.tar.gz xlings-$V.okb"
+EXPECTED="xlings-$V-openkal-bundle.tar.gz xlings-$V.okb"
 for a in $EXPECTED; do
   for sidecar in "$a" "$a.sha256"; do
     if printf '%s\n' "$ASSETS" | grep -qx "$sidecar"; then :; else bad "missing release asset: $sidecar"; fi

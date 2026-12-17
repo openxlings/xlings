@@ -4,7 +4,7 @@
 # loads it with --argv0=xlings, answers --version, and a home made by the bundle passes
 # self doctor with the raw image.
 #
-#   okb-smoke.sh <xlings-<ver>.okb> <its .sha256> <xlings-<ver>-bundle.tar.gz>
+#   okb-smoke.sh <xlings-<ver>.okb> <its .sha256> <xlings-<ver>-openkal-bundle.tar.gz>
 set -euo pipefail
 
 fail() { echo "candidate-okb: $*" >&2; exit 1; }
