@@ -32,4 +32,9 @@ std::vector<Advisory> advisories();
 // version with an optional operator (`>=`, `<=`, `>`, `<`, `=`); versions compare part by part.
 bool in_range(std::string_view version, std::string_view range);
 
+// Whether the newer-xlings line is said now: always when `update` asked; otherwise when it was last
+// said (`said`: `<YYYY-MM-DD>`, or an older client's `<version>@<YYYY-MM-DD>`) seven days or more
+// before `today`, or never, or on a day that cannot be read.
+bool notice_due(std::string_view said, std::chrono::sys_days today, bool asked);
+
 }  // namespace xlings::update_notice

@@ -33,6 +33,19 @@ std::vector<Advisory> advisories() {
     return advised_();
 }
 
+bool notice_due(std::string_view said, std::chrono::sys_days today, bool asked) {
+    if (asked) return true;
+    if (const auto at = said.find('@'); at != std::string_view::npos) said = said.substr(at + 1);
+    if (said.size() != 10 || said[4] != '-' || said[7] != '-') return true;
+    int y = 0;
+    unsigned m = 0, d = 0;
+    std::from_chars(said.data(), said.data() + 4, y);
+    std::from_chars(said.data() + 5, said.data() + 7, m);
+    std::from_chars(said.data() + 8, said.data() + 10, d);
+    const std::chrono::year_month_day last{std::chrono::year(y), std::chrono::month(m), std::chrono::day(d)};
+    return !last.ok() || today - std::chrono::sys_days(last) >= std::chrono::days(7);
+}
+
 bool in_range(std::string_view version, std::string_view range) {
     bool any = false;
     std::size_t i = 0;

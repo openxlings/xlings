@@ -574,6 +574,11 @@ Ledger 条目（`tests/ledgers/requirements.txt`）：`UPGRADE-ALL-INSTANCES`、
 - 本地验证：`entry_resolve`、`home_format`、`update_notice` 单元测试；e2e `test_subos_session`（9/9）与
   `test_update_notice`（3/3）；本地 okb 与 Linux bundle 上的 `old-upgrade-smoke.sh`（2026.12.5.3 → 候选，
   第二个 SubOS 的工具与 `xlings` 都运行候选版本，备份存在，改动 default 后仍正常）；`tools/lint_*.sh` 全部通过。
+- CI 发现并修正的问题：
+  - 格式步骤是否需要，改为轮到它时才判断（前一步可能使后一步变为需要）；
+  - 登记为原生程序的门不是客户端，入口按没有登记的 home 继续解析（Windows 的 shim 身份测试）；
+  - 有选择、没有登记时，运行所选版本在仓库里的镜像，仍不换成别的版本（home 配置被重置的情形，性能测试的夹具）；
+  - AUR 包不剥离（`options=('!strip')`）：剥离后 ok 镜像的放置说明与段不再一致，镜像无法加载。
 - 与设计的差别：V90 的回退到旧原生版本由单元测试覆盖（`OwnSelectionWins` 与入口前进），不在 smoke 里重复：
   旧原生版本未登记在候选 home 中；V100 的中断注入、V97、V98、V107 不在本次范围；`self update` 不检查磁盘空间。
 

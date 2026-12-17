@@ -585,20 +585,7 @@ void show_update_notice_once_(bool agent, bool asked) {
     const auto newer = update_notice::pending();
     if (!newer) return;
     if (!asked) {
-        if (!Config::update_notice()) return;
-        // `<day>`, or an older client's `<version>@<day>`.
-        auto said = Config::update_notice_said();
-        if (const auto at = said.find('@'); at != std::string::npos) said = said.substr(at + 1);
-        int y = 0;
-        unsigned m = 0, d = 0;
-        if (said.size() == 10 && said[4] == '-' && said[7] == '-') {
-            std::from_chars(said.data(), said.data() + 4, y);
-            std::from_chars(said.data() + 5, said.data() + 7, m);
-            std::from_chars(said.data() + 8, said.data() + 10, d);
-        }
-        if (const std::chrono::year_month_day last{std::chrono::year(y), std::chrono::month(m), std::chrono::day(d)};
-            last.ok() && today - std::chrono::sys_days(last) < std::chrono::days(7))
-            return;
+        if (!Config::update_notice() || !update_notice::notice_due(Config::update_notice_said(), today, false)) return;
         Config::mark_update_notice_said(day);
         log::println("");
     }
