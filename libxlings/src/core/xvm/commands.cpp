@@ -788,6 +788,7 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
             if (auto moved = xself::advance_entry(p.homeDir, fs::path(expand_path(vd->path, p.homeDir.string())),
                                                   strip_namespace(resolved));
                 !moved)
+                // warn-ok: the switch succeeded; the entry stays at a release that loads this version
                 log::warn("{}; `xlings self doctor --fix` moves it forward", moved.error());
         } else if (vd && !vd->path.empty() && !xself::entry_supports_loader(xlings_bin)) {
             auto active_bin = fs::path(vd->path)

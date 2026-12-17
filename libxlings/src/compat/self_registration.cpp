@@ -2,6 +2,7 @@
 module xlings.compat.self_registration;
 
 import std;
+import luban.subos.home_view;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.roles;
@@ -20,7 +21,7 @@ nlohmann::json read_(const fs::path& path) {
 std::vector<std::string> instances_(const fs::path& home) {
     std::vector<std::string> out;
     std::error_code ec;
-    for (fs::directory_iterator it(home / "subos", ec), end; !ec && it != end; it.increment(ec)) {
+    for (fs::directory_iterator it(luban::subos::HomeView{home}.subos_root(), ec), end; !ec && it != end; it.increment(ec)) {
         const auto name = it->path().filename().string();
         if (name == "current" || name.starts_with('.') || !it->is_directory(ec) || it->is_symlink(ec)) continue;
         out.push_back(name);
@@ -77,7 +78,7 @@ bool stale(const fs::path& home) {
     if (!older_registrations_(home, read_(home / ".xlings.json")).empty()) return true;
     for (const auto& name : instances_(home)) {
         if (name == "default" || rootfs_(home, name)) continue;
-        if (!selection_(read_(home / "subos" / name / ".xlings.json")).empty()) return true;
+        if (!selection_(read_(luban::subos::HomeView{home}.instance(name) / ".xlings.json")).empty()) return true;
     }
     return false;
 }
@@ -104,14 +105,14 @@ std::expected<std::string, std::string> bring(const fs::path& home) {
         said.push_back(std::format("{} xlings registration(s) name their okb", keys.size()));
     }
     // The selection: the default SubOS's, else the active SubOS's, else the newest any SubOS names.
-    const auto defaultFile = home / "subos" / "default" / ".xlings.json";
+    const auto defaultFile = luban::subos::HomeView{home}.instance("default") / ".xlings.json";
     auto defaultDoc = read_(defaultFile);
     std::string chosen = selection_(defaultDoc);
     const auto active = cfg.is_object() ? cfg.value("activeSubos", std::string{}) : std::string{};
     std::vector<std::pair<std::string, std::string>> others;   // overlay SubOS, its selection
     for (const auto& name : instances_(home)) {
         if (name == "default" || rootfs_(home, name)) continue;
-        if (auto s = selection_(read_(home / "subos" / name / ".xlings.json")); !s.empty()) others.emplace_back(name, s);
+        if (auto s = selection_(read_(luban::subos::HomeView{home}.instance(name) / ".xlings.json")); !s.empty()) others.emplace_back(name, s);
     }
     if (chosen.empty() && !others.empty()) {
         for (const auto& [name, s] : others)
@@ -133,7 +134,7 @@ std::expected<std::string, std::string> bring(const fs::path& home) {
         said.push_back(std::format("the home selects xlings {}", chosen));
     }
     for (const auto& [name, s] : others) {
-        const auto file = home / "subos" / name / ".xlings.json";
+        const auto file = luban::subos::HomeView{home}.instance(name) / ".xlings.json";
         auto doc = read_(file);
         if (!doc.is_object() || !doc.contains("workspace") || !doc["workspace"].is_object()) continue;
         doc["workspace"].erase("xlings");
@@ -152,7 +153,7 @@ std::expected<std::string, std::string> bring(const fs::path& home) {
 
 std::vector<fs::path> writes(const fs::path& home) {
     std::vector<fs::path> out{home / ".xlings.json"};
-    for (const auto& name : instances_(home)) out.push_back(home / "subos" / name / ".xlings.json");
+    for (const auto& name : instances_(home)) out.push_back(luban::subos::HomeView{home}.instance(name) / ".xlings.json");
     return out;
 }
 

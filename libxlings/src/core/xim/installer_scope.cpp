@@ -810,6 +810,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             // The door stays in place and moves only forward, to a later release's (D150).
             if (auto moved = xself::advance_entry(Config::paths().homeDir, std::filesystem::path(resolved->path), effect.version);
                 !moved)
+                // warn-ok: the install succeeded; the entry stays at a release that loads this version
                 log::warn("{}; `xlings self doctor --fix` moves it forward", moved.error());
             continue;
         }

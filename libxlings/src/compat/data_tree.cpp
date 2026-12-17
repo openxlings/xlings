@@ -2,6 +2,7 @@
 module xlings.compat.data_tree;
 
 import std;
+import luban.subos.home_view;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.home_config;
@@ -10,14 +11,14 @@ namespace xlings::compat::data_tree::v0_4 {
 
 bool stale(const fs::path& home) {
     std::error_code ec;
-    if (fs::exists(home / "subos" / "default" / "bin", ec)) return false;
+    if (fs::exists(luban::subos::HomeView{home}.instance("default") / "bin", ec)) return false;
     for (const auto* name : {"bin", "lib", "xvm"})
         if (fs::exists(home / "data" / name, ec)) return true;
     return false;
 }
 
 std::expected<std::string, std::string> bring(const fs::path& home) {
-    const auto defaultDir = home / "subos" / "default";
+    const auto defaultDir = luban::subos::HomeView{home}.instance("default");
     std::error_code ec;
     fs::create_directories(defaultDir, ec);
     std::vector<std::string> moved;
@@ -43,7 +44,7 @@ std::expected<std::string, std::string> bring(const fs::path& home) {
         return true;
     });
     if (!committed) return std::unexpected(std::format("the home config: {}", committed.error()));
-    const auto current = home / "subos" / "current";
+    const auto current = luban::subos::HomeView{home}.instance("current");
     fs::remove(current, ec);
     luban::platform::create_directory_link(current, defaultDir);
     std::string line;

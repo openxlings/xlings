@@ -3,22 +3,25 @@ from pathlib import Path
 import re
 
 text = (Path(__file__).resolve().parents[3] / ".github/workflows/release.yml").read_text()
-jobs = ["candidate-linux-x86_64", "candidate-linux-aarch64",
-        "candidate-macos-arm64", "candidate-windows-x86_64",
-        "candidate-bundle", "candidate-okb", "candidate-old-upgrade"]
-for job in jobs:
+# The release's stages (design 2026-12-17 D160): the release job is gated by the candidate of every
+# system, each running the install script, the okb and an older client's upgrade on the assembled
+# assets.
+for job in ("version", "images", "doors", "assemble", "candidates", "release"):
     if not re.search(rf"^  {re.escape(job)}:", text, re.MULTILINE):
-        raise SystemExit(f"missing release gate job: {job}")
-match = re.search(r"^  create-release:\n    needs: \[([^]]+)\]", text, re.MULTILINE)
-if not match or any(job not in match.group(1) for job in jobs):
-    raise SystemExit("create-release is not gated by every native candidate")
-prefix = text[:text.index("  create-release:")]
-if "Generate source-bound sidecars" not in prefix:
-    raise SystemExit("sidecars are not generated before candidate validation")
-if "  package-bundle:" not in text or "bash tools/ci/bundle_package.sh" not in text:
-    raise SystemExit("the release bundle and raw ok package are not assembled before candidates")
-if "rm -rf artifacts/xlings-okb-images" not in text:
-    raise SystemExit("the intermediate ok-image artifact is not excluded from published sidecars")
+        raise SystemExit(f"missing release stage: {job}")
+match = re.search(r"^  release:\n    needs: \[([^]]+)\]", text, re.MULTILINE)
+if not match or "candidates" not in match.group(1):
+    raise SystemExit("the release is not gated by the candidates")
+candidates = text.split("  candidates:", 1)[1].split("\n  release:", 1)[0]
+for runner in ("ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "windows-2022"):
+    if runner not in candidates:
+        raise SystemExit(f"no candidate on {runner}")
+for smoke in ("bundle-smoke.sh", "bundle-smoke.ps1", "okb-smoke.sh", "old-upgrade-smoke.sh"):
+    if smoke not in candidates:
+        raise SystemExit(f"the candidates do not run {smoke}")
+assemble = text.split("  assemble:", 1)[1].split("\n  candidates:", 1)[0]
+if "bash tools/ci/bundle_package.sh" not in assemble or "gen_release_sidecars.sh" not in assemble:
+    raise SystemExit("the bundle, the raw okb and their sidecars are not assembled before the candidates")
 if "old-upgrade-recipe.lua" not in text:
     raise SystemExit("the old-client candidate does not use the in-tree recipe fixture")
 for smoke in ("tests/e2e/candidate-install/bundle-smoke.sh",

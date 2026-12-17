@@ -1,0 +1,103 @@
+# The build toolchain on any of the release's systems (design 2026-12-17 D160): the pinned bootstrap
+# xlings, its package cache, the bootstrap index, mcpp and its registry. A release job states the
+# bootstrap pair in its environment (BOOTSTRAP_XLINGS_VERSION, XIM_PKGINDEX_REF); Linux CI lanes use
+# linux-toolchain, which also prepares the sandbox capabilities.
+name: toolchain
+description: The pinned bootstrap xlings, mcpp and their caches, on Linux, macOS or Windows.
+inputs:
+  cache-prefix:
+    description: The mcpp cache's key prefix.
+    default: mcpp-v4-release-
+runs:
+  using: composite
+  steps:
+    - name: Bootstrap xlings (POSIX)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        XLINGS_NON_INTERACTIVE: '1'
+        XLINGS_VERSION: ${{ env.BOOTSTRAP_XLINGS_VERSION }}
+      run: |
+        # `curl | bash` reports bash's status, and bash fed an empty input exits 0: a reset download
+        # installs nothing and goes green. Downloaded to a file, retried, and the result asserted.
+        for attempt in 1 2 3; do
+          curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 20 \
+            https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
+            -o "$RUNNER_TEMP/xlings-quick-install.sh" && break
+          echo "bootstrap download failed (attempt $attempt/3); retrying"; sleep 10
+        done
+        test -s "$RUNNER_TEMP/xlings-quick-install.sh" || { echo "::error::could not download quick_install.sh"; exit 1; }
+        bash "$RUNNER_TEMP/xlings-quick-install.sh"
+        test -x "$HOME/.xlings/bin/xlings" || { echo "::error::bootstrap reported success but installed no xlings"; exit 1; }
+        echo "XLINGS_HOME=$HOME/.xlings" >> "$GITHUB_ENV"
+        echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
+        echo "$HOME/.xlings/bin" >> "$GITHUB_PATH"
+
+    - name: Bootstrap xlings (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        XLINGS_NON_INTERACTIVE: '1'
+        XLINGS_VERSION: ${{ env.BOOTSTRAP_XLINGS_VERSION }}
+      run: |
+        $script = "$env:RUNNER_TEMP\xlings-quick-install.ps1"
+        for ($i = 1; $i -le 3; $i++) {
+          try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop `
+                  -Uri https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 `
+                  -OutFile $script; break }
+          catch { Write-Host "bootstrap download failed (attempt $i/3); retrying"; Start-Sleep 10 }
+        }
+        if (-not (Test-Path $script) -or (Get-Item $script).Length -eq 0) { Write-Host "::error::could not download quick_install.ps1"; exit 1 }
+        & $script
+        if (-not (Test-Path "$env:USERPROFILE\.xlings\bin\xlings.exe")) { Write-Host "::error::bootstrap reported success but installed no xlings"; exit 1 }
+        "XLINGS_HOME=$env:USERPROFILE\.xlings" >> $env:GITHUB_ENV
+        "$env:USERPROFILE\.xlings\subos\current\bin" >> $env:GITHUB_PATH
+        "$env:USERPROFILE\.xlings\bin" >> $env:GITHUB_PATH
+
+    - name: Cache xlings package payloads
+      uses: actions/cache@v4
+      with:
+        path: ~/.xlings/data/xpkgs
+        key: xlings-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        restore-keys: |
+          xlings-deps-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Cache mcpp's packages
+      uses: actions/cache@v4
+      with:
+        # BMIs and a git dependency's checkout are made fresh: a restored one from another toolchain
+        # or another revision of base breaks the build.
+        path: |
+          ~/.mcpp
+          !~/.mcpp/bmi
+          !~/.mcpp/build-cache
+          !~/.mcpp/git
+          .mcpp
+          !.mcpp/bmi
+          !.mcpp/build-cache
+        key: ${{ inputs.cache-prefix }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        restore-keys: |
+          ${{ inputs.cache-prefix }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-
+
+    - name: The bootstrap index, mcpp and its registry
+      shell: bash
+      run: |
+        rm -rf ~/.mcpp/bmi ~/.mcpp/build-cache .mcpp/bmi .mcpp/build-cache ~/.mcpp/git
+        index="$HOME/.xlings/data/xim-pkgindex"
+        rm -rf "$index"
+        git clone --quiet https://github.com/openxlings/xim-pkgindex.git "$index"
+        git -C "$index" checkout --quiet "$XIM_PKGINDEX_REF"
+        test -d "$index/pkgs" || { echo "::error::the bootstrap index has no pkgs/"; exit 1; }
+        cd "$GITHUB_WORKSPACE"
+        xlings config --mirror GLOBAL
+        xlings install -y
+        pin="$(python3 -c 'import json;print(json.load(open(".xlings.json"))["workspace"]["mcpp"])' 2>/dev/null || true)"
+        [ -n "$pin" ] && xlings use mcpp "$pin" || true
+        mcpp self version
+        for registry in "$HOME/.mcpp/registry" "$GITHUB_WORKSPACE/.mcpp/registry"; do
+          [ -d "$registry" ] || continue
+          find "$registry" -mindepth 1 -maxdepth 1 ! -name data ! -name subos -exec rm -rf {} +
+          [ -d "$registry/data" ] && find "$registry/data" -mindepth 1 -maxdepth 1 ! -name xpkgs -exec rm -rf {} +
+        done
+        mcpp self config --mirror GLOBAL
+        mcpp index update || true

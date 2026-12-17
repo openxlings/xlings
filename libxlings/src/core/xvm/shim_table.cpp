@@ -3,6 +3,7 @@ module;
 module xlings.core.xvm.shim_table;
 
 import std;
+import luban.subos.home_view;
 
 import xlings.core.log;
 import xlings.core.xvm.types;
@@ -306,7 +307,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
     // The home's xlings selection serves a scope without its own (design 2026-12-17 D143, D145):
     // every scope gets an `xlings` record, and the home's selection is in its basis.
     Workspace effective = active;
-    if (const auto homeScope = ctx.home_dir / "subos" / "default";
+    if (const auto homeScope = luban::subos::HomeView{ctx.home_dir}.instance("default");
         !effective.contains("xlings") && subos_dir.lexically_normal() != homeScope.lexically_normal()) {
         if (auto selected = xlings::entry::resolve::home_selection(ctx.home_dir); !selected.empty()) {
             effective["xlings"] = std::move(selected);
