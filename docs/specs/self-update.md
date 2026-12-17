@@ -3,8 +3,7 @@
 > Status: in force since xlings 2026.12.18.1. Implemented in `libxlings/src/core/xself/update.cpp`
 > (the steps), `libxlings/src/core/xself/upgrade.cpp` (`__upgrade-finish`), `apps/entry/src/resolve.cpp`
 > (which version the entry runs), `libxlings/src/core/xself/init.cpp` (the entry's moving forward),
-> `libxlings/src/core/update_notice.cpp` and `src/cli_render.cpp` (notices). Design
-> `.agents/docs/2026-12-17-version-upgrade-design.md`.
+> `libxlings/src/core/update_notice.cpp` and `src/cli_render.cpp` (notices).
 
 How a client replaces itself with a newer version, which version an entry runs, and what a client
 says about newer versions. The upgrade of the home that follows a new version is
@@ -74,7 +73,7 @@ and is repaired by `xlings self doctor --fix`.
 Output, one line a step:
 
 ```text
-✓ index   updated 2026.12.17 -> 2026.12.18
+✓ index   updated xim 2026.12.17 -> 2026.12.18
 ✓ xlings  2026.12.17.1 -> 2026.12.18.1
 ✓ home    brought forward · backup kept
 ```

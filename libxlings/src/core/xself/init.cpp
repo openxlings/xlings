@@ -850,34 +850,7 @@ bool entry_supports_loader(const fs::path& entry) {
     return found;
 }
 
-std::string door_build_of(const fs::path& file) {
-    std::error_code ec;
-    if (file.empty() || !fs::is_regular_file(file, ec)) return {};
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return {};
-    constexpr std::string_view needle = "XLINGS_DOOR_BUILD=";
-    std::string carry;
-    std::vector<char> chunk(1u << 20);
-    while (in) {
-        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        const auto got = static_cast<std::size_t>(in.gcount());
-        if (got == 0) break;
-        std::string buf = carry;
-        buf.append(chunk.data(), got);
-        if (const auto at = buf.find(needle); at != std::string::npos) {
-            std::string version;
-            for (auto i = at + needle.size(); i < buf.size(); ++i) {
-                const char c = buf[i];
-                if ((c >= '0' && c <= '9') || c == '.') version += c;
-                else break;
-            }
-            return version;
-        }
-        const std::size_t keep = std::min<std::size_t>(needle.size() + 32, buf.size());
-        carry.assign(buf.end() - static_cast<std::ptrdiff_t>(keep), buf.end());
-    }
-    return {};
-}
+std::string door_build_of(const fs::path& file) { return xlings::entry::resolve::door_build_of(file); }
 
 fs::path payload_door(const fs::path& payload) {
     std::error_code ec;

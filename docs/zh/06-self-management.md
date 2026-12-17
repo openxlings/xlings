@@ -12,7 +12,7 @@ xlings self update
 ```
 
 ```text
-✓ index   updated 2026.12.17 -> 2026.12.18
+✓ index   updated xim 2026.12.17 -> 2026.12.18
 ✓ xlings  2026.12.17.1 -> 2026.12.18.1
 ✓ home    brought forward · backup kept
 ```
@@ -29,8 +29,10 @@ xlings 的版本属于 home：`self update`、`install xlings` 与 `use xlings` 
 xlings use xlings 2026.12.17.1
 ```
 
+`--check` 说出有没有更新的版本、本版本有没有公告，不安装任何东西：
+
 ```bash
-xlings self update --check   # 有没有更新的版本、本版本有没有公告；不安装任何东西
+xlings self update --check
 ```
 
 `xlings update` 会说出更新的 xlings；其他命令在本次同步索引时看到它，至多每周在末尾说一次
@@ -158,7 +160,7 @@ SubOS 的 home 是用户数据，从不被清理：只有用户发起并确认�
 xlings self config     # the home, the current SubOS, the mirror
 xlings self install    # install from a release tarball (what the installer runs)
 xlings self init       # create the home's directories
-xlings self migrate    # 立即把 home 带到本客户端的格式（--dry-run：只列出要做什么）
+xlings self migrate    # bring the home to this client's format now (--dry-run: what it would do)
 xlings self uninstall  # remove xlings, asking first
 ```
 

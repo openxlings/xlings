@@ -38,6 +38,35 @@ bool is_file(const fs::path& p) {
 
 }  // namespace
 
+std::string door_build_of(const fs::path& file) {
+    if (file.empty() || !is_file(file)) return {};
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return {};
+    // Assembled, so that this reader's own text is not a marker in the binary that carries it.
+    const std::string needle = std::string("XLINGS_DOOR_") + "BUILD=";
+    const auto version_at = [](std::string_view buf, std::size_t at) {
+        std::string version;
+        for (; at < buf.size() && ((buf[at] >= '0' && buf[at] <= '9') || buf[at] == '.'); ++at) version += buf[at];
+        return version;
+    };
+    std::string buf;
+    std::vector<char> chunk(1u << 20);
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        const auto got = static_cast<std::size_t>(in.gcount());
+        if (got == 0) break;
+        buf.append(chunk.data(), got);
+        // A marker whose version runs to the end of what was read waits for the next chunk.
+        std::size_t done = buf.size() > needle.size() + 32 ? buf.size() - (needle.size() + 32) : 0;
+        for (auto at = buf.find(needle); at != std::string::npos; at = buf.find(needle, at + 1)) {
+            if (at >= done && in) break;
+            if (auto v = version_at(buf, at + needle.size()); !v.empty() && v.front() != '.') return v;
+        }
+        buf.erase(0, std::min(done, buf.size()));
+    }
+    return {};
+}
+
 std::string selection_of(const fs::path& scope_dir, std::string_view target) {
     const auto doc = read_json(scope_dir / ".xlings.json");
     if (!doc.is_object()) return {};
@@ -96,9 +125,15 @@ Target from_registration(const fs::path& home, std::string_view selection, std::
     // An older client's registration of an okb payload (its door and xlings.okb at the root).
     if (auto image = compat::v2026_12::okb_of_native_registration(payload); !image.empty())
         return {.kind = Target::Kind::Image, .file = image, .source = std::string(source)};
-    for (const auto& program : {payload / program_file(), payload / "bin" / program_file()})
-        if (is_file(program))
-            return {.kind = Target::Kind::Native, .file = program, .source = std::string(source)};
+    for (const auto& program : {payload / program_file(), payload / "bin" / program_file()}) {
+        if (!is_file(program)) continue;
+        // A door registered as a program carries no client: the selection names nothing to run, and
+        // the images are searched as for a home without registrations.
+        if (!door_build_of(program).empty())
+            return {.kind = Target::Kind::None, .file = program, .source = std::string(source),
+                    .what = std::format("xlings {}: {} is a door, not a client", selection, program.string())};
+        return {.kind = Target::Kind::Native, .file = program, .source = std::string(source)};
+    }
     broken.what = std::format("xlings {}: no program in {}", selection, payload.string());
     return broken;
 }

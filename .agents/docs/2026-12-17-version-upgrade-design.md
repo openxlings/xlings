@@ -300,7 +300,7 @@ xlings 子进程 `install xlings@latest -y --use`：下载 .okb、校验 sidecar
 
 ```
 $ xlings self update
-✓ index   updated 2026.12.17 -> 2026.12.18
+✓ index   updated xim 2026.12.17 -> 2026.12.18
 ✓ xlings  2026.12.17.1 -> 2026.12.18.1
 ✓ home    brought forward · backup kept
 ```
@@ -308,7 +308,7 @@ $ xlings self update
 **已是最新**：
 
 ```
-✓ index   up to date
+✓ index   up to date: xim 2026.12.18
 ✓ xlings  2026.12.18.1 is the latest
 ✓ home    current
 ```

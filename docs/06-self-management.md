@@ -13,7 +13,7 @@ xlings self update
 ```
 
 ```text
-✓ index   updated 2026.12.17 -> 2026.12.18
+✓ index   updated xim 2026.12.17 -> 2026.12.18
 ✓ xlings  2026.12.17.1 -> 2026.12.18.1
 ✓ home    brought forward · backup kept
 ```
@@ -33,8 +33,10 @@ version is installed:
 xlings use xlings 2026.12.17.1
 ```
 
+`--check` says whether a newer version exists and the advisories of this one, and installs nothing:
+
 ```bash
-xlings self update --check   # a newer version, or an advisory for this one; installs nothing
+xlings self update --check
 ```
 
 `xlings update` says when a newer xlings exists; another command whose index sync saw it says so

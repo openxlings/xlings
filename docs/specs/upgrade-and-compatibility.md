@@ -2,7 +2,7 @@
 
 > Status: in force since xlings 2026.10.12.2; the upgrade engine (§2), the data classes (§1) and
 > the starting points (§6) since 2026.12.18.1. Implemented in
-> `libxlings/src/core/xself/upgrade.cpp` (the upgrade steps), `modules/home/src/format.cpp` (the
+> `libxlings/src/core/xself/upgrade.cpp` (the upgrade steps), `xlings.home.format` (the
 > engine), `libxlings/src/core/home_health.cpp` (the home config's health), `src/main.cpp` (the home
 > layout) and the specifications each surface below links to. How the client replaces itself is
 > [Self update](self-update.md).

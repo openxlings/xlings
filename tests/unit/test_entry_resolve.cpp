@@ -1,5 +1,6 @@
 import std;
 import mcpplibs.mtest;
+import mcpplibs.os;
 import luban.testkit;
 import xlings.entry.resolve;
 import xlings.core.xself.init;
@@ -10,6 +11,16 @@ namespace rs = xlings::entry::resolve;
 namespace fs = std::filesystem;
 
 namespace {
+
+constexpr std::string_view program_name() {
+    if constexpr (mcpplibs::os::is_windows) return "xlings.exe";
+    else return "xlings";
+}
+
+// A door's bytes: the marker naming its release (built here so that this file is no marker).
+std::string door_bytes(std::string_view build) {
+    return std::string("\x7f" "ELF...") + "XLINGS_DOOR_" + "BUILD=" + std::string(build) + std::string(1, '\0') + "...";
+}
 
 // A home whose registrations name `entries` (key -> registration JSON) and whose SubOS `default`
 // (and `dev`) select `defaultSel` (and `devSel`).
@@ -43,7 +54,7 @@ UTest EntryResolve__OwnSelectionWins{"EntryResolve.OwnSelectionWins", clause{"EN
     auto h = tk::Home::isolated("entry-resolve-own");
     const auto home = h.dir();
     tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.18.1/xlings.okb", "okb");
-    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.5.3/bin/xlings", "native");
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.5.3/bin" / program_name(), "native");
     write_home(home,
                R"("xim:2026.12.18.1":{"path":"${XLINGS_HOME}/data/xpkgs/xim-x-xlings/2026.12.18.1","format":"ok","file":"xlings.okb"},)"
                R"("xim:2026.12.5.3":{"path":"${XLINGS_HOME}/data/xpkgs/xim-x-xlings/2026.12.5.3/bin"})",
@@ -51,7 +62,20 @@ UTest EntryResolve__OwnSelectionWins{"EntryResolve.OwnSelectionWins", clause{"EN
     const auto t = rs::registered(home, home / "subos" / "dev", "x86_64");
     expect(eq(t.kind, rs::Target::Kind::Native));
     expect(eq(t.source, std::string("scope")));
-    expect(eq(t.file.filename().string(), std::string("xlings")));
+    expect(eq(t.file.filename().string(), std::string(program_name())));
+}};
+
+UTest EntryResolve__ARegisteredDoorIsNoClient{"EntryResolve.ARegisteredDoorIsNoClient", clause{"ENTRY-RESOLVE"}, [] {
+    auto h = tk::Home::isolated("entry-resolve-door");
+    const auto home = h.dir();
+    // A door copied in as a native program: running it would only resolve the selection again.
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/9.9.9/bin" / program_name(), door_bytes("2026.12.18.1"));
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.17.1/xlings.okb", "okb");
+    write_home(home, R"("xim:9.9.9":{"path":"${XLINGS_HOME}/data/xpkgs/xim-x-xlings/9.9.9/bin"})", "xim:9.9.9");
+    expect(eq(rs::registered(home, home / "subos" / "default", "x86_64").kind, rs::Target::Kind::None));
+    const auto t = rs::unregistered(home, "x86_64", {});
+    expect(eq(t.kind, rs::Target::Kind::Image));
+    expect(eq(t.file, home / "data/xpkgs/xim-x-xlings/2026.12.17.1/xlings.okb"));
 }};
 
 UTest EntryResolve__BrokenRegistrationIsNamedNotGuessed{"EntryResolve.BrokenRegistrationIsNamedNotGuessed", clause{"ENTRY-RESOLVE"}, [] {
@@ -102,9 +126,7 @@ UTest EntryResolve__TheEntryMovesOnlyForward{"EntryResolve.TheEntryMovesOnlyForw
     const auto entry = h.dir() / "bin" / "xlings";
     const auto newer = h.dir() / "newer";
     const auto older = h.dir() / "older";
-    const auto door = [](std::string_view build) {
-        return std::string("\x7f" "ELF...XLINGS_DOOR_BUILD=") + std::string(build) + std::string(1, '\0') + "...";
-    };
+    const auto door = door_bytes;
     tk::write_file(entry, door("2026.12.17.1"));
     tk::write_file(newer, door("2026.12.18.1"));
     tk::write_file(older, door("2026.12.5.3"));
@@ -113,4 +135,11 @@ UTest EntryResolve__TheEntryMovesOnlyForward{"EntryResolve.TheEntryMovesOnlyForw
     expect(!xlings::xself::door_moves_forward(entry, older));
     expect(!xlings::xself::door_moves_forward(entry, entry));
     expect(eq(xlings::xself::door_build_of(h.dir() / "missing"), std::string{}));
+    // The marker's name alone (a reader's text) is not a marker; the one that follows it is read.
+    const auto both = h.dir() / "both";
+    tk::write_file(both, std::string("XLINGS_DOOR_") + "BUILD=" + std::string(1, '\0') + door_bytes("2026.12.18.1"));
+    expect(eq(rs::door_build_of(both), std::string("2026.12.18.1")));
+    const auto client = h.dir() / "client";
+    tk::write_file(client, std::string("client XLINGS_DOOR_") + "BUILD=" + std::string(1, '\0'));
+    expect(eq(rs::door_build_of(client), std::string{}));
 }};
