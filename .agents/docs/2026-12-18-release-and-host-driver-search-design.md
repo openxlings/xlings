@@ -319,8 +319,8 @@ L1 ─ P1 ───────────────────────�
 | 任务 | 状态 |
 |---|---|
 | I1 | xim-pkgindex PR #2141：两个配方按声明的坐标与版本解析 patchelf，`system.run`，`revision = 1`；静态用例 `tests/test_patchelf_coordinate.py` |
-| L1、L2 | libxpkg PR #63（0.0.76）：`ExportsRuntime::host_libdirs`、`ExecutionContext::resolved_build_deps`（新字段在结构末尾，指定初始化的使用者不受影响）、`build_dep` 的解析顺序、规范 §4.1 与 §4.8；CI 的工具以 `-g` 安装（D176） |
-| L3 | PR #63 合入后：标签 `v0.0.76`、mcpp-index 条目 |
+| L1、L2 | libxpkg PR #63（合入 `2257aa8f`）：`ExportsRuntime::host_libdirs`、`ExecutionContext::resolved_build_deps`（新字段在结构末尾，指定初始化的使用者不受影响）、`build_dep` 的解析顺序、规范 §4.1 与 §4.8；CI 的工具以 `-g` 安装（D176） |
+| L3 | 标签与发布 `0.0.76`；CN 镜像 `mcpp-res/xpkg` 0.0.76（匿名下载的 sha256 与 GLOBAL 的归档一致）；mcpp-index PR #1066 |
 | X1 | PR #774 以 libxpkg 的提交固定，`docs/specs/xpkg.md` 与其规范一致；L3 之后改为版本 |
 | X2 | `libxlings/src/core/abi_cache.cpp`（`host_libs`、`host_cache`、`cache_of`），`abi::links` 的缓存链接；安装把 `host_libdirs` 写入解析记录 |
 | X3 | 安装（声明包或运行时载荷）、卸载之后重建；`self doctor` 的发现 `HostLibCache`（缺失或过期为错误，`--fix` 重建；系统层的运行时、运行时不满足声明包的要求为提示） |

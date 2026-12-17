@@ -100,7 +100,7 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 mcpplibs.mwrap.libarchive = "3.8.7.1"
 # The C library's macros (stdout, errno) as functions: a named module exports no macro.
 mcpplibs.mwrap.libc = "17.0.0.1"
-mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg.git", rev = "50bef39cb3cae3bbd3e2eb712a972e0e5c39d95b" }   # 0.0.76: recipe format, per-version deps, program formats, ELF writer, host spawn port, host_libdirs, build records
+mcpplibs.xpkg = "0.0.76"   # host_libdirs, build records for every hook
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).
