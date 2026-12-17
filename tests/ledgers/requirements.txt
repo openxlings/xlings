@@ -618,6 +618,10 @@ LOADER-CACHE-CURRENT
 # every hook has the build dependencies' records beside the runtime ones: build_dep(name) answers in
 # config() as in install(), and a build dependency never enters the closure (design 2026-12-18 D169)
 HOOK-BUILD-RECORDS
+# a hook's io.popen, os.iorun and os.execute run through the host's process layer and answer the same
+# on every system an image runs upon: a directory listed by io.popen (dir /b on Windows) is read back,
+# not nil (design 2026-12-18 D178, xlings#775)
+HOOK-PROCESS-LAYER
 # a recipe never runs sudo: it declares a step only an administrator may take (libxpkg
 # system.admin_step: the command and why); xlings asks once after the install where somebody can
 # answer and runs the steps through the host door (subos::door::elevate), recorded; where nobody

@@ -94,13 +94,14 @@ compat.ftxui = { version = "7.0.3", features = ["modules"] }
 compat.libarchive = "3.8.7"
 # xlings.toml, read and written by toml++ (design 2026-12-11 §5.3).
 marzer.tomlplusplus = "3.4.0"
-mcpplibs.capi.lua = "0.0.3"
+# Lua's C API under its upstream names, the one wrapper of the binary (libxpkg imports the same).
+mcpplibs.mwrap.lua = "5.4.7.1"
 mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 # libarchive as modules (D25).
 mcpplibs.mwrap.libarchive = "3.8.7.1"
 # The C library's macros (stdout, errno) as functions: a named module exports no macro.
 mcpplibs.mwrap.libc = "17.0.0.1"
-mcpplibs.xpkg = "0.0.76"   # host_libdirs, build records for every hook
+mcpplibs.xpkg = "0.0.77"   # io.popen through the process layer, host_libdirs, build records for every hook
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).

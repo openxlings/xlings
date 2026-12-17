@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.76.
+> Status: in force. This is the specification of libxpkg 0.0.77.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -599,12 +599,22 @@ never written. A host that lent no port gives names that raise, saying so.
 
 ### 6.6 Processes (libxpkg 0.0.75)
 
-`os.execute`, `os.iorun`, `system.exec` and `system.run` run through the host's
-process layer when the host lends one (`HostPorts.spawn`): a program built for
-an image runs on whichever system loads it, and the shell or process interface
-is that system's. The port starts the command, routes captured output into the
-result and hands the hook log's output to a callback as written. A host that
-lends none keeps this library's own layer for the system it was built for.
+`os.execute`, `os.iorun`, `io.popen` (libxpkg 0.0.77), `system.exec` and
+`system.run` run through the host's process layer when the host lends one
+(`HostPorts.spawn`): a program built for an image runs on whichever system
+loads it, and the shell or process interface is that system's. The port starts
+the command, routes captured output into the result and hands the hook log's
+output to a callback as written. A host that lends none keeps this library's
+own layer for the system it was built for.
+
+`io.popen(cmd)` of the compatibility layer is the same: the C library's `popen`
+starts `/bin/sh`, which the system an image runs upon need not have (Windows
+has `cmd`). The command runs to its end, its standard output is kept, its
+standard error goes to the hook log, and the handle reads what was kept with
+`read` (`"l"`, `"L"`, `"a"`, `"n"`, a count), `lines` and `close`; `close`
+answers as `os.execute` does (`true, "exit", 0`, or `nil, "exit", <code>`). The
+read mode only: `io.popen(cmd, "w")` answers `nil` and a message, and the
+handle is not a Lua file (`io.type` knows it as `"file"`).
 
 ## 7. Declarations
 

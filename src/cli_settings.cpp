@@ -10,7 +10,6 @@ import xlings.core.view.envs;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
-import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.home;

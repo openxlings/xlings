@@ -5,15 +5,12 @@ import ftxui;
 
 import nlohmann.json;
 import mcpplibs.cmdline;
-import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
 import xlings.interface;
 import xlings.core.subos;
 import xlings.core.xself;
 import xlings.cli.spec;
 import xlings.runtime;
-
-namespace lua = mcpplibs::capi::lua;
 
 namespace xlings::cli {
 

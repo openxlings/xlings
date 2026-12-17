@@ -10,7 +10,7 @@ import xlings.core.view.isolation;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
-import mcpplibs.capi.lua;
+import mcpplibs.mwrap.lua;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.home;
@@ -205,48 +205,50 @@ int run_completion_(int argc, char* argv[], int first) {
 xvm::Workspace parse_legacy_config_(const std::filesystem::path& configFile) {
     namespace fs = std::filesystem;
     xvm::Workspace workspace;
+    // The C API under its own names; its macros are the functions and constants of this namespace.
+    using namespace mcpplibs::mwrap::lua::macros;
 
     if (!fs::exists(configFile)) return workspace;
 
-    auto* L = lua::L_newstate();
+    auto* L = luaL_newstate();
     if (!L) return workspace;
-    lua::L_openlibs(L);
+    luaL_openlibs(L);
 
     // Provide a no-op is_host() so Lua files with conditionals don't error
-    lua::L_dostring(L, "function is_host() return false end");
+    luaL_dostring(L, "function is_host() return false end");
 
-    if (lua::L_dofile(L, configFile.string().c_str()) != lua::OK) {
-        log::warn("failed to parse legacy config: {}", lua::tostring(L, -1));
-        lua::close(L);
+    if (luaL_dofile(L, configFile.string().c_str()) != LUA_OK) {
+        log::warn("failed to parse legacy config: {}", lua_tostring(L, -1));
+        lua_close(L);
         return workspace;
     }
 
     // Read xim table: { pkg_name = "version", ... }
-    lua::getglobal(L, "xim");
-    if (lua::type(L, -1) == lua::TTABLE) {
-        lua::pushnil(L);
-        while (lua::next(L, -2)) {
-            if (lua::type(L, -2) == lua::TSTRING) {
-                std::string key = lua::tostring(L, -2);
+    lua_getglobal(L, "xim");
+    if (lua_type(L, -1) == LUA_TTABLE) {
+        lua_pushnil(L);
+        while (lua_next(L, -2)) {
+            if (lua_type(L, -2) == LUA_TSTRING) {
+                std::string key = lua_tostring(L, -2);
                 // Skip non-package entries
                 if (key != "xppcmds") {
                     std::string version;
-                    if (lua::type(L, -1) == lua::TSTRING) {
-                        version = lua::tostring(L, -1);
+                    if (lua_type(L, -1) == LUA_TSTRING) {
+                        version = lua_tostring(L, -1);
                     }
                     workspace[key] = version;
                 }
             }
-            lua::pop(L, 1); // pop value, keep key for next iteration
+            lua_pop(L, 1); // pop value, keep key for next iteration
         }
     }
-    lua::pop(L, 1); // pop xim
+    lua_pop(L, 1); // pop xim
 
     // Fallback: older format uses xlings_deps = "cpp, vscode, mdbook"
     if (workspace.empty()) {
-        lua::getglobal(L, "xlings_deps");
-        if (lua::type(L, -1) == lua::TSTRING) {
-            std::string deps = lua::tostring(L, -1);
+        lua_getglobal(L, "xlings_deps");
+        if (lua_type(L, -1) == LUA_TSTRING) {
+            std::string deps = lua_tostring(L, -1);
             std::istringstream ss(deps);
             std::string token;
             while (std::getline(ss, token, ',')) {
@@ -257,10 +259,10 @@ xvm::Workspace parse_legacy_config_(const std::filesystem::path& configFile) {
                 }
             }
         }
-        lua::pop(L, 1);
+        lua_pop(L, 1);
     }
 
-    lua::close(L);
+    lua_close(L);
     return workspace;
 }
 
