@@ -534,10 +534,16 @@ int exec_loader(const std::string& self, const fs::path& home, const std::string
 // contentless door in place across native/ok switches.
 const char* volatile kLoaderProtocolMarker = "XLINGS_DOOR_LOADER_V1";
 
+// The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
+// running it, and replaces the home's entry only with a door of a later release. Bumped with
+// mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.17.1";
+
 // The okrun role for an ok record: the program's start arguments carry the home, and the
 // environment is this process's (apply_env ran before the start).
 int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
     (void)kLoaderProtocolMarker;
+    (void)kDoorBuild;
     const auto self = luban::platform::get_executable_path().string();
     std::vector<const char*> storage;
     storage.push_back(argv0);

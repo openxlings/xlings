@@ -101,7 +101,21 @@ export bool entry_supports_loader(const std::filesystem::path& entry);
 export std::expected<void, std::string> probe_ok_image(
     const std::filesystem::path& home,
     const std::filesystem::path& image,
-    std::string_view expected_version = {});
+    std::string_view expected_version = {},
+    const std::filesystem::path& through = {});
+
+// The release a door was built for (its `XLINGS_DOOR_BUILD` marker), read from the file without
+// running it: empty for a door before the marker or a file that is no door.
+export std::string door_build_of(const std::filesystem::path& file);
+
+// The door an ok payload of xlings carries for this system: `<payload>/bin/xlings[.exe]`, taken out of
+// the payload's okb (`libexec/xlings/<os>-<arch>/xlings-door[.exe]`) the first time. Empty when the
+// payload has none.
+export std::filesystem::path payload_door(const std::filesystem::path& payload);
+
+// Whether `door` is of a later release than the home's entry `entry` (design 2026-12-17 D150): the
+// entry moves only forward, so a switch to an older version keeps the newer door, which loads it.
+export bool door_moves_forward(const std::filesystem::path& entry, const std::filesystem::path& door);
 // When a tool shim reaches the full image through a stale or absent record, rewrite the records
 // before dispatch (design 2026-12-14 E7): the next call takes the native entry's direct path.
 export void refresh_shim_record_if_stale(const std::string& program_name, const std::filesystem::path& invoked);
@@ -165,6 +179,11 @@ export struct ShimSyncSummary {
 
 export ShimSyncSummary sync_shim_tables();
 
+// The routes of every overlay instance of the home: each one's shim table and records, as a
+// command acting on it would leave them (design 2026-12-17 D145). An instance a presenter or a root
+// owns is left to its own flow. The instances that could not be rebuilt, each with why.
+export std::vector<std::pair<std::string, std::string>> rebuild_routes_all();
+
 // ─── Shims that run an older build than the entry (#615) ────────────
 //
 // Replacing the entry binary changes its FILE OBJECT on Windows (a running
@@ -220,6 +239,15 @@ export struct PackageEntryActivation {
     std::string provider;
     fs::path source_home;
 };
+
+// Move the home's entry forward to the door of the ok payload `payload` (xlings `version`) when that
+// door is of a later release (design 2026-12-17 D150), through the entry's one writer. True when it
+// was replaced; an error says why it could not be.
+export std::expected<bool, std::string> advance_entry(const fs::path& home, const fs::path& payload,
+                                                      std::string_view version);
+
+// The same, to the door of the version the home selects (`self doctor --fix`).
+export std::expected<bool, std::string> advance_entry_to_selection(const fs::path& home);
 
 export bool replace_entry_binary(const fs::path& payloadBinary,
                                  const fs::path& entry,

@@ -13,6 +13,8 @@ import xlings.core.xself.theme_resources;
 import luban.journal;
 import luban.platform;
 import xlings.compat.companions;
+import xlings.compat.self_registration;
+import xlings.compat.data_tree;
 import xlings.home.format;
 import xlings.core.home;
 import xlings.core.home_identity;
@@ -78,7 +80,12 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
 }  // namespace
 
 std::span<const home::format::Step> format_steps() {
-    static const std::array<home::format::Step, 5> value{{
+    static const std::array<home::format::Step, 7> value{{
+        // The layout before SubOSes (up to 0.4.7): first, before the layout makes subos/default/bin.
+        {"data-tree",
+         [](const fs::path& h) { return compat::data_tree::v0_4::stale(h); },
+         [](const fs::path& h) { return compat::data_tree::v0_4::bring(h); },
+         [](const fs::path& h) { return compat::data_tree::v0_4::writes(h); }},
         // The directories and the marker every home of this layout has
         // (ensure_home_layout, idempotent): a home an older client made lacks
         // the newer ones.
@@ -139,6 +146,12 @@ std::span<const home::format::Step> format_steps() {
                                      dir.filename().string(), served, was);
              }
              return said;
+         },
+         [](const fs::path& h) {
+             std::vector<fs::path> out;
+             for (const auto& [dir, served] : runtime_declarations_to_bring_(h))
+                 out.push_back(luban::subos::manifest::config_path(dir));
+             return out;
          }},
         // A registration names its payload by identity (design 2026-12-11 §5.5): the home's
         // records written by a path in its store are brought forward once; a project's are at
@@ -162,7 +175,15 @@ std::span<const home::format::Step> format_steps() {
                  return std::unexpected(path.string() + ": " + e.what());
              }
              return std::string("the home's registrations name their payload by identity");
-         }},
+         },
+         [](const fs::path& h) { return std::vector<fs::path>{h / ".xlings.json"}; }},
+        // The xlings an older client registered through the okb entry: its payload root as a native
+        // bindir, its selection in whichever SubOS was active. Brought to the ok form and the home's
+        // selection once (design 2026-12-17 D147; libxlings/src/compat).
+        {"self-registration",
+         [](const fs::path& h) { return compat::self_registration::v2026_12::stale(h); },
+         [](const fs::path& h) { return compat::self_registration::v2026_12::bring(h); },
+         [](const fs::path& h) { return compat::self_registration::v2026_12::writes(h); }},
     }};
     return value;
 }
@@ -200,6 +221,7 @@ std::optional<Outcome> on_first_command() {
             return out;
         }
 
+        fs::path backup;
         luban::journal::Timed timed(std::format("upgrade {} -> {}", last, now),
                              std::format("checking this home after the upgrade to {}", now));
         const auto pend = [&](std::string what, std::string command, std::string group = {}) {
@@ -223,18 +245,12 @@ std::optional<Outcome> on_first_command() {
         if (problems.empty()) {
             auto lock = xvm::acquire_state_lock(home, std::chrono::seconds(2));
             if (!lock) return std::nullopt;
-            const auto format = xlings::home::format::run(home, format_steps());
+            const auto format = xlings::home::format::run(home, format_steps(), {.from = last, .to = now});
             for (const auto& [step, why] : format.failed)
                 pend(std::format("bringing the home to layout {} ({}) failed: {}", xlings::home::format::kLayout, step, why),
                      "xlings self doctor --fix");
-            try {
-                Config::reload_state();
-                if (const auto synced = sync_shim_tables(); !synced.root_error.empty())
-                    pend(synced.root_error, "xlings self doctor --fix");
-            } catch (const std::exception& e) {
-                pend(std::format("rebuilding the command routes failed: {}", e.what()),
-                     "xlings self doctor --fix");
-            }
+            backup = format.backup;
+            Config::reload_state();
         }
 
         // 3. What it cannot do by itself: the doctor's errors, each with its
@@ -255,8 +271,21 @@ std::optional<Outcome> on_first_command() {
         nlohmann::json entry{{"from", last}, {"to", now}, {"at", now_utc()}, {"pending", pending}};
         entry["layout"] = xlings::home::format::kLayout;
         if (firstRecord) entry["first_record"] = true;
+        if (!backup.empty()) entry["backup"] = backup.string();
         (void)Config::record_upgrade(entry);
-        (void)sync_shim_tables();
+        // Every instance's routes, after the record: the home config is in each record's basis, so
+        // a record written before this write would be stale at once (design 2026-12-17 D145, A18).
+        if (problems.empty()) {
+            try {
+                for (const auto& [name, why] : rebuild_routes_all()) {
+                    auto what = std::format("the command routes of subos '{}' were not rebuilt: {}", name, why);
+                    entry["pending"].push_back({{"what", what}, {"command", "xlings self doctor --fix"}, {"group", ""}});
+                    pend(std::move(what), "xlings self doctor --fix");
+                }
+            } catch (const std::exception& e) {
+                pend(std::format("rebuilding the command routes failed: {}", e.what()), "xlings self doctor --fix");
+            }
+        }
         try {
             fs::create_directories(home / "logs");
             std::ofstream(home / "logs" / "upgrade.ndjson", std::ios::app) << entry.dump() << '\n';

@@ -1,0 +1,56 @@
+// COMPAT(0.4 -> drop in 2027.6): see data_tree.cppm.
+module xlings.compat.data_tree;
+
+import std;
+import nlohmann.json;
+import luban.platform;
+import xlings.core.home_config;
+
+namespace xlings::compat::data_tree::v0_4 {
+
+bool stale(const fs::path& home) {
+    std::error_code ec;
+    if (fs::exists(home / "subos" / "default" / "bin", ec)) return false;
+    for (const auto* name : {"bin", "lib", "xvm"})
+        if (fs::exists(home / "data" / name, ec)) return true;
+    return false;
+}
+
+std::expected<std::string, std::string> bring(const fs::path& home) {
+    const auto defaultDir = home / "subos" / "default";
+    std::error_code ec;
+    fs::create_directories(defaultDir, ec);
+    std::vector<std::string> moved;
+    for (const auto* name : {"bin", "lib", "xvm"}) {
+        const auto src = home / "data" / name;
+        if (!fs::exists(src, ec)) continue;
+        const auto dst = defaultDir / name;
+        fs::rename(src, dst, ec);
+        if (ec) {
+            ec.clear();
+            fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            if (ec) return std::unexpected(std::format("data/{}: {}", name, ec.message()));
+            fs::remove_all(src, ec);
+        }
+        moved.push_back(std::format("data/{}", name));
+    }
+    fs::create_directories(defaultDir / "usr", ec);
+    fs::create_directories(defaultDir / "generations", ec);
+    auto committed = update_home_config(home, [](nlohmann::json& json) {
+        json["activeSubos"] = "default";
+        if (!json.contains("subos") || !json["subos"].is_object()) json["subos"] = nlohmann::json::object();
+        json["subos"]["default"] = {{"dir", ""}};
+        return true;
+    });
+    if (!committed) return std::unexpected(std::format("the home config: {}", committed.error()));
+    const auto current = home / "subos" / "current";
+    fs::remove(current, ec);
+    luban::platform::create_directory_link(current, defaultDir);
+    std::string line;
+    for (const auto& m : moved) line += (line.empty() ? "" : ", ") + m;
+    return std::format("{} moved to subos/default", line.empty() ? std::string("nothing") : line);
+}
+
+std::vector<fs::path> writes(const fs::path& home) { return {home / ".xlings.json"}; }
+
+}  // namespace xlings::compat::data_tree::v0_4

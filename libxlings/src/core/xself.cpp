@@ -136,8 +136,12 @@ int run(int argc, char* argv[], EventStream& stream) {
         return cmd_clean(dryRun);
     }
     if (action == "migrate") {
-        if (auto rc = reject_surplus(action); rc != 0) return rc;
-        return cmd_migrate();
+        bool dryRun = false;
+        for (const auto& arg : args) {
+            if (arg == "--dry-run") dryRun = true;
+            else return reject("migrate", arg);
+        }
+        return cmd_migrate(dryRun);
     }
     if (action == "log") return cmd_log(args);
     if (action == "doctor") {

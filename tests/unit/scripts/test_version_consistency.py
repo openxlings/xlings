@@ -50,6 +50,17 @@ def test_the_library_manifest_tracks_the_released_version():
     )
 
 
+def test_the_door_carries_the_released_version():
+    """The door names the release it was built for; the entry moves only forward by it (design D150)."""
+    text = (ROOT / "apps/door/src/main.cpp").read_text(encoding="utf-8")
+    match = re.search(r'"XLINGS_DOOR_BUILD=([^"]+)"', text)
+    assert match, "no XLINGS_DOOR_BUILD marker in apps/door/src/main.cpp"
+    assert match.group(1) == _config_version(), (
+        f"apps/door/src/main.cpp says XLINGS_DOOR_BUILD={match.group(1)} but config.cppm says {_config_version()}. "
+        f"Bump mcpp.toml, libxlings/mcpp.toml, config.cppm and the door's marker together."
+    )
+
+
 def test_version_has_four_components_starting_at_one():
     """YYYY.M.D.N, N starting at 1 -- .0 is reserved for milestone releases."""
     version = _config_version()

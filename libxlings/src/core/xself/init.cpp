@@ -34,6 +34,10 @@ import xlings.core.entry_binary;
 import xlings.core.home_identity;
 import xlings.core.home;
 import xlings.core.subos.root;
+import xlings.core.utils;
+import xlings.core.version_order;
+import xlings.core.xim.extract;
+import xlings.entry.resolve;
 import luban.subos.home_view;
 
 namespace xlings::xself {
@@ -846,12 +850,83 @@ bool entry_supports_loader(const fs::path& entry) {
     return found;
 }
 
+std::string door_build_of(const fs::path& file) {
+    std::error_code ec;
+    if (file.empty() || !fs::is_regular_file(file, ec)) return {};
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return {};
+    constexpr std::string_view needle = "XLINGS_DOOR_BUILD=";
+    std::string carry;
+    std::vector<char> chunk(1u << 20);
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        const auto got = static_cast<std::size_t>(in.gcount());
+        if (got == 0) break;
+        std::string buf = carry;
+        buf.append(chunk.data(), got);
+        if (const auto at = buf.find(needle); at != std::string::npos) {
+            std::string version;
+            for (auto i = at + needle.size(); i < buf.size(); ++i) {
+                const char c = buf[i];
+                if ((c >= '0' && c <= '9') || c == '.') version += c;
+                else break;
+            }
+            return version;
+        }
+        const std::size_t keep = std::min<std::size_t>(needle.size() + 32, buf.size());
+        carry.assign(buf.end() - static_cast<std::ptrdiff_t>(keep), buf.end());
+    }
+    return {};
+}
+
+fs::path payload_door(const fs::path& payload) {
+    std::error_code ec;
+    const auto exe = std::string("xlings") + std::string(luban::platform::exe_suffix());
+    const auto placed = payload / "bin" / exe;
+    if (fs::is_regular_file(placed, ec)) return placed;
+    const auto okb = payload / "xlings.okb";
+    if (!fs::is_regular_file(okb, ec)) return {};
+    std::string os = luban::platform::on_windows() ? "windows" : luban::platform::on_macos() ? "macos" : "linux";
+    const auto member = fs::path("libexec") / "xlings" / std::format("{}-{}", os, host_arch_())
+                        / (std::string("xlings-door") + std::string(luban::platform::exe_suffix()));
+    const auto unpack = payload / ".door-unpack";
+    fs::remove_all(unpack, ec);
+    if (auto done = xim::extract_archive(okb, unpack); !done) {
+        log::debug("[entry] {}: {}", okb.string(), done.error());
+        fs::remove_all(unpack, ec);
+        return {};
+    }
+    fs::path found;
+    if (fs::is_regular_file(unpack / member, ec)) {
+        fs::create_directories(placed.parent_path(), ec);
+        const auto staged = fs::path(placed.string() + ".tmp");
+        fs::copy_file(unpack / member, staged, fs::copy_options::overwrite_existing, ec);
+        if (!ec) {
+            fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                                        | fs::perms::others_read | fs::perms::others_exec, ec);
+            fs::rename(staged, placed, ec);
+            if (!ec) found = placed;
+        }
+        if (found.empty()) fs::remove(staged, ec);
+    }
+    fs::remove_all(unpack, ec);
+    return found;
+}
+
+bool door_moves_forward(const fs::path& entry, const fs::path& door) {
+    const auto next = door_build_of(door);
+    if (next.empty()) return false;
+    const auto current = door_build_of(entry);
+    return current.empty() || version_order::compare(next, current) == std::strong_ordering::greater;
+}
+
 std::expected<void, std::string> probe_ok_image(const fs::path& home,
                                                 const fs::path& image,
-                                                std::string_view expected_version) {
+                                                std::string_view expected_version,
+                                                const fs::path& through) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const auto entry = xlings_binary_in_home(home);
+    const auto entry = through.empty() ? xlings_binary_in_home(home) : through;
     if (entry.empty() || !fs::is_regular_file(entry, ec))
         return {};  // no entry yet: nothing to probe through
     // An entry from before the door's loader role cannot load an okb itself; those homes run the
@@ -1158,6 +1233,30 @@ void refresh_shim_record_if_stale(const std::string& program_name, const fs::pat
         needs = desired.contains(xvm::shim_filename(program_name));
     }
     if (needs) (void)sync_shim_tables();
+}
+
+std::vector<std::pair<std::string, std::string>> rebuild_routes_all() {
+    std::vector<std::pair<std::string, std::string>> failed;
+    const auto home = Config::paths().homeDir;
+    const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
+    for (const auto& name : Config::list_subos_names()) {
+        if (auto kind = subos_root::read_kind(home, name); kind && *kind == luban::subos::roles::Kind::Rootfs) continue;
+        if (auto presenter = view::present::presenter_of(home, name); !presenter || *presenter != view::present::kOverlay)
+            continue;
+        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        const auto prevOverride = Config::set_active_subos_override(name);
+        try {
+            Config::reload_state();
+            if (const auto synced = sync_shim_tables(); !synced.root_error.empty())
+                failed.emplace_back(name, synced.root_error);
+        } catch (const std::exception& e) {
+            failed.emplace_back(name, e.what());
+        }
+        (void)Config::set_active_subos_override(prevOverride);
+    }
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+    Config::reload_state();
+    return failed;
 }
 
 ShimSyncSummary sync_shim_tables() {
@@ -1507,6 +1606,31 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
     return summary;
 }
 
+
+std::expected<bool, std::string> advance_entry(const fs::path& home, const fs::path& payload,
+                                               std::string_view version) {
+    const auto entry = xlings_binary_in_home(home);
+    std::error_code ec;
+    if (entry.empty() || !fs::exists(entry, ec) || !entry_supports_loader(entry)) return false;
+    const auto door = payload_door(payload);
+    if (door.empty() || !door_moves_forward(entry, door)) return false;
+    if (!replace_entry_binary(door, entry, std::format("xlings@{}", version), version, {"xim:xlings", {}}))
+        return std::unexpected(std::format("the entry {} stays at {}", Config::display_path(entry),
+                                           door_build_of(entry).empty() ? std::string("its release") : door_build_of(entry)));
+    return true;
+}
+
+std::expected<bool, std::string> advance_entry_to_selection(const fs::path& home) {
+    const auto selected = xlings::entry::resolve::home_selection(home);
+    if (selected.empty()) return false;
+    const auto target = xlings::entry::resolve::from_registration(home, selected, host_arch_(), "home");
+    if (target.kind != xlings::entry::resolve::Target::Kind::Image) return false;
+    // The payload root: `<payload>/xlings.okb`, or `<payload>/lib/<arch>/xlings.oke`.
+    auto payload = target.file.parent_path();
+    if (target.file.filename() == "xlings.oke") payload = payload.parent_path().parent_path();
+    const auto version = selected.substr(selected.find(':') == std::string::npos ? 0 : selected.find(':') + 1);
+    return advance_entry(home, payload, version);
+}
 
 bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
                           std::string_view coordinate,

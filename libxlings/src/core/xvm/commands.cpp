@@ -671,7 +671,12 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
                 rel.replace(at, 7, arch);
             const auto payload = fs::path(expand_path(vd->path, p.homeDir.string()));
             const auto image = payload / rel;
-            if (auto probed = xself::probe_ok_image(p.homeDir, image, strip_namespace(activeXlings->second)); !probed) {
+            // The door the switch moves the entry to, when it is of a later release (D150), is the one
+            // that must load the image.
+            const auto door = xself::payload_door(payload);
+            const auto through = !door.empty() && xself::door_moves_forward(xself::xlings_binary_in_home(p.homeDir), door)
+                                     ? door : fs::path{};
+            if (auto probed = xself::probe_ok_image(p.homeDir, image, strip_namespace(activeXlings->second), through); !probed) {
                 log::error("{}", probed.error());
                 return 1;
             }
@@ -778,7 +783,13 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         // A new architecture entry (the contentless door) stays in place and dispatches the
         // active version by shim record, so native/ok switches keep it; an older entry is still
         // replaced by the active payload as before.
-        if (vd && !vd->path.empty() && !xself::entry_supports_loader(xlings_bin)) {
+        if (vd && vd->format == "ok" && !vd->path.empty() && xself::entry_supports_loader(xlings_bin)) {
+            // The door stays in place and moves only forward, to a later release's (D150).
+            if (auto moved = xself::advance_entry(p.homeDir, fs::path(expand_path(vd->path, p.homeDir.string())),
+                                                  strip_namespace(resolved));
+                !moved)
+                log::warn("{}; `xlings self doctor --fix` moves it forward", moved.error());
+        } else if (vd && !vd->path.empty() && !xself::entry_supports_loader(xlings_bin)) {
             auto active_bin = fs::path(vd->path)
                             / ("xlings" + std::string(shim_ext));
             if (fs::exists(active_bin)) {

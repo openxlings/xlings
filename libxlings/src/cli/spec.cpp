@@ -221,7 +221,7 @@ const CommandSpec& root() {
                 {"update", "Update xlings", {}, {}, {{"--user", "Install into this home even when xlings is a system package's"}}, {}},
                 {"config", "Show configuration", {}, {}, {}, {}},
                 {"clean", "Clean cache", {}, {}, {{"--dry-run", "Preview"}}, {}},
-                {"migrate", "Migrate old layout", {}, {}, {}, {}},
+                {"migrate", "Bring this home to this client's format now", {}, {}, {{"--dry-run", "Name the steps due and the files they would rewrite"}}, {}},
                 {"log", "What an operation did: the latest ones, or one by its trace", {}, {{"trace", "An operation's trace (a prefix is enough)", false}},
                     {{"--bundle [FILE]", "The operation and its side files in one file, the home's paths and the user's name taken out"},
                      {"--json", "The journal's lines as they are"},

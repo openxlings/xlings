@@ -135,7 +135,8 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
 ## Versions and releases
 
 - Releases are `YYYY.M.D.N`; **N starts at 1**, `.0` is reserved for a deliberate
-  formal release. Bump `mcpp.toml`, `libxlings/mcpp.toml` and `libxlings/src/core/config.cppm` together.
+  formal release. Bump `mcpp.toml`, `libxlings/mcpp.toml`, `libxlings/src/core/config.cppm` and the door's
+  `XLINGS_DOOR_BUILD` marker (`apps/door/src/main.cpp`) together.
 - After `release.yml` is green: push the assets to the CN mirror from a CN machine
   (`tools/mirror-latest.sh xlings`; verify with GET), then write the release into an xim-pkgindex
   checkout with `tools/bump_index.py <version> <index>` (xlings, every platform block and `latest`)
