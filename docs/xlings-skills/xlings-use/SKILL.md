@@ -23,6 +23,8 @@ xlings use node 22.11.0 -g     # in the shell's SubOS (`--global`), not the proj
 ## Reads, writes, network
 
 - Writes the scope's active version and shims. No network.
+- `xlings use xlings <version>` selects the home's xlings (every SubOS and project; a root system with
+  its own keeps it); a later version's door becomes the entry, an earlier one leaves the entry as it is.
 - A program the new release does not have keeps its old version, and the
   output names it; `--strict` refuses such a switch.
 

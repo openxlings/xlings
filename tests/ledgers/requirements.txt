@@ -885,6 +885,12 @@ UPDATE-NOTICE-CADENCE
 # an advisory of the pointer whose range holds this client is said once a day, whatever the setting, until
 # the client is past it (design 2026-12-17 D152)
 CLIENT-ADVISORY
+# `self update` is refused inside a SubOS session; its steps defer the home's upgrade to the version it
+# switched to, which runs it once in `__upgrade-finish` (design 2026-12-17 D149)
+SELF-UPDATE-PHASES
+# `self migrate` runs the home's upgrade now; `--dry-run` names the steps due and the files they would
+# rewrite and changes nothing (design 2026-12-17 D155)
+SELF-MIGRATE
 # a command's scope -- the subos directory and its state (workspace, installed, configured,
 # versions) -- is one answer: a removal run inside a project for a package only a home subos has
 # acts on that subos, rebuilds its shim table from its own workspace (other programs' shims stay),

@@ -1,0 +1,103 @@
+# Self update
+
+> Status: in force since xlings 2026.12.18.1. Implemented in `libxlings/src/core/xself/update.cpp`
+> (the steps), `libxlings/src/core/xself/upgrade.cpp` (`__upgrade-finish`), `apps/entry/src/resolve.cpp`
+> (which version the entry runs), `libxlings/src/core/xself/init.cpp` (the entry's moving forward),
+> `libxlings/src/core/update_notice.cpp` and `src/cli_render.cpp` (notices). Design
+> `.agents/docs/2026-12-17-version-upgrade-design.md`.
+
+How a client replaces itself with a newer version, which version an entry runs, and what a client
+says about newer versions. The upgrade of the home that follows a new version is
+[Upgrade and compatibility](upgrade-and-compatibility.md) §2.
+
+## 1. The selection of xlings
+
+The version of xlings a home runs is one selection, the home's: the `xlings` entry of the default
+SubOS's workspace, where every released client reads and writes it.
+
+- `xlings install xlings`, `xlings use xlings`, `xlings remove xlings` and `xlings self update` act
+  on the home's selection, whichever SubOS or project is active, and declare nothing
+  (`xlings.toml` never names xlings). A command naming xlings beside other packages is a usage
+  error.
+- A root system whose generation carries its own xlings has a selection of its own; there these
+  commands act on the system.
+- Every scope's shim records carry an `xlings` record that follows the home's selection; the
+  home's selection is in the record's basis.
+
+## 2. Which version the entry runs
+
+The entry (`<home>/bin/xlings`, the contentless door) resolves, in order:
+
+1. the scope's `xlings` shim record, when fresh;
+2. the home's (the default SubOS's) `xlings` shim record, when fresh and the scope selects none;
+3. the scope's selection, then the home's, through the registration: `format = "ok"` runs its
+   `file`; a native registration runs its program;
+4. a selection whose registration or payload cannot be used: the entry names it and its repair
+   (`xlings self doctor --fix`, or the install script) and exits 127; it never runs another
+   version;
+5. a home without any registration (a cold home, a release root, a system package): the newest
+   image in the store by version order (`lib/<arch>/xlings.oke`, then `xlings.okb`), then the
+   images beside the entry.
+
+An older client's registration of an okb payload (its payload root registered as a native
+`bindir`, with `xlings.okb` there) is read as that okb until the home step `self-registration`
+brings it to the ok form (`apps/entry/src/compat`, drop in 2027.6).
+
+## 3. The entry moves only forward
+
+A door names the release it was built for in the marker `XLINGS_DOOR_BUILD=<version>`, read from
+the file without running it. When a switch makes an ok version of xlings active, the door of that
+version (taken out of its okb, `libexec/xlings/<os>-<arch>/xlings-door[.exe]`, once, to
+`<payload>/bin/xlings[.exe]`) replaces the home's entry if its release is later, through the
+entry's one writer; on Windows the replaced file is renamed aside and every shim is linked
+again. The candidate image is probed through the door that will run it, in a temporary home,
+before the switch. A switch to an older version keeps the newer door, which loads it. An entry
+that a system package owns is not replaced. A replacement that fails leaves the switch in place
+and is repaired by `xlings self doctor --fix`.
+
+## 4. `xlings self update`
+
+| Step | What it does | When it fails |
+|---|---|---|
+| index | syncs the index, routed to the newest snapshot | nothing changed; the other mirror and the install script are named |
+| xlings | installs and selects the newest xlings (download, verification, probe, switch, the entry moving forward) | nothing changed; the command and the install script are named |
+| home | `xlings __upgrade-finish`, run by the version just selected: the upgrade of the home, said in one line, then each pending item with its command | the next command of the new version runs it |
+
+- The steps before the last do not upgrade the home (`XLINGS_UPGRADE_DEFERRED` in their
+  environment); the version switched to does it once.
+- Inside a SubOS session the command is refused: the home is the owner's and read-only there.
+- An entry a system package owns: the command names that package manager's command, or
+  `--user` installs a home-level xlings.
+- `--check` reads the index's pointer and says whether a newer xlings exists and the advisories
+  of this one; it installs nothing.
+
+Output, one line a step:
+
+```text
+✓ index   updated 2026.12.17 -> 2026.12.18
+✓ xlings  2026.12.17.1 -> 2026.12.18.1
+✓ home    brought forward · backup kept
+```
+
+## 5. Notices
+
+| Where | Condition | Cadence |
+|---|---|---|
+| `xlings update` | the pointer's `client_latest` is newer than this client | every time |
+| another command whose index sync read the pointer | the same | at most once in seven days; off with `xlings config --update-notice false` |
+| an advisory | the pointer's `client_advisories` names a range holding this client | once a day, whatever the setting, until the client is past it |
+| `--agent`, `--json`, no terminal | any of the above | the `update_available` event only |
+
+The client never contacts the network to find a newer version: a notice is a fact of an index sync
+the command made for its own work. What was said is remembered in `<home>/state/notices.json`,
+not in the home config (whose changes make every shim record stale).
+
+`client_advisories` (index pointer, [index version contract](index-version-contract.md)) is an
+array of `{id, client, versions, level, summary, fixed_in}`; `versions` is a list of constraints
+(`>=`, `<=`, `>`, `<`, `=`, or a bare version) separated by spaces or commas, all of which must hold.
+
+## 6. Automatic replacement
+
+The client is never replaced in the background. The home's upgrade is automatic (the first command
+of a new version, or `self update`'s last step); the client's version changes only through
+`self update`, `install xlings` or `use xlings`.

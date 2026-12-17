@@ -30,6 +30,8 @@ xlings update -v              # each index's step
   `xlings update` alone always asks.
 - `interface update_packages` events: `index_synced` carries each index's state (`updated`, `unchanged`,
   `skipped`, `failed`) and `fresh`.
+- Says a newer xlings every time (`update_available` for a machine); an advisory the index names for
+  this version once a day.
 
 ## Refusals
 

@@ -157,7 +157,7 @@ int cmd_update(bool user) {
     // suppressing the message instead would leave two processes both deciding
     // whether to activate, which is the shape this whole change removes.
     if (luban::platform::stdout_is_terminal())
-        std::print("{}\r", glyph::mark(glyph::downloading, "xlings   the latest version: downloading, verifying, switching"));
+        std::print("{}\r", glyph::mark(glyph::downloading, "xlings  the latest version: downloading, verifying, switching"));
     std::fflush(nullptr);
     const auto installStep = run_step_("xlings --ui-mode cli install xlings@latest -y --use");
     if (luban::platform::stdout_is_terminal()) std::print("\x1b[2K\r");

@@ -1,6 +1,6 @@
 # xlings 的版本升级：旧架构到新架构、升级引擎与规范、新版本提示与升级体验（补充九）
 
-- 日期：2026-12-17。状态：D143 到 D162 已定（2026-12-17），实施中；验证项 V88 到 V110 见 §6；
+- 日期：2026-12-17。状态：D143 到 D162 已定（2026-12-17），已在 PR #774 实现（§8 列出实现与设计的差别）；验证项 V88 到 V110 见 §6；
   引入与修订的规范见 §7；实施计划与任务依赖在 §8。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充九**。修订补充八
   `2026-12-16-release-install-and-upgrade-design.md` 的 §5.4、§5.7、D139、D140（入口的版本解析、入口不随版本替换、
@@ -16,7 +16,7 @@
   - 多平台的稳定性；
   - CI 与发布工作流的结构（§5.14）。
 
-  不改 xpkg 格式与 libxpkg，不改 mcpp；base 的会话部分以 base 的 PR 进入。
+  不改 xpkg 格式与 libxpkg，不改 mcpp；不改 base（luban-os 系列本次不合入）。
 - 依据：
   - xlings `main`（9f33bfb3）与 base `15b0974c` 的代码；
   - xim-pkgindex `main` 的 `pkgs/x/xlings.lua`（三个平台块的 `latest` 都指向 `2026.12.17.1`）；
@@ -129,16 +129,16 @@
 | D145 | **派生状态覆盖所有实例。** `write_shim_records` 在作用域没有自己的登记时，按 home 选择写出 `xlings` 记录。升级的派生重建（规范 §2 第 2 步）与 `self doctor --fix` 对**每个 overlay SubOS** 重建记录：只写记录，不重新呈现 rootfs 的 generation；Windows 上同时重新链接每个实例的 shim（shim 是入口的硬链接） | 只修入口、不补记录：每次 shim 调用都要加载整个镜像；沙箱里 home 只读，没法现场补；做成一次性格式步骤：派生状态本就该"重做而非迁移"，以后的升级同样需要 | 已定（2026-12-17） |
 | D146 | **升级引擎：步骤声明写入，执行前自动备份，失败时回滚该步。** `xlings.home.format::Step` 增加 `writes`，声明该步会改写的环境状态文件。`run()` 在第一个需要执行、且声明了写入的步骤之前，把这些文件连同清单（路径、sha256、大小）复制到 `<home>/state/upgrade-backups/<from>-to-<to>-<time>/`；每一步执行前另取它声明的文件的快照，失败时用这份快照把它们恢复原状（每一步要么全做、要么不做；用升级前的备份恢复，会连同前面已成功的步骤一起撤销）；保留最近 3 份或 30 天；写入 `logs/upgrade.ndjson`。只有 `self doctor` 在健康问题或降级时点名备份；从备份恢复会丢掉升级之后的改动，所以要用户确认。用户数据与派生数据不在其中 | 每次升级把整个 home 打包：GB 级，含用户数据，隐私与空间都不可接受；不备份：已有两步改写用户状态而无法回退；做成 home 级的"状态 generation"（每次写入都提交一代）：范围大，要另做设计，声明与锁覆盖面扩大后可能不需要 | 已定（2026-12-17） |
 | D147 | **旧客户端形状：最小兼容加一次迁移。** C1：入口认得旧客户端配方分支写下的登记（非 ok 格式的 `bindir` 登记，payload 根有 `xlings.okb` 与宿主门），加载 payload 根的 `xlings.okb`。代码放在 `apps/entry/src/compat/v2026_12`，`tools/lint_compat.sh` 的目录表加上 `apps/*/src/compat`，标记 `COMPAT(2026.12.5 -> drop in 2027.6)`。M1：格式步骤 `self-registration` 把这种登记改写为 `format="ok"`、`file="xlings.okb"`，**保留 `path`**（旧客户端读 `path` 仍可运行）。default 工作区没有 `xlings` 选择时（旧客户端在别的活动 SubOS 里执行过 `self update`），C1 读 home 的 `activeSubos` 所指工作区的选择，M1 把它收拢到 default。迁移之后，每个 home 只在首次启动时经过一次 C1；C1 删除后，没有迁移的旧 home 得到点名的错误与 `quick_install` 重装命令 | 只做兼容读取、不迁移：旧形状要一直读下去；只迁移、不兼容读取：入口在镜像起来之前就需要它，否则新版本根本启动不了；让配方的旧分支也放一份 `lib/<arch>/xlings.oke`：载荷体积翻倍，新客户端以后的 `format="ok"` 载荷仍然只有 okb，问题没有解决 | 已定（2026-12-17） |
-| D148 | **旧会话：看得见、停得掉、不能加入；会话状态自描述。** ① base：`compat::answers` 与 `compat::stop` 在镜像里经 `luban.subos.door::program()` 调用门的 plumbing `__session-compat`，与 `__session-host` 同一种模式，随 base 的 `COMPAT 2027.4` 一起删除。② base：`find()` 遇到"pid 活着、两种协议都不应答"时返回带 `unresponsive` 的结果；`stop()` 对它经宿主门结束沙箱与监督者；"活着"同时核对进程身份：`session.json` 新增 `supervisor_start`（进程启动时刻），旧会话没有这个字段时，核对 `/proc/<pid>/stat` 的启动时刻不晚于会话的 `started`；身份不符就当作已结束，绝不对它发信号。起新会话前，确认活着的就拒绝；监督者只删除 `id` 等于自己的 `session.json`。③ `session.json` 增加 `protocol` 与 `xlings` 两个字段。④ `spec_digest_` 改为 `sha256:<hex>`（`luban.sha`）。⑤ 旧会话在 `subos ps` 里标为 `legacy`；对它执行 `subos use` 时拒绝，给出 `xlings subos stop <name>`。SubOS 本身不受影响：内容、策略和 SubOS 的 home 都在磁盘上，停掉后下一次 `use` 就由新客户端起会话 | 加入旧会话：旧摘要在镜像里算不出来，跳过比较又会让调用者拿到和请求不同的隔离；在 openkal 里启用原生 compat：需要镜像平台提供 unix socket 与 `SCM_RIGHTS`，是跨仓库的新能力；沙箱内转发到旧 broker：为一次重启维护一条跨进程的 fd 转发，收益太低 | 已定（2026-12-17） |
-| D149 | **`self update` 由一个进程分阶段完成，最后由新版本收尾。** 阶段：检查 → 下载 → 校验 → 探测 → 切换 → 收尾（`__upgrade-finish`，由新版本经入口运行，执行升级引擎：格式步骤、全实例派生重建、备份）→ 结论。前五个阶段在当前进程内完成，使用同一个渲染器显示进度；收尾是唯一的子进程，开始前父进程释放状态锁。其他到达新版本的途径（旧客户端的 `self update`、`install xlings@<v>`、`use xlings <v>`、bundle 重装）由第一条命令按原有懒路径收尾。在会话内（home 只读）拒绝 `self update`，并说明原因 | 保留三个子进程：没有进度，输出拼接不齐；只走懒收尾：`self update` 报告成功时，home 其实还没补齐，问题要到下一条命令才暴露 | 已定（2026-12-17） |
+| D148 | **旧会话：看得见、停得掉、不能加入。** ① 镜像客户端经它的原生门问旧监督者：plumbing `__session-compat answers\|stop <home> <instance>`（`apps/door/src/compat`，与 base 的 `COMPAT 2027.4` 同期删除），由 xlings 的会话层 `xlings.core.subos.sessions` 调用，base 不改。② 旧会话（隔离摘要不是 `sha256:`）在 `subos ps` 里标为 "older xlings"；对它执行 `subos use`、`subos start` 时拒绝，给出 `xlings subos stop <name>`。③ `spec_digest_` 改为 `sha256:<hex>`（`luban.sha`），各标准库算出相同结果。SubOS 本身不受影响：内容、策略和 SubOS 的 home 都在磁盘上，停掉后下一次 `use` 就由新客户端起会话。"应答即存活的证明"沿用 base 的规则：不应答的监督者按已结束处理 | 加入旧会话：旧摘要在镜像里算不出来，跳过比较又会让调用者拿到和请求不同的隔离；在 openkal 里启用原生 compat：需要镜像平台提供 unix socket 与 `SCM_RIGHTS`，是跨仓库的新能力；沙箱内转发到旧 broker：为一次重启维护一条跨进程的 fd 转发，收益太低；在 base 里增加"不应答"状态与进程身份核对：base 不在本次的仓库范围内，旧会话经门应答后已可见、可停 | 已定（2026-12-17） |
+| D149 | **`self update` 分步完成，最后由新版本收尾。** 步骤：索引（子进程，路由到最新快照）→ xlings（子进程：下载、校验、探测、切换、入口前进；终端上显示一行进行中的状态）→ 收尾（`<home>/bin/xlings __upgrade-finish`，由切换到的新版本运行升级引擎：格式步骤、备份、全实例派生重建，结论一行加待办）。前两步的环境带 `XLINGS_UPGRADE_DEFERRED`，它们不升级 home。其他到达新版本的途径（旧客户端的 `self update`、`install xlings@<v>`、`use xlings <v>`、bundle 重装）由第一条命令按原有懒路径收尾。在会话内（home 只读）拒绝 `self update`，并说明原因 | 在当前进程内完成下载并显示进度条：`xlings.core.xself.update` 与 `xim`、`xvm` 的命令模块相互导入成环，前两步保持子进程，进度条留待命令模块解环；只走懒收尾：`self update` 报告成功时，home 其实还没补齐，问题要到下一条命令才暴露 | 已定（2026-12-17） |
 | D150 | **入口只前进：版本切换时从 okb 成员替换入口。** 切换到一个 ok 形态的版本时，如果该版本 `.okb` 里本机的 `xlings-door` 与已安装入口的内容不同、且版本不低于已安装入口，就先把它解出到暂存区，用它探测候选镜像，再经入口的唯一写者（`xlings.core.entry_binary`）原子地替换 `<home>/bin/xlings` 与 payload 的 `bin/`（Windows 用改名让位，随后重新链接各实例的 shim）。入口的版本取自门里嵌入的构建标记 `XLINGS_DOOR_BUILD=<version>`，按扫描入口标记的同一方法读取，不运行它（运行无内容门得到的是镜像的版本）。入口属于系统包时不替换。回退到较旧的版本时不降级入口（新入口能加载旧镜像）。替换失败不撤销切换，记为待办，`self doctor --fix` 会再试一次。入口协议标记升为 `XLINGS_DOOR_LOADER_V2` 时，探测仍然先于切换 | 维持"带标记的入口从不替换"：入口里的任何修复（包括本设计的解析链）都送不到已安装的 home，只能靠 `quick_install` 重装；每次切换都无条件替换：回退时会把入口降级 | 已定（2026-12-17） |
-| D151 | **新版本提示：只用已同步的事实，按时间节流。** ① `xlings update`（用户明确要求刷新）：每次都在结论里加一行 xlings 的状态，不节流。② 其他命令在本次运行中**已经同步过索引**（install、search 等超过 TTL 时）：在最后一行提示，**每 7 天最多一次**，并显示落后了几个版本。③ 只在终端上出现；agent、`--json`、非终端、CI 只发 `update_available` 事件。④ 不为检查而单独访问网络，没有后台任务。⑤ `--update-notice false` 关闭②，①是对命令本身的回答，照常显示。⑥ 提示与一次性提示的记忆从 home `.xlings.json` 移到 `<home>/state/notices.json`：home 配置在每条 shim 记录的 basis 里，记一次提示就会让所有记录过期。旧键不再读取（最多多提示一次），不需要兼容 | 维持"每个版本每天一次"：发布接近每天一版，等于每天都提示；只在 `xlings update` 时说：不常运行 `update` 的用户永远看不到；新增一个检查进程或在启动时联网：违反离线与隐私的约定，还让每条命令变慢 | 已定（2026-12-17） |
+| D151 | **新版本提示：只用已同步的事实，按时间节流。** ① `xlings update`（用户明确要求刷新）：每次都在结论里加一行 xlings 的状态，不节流。② 其他命令在本次运行中**已经同步过索引**（install、search 等超过 TTL 时）：在最后一行提示，**每 7 天最多一次**。③ 只在终端上出现；agent、`--json`、非终端、CI 只发 `update_available` 事件。④ 不为检查而单独访问网络，没有后台任务。⑤ `--update-notice false` 关闭②，①是对命令本身的回答，照常显示。⑥ 提示与一次性提示的记忆从 home `.xlings.json` 移到 `<home>/state/notices.json`：home 配置在每条 shim 记录的 basis 里，记一次提示就会让所有记录过期。旧键不再读取（最多多提示一次），不需要兼容 | 维持"每个版本每天一次"：发布接近每天一版，等于每天都提示；只在 `xlings update` 时说：不常运行 `update` 的用户永远看不到；显示落后几个版本：要逐个评估索引里 xlings 的配方，代价与收益不对等；新增一个检查进程或在启动时联网：违反离线与隐私的约定，还让每条命令变慢 | 已定（2026-12-17） |
 | D152 | **版本公告：指针新增 `client_advisories`。** 每项 `{id, versions, level, summary, fixed_in}`。客户端版本落在 `versions` 范围内时，不论 `--update-notice` 怎么设，同一条公告最多每天提示一次，直到升级到 `fixed_in` 或更高；`level` 取 `warn` 或 `critical`。本 PR 只实现客户端的读取与显示；写入由索引的发布工具另行实现（xim-pkgindex 的 `merge_index_pointer.py`/`publish_index.py`）。旧客户端忽略未知字段 | 用 `requires.xlings.min` 表达"有缺陷"：那是索引兼容的下限，会把客户端路由到旧快照，语义不对；不设公告：已知缺陷只能靠用户自己发现 | 已定（2026-12-17） |
 | D153 | **不在后台自动替换客户端。** home 的升级（格式步骤）是自动的；客户端版本的切换只在 `self update`、`install xlings` 或 `use xlings` 时发生。保留扩展点：以后如有需要，可以加一项 `updatePolicy`（`notify`/`auto`），本设计不实现 | 默认自动更新：破坏可复现性与 CI 的确定性，可能在会话运行中切换版本，而且无法询问用户 | 已定（2026-12-17） |
 | D154 | **`xlings self update --check`。** 只同步索引指针，说明有没有新版本、下载大小、落后几个版本、公告，然后退出 0；不下载载荷，不改动 home。`--json` 输出同样的字段 | 让用户自己读 `xlings update` 的输出：信息不完整，也没有大小与公告 | 已定（2026-12-17） |
 | D155 | **`self migrate` 成为升级引擎的显式入口。** 它立即对本 home 执行格式步骤与全实例派生重建，`--dry-run` 只列出将要执行的步骤与要写的文件。0.x 的数据树搬移改为一个格式步骤，放在 `libxlings/src/compat/v0_4`，标记 `COMPAT(0.4 -> drop in 2027.6)` | 新增一个顶层或 self 子命令：命令树要讨论，与现有的 `self migrate` 重复；删除 `self migrate`：失去显式触发升级的手段 | 已定（2026-12-17） |
 | D156 | **升级规范。** 每个发布都遵守 §5.12：支持的直接升级起点（两个条件的交集：过去 6 个月内的发布，且不低于 xim-pkgindex 当前可用的最小客户端版本，即最新快照 `index-compat.json` 的 `requires.xlings.min`）；每次持久状态的变化要交付的东西（格式步骤、`writes`、ledger 条目、旧 home 测试、规范表格的一行）；进程间协议的兼容下限；回退的保证；兼容代码的退役 | 不立规范：每次升级都靠个人记忆，本次的问题就是这样漏掉的；只按时间取窗口：索引下限以下的客户端读不了最新快照，承诺做不到；只按索引下限：下限长期不动时，窗口会无限延长，门禁与兼容代码都跟着膨胀；窗口取 12 个月：门禁要测更老的起点，兼容代码要多留半年 | 已定（2026-12-17） |
-| D157 | **交付：一个 xlings PR，commit 即检查点；base 的改动是它的前置 PR；索引写公告的工具另提 PR。** commit 记录进度，不要求单个 commit 可构建；PR 以 squash 合入，只要求 PR 的最终状态能构建、通过 lint 与 CI | 拆成多个 xlings PR：同一条升级路径被分在几次发布里，中间版本仍有问题；要求每个 commit 都可构建：squash 之后不留下这些 commit，等待逐个构建只拖慢进度 | 已定（2026-12-17） |
+| D157 | **交付：一个 xlings PR，commit 即检查点；base 不改；索引写公告的工具另提 PR。** commit 记录进度，不要求单个 commit 可构建；PR 以 squash 合入，只要求 PR 的最终状态能构建、通过 lint 与 CI | 拆成多个 xlings PR：同一条升级路径被分在几次发布里，中间版本仍有问题；要求每个 commit 都可构建：squash 之后不留下这些 commit，等待逐个构建只拖慢进度 | 已定（2026-12-17） |
 | D158 | **索引不回退，随修复版更新。** 索引 `latest` 现指向 `2026.12.17.1`，不改回；本设计的修复版通过包含 §6 新场景的 `candidate-old-upgrade` 之后，由 `bump_index.py` 写入新版本与 `latest` | 先把 `latest` 改回 `2026.12.5.3`：多一次索引发布与 CDN 等待；`2026.12.17.1` 还没有用户，收益不抵成本 | 已定（2026-12-17） |
 | D159 | **发布物收敛为一份跨平台归档加 okb。** 发布只产出 `xlings-<ver>-bundle.tar.gz`（四个系统的门、两个架构的镜像、home 种子）、`xlings-<ver>.okb`、各自的 `.sha256` 与 `SHA256SUMS`。平台单文件归档不再构建、不再发布（修订补充八 D131 ③、D138）；`quick_install` 对缺少 bundle 的历史版本仍回退到它们已发布的平台归档；AUR 的 PKGBUILD 从 bundle 安装（门为 `/usr/bin/xlings`，镜像为 `/usr/lib/xlings/<arch>/xlings.oke`） | 继续发布平台归档：每个系统多一套构建、一组候选与一份镜像上传，而索引与升级都不引用它们；只发 okb：冷启动没有原生入口 | 已定（2026-12-17） |
 | D160 | **发布工作流六段。** 版本 → 镜像（一次）→ 门（四个系统的矩阵，共用工具链动作）→ 装配（bundle、okb、校验文件）→ 候选（四个系统的矩阵，每格依次运行 bundle、okb、旧客户端升级三个冒烟）→ 发布（`draft`、`prerelease`、`release`）；索引与镜像只在 `release` 渠道运行。工具链的准备（引导 xlings、缓存、mcpp）是一个跨系统的组合动作 `.github/actions/toolchain`，不再在四个作业里各写一遍 | 保留四个平台作业与三组候选矩阵：1300 余行，四份几乎相同的引导步骤各自漂移 | 已定（2026-12-17） |
@@ -238,37 +238,31 @@ upgrade(home, from, to):                      under the state lock; not in a ses
 
 ### 5.6 旧会话（D148）
 
-| 状态 | 判定 | `ps` | `stop` | `use`、`exec` |
+| 状态 | 判定 | `ps` | `stop` | `use`、`start` |
 |---|---|---|---|---|
-| 当前协议 | 新名字有应答，`protocol` 与本客户端相同 | 正常 | 经通道 | 加入（摘要一致时） |
-| 旧协议（legacy） | 新名字无应答，经门的 `__session-compat answers` 有应答 | `legacy` | 经门 `__session-compat stop`，再兜底 | 拒绝：`'<n>' 在运行旧版本起的会话 · xlings subos stop <n>` |
-| 不应答 | pid 活着，两种协议都不应答 | `unresponsive` | 经宿主门结束沙箱与监督者 | 拒绝，提示同上 |
-| 已结束 | pid 不在 | 不列出，清理文件 | —— | 起新会话 |
+| 当前 | 新名字有应答，摘要是 `sha256:` | 正常 | 经通道 | 加入（摘要一致时） |
+| 旧版本起的 | 新名字无应答，旧协议有应答（原生构建自己问；镜像经门 `__session-compat answers`）；或摘要不是 `sha256:` | "older xlings" | 经旧协议请求停止（镜像经门），等监督者结束，必要时经宿主门结束沙箱 | 拒绝：`'<n>' runs a session an older xlings started` 加 `xlings subos stop <n>` |
+| 已结束 | 都不应答 | 不列出 | —— | 起新会话 |
 
-- "pid 活着"一律连同身份一起判定（D148）：启动时刻对不上的 pid 是被重用的，会话按已结束处理，`stop` 不对它发信号。读取 `/proc/<pid>/stat`，不读 `cmdline`（处于 D 状态的进程会让 `cmdline` 的读取挂起）。
-- 升级引擎的检测阶段发现 legacy 会话时，把"重启它"记为待办（这件事只有用户能决定），不自动停止。
 - 旧会话在被停掉之前还能用：里面的工具 shim 经新入口运行；需要宿主代办的变更会被拒绝，提示重启。
-- 门的 `__session-compat` 是 plumbing（`__` 开头，不进帮助与补全），代码在门的 compat 目录，与 base 的 COMPAT 同期删除。
-- 2026.12.17.1 起的会话没有用户，不做兼容：`protocol`/`xlings` 字段与 `sha256:` 摘要直接生效；
-  摘要不是 `sha256:` 前缀的，一律视为"另一种隔离"。
+- 门的 `__session-compat` 是 plumbing（`__` 开头，不进帮助与补全）。
+- 2026.12.17.1 起的会话没有用户，不做兼容：`sha256:` 摘要直接生效。
 
 ### 5.7 `self update` 的流程（D149、D150、D154）
 
 ```
-检查   同步索引指针（XLINGS_INDEX_PIN=newest）→ 目标版本、大小、公告；--check 到此为止
-下载   .okb → store 暂存目录（标记 incomplete）；进度原位刷新；镜像失败时给出另一个镜像的命令
-校验   sidecar sha256；本机门成员存在
-探测   解出本机 xlings-door 到暂存区；用它在临时 home 加载候选镜像核对 --version（不写真实 home）
-切换   原子写入 home 选择与登记 → 写 xlings 记录 → 入口前进（D150）
-收尾   释放锁 → <home>/bin/xlings __upgrade-finish → 新版本执行升级引擎（§5.5）
-结论   一行版本变化 + 待办（若有）
+索引   子进程 `xlings update`，路由到最新快照（XLINGS_INDEX_PIN=newest）
+xlings 子进程 `install xlings@latest -y --use`：下载 .okb、校验 sidecar、解出本机门、经将运行它的门在
+       临时 home 探测候选镜像、原子地切换 home 选择与登记、写 xlings 记录、入口前进（D150）
+收尾   `<home>/bin/xlings __upgrade-finish`：新版本执行升级引擎（§5.5），结论一行，待办各带命令
+--check 进程内同步索引指针，说出更新的版本与本版本的公告，不安装
 ```
 
 **中断与失败**：
 
 | 停在哪里 | 现状 | 下一次 |
 |---|---|---|
-| 检查、下载、校验、探测 | 没有任何改变；暂存目录标记 incomplete | 下次 `self update` 重新下载；`self clean` 回收暂存目录 |
+| 索引、下载、校验、探测 | 没有任何改变 | 下次 `self update` 重新开始 |
 | 切换中 | 登记写入是原子的：要么旧版本，要么新版本 | —— |
 | 切换后、入口替换失败 | 新版本在用旧入口运行（入口向后兼容） | 记为待办，`self doctor --fix` 再替换 |
 | 收尾中 | 已切换，升级引擎没跑完 | 新版本的第一条命令执行懒路径（幂等），补完 |
@@ -276,105 +270,83 @@ upgrade(home, from, to):                      under the state lock; not in a ses
 **拒绝的场合**：
 - 会话内：home 只读，提示"在会话外执行"；
 - 入口属于系统包：维持现状，给出系统包管理器的命令或 `--user`；
-- 另一个 xlings 持锁：等待 2 秒，然后说明。
+- 另一个 xlings 持锁：收尾交给新版本的下一条命令。
 
 ### 5.8 新版本提示与版本公告（D151、D152）
 
 | 场合 | 条件 | 频率 | 位置 | 形式 |
 |---|---|---|---|---|
-| `xlings update` | 指针 `client_latest` 新于本客户端 | 每次 | 结论里的一行 | `↑ xlings  <new> available (this is <cur>, N releases behind) · xlings self update` |
-| 其他已同步索引的命令 | 同上 | 每 7 天最多一次（`updateNoticeSaid` 记日期） | 命令输出的最后一行，与总结之间空一行 | 同上 |
-| 公告 | 本客户端版本落在 `client_advisories[].versions` 内 | 同一条公告每天最多一次，直到升级到 `fixed_in` 或更高；不受 `--update-notice` 控制 | 最后一行，warn 样式 | `! xlings <cur>: <summary> · fixed in <v> · xlings self update` |
+| `xlings update` | 指针 `client_latest` 新于本客户端 | 每次 | 结论之后一行 | `▸ xlings <new> is available (this is <cur>) · xlings self update` |
+| 其他已同步索引的命令 | 同上 | 每 7 天最多一次（`state/notices.json` 记日期） | 命令输出的最后一行，与总结之间空一行 | 同上 |
+| 公告 | 本客户端版本落在 `client_advisories[].versions` 内 | 同一条公告每天最多一次，直到升级到 `fixed_in` 或更高；不受 `--update-notice` 控制 | 最后一行，warn 样式 | `⚠ xlings <cur>: <summary> · fixed in <v> · xlings self update` |
 | 被路由到旧快照 | 低于索引下限 | 每次同步（现有行为） | 同步的 warn | 不变 |
-| agent、`--json`、非终端、CI | —— | —— | —— | `update_available {version, current, behind, advisories}` 事件 |
+| agent、`--json`、非终端、CI | —— | —— | —— | `update_available {version, current}` 事件（`self update --check` 另带 `advisories`） |
 
-- **"落后几个版本"**：数索引里 `xim:xlings` 条目中新于本客户端的版本，不用另行请求。
-- **节流状态**：放在 `<home>/state/notices.json`（`update: <date>`、`advisory: {<id>: <date>}`，一次性提示的记忆也移到这里），
-  不再写 home 配置。home 配置里旧的 `updateNoticeSaid`、`hintsSeen` 不再读取，原样保留。
+- **节流状态**：放在 `<home>/state/notices.json`（`update: <date>`、`advisories: {<id>: <date>}`、`hints`），不再写 home 配置；
+  home 配置里旧的 `hintsSeen`、`updateNoticeSaid` 由格式步骤 `notice-state` 一次移过去。
 - **`--update-notice`**：仍是布尔值，只控制第二行的场合。
 
 ### 5.9 终端布局
 
-标签列宽 8，与现有的 `index   …`、`xlings  …` 对齐。图标取 `xlings.ui.glyph` 的现有表，下面的字符只是示意。
+标签列宽 8，与现有的 `index   …`、`xlings  …` 对齐；图标取 `xlings.ui.glyph`（非 UTF-8 终端退为 ASCII）。
 
-**正常升级（终端，进行中）**：
+**进行中**（终端上一行，结束时清除；非终端不输出）：
 
 ```
-$ xlings self update
-✓ index    2026.12.17 → 2026.12.18 · 14 packages changed
-↓ xlings   2026.12.18.1  ━━━━━━━━━━━━╸━━━━━━━  11.2/18.6 MB · 3.4 MB/s · 2s
+↓ xlings  the latest version: downloading, verifying, switching
 ```
 
 **结束后**：
 
 ```
 $ xlings self update
-✓ index    2026.12.17 → 2026.12.18 · 14 packages changed
-✓ xlings   2026.12.17.1 → 2026.12.18.1 · verified · entry updated
-✓ home     brought forward · 4 SubOSes · backup kept
-```
-
-**`-v`（加子步骤）**：
-
-```
-✓ xlings   2026.12.17.1 → 2026.12.18.1
-    downloaded  18.6 MB from github.com (GLOBAL)
-    verified    sha256 3f9c…e21a
-    probed      xlings-door linux-x86_64 → 2026.12.18.1
-    switched    home selection, records of default
-    entry       ~/.xlings/bin/xlings replaced
-✓ home     brought forward
-    step        self-registration: the home's xlings registration names its okb
-    routes      default, dev, ml, web
-    backup      ~/.xlings/state/upgrade-backups/2026.12.17.1-to-2026.12.18.1-…/
+✓ index   updated 2026.12.17 -> 2026.12.18
+✓ xlings  2026.12.17.1 -> 2026.12.18.1
+✓ home    brought forward · backup kept
 ```
 
 **已是最新**：
 
 ```
-✓ index    up to date (checked 3m ago)
-✓ xlings   2026.12.18.1 is the latest
+✓ index   up to date
+✓ xlings  2026.12.18.1 is the latest
+✓ home    current
 ```
 
 **有待办**：
 
 ```
-✓ xlings   2026.12.17.1 → 2026.12.18.1
-! home     brought forward · 1 item needs you
-  · 'dev' runs a session started by 2026.12.5.2 → xlings subos stop dev
+⚠ home    brought forward · 1 item(s) need you
+  • the command routes of subos 'dev' were not rebuilt: … → xlings self doctor --fix
 ```
 
-**失败（切换之前）**：
+**失败**（每步失败时给出该步的命令与换镜像、覆盖重装两条出路，home 没有改变）：
 
 ```
-✓ index    2026.12.17 → 2026.12.18
-✗ xlings   download failed: connection reset by github.com
-  nothing changed · still 2026.12.17.1
-  → xlings config --mirror CN && xlings self update
-  → reinstall over this home (keeps everything): curl -fsSL …/quick_install.sh | bash
-  details: xlings self log
+✗ xlings  ...
+  hint: run `xlings install xlings@latest -y` to see why
+  or reinstall over this home (keeps everything in it): curl -fsSL …/quick_install.sh | bash
 ```
 
 **`--check`**：
 
 ```
 $ xlings self update --check
-↑ xlings   2026.12.18.1 available (this is 2026.12.17.1, 3 releases behind) · 18.6 MB
-! advisory 2026.12.17.1: non-default SubOS shims fail after an upgrade from 2026.12.5 · fixed in 2026.12.18.1
-  → xlings self update
+▸ xlings  2026.12.18.1 is available (this is 2026.12.17.1)
+⚠ xlings 2026.12.17.1: <summary> · fixed in 2026.12.18.1 · xlings self update
 ```
 
-**安装之后的提示**：
+**其他命令之后的提示**：
 
 ```
 $ xlings install cmake
-✓ cmake    3.31.2 installed · active
+✓ cmake …
 
-↑ xlings 2026.12.18.1 available (this is 2026.12.17.1, 3 releases behind) · xlings self update
+▸ xlings 2026.12.18.1 is available (this is 2026.12.17.1) · xlings self update
 ```
 
-**机器接口（NDJSON）**：`upgrade_phase {phase, state, version, bytes, total}`、
-`update_available {version, current, behind, advisories}`、`upgrade_result {from, to, pending, backup}`。
+**机器接口（NDJSON）**：沿用 `update_available {version, current}`，`self update --check` 另带 `advisories`；
+步骤的成败沿用各子命令的事件。`upgrade_phase`、`upgrade_result` 不新增：前两步是子进程，它们的事件已有。
 
 ### 5.10 多平台的稳定性
 
@@ -385,7 +357,7 @@ $ xlings install cmake
 | shim | 符号链接或记录 | 同左 | 硬链接：入口替换后重新链接所有实例的 shim，现有的陈旧 shim 检查保留 | —— |
 | 会话 | 有（D148） | 有（D148） | 无 | 没有旧监督者；代理不存在时按不应答处理 |
 | 下载 | GLOBAL/CN 镜像、sidecar 校验 | 同左 | 同左 | —— |
-| 空间 | 下载前检查剩余空间不少于 okb 大小的 3 倍，不足则点名 | 同左 | 同左 | —— |
+| 空间 | 不单独检查；下载或解包失败时什么都没改变，按失败一行给出出路 | 同左 | 同左 | —— |
 | 探测 | 用新门在临时 home 加载 | 同左 | 同左 | —— |
 
 发布侧（补充八 D137、D141 加本设计）：
@@ -403,12 +375,12 @@ $ xlings install cmake
 | N4 | 全实例派生重建 | 新架构（派生） | 升级引擎、doctor | 永久 |
 | N5 | native 目标是正式的回退形态 | 新架构 | resolve | 永久 |
 | N6 | 会话状态自描述，摘要用 sha256 | 新架构 | base、libxlings | 永久 |
-| N7 | 不应答会话可见、可停，不被覆盖；只删自己的文件 | 新架构 | base | 永久 |
+| N7 | 旧会话可见、可停，不被加入 | 新架构 | libxlings（`xlings.core.subos.sessions`） | 永久 |
 | N8 | 入口只前进 | 新架构 | xself、xvm | 永久 |
 | N9 | 升级引擎：`writes`、备份、失败回滚 | 新架构 | `xlings.home.format` | 永久 |
 | N10 | 提示节流与公告 | 新架构 | notice、indexfetch | 永久 |
 | C1 | 入口认得旧客户端配方分支的登记 | 兼容 | `apps/entry/src/compat/v2026_12` | 2027.6 |
-| C2 | 镜像经门发现和停止 2026.12 之前的监督者 | 兼容 | base compat，门的 compat | 2027.4 |
+| C2 | 镜像经门发现和停止 2026.12 之前的监督者 | 兼容 | 门的 compat（`apps/door/src/compat`） | 2027.4 |
 | C3 | 配方旧分支 | 兼容（索引） | `xlings.lua` | 索引以 `min_client` 退役 |
 | C4 | 0.x 数据树搬移 | 兼容 | `libxlings/src/compat/v0_4` | 2027.6 |
 | M1 | 旧客户端的登记改写为 ok 形态（保留 `path`） | 迁移（格式步骤） | `format_steps()` | 步骤随 C1 一起退役 |
@@ -521,8 +493,8 @@ index、mirror 仅 release 渠道
 | V94 | 格式步骤失败时恢复它声明的文件；备份目录与清单存在；保留轮转 | 单元测试 |
 | V95 | M1 之后，旧客户端（直接运行旧载荷的 `bin/xlings`）能读 home 并切换版本 | e2e |
 | V96 | 旧客户端起一个会话，升级之后：`ps` 显示 legacy；`stop` 能结束；`use` 被拒并给出提示；不会出现第二个监督者 | Linux、macOS 的 e2e（有 bwrap 的作业） |
-| V97 | 不应答的监督者（pid 活着，不应答）：`ps` 显示 `unresponsive`，`stop` 能结束，`use` 不覆盖 | base 单元测试 |
-| V98 | 监督者只删除 `id` 等于自己的 `session.json` | base 单元测试 |
+| V97 | （移出本次：base 不改，见 D148） | —— |
+| V98 | （移出本次：base 不改，见 D148） | —— |
 | V99 | `spec_digest_` 的固定输入得到固定输出，`sha256:` 前缀 | 单元测试（金标准） |
 | V100 | `self update` 在下载、校验、探测各阶段被中断或失败：home 没有任何改变；在收尾阶段中断，下一条命令补完 | e2e。不在产品代码里加注入点：下载失败用本地 HTTP 源返回错误，校验失败用错误的 sidecar，探测失败用损坏的 okb，中断用读到 `upgrade_phase` 事件后结束进程 |
 | V101 | 入口前进：切换到新版本时入口被替换；回退时不降级；Windows 上替换正在运行的入口 | e2e，四个系统 |
@@ -531,15 +503,14 @@ index、mirror 仅 release 渠道
 | V104 | 终端布局：上面各状态的输出与标签对齐；`-v` 的子步骤；非终端没有进度刷新 | e2e 的文字断言（fresh 套件同步更新） |
 | V105 | `self migrate --dry-run` 列出步骤与要写的文件；`self migrate` 与懒路径的结果相同 | e2e |
 | V106 | 会话内执行 `self update` 被拒绝并说明原因 | e2e |
-| V107 | pid 被重用（活着但启动时刻晚于会话）：会话按已结束处理，`stop` 不向它发信号，`use` 起新会话 | base 单元测试 |
+| V107 | （移出本次：base 不改，见 D148） | —— |
 | V108 | Windows：入口替换后，所有实例的 shim 运行的都是新入口 | Windows e2e |
 | V109 | 提示与一次性提示不改写 home `.xlings.json`；提示之后各实例的记录仍然新鲜 | 单元测试 |
 | V110 | 起点集合外的客户端（低于索引下限）：`self update` 失败时什么都没改变，并给出 `quick_install`；`quick_install` 覆盖它的 home 后，home 可用，用户的包与 SubOS 保留 | e2e（发布门禁） |
 
 Ledger 条目（`tests/ledgers/requirements.txt`）：`UPGRADE-ALL-INSTANCES`、`UPGRADE-BACKUP`、`UPGRADE-STEP-ROLLBACK`、
-`ENTRY-RESOLVE`、`ENTRY-FORWARD`、`SELF-HOME-SELECTION`、`SESSION-LEGACY`、`SESSION-UNRESPONSIVE`、
-`SELF-UPDATE-PHASES`、`SELF-UPDATE-CHECK`、`UPDATE-NOTICE-CADENCE`、`CLIENT-ADVISORY`、`SELF-MIGRATE`、
-`SESSION-PID-IDENTITY`、`NOTICE-STATE-OUTSIDE-BASIS`。
+`ENTRY-RESOLVE`、`ENTRY-FORWARD`、`SESSION-LEGACY`、`SELF-UPDATE-PHASES`、`UPDATE-NOTICE-CADENCE`、`CLIENT-ADVISORY`、
+`SELF-MIGRATE`。
 
 ## 7. 规范与约定
 
@@ -552,8 +523,7 @@ Ledger 条目（`tests/ledgers/requirements.txt`）：`UPGRADE-ALL-INSTANCES`、
 - **修订**补充八 §5.4、§5.7、D139、D140，以及会话设计"镜像里没有旧的监督者"一句：改为引用本补充。
 - **修订** `docs/specs/index-version-contract.md`：指针新增 `client_advisories`（`versions` 用 xpkg 约束的范围语法）。
 - **修订** `docs/specs/index-version-contract.md` §3：提高 `requires.xlings.min` 时，按升级规范的起点集合重新确认发布门禁的起点。
-- **修订** `docs/specs/interface-ndjson-v1.md`：新增事件 `upgrade_phase`、`upgrade_result`，`update_available` 增加
-  `behind`、`advisories`。都在 1.x 内只增不改。
+- `docs/specs/interface-ndjson-v1.md` 不变：`update_available` 的 `advisories` 只在 `self update --check` 中出现，是 1.x 内的新增字段。
 - **命令树**（`libxlings/src/cli/spec.cpp`）：
   - `self update --check`；
   - `self migrate --dry-run`，说明改为"bring this home to this client's format now"；
@@ -568,16 +538,9 @@ Ledger 条目（`tests/ledgers/requirements.txt`）：`UPGRADE-ALL-INSTANCES`、
 **交付**：
 - 一个 xlings PR，以 squash 合入。commit 是进度的检查点，不要求逐个可构建；只要求 PR 的最终状态能构建，
   通过 `tools/lint_*.sh`、它涉及的测试与三系统 CI。CI 按阶段推送，不为每个 commit 单独等待；
-- base 的会话改动是它的前置 PR，合入 base 的 main 后更新 rev；
 - 索引写 `client_advisories` 的工具另提 xim-pkgindex 的 PR，不阻塞本 PR。
 
-**base 前置 PR**（P0）：
-- `find()` 的 `unresponsive` 与 `stop()` 的兜底；
-- 起新会话前的存活检查；
-- 只删除自己 `id` 的 `session.json`；
-- `session.json` 的 `protocol` 与 `xlings` 字段；
-- `compat::answers/stop` 在镜像里经 `door::program()` 调用 `__session-compat`；
-- base 的单元测试（V97、V98）。
+**base**：不改（luban-os 系列本次不合入）。旧会话经 xlings 的门应答（D148）。
 
 **xlings PR 的 commit 顺序**（"验证"一栏是该 commit 的内容对应的验证项，由 PR 的 CI 统一运行）：
 
@@ -589,21 +552,29 @@ Ledger 条目（`tests/ledgers/requirements.txt`）：`UPGRADE-ALL-INSTANCES`、
 | 4 | `feat(shim): an xlings record in every scope; rebuild every instance` | N3、N4，doctor `--fix` | V93 | 3 |
 | 5 | `feat(home): format steps declare writes; backup and step rollback` | N9、B1、M1 `self-registration`、`self migrate` 改为引擎入口、C4 | V94、V95、V105 | 4 |
 | 6 | `feat(entry): the entry moves forward with the version` | D150：从 okb 解出门、探测顺序、原子替换、Windows 退避重试 | V101、V108 | 2、4 |
-| 7 | `feat(subos): sessions of an older xlings are seen and stopped` | 更新 base rev；门的 `__session-compat`；`sha256:` 摘要；`ps`/`use`/`stop` 的 legacy 与 unresponsive；升级待办 | V96、V99 | P0、4 |
-| 8 | `feat(self): self update in phases, finished by the new version` | D149、D154：阶段与渲染、`__upgrade-finish`、中断恢复、会话内拒绝、空间检查 | V100、V102、V104、V106 | 5、6 |
+| 7 | `feat(subos): sessions of an older xlings are seen and stopped` | 门的 `__session-compat`；`xlings.core.subos.sessions`；`sha256:` 摘要；`ps`/`use`/`start`/`stop` 的旧会话 | V96、V99 | 4 |
+| 8 | `feat(self): self update in phases, finished by the new version` | D149、D154：步骤与渲染、`__upgrade-finish`、会话内拒绝、`--check` | V102、V104、V106 | 5、6 |
 | 9 | `feat(notice): update notice cadence and client advisories` | D151、D152：节流、`update` 的状态行、公告读取、事件 | V103 | 8 |
 | 10 | `test(upgrade): old clients, every SubOS, sessions, rollback` | `old-upgrade-smoke.sh` 扩展、候选门禁场景、fresh 套件的文字、ledger 条目 | V88–V90、V96 | 2–9 |
 | 11 | `ci(release): one cross-platform archive; six stages` | D159–D161：`release.yml` 六段、`.github/actions/toolchain`、Linux CI 的 `bundle` 作业、主机矩阵与 AUR 改用 bundle、`linux_release.sh` 等单文件装配退出发布 | 草稿发布（D162） | 10 |
 | 12 | `docs(specs): upgrade engine, self update, advisories` | §7 的规范、agent 文档、`docs/generated`、`docs/zh`、补充八与会话设计的修订 | `test_libxlings_docs`、lint | 11 |
 | 13 | `release: <version>` | `mcpp.toml`、`libxlings/mcpp.toml`、`config.cppm` 的版本 | 草稿与预发布（D162） | 12 |
 
-**关键路径**：1 → 2 → 3 → 4 → 5 → 8 → 9 → 10 → 11 → 12 → 13。6 在 4 之后可以与 5 并行；P0 与 2–6 并行，7 在 P0 合入之后进行。
+**关键路径**：1 → 2 → 3 → 4 → 5 → 8 → 9 → 10 → 11 → 12 → 13。6 在 4 之后可以与 5 并行；7 在 4 之后。
 
 **阶段与 CI**：
 - 阶段一（commit 2–9）：本地构建与相关单元、e2e 测试；推送草稿 PR，跑一次三系统 CI。
 - 阶段二（commit 10–12）：测试、CI 与发布工作流、规范；推送，跑 CI。
 - 阶段三（commit 13）：版本号；在 PR 分支派发 `release.yml` 的 `draft`，再派发 `prerelease`（D162），验证资产与安装、升级。
 - 阶段四：自审，修正，PR 转为可合入。
+
+**实施状态**（PR #774）：
+- commit 1–11 的内容已提交（2–9 合为五个 commit：首次命令的引擎、旧会话、自更新与提示、升级测试、发布 CI），12、13 随后提交。
+- 本地验证：`entry_resolve`、`home_format`、`update_notice` 单元测试；e2e `test_subos_session`（9/9）与
+  `test_update_notice`（3/3）；本地 okb 与 Linux bundle 上的 `old-upgrade-smoke.sh`（2026.12.5.3 → 候选，
+  第二个 SubOS 的工具与 `xlings` 都运行候选版本，备份存在，改动 default 后仍正常）；`tools/lint_*.sh` 全部通过。
+- 与设计的差别：V90 的回退到旧原生版本由单元测试覆盖（`OwnSelectionWins` 与入口前进），不在 smoke 里重复：
+  旧原生版本未登记在候选 home 中；V100 的中断注入、V97、V98、V107 不在本次范围；`self update` 不检查磁盘空间。
 
 **发布**（PR 合入之后）：
 1. 修复版通过包含 V88–V90、V96 的候选之后，镜像资产，用 `bump_index.py` 写入新版本与 `latest`（D158）；
@@ -624,14 +595,14 @@ Ledger 条目（`tests/ledgers/requirements.txt`）：`UPGRADE-ALL-INSTANCES`、
 | A9 | 行为变化 | 在非 default 作用域 `use xlings` 的语义变了 | 写进规范与 `xlings-use` 文档；rootfs 自有登记优先；V92 |
 | A10 | Windows 正在运行的入口 | `self update` 本身就运行在入口进程里 | 改名让位可以替换正在运行的 exe；杀毒软件占用时退避重试，失败就记为待办 |
 | A11 | `--check` 的网络 | 需要读指针 | 只同步指针，不下载载荷；离线时说明读不到，退出 0，不报错 |
-| A12 | PR 的规模 | 一个 PR 包含 11 个 commit | commit 只是进度检查点，squash 合入，只要求最终状态通过；base 前置；索引工具另提；CI 按阶段推送 |
+| A12 | PR 的规模 | 一个 PR 包含十余个 commit | commit 只是进度检查点，squash 合入，只要求最终状态通过；base 不改；索引工具另提；CI 按阶段推送 |
 | A13 | 0.x 搬移进入引擎 | 旧的 `self migrate` 行为要保留 | 改为 compat 格式步骤，`needed` 判定与原来一致 |
 | A14 | 新客户端以后的形态 | `format="ok"` 载荷只有 okb，而以前的回退依赖 `lib/<arch>/xlings.oke` | 解析链认 okb（D144）；store 扫描只用于没有登记的情况 |
 | A15 | 文字断言 | 输出措辞改变会让 main 上的 fresh 套件失败 | commit 10 同步更新 `tests/fresh-install` 与 e2e 的断言 |
 | A16 | 旧 home 的选择不在 default | 旧客户端如果在别的活动 SubOS 里执行过 `self update`，`xlings` 的选择只在那个工作区，home 选择为空，解析链走到"没有登记" | C1 加上 `activeSubos` 回退，M1 把选择收拢到 default（D147） |
 | A17 | 步骤回滚的范围 | 用升级前的备份恢复失败的一步，会连同前面已成功、写同一文件的步骤一起撤销 | 每一步执行前另取快照，回滚只用这份快照（D146） |
 | A18 | 记录被写入即过期 | 提示的记忆与升级记录写入 home `.xlings.json`，而它在每条记录的 basis 里：每提示一次，所有 shim 都退回加载镜像 | 提示状态移到 `state/notices.json`；升级引擎先写记录、再重建（D151 ⑥、§5.4）；V109 |
-| A19 | pid 重用 | "pid 活着就拒绝"与"兜底结束沙箱"在 pid 被重用时会误判，甚至向无关进程发信号 | 启动时刻核对身份，旧会话用 `/proc/<pid>/stat`；身份不符就当已结束，绝不发信号（D148）；V107 |
+| A19 | pid 重用 | "pid 活着就拒绝"与"兜底结束沙箱"在 pid 被重用时会误判 | 旧会话以门的应答为准：pid 活着且旧协议应答才算存在；停止只经旧协议请求，等它结束，沙箱的 pid 只在会话文件仍在时结束（D148） |
 | A20 | Windows 的 shim 是硬链接 | 入口替换后，各实例的 shim 仍指向旧入口的文件对象 | 替换之后重新链接所有实例的 shim（D145、D150）；V108 |
 | A21 | 入口版本的读法 | 运行无内容门得到的是镜像的版本，不是门自己的版本，无法用来判断"只前进" | 门嵌入构建标记 `XLINGS_DOOR_BUILD`，按扫描入口标记的方法读取，不运行（D150） |
 | A22 | 门调门 | native 目标若是另一个门（bundle 版本 payload 的 `bin/xlings`），exec 它会再次解析 | 带入口标记的 native 目标改用它载荷里的镜像（D144） |

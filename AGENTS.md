@@ -57,8 +57,9 @@ XLINGS_TEST_MIRROR=CN mcpp test [pattern]   # set the mirror when testing from C
 
 Tests are mcpplibs.mtest programs (`luban.testkit`, `Home::isolated`); every case covers a
 requirement of `tests/ledgers/` with `clause{"ID"}`. Tests use
-an isolated home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
-`tools/windows_release.ps1`. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
+an isolated home and never touch the user's. The release is `.github/workflows/release.yml`
+(one cross-platform bundle and the okb); `tools/{linux,macos}_release.sh` and `tools/windows_release.ps1` build
+the single-file form the CI lanes test. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
 `mtest run --set cxx --shard i/n` runs what one CI machine runs (`tests/README.md`). The test tree has
 no preprocessor and no header (`tools/lint_test_tree.sh`): platforms are `if constexpr` over
 mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testkit.sys`.

@@ -23,7 +23,8 @@ Specifications are in English only.
 | [Index distribution](index-distribution.md) | how an index reaches a machine: artefacts, pointers, regions, bounds, self-hosting |
 | [Index version contract](index-version-contract.md) | how a snapshot declares the clients it needs, and how clients are routed |
 | [Operation journal](operation-journal.md) | what a command did: one file per operation, its lines, the trace its processes share, what is never written |
-| [Upgrade and compatibility](upgrade-and-compatibility.md) | failure domains, the upgrade a new client runs by itself, what an older client does with newer state, releases |
+| [Upgrade and compatibility](upgrade-and-compatibility.md) | failure domains, the upgrade a new client runs by itself, what an older client does with newer state, releases, the starting points of an upgrade |
+| [Self update](self-update.md) | the home's selection of xlings, which version the entry runs and its moving forward, `self update`'s steps, notices and advisories |
 | [Derived state](derived-state.md) | state derived from a fact carries it and is checked where it is used: removal and repair, host facts, the recipe a payload keeps, the shell profile |
 | [libxlings](libxlings.md) | xlings as a library: the two views of the project, the rules of the interface, the public modules, errors and compatibility |
 | [Store roots](store-roots.md) | what the store's collection counts as a reference, and the roots another program registers |

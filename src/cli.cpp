@@ -827,9 +827,9 @@ int self_update_check_(EventStream& stream) {
                                               return a;
                                           }()}}.dump()});
     if (newer)
-        log::println("{}", glyph::mark(glyph::arrow, std::format("xlings   {} available (this is {})", *newer, Info::VERSION)));
+        log::println("{}", glyph::mark(glyph::arrow, std::format("xlings  {} is available (this is {})", *newer, Info::VERSION)));
     else if (rc == 0)
-        log::println("{}", glyph::mark(glyph::done, std::format("xlings   {} is the latest", Info::VERSION)));
+        log::println("{}", glyph::mark(glyph::done, std::format("xlings  {} is the latest", Info::VERSION)));
     for (const auto& a : advisories)
         log::println("{}", glyph::mark(glyph::warn, std::format("advisory {}{}", a.summary,
                                                                a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));

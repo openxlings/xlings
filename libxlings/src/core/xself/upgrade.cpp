@@ -342,20 +342,20 @@ std::optional<Outcome> on_first_command() {
 int finish() {
     const auto outcome = on_first_command();
     if (!outcome) {
-        std::println("{}", glyph::mark(glyph::done, "home     current"));
+        std::println("{}", glyph::mark(glyph::done, "home    current"));
         return 0;
     }
     if (outcome->downgrade) {
-        std::println("{}", glyph::mark(glyph::warn, std::format("home     last upgraded by xlings {}; this is {}",
+        std::println("{}", glyph::mark(glyph::warn, std::format("home    last upgraded by xlings {}; this is {}",
                                                                 outcome->from, outcome->to)));
         return 0;
     }
     const auto kept = outcome->backup.empty() ? std::string{} : std::string(" · backup kept");
     if (outcome->pending.empty()) {
-        std::println("{}", glyph::mark(glyph::done, std::format("home     brought forward{}", kept)));
+        std::println("{}", glyph::mark(glyph::done, std::format("home    brought forward{}", kept)));
         return 0;
     }
-    std::println("{}", glyph::mark(glyph::warn, std::format("home     brought forward{} · {} item(s) need you", kept,
+    std::println("{}", glyph::mark(glyph::warn, std::format("home    brought forward{} · {} item(s) need you", kept,
                                                             outcome->pending.size())));
     for (const auto& p : outcome->pending)
         std::println("  {} {} {} {}", glyph::bullet, p.what, glyph::remedy, p.command);
