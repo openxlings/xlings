@@ -59,3 +59,41 @@ UTest HomeFormat__AFailingStepStopsNoOther{"HomeFormat.AFailingStepStopsNoOther"
     expect(static_cast<bool>(fmt::told(fmt::Problem::Decision)));
     expect(!static_cast<bool>(fmt::told(fmt::Problem::Recipe)));
 }};
+
+// An upgrade keeps the state files its steps declare before it changes them, and a step that fails
+// puts back what it declared as it was before that step -- not before the upgrade, which would undo
+// an earlier step that succeeded (design 2026-12-17 D146).
+UTest HomeFormat__AnUpgradeKeepsWhatItRewritesAndAFailedStepPutsItBack{"HomeFormat.AnUpgradeKeepsWhatItRewritesAndAFailedStepPutsItBack", tag{"area:self"}, clause{"UPGRADE-BACKUP"}, clause{"UPGRADE-STEP-ROLLBACK"}, [] {
+    auto h = luban::testkit::Home::isolated("home-format-backup");
+    const auto home = h.dir();
+    const auto file = home / ".xlings.json";
+    luban::testkit::write_file(file, "{\"v\":0}");
+    const auto declared = [file](const fs::path&) { return std::vector<fs::path>{file}; };
+    const auto put = [file](std::string text) {
+        return [file, text](const fs::path&) -> std::expected<std::string, std::string> {
+            std::ofstream(file, std::ios::trunc) << text;
+            return std::string("wrote");
+        };
+    };
+    const std::array<fmt::Step, 2> steps{{
+        {"first", [](const fs::path&) { return true; }, put("{\"v\":1}"), declared},
+        {"second", [](const fs::path&) { return true; },
+         [file](const fs::path&) -> std::expected<std::string, std::string> {
+             std::ofstream(file, std::ios::trunc) << "{\"v\":broken";
+             return std::unexpected("failed half way");
+         },
+         declared},
+    }};
+    const auto report = fmt::run(home, steps, {.from = "1.0", .to = "2.0"});
+    expect(eq(report.done.size(), std::size_t{1}));
+    expect(eq(report.failed.size(), std::size_t{1}));
+    std::ifstream in(file);
+    const std::string now((std::istreambuf_iterator<char>(in)), {});
+    expect(eq(now, std::string("{\"v\":1}"))) << "the second step is undone, the first kept: " << now;
+    expect(fatal(!report.backup.empty()));
+    std::ifstream kept(report.backup / ".xlings.json");
+    const std::string before((std::istreambuf_iterator<char>(kept)), {});
+    expect(eq(before, std::string("{\"v\":0}")));
+    expect(fs::exists(report.backup / "manifest.json"));
+    expect(eq(fmt::backups(home).size(), std::size_t{1}));
+}};

@@ -41,7 +41,9 @@ bundle="$work/xlings-$VER-bundle"
 cp -a "$source_tree" "$bundle"
 mkdir -p "$bundle/libexec"
 cp -a "$DOORS/." "$bundle/libexec/"
-for system in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
+# BUNDLE_SYSTEMS: the systems this bundle carries doors for (all four for a release; a CI lane's
+# Linux bundle carries Linux's).
+for system in ${BUNDLE_SYSTEMS:-linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64}; do
   door="$bundle/libexec/xlings/$system/xlings-door"
   [[ "$system" == windows-* ]] && door="$door.exe"
   [[ -f "$door" ]] || fail "no host door for $system under $DOORS"
@@ -52,8 +54,10 @@ if [[ -f "$bundle/bin/xlings" ]]; then
   grep -q 'libexec/xlings/\$os-\$arch/xlings-door' "$bundle/bin/xlings" \
     || fail "the POSIX launcher does not select libexec/xlings/<os>-<arch>/xlings-door"
 fi
-cp "$bundle/libexec/xlings/windows-x86_64/xlings-door.exe" "$bundle/bin/xlings.exe"
-chmod +x "$bundle/bin/xlings.exe"
+if [[ -f "$bundle/libexec/xlings/windows-x86_64/xlings-door.exe" ]]; then
+  cp "$bundle/libexec/xlings/windows-x86_64/xlings-door.exe" "$bundle/bin/xlings.exe"
+  chmod +x "$bundle/bin/xlings.exe"
+fi
 
 # The common home seed at the bundle root (same sources as the platform single-file templates).
 bash "$ROOT/tools/ci/bundle_seed.sh" "$bundle" "$VER"

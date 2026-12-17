@@ -2,6 +2,7 @@ import std;
 import mcpplibs.mtest;
 import luban.testkit;
 import xlings.entry.resolve;
+import xlings.core.xself.init;
 
 using namespace mcpplibs::mtest;
 namespace tk = luban::testkit;
@@ -91,4 +92,25 @@ UTest EntryResolve__UnregisteredScansByVersion{"EntryResolve.UnregisteredScansBy
     expect(rs::compare_versions("2026.12.17.1", "2026.12.5.3") > 0);
     expect(rs::compare_versions("0.4.52", "2026.7.1.1") < 0);
     expect(eq(rs::compare_versions("2026.12.5", "2026.12.5.0"), 0));
+}};
+
+// The entry moves only forward (design 2026-12-17 D150): a door names the release it was built for
+// in a marker read from the file, and replaces the entry only when that release is later.
+
+UTest EntryResolve__TheEntryMovesOnlyForward{"EntryResolve.TheEntryMovesOnlyForward", clause{"ENTRY-FORWARD"}, [] {
+    auto h = tk::Home::isolated("entry-forward");
+    const auto entry = h.dir() / "bin" / "xlings";
+    const auto newer = h.dir() / "newer";
+    const auto older = h.dir() / "older";
+    const auto door = [](std::string_view build) {
+        return std::string("\x7f" "ELF...XLINGS_DOOR_BUILD=") + std::string(build) + std::string(1, '\0') + "...";
+    };
+    tk::write_file(entry, door("2026.12.17.1"));
+    tk::write_file(newer, door("2026.12.18.1"));
+    tk::write_file(older, door("2026.12.5.3"));
+    expect(eq(xlings::xself::door_build_of(entry), std::string("2026.12.17.1")));
+    expect(xlings::xself::door_moves_forward(entry, newer));
+    expect(!xlings::xself::door_moves_forward(entry, older));
+    expect(!xlings::xself::door_moves_forward(entry, entry));
+    expect(eq(xlings::xself::door_build_of(h.dir() / "missing"), std::string{}));
 }};

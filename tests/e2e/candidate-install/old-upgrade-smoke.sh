@@ -6,6 +6,11 @@
 # replaces the home entry with that door, which loads the active version's xlings.okb. No external
 # okrun package is installed.
 #
+# The home has a second SubOS the old client made (design 2026-12-17 V88-V90, #773): after the
+# upgrade it runs the home's xlings there too, also once its records are stale; what the upgrade
+# rewrote is kept. (A switch back to a native version is the entry's unit cases: this home has no
+# registration of the old client, which `self init` of an archive does not make.)
+#
 #   old-upgrade-smoke.sh <new-version> <xlings-<ver>.okb> <its .sha256> <xlings recipe> <old-version>
 set -euo pipefail
 
@@ -164,6 +169,7 @@ grep -q "^xlings $old_version" <<<"$old_version_out" \
   || fail "expected the old client $old_version, got: $old_version_out"
 
 run_old self init >"$work/init.log" 2>&1 || { cat "$work/init.log" >&2; fail "the old client self init failed"; }
+run_old subos new dev >"$work/subos.log" 2>&1 || { cat "$work/subos.log" >&2; fail "the old client could not make a second SubOS"; }
 set +e
 run_old self update >"$work/update.log" 2>&1
 status=$?
@@ -186,6 +192,23 @@ if actual != expected:
     raise SystemExit(f"the home entry {sys.argv[3]} is not the host door from the .okb")
 PY
 
+# The second SubOS runs the home's xlings (#773: it failed with "no xlings image found").
+in_dev() {
+  local shim="$home/subos/dev/bin/$entry_name"
+  [[ -f "$shim" ]] || shim="$home/bin/$entry_name"
+  "${clean_env[@]}" NO_COLOR=1 XLINGS_ACTIVE_SUBOS=dev "$shim" "$@"
+}
+dev_out=$(in_dev --version 2>&1) || fail "xlings in the second SubOS did not run: $dev_out"
+grep -q "^xlings $version" <<<"$dev_out" || fail "the second SubOS ran: $dev_out"
+# The upgrade kept what it rewrote.
+ls "$home/state/upgrade-backups"/*/manifest.json >/dev/null 2>&1 \
+  || fail "the upgrade rewrote the registration without keeping it in state/upgrade-backups"
+# A change of the home makes every record stale: the entry resolves the selection again.
+"${clean_env[@]}" NO_COLOR=1 "$home/bin/$entry_name" config --update-notice true >/dev/null 2>&1 \
+  || fail "xlings config did not run after the upgrade"
+dev_out=$(in_dev --version 2>&1) || fail "xlings in the second SubOS did not run after a home change: $dev_out"
+grep -q "^xlings $version" <<<"$dev_out" || fail "the second SubOS ran after a home change: $dev_out"
+[[ -f "$home/logs/upgrade.ndjson" ]] && cat "$home/logs/upgrade.ndjson"
 "${clean_env[@]}" NO_COLOR=1 "$home/bin/$entry_name" self doctor --fix >"$work/doctor.log" 2>&1 || true
 cat "$work/doctor.log"
 "${clean_env[@]}" NO_COLOR=1 "$home/bin/$entry_name" self doctor >"$work/doctor2.log" 2>&1 \

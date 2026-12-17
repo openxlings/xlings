@@ -97,6 +97,10 @@ std::expected<std::string, std::string> bring(const fs::path& home) {
         } catch (const std::exception& e) {
             return std::unexpected((home / ".xlings.json").string() + ": " + e.what());
         }
+        // The versions file is derived from the home config's field and would now disagree with it:
+        // removed, the next write makes it again from the config (derived state, design D145).
+        std::error_code ec;
+        fs::remove(home / "data" / "versions.json", ec);
         said.push_back(std::format("{} xlings registration(s) name their okb", keys.size()));
     }
     // The selection: the default SubOS's, else the active SubOS's, else the newest any SubOS names.

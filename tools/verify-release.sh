@@ -20,21 +20,20 @@ note() { printf '\n=== %s ===\n' "$*"; }
 bad()  { printf '  ✗ %s\n' "$*"; FAIL=1; }
 ok()   { printf '  ✓ %s\n' "$*"; }
 
-# The transition set (design 2026-12-16 D131, D138): the bundle, the raw ok package and the four
-# platform single-file archives, each with its sidecar. When the platform archives retire the
-# expected set loses them; the script names every required asset instead of counting only.
-note "1. GitHub release assets (bundle, raw okb, 4 platform archives + 6 sha256 sidecars)"
+# The release forms (design 2026-12-17 D159): the cross-platform bundle and the raw ok package,
+# each with its sidecar; the script names every required asset instead of counting only.
+note "1. GitHub release assets (bundle, raw okb + 2 sha256 sidecars)"
 ASSETS=$(gh api "repos/openxlings/xlings/releases" --jq \
   ".[] | select(.tag_name==\"v$V\") | .assets[].name" 2>/dev/null | sort)
 N=$(printf '%s\n' "$ASSETS" | grep -c . )
 printf '%s\n' "$ASSETS" | sed 's/^/    /'
-EXPECTED="xlings-$V-bundle.tar.gz xlings-$V.okb xlings-$V-linux-x86_64.tar.gz xlings-$V-linux-aarch64.tar.gz xlings-$V-macosx-arm64.tar.gz xlings-$V-windows-x86_64.zip"
+EXPECTED="xlings-$V-bundle.tar.gz xlings-$V.okb"
 for a in $EXPECTED; do
   for sidecar in "$a" "$a.sha256"; do
     if printf '%s\n' "$ASSETS" | grep -qx "$sidecar"; then :; else bad "missing release asset: $sidecar"; fi
   done
 done
-[ "$N" -eq 12 ] && ok "12 assets" || bad "expected 12 assets, got $N"
+[ "$N" -eq 4 ] && ok "4 assets" || bad "expected 4 assets, got $N"
 
 note "2. sha256 computed here, vs the published sidecar"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
