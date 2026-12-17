@@ -38,6 +38,8 @@ struct Outcome {
     // names, and what is pending was already there -- not something this
     // upgrade did or could not do.
     bool firstRecord { false };
+    // Where the files the steps rewrote were kept, if any were.
+    std::filesystem::path backup;
     // Distinct root causes among `pending`.
     std::size_t problems() const {
         std::set<std::string> groups;
@@ -50,6 +52,11 @@ struct Outcome {
 // to this version, it is a fresh home, or this runs inside a SubOS session
 // (the owner's home is the owner's to upgrade). Never throws.
 std::optional<Outcome> on_first_command();
+
+// `self update`'s last step, in the version it switched to (`xlings __upgrade-finish`): runs the
+// upgrade and says it in one line, then each pending item with its command. 0 unless the upgrade
+// could not run at all.
+int finish();
 
 // The steps that bring an older home to this client's format (xlings.home.
 // format runs them): the upgrade's second step, and `self doctor --fix`.

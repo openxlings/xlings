@@ -674,6 +674,12 @@ public:
     [[nodiscard]] static int index_refresh_ttl();
     [[nodiscard]] static std::string update_notice_said();
     static void mark_update_notice_said(std::string_view key);
+    // When an advisory for this client was last said (`<id>` -> a day), and its marking.
+    [[nodiscard]] static std::string advisory_said(std::string_view id);
+    static void mark_advisory_said(std::string_view id, std::string_view day);
+    // Where the notices a person has been told are remembered (design 2026-12-17 D151): not the home
+    // config, which every shim record's basis names -- marking a notice there made every record stale.
+    [[nodiscard]] static std::filesystem::path notices_path();
 
     // Projects this home has ever installed into, by absolute path.
     //

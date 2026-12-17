@@ -668,6 +668,19 @@ const std::map<std::string, IndexManifest>& load_index_pointers(std::string_view
             for (auto it = j["client_latest"].begin(); it != j["client_latest"].end(); ++it)
                 if (it.value().is_string()) slot[it.key()] = it.value().get<std::string>();
         }
+        // The defects the publisher names for a range of clients (design 2026-12-17 D152): those of
+        // this client are said at the end of the command.
+        if (j.contains("client_advisories") && j["client_advisories"].is_array()) {
+            std::vector<update_notice::Advisory> mine;
+            for (const auto& a : j["client_advisories"]) {
+                if (!a.is_object() || a.value("client", std::string("xlings")) != "xlings") continue;
+                const auto range = a.value("versions", std::string{});
+                if (range.empty() || !update_notice::in_range(Info::VERSION, range)) continue;
+                mine.push_back({a.value("id", range), a.value("level", std::string("warn")),
+                                a.value("summary", std::string{}), a.value("fixed_in", std::string{})});
+            }
+            if (!mine.empty()) update_notice::advise(std::move(mine));
+        }
     } catch (...) { log::warn("[index] pointer parse failed"); }
     return cache;
 }
@@ -765,6 +778,7 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
         if (auto newer = client_latest_for("xlings", custom);
             !newer.empty() && version_order::compare(newer, Info::VERSION) > 0) {
             log::warn("[index]   upgrade to {}: xlings self update", newer);
+            update_notice::offer(newer);
         }
     } else if (auto newer = client_latest_for("xlings", custom);
                !newer.empty() && version_order::compare(newer, Info::VERSION) > 0) {

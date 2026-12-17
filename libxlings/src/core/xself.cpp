@@ -119,7 +119,10 @@ int run(int argc, char* argv[], EventStream& stream) {
         bool user = false;
         for (const auto& a : args) {
             if (a == "--user") user = true;
-            else return reject("update", a);
+            else if (a == "--check") {
+                log::error("`xlings self update --check` takes no other option");
+                return 2;
+            } else return reject("update", a);
         }
         return cmd_update(user);
     }

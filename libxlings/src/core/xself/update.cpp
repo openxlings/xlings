@@ -92,9 +92,18 @@ int cmd_update(bool user) {
             return 1;
         }
     }
+    // Inside a SubOS session the home is the owner's, mounted read-only: the update is the owner's,
+    // from outside (design 2026-12-17 §5.7).
+    if (const char* mode = std::getenv("XLINGS_SUBOS_MODE"); (mode && *mode) || !Config::home_context().writable()) {
+        log::error("self update changes the home, which this session sees read-only; run it outside the session");
+        return 1;
+    }
     // The xlings selection belongs to the home (design 2026-12-17 D143): this command and the
     // commands it runs act on the default SubOS, whichever SubOS or project is active.
     Config::set_force_global_scope(true);
+    // The steps before the last leave the home's upgrade to the version the update switches to,
+    // which runs it once in `__upgrade-finish` (D149).
+    luban::platform::set_env_variable("XLINGS_UPGRADE_DEFERRED", "1");
     luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", "default");
     (void)Config::set_active_subos_override("default");
     // Both children run with `--ui-mode cli`: no progress bars. This command's
@@ -147,7 +156,11 @@ int cmd_update(bool user) {
     // the child it owns the activation is what makes its statement true --
     // suppressing the message instead would leave two processes both deciding
     // whether to activate, which is the shape this whole change removes.
+    if (luban::platform::stdout_is_terminal())
+        std::print("{}\r", glyph::mark(glyph::downloading, "xlings   the latest version: downloading, verifying, switching"));
+    std::fflush(nullptr);
     const auto installStep = run_step_("xlings --ui-mode cli install xlings@latest -y --use");
+    if (luban::platform::stdout_is_terminal()) std::print("\x1b[2K\r");
     rc = installStep.rc;
     luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
     if (rc != 0) {
@@ -284,13 +297,13 @@ int cmd_update(bool user) {
         }
     }
 
-    // The migration nudge, printed rather than performed.
-    //
-    // This function is running the OLD binary -- it has just replaced itself
-    // on disk and is about to exit. It cannot do the migration: the code that
-    // knows how is in the binary that is not running yet, and a half-finished
-    // pass over a home it can no longer reason about is worse than none.
-
+    // The home's upgrade, by the version just switched to (design 2026-12-17 D149): this process is
+    // the previous version and does not know the new format; the new one runs its steps and says
+    // the result as this command's last line. One that cannot run leaves it to the next command.
+    luban::platform::set_env_variable("XLINGS_UPGRADE_DEFERRED", "");
+    const auto entry = xlings_binary_in_home(Config::paths().homeDir);
+    if (!entry.empty() && luban::platform::run_argv({entry.string(), "__upgrade-finish"}) != 0)
+        log::warn("the home's upgrade runs with the next xlings command");
     return 0;
 }
 

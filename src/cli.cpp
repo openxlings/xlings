@@ -69,6 +69,7 @@ import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.ui.palette;
+import xlings.ui.glyph;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -807,6 +808,35 @@ int xlings_acts_on_home_(std::span<const std::string> targets, std::string_view 
     return -1;
 }
 
+// `self update --check` (design 2026-12-17 D154): the index's pointer is read, and what it says of
+// xlings is told -- a newer version, the advisories of this one -- without installing anything.
+int self_update_check_(EventStream& stream) {
+    Config::set_force_global_scope(true);
+    (void)Config::set_active_subos_override("default");
+    const int rc = xim::cmd_update("", true, stream, /*indexOnly=*/true);
+    const auto newer = update_notice::pending();
+    const auto advisories = update_notice::advisories();
+    stream.emit(DataEvent{"update_available",
+                          nlohmann::json{{"version", newer.value_or(std::string{})},
+                                         {"current", std::string(Info::VERSION)},
+                                         {"advisories", [&] {
+                                              auto a = nlohmann::json::array();
+                                              for (const auto& x : advisories)
+                                                  a.push_back({{"id", x.id}, {"level", x.level}, {"summary", x.summary},
+                                                               {"fixed_in", x.fixed_in}});
+                                              return a;
+                                          }()}}.dump()});
+    if (newer)
+        log::println("{}", glyph::mark(glyph::arrow, std::format("xlings   {} available (this is {})", *newer, Info::VERSION)));
+    else if (rc == 0)
+        log::println("{}", glyph::mark(glyph::done, std::format("xlings   {} is the latest", Info::VERSION)));
+    for (const auto& a : advisories)
+        log::println("{}", glyph::mark(glyph::warn, std::format("advisory {}{}", a.summary,
+                                                               a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));
+    if (newer || !advisories.empty()) log::println("  {} xlings self update", glyph::remedy);
+    return rc;
+}
+
 int dispatch_(int argc, char* argv[]) {
     // Tab completion. Handled before anything else so a Tab press does not pay
     // for the event stream, theme, i18n or the capability registry — its
@@ -840,6 +870,10 @@ int dispatch_(int argc, char* argv[]) {
             provider.serve(*channel);
             return 0;
         }
+        // The last step of `self update`, run by the version it switched to: the upgrade the new
+        // version's first command would run, said as the update's last line (design 2026-12-17
+        // D149). Plumbing: in no help, no completion.
+        if (token == "__upgrade-finish") return xself::upgrade::finish();
         // An index's CI holds an asset to the payload rules (design
         // 2026-11-27 §8.2, K2): plumbing, in no help, no completion.
         if (token == "__payload-check") {
@@ -1550,6 +1584,9 @@ int dispatch_(int argc, char* argv[]) {
             }
             if (isolation) return subos::sandbox::doctor_isolation(fix, yes, json, stream);
         }
+        if (cmd == "self" && fargc == 4 && std::string_view(fargv[2]) == "update"
+            && std::string_view(fargv[3]) == "--check")
+            return self_update_check_(stream);
         if (cmd == "self") return xself::run(fargc, fargv.data(), stream);
         if (cmd == "profile") return run_profile_(fargc, fargv.data(), stream);
         if (cmd == "script") {
@@ -1975,7 +2012,7 @@ void after_command(int argc, char* argv[]) {
     if (const char* v = std::getenv("XLINGS_AGENT_MODE"); v && std::string_view(v) == "1") agent = true;
     for (int i = 1; i < argc; ++i) if (std::string_view(argv[i]) == "--agent") agent = true;
     try {
-        show_update_notice_once_(agent);
+        show_update_notice_once_(agent, cmd == "update");
     } catch (...) {
     }
 }

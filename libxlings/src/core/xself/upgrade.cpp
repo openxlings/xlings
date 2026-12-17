@@ -1,6 +1,7 @@
 module xlings.core.xself.upgrade;
 
 import std;
+import xlings.ui.glyph;
 import nlohmann.json;
 import xlings.core.config;
 import xlings.core.semver;
@@ -80,7 +81,7 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
 }  // namespace
 
 std::span<const home::format::Step> format_steps() {
-    static const std::array<home::format::Step, 7> value{{
+    static const std::array<home::format::Step, 8> value{{
         // The layout before SubOSes (up to 0.4.7): first, before the layout makes subos/default/bin.
         {"data-tree",
          [](const fs::path& h) { return compat::data_tree::v0_4::stale(h); },
@@ -177,6 +178,42 @@ std::span<const home::format::Step> format_steps() {
              return std::string("the home's registrations name their payload by identity");
          },
          [](const fs::path& h) { return std::vector<fs::path>{h / ".xlings.json"}; }},
+        // What a person was told lives in state/notices.json, not in the home config, which every
+        // shim record's basis names (design 2026-12-17 D151): the older keys move there once.
+        {"notice-state",
+         [](const fs::path& h) {
+             auto doc = home::read_json_for_update(h / ".xlings.json");
+             return doc && doc->is_object() && (doc->contains("hintsSeen") || doc->contains("updateNoticeSaid"));
+         },
+         [](const fs::path& h) -> std::expected<std::string, std::string> {
+             const auto path = h / ".xlings.json";
+             auto doc = home::read_json_for_update(path);
+             if (!doc) return std::unexpected(doc.error());
+             const auto file = h / "state" / "notices.json";
+             nlohmann::json notices = nlohmann::json::object();
+             if (std::error_code ec; fs::exists(file, ec)) {
+                 auto read = home::read_json_for_update(file);
+                 if (read && read->is_object()) notices = std::move(*read);
+             }
+             if (auto it = doc->find("hintsSeen"); it != doc->end() && it->is_array()) {
+                 auto& hints = notices["hints"];
+                 if (!hints.is_array()) hints = nlohmann::json::array();
+                 for (const auto& h2 : *it)
+                     if (std::ranges::find(hints, h2) == hints.end()) hints.push_back(h2);
+             }
+             doc->erase("hintsSeen");
+             doc->erase("updateNoticeSaid");
+             try {
+                 std::error_code ec;
+                 fs::create_directories(file.parent_path(), ec);
+                 luban::platform::write_file_atomic(file.string(), notices.dump(2));
+                 luban::platform::write_file_atomic(path.string(), doc->dump(2));
+             } catch (const std::exception& e) {
+                 return std::unexpected(std::string(e.what()));
+             }
+             return std::string("what this home was told is kept in state/notices.json");
+         },
+         [](const fs::path& h) { return std::vector<fs::path>{h / ".xlings.json", h / "state" / "notices.json"}; }},
         // The xlings an older client registered through the okb entry: its payload root as a native
         // bindir, its selection in whichever SubOS was active. Brought to the ok form and the home's
         // selection once (design 2026-12-17 D147; libxlings/src/compat).
@@ -195,6 +232,9 @@ std::optional<Outcome> on_first_command() {
         // steps): the outermost one upgrades the home, after it is done,
         // never in the middle of its transaction.
         if (const char* held = std::getenv("XLINGS_STATE_LOCK_HELD"); held && *held) return std::nullopt;
+        // A step of `self update` before its last: the version it switches to upgrades the home in
+        // `__upgrade-finish`, once (design 2026-12-17 D149).
+        if (const char* deferred = std::getenv("XLINGS_UPGRADE_DEFERRED"); deferred && *deferred) return std::nullopt;
         const std::string now(Info::VERSION);
         const auto record = Config::recorded_upgrade();
         std::string last = record.value("to", std::string{});
@@ -272,6 +312,7 @@ std::optional<Outcome> on_first_command() {
         entry["layout"] = xlings::home::format::kLayout;
         if (firstRecord) entry["first_record"] = true;
         if (!backup.empty()) entry["backup"] = backup.string();
+        out.backup = backup;
         (void)Config::record_upgrade(entry);
         // Every instance's routes, after the record: the home config is in each record's basis, so
         // a record written before this write would be stale at once (design 2026-12-17 D145, A18).
@@ -296,6 +337,29 @@ std::optional<Outcome> on_first_command() {
         // An upgrade step must never be why a command did not run.
         return std::nullopt;
     }
+}
+
+int finish() {
+    const auto outcome = on_first_command();
+    if (!outcome) {
+        std::println("{}", glyph::mark(glyph::done, "home     current"));
+        return 0;
+    }
+    if (outcome->downgrade) {
+        std::println("{}", glyph::mark(glyph::warn, std::format("home     last upgraded by xlings {}; this is {}",
+                                                                outcome->from, outcome->to)));
+        return 0;
+    }
+    const auto kept = outcome->backup.empty() ? std::string{} : std::string(" · backup kept");
+    if (outcome->pending.empty()) {
+        std::println("{}", glyph::mark(glyph::done, std::format("home     brought forward{}", kept)));
+        return 0;
+    }
+    std::println("{}", glyph::mark(glyph::warn, std::format("home     brought forward{} · {} item(s) need you", kept,
+                                                            outcome->pending.size())));
+    for (const auto& p : outcome->pending)
+        std::println("  {} {} {} {}", glyph::bullet, p.what, glyph::remedy, p.command);
+    return 0;
 }
 
 }  // namespace xlings::xself::upgrade

@@ -871,6 +871,12 @@ CURRENT-SUBOS-UNREADABLE
 # update`, at most once a day, in a terminal only (an agent, a program, a redirected output do not
 # get it); `xlings config --update-notice false` turns it off
 UPDATE-NOTICE
+# the newer-xlings line: every `update`; another command whose sync read the pointer at most once in seven
+# days, unless turned off; remembered in state/notices.json, never in the home config (design 2026-12-17 D151)
+UPDATE-NOTICE-CADENCE
+# an advisory of the pointer whose range holds this client is said once a day, whatever the setting, until
+# the client is past it (design 2026-12-17 D152)
+CLIENT-ADVISORY
 # a command's scope -- the subos directory and its state (workspace, installed, configured,
 # versions) -- is one answer: a removal run inside a project for a package only a home subos has
 # acts on that subos, rebuilds its shim table from its own workspace (other programs' shims stay),

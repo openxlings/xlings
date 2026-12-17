@@ -218,7 +218,7 @@ const CommandSpec& root() {
                 {"install", "Install xlings", {}, {}, {}, {}},
                 {"uninstall", "Uninstall xlings", {}, {}, {{"-y, --yes", "Skip confirmation"}, {"--keep-data", "Keep data"}, {"--dry-run", "Preview"}}, {}},
                 {"init", "Initialize directories", {}, {}, {{"--home <DIR>", "Initialize DIR and select it as this user's home"}, {"--force", "Replace a home already selected (nothing is moved or deleted)"}}, {}},
-                {"update", "Update xlings", {}, {}, {{"--user", "Install into this home even when xlings is a system package's"}}, {}},
+                {"update", "Update xlings", {}, {}, {{"--user", "Install into this home even when xlings is a system package's"}, {"--check", "Say whether a newer xlings or an advisory for this one exists; install nothing"}}, {}},
                 {"config", "Show configuration", {}, {}, {}, {}},
                 {"clean", "Clean cache", {}, {}, {{"--dry-run", "Preview"}}, {}},
                 {"migrate", "Bring this home to this client's format now", {}, {}, {{"--dry-run", "Name the steps due and the files they would rewrite"}}, {}},
