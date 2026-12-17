@@ -214,9 +214,12 @@ SES-TEMP
 SES-CP
 # SIGTERM/SIGHUP reach the session; the supervisor ignores SIGINT while waiting
 SES-SIGNALS
-# a session whose supervisor an older xlings started (a local socket, exec.sock) is listed, joined
+# a session whose supervisor an older xlings started (a local socket, exec.sock) is listed
 # and stopped as it speaks until 2027.4 (COMPAT)
 SES-COMPAT
+# a session an older xlings started is listed as such, stopped through the door from an image client, and
+# never joined or started over: `use` and `start` name `subos stop` (design 2026-12-17 D148)
+SESSION-LEGACY
 
 # ── broker and permissions (design §8, §9) ──────────────────────────────────────────────────────
 

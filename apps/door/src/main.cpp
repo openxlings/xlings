@@ -14,6 +14,7 @@ import openkal.run;
 import xlings.entry.record;
 import xlings.entry.exec;
 import xlings.entry.resolve;
+import xlings.door.compat.v2026_12;
 import luban.hostdoor;
 import luban.hostdoor.host;
 import luban.platform;
@@ -816,6 +817,10 @@ int main(int argc, char* argv[]) {
     if (argc >= 2 && std::string_view(argv[1]) == "__session-host") {
         if (argc < 4) return 125;
         return run_session_host(argv[2], argv[3]);
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "__session-compat") {
+        if (argc < 5) return 2;
+        return xlings::door::compat::v2026_12::session_compat(argv[2], argv[3], argv[4]);
     }
     if (argc >= 2 && std::string_view(argv[1]) == "__session-init") {
         std::vector<std::string> args;
