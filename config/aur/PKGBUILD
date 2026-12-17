@@ -29,7 +29,7 @@ if [[ -n ${XLINGS_LOCAL_TARBALL:-} ]]; then
     sha256sums=('SKIP')
 else
     source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-openkal-bundle.tar.gz")
-    sha256sums=('9d7ed24e6095bb3c29548807598ad1aa698d7a9a98a2fe6d813bddc83e6ad742')
+    sha256sums=('f1a6919d8d6bb0ca140a31c091e1242c85b8f325d4f426143e8c543c279e4a5d')
 fi
 
 package() {
