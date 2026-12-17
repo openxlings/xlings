@@ -47,6 +47,7 @@ import xlings.agent.text_renderer;
 import xlings.interface;
 import xlings.core.subos;
 import xlings.core.subos.root;
+import xlings.entry.resolve;
 import luban.subos.roles;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
@@ -771,6 +772,39 @@ int usage_error_(const spec::CliError& error) {
     std::println(std::cerr, "xlings: {}", error.message);
     std::println(std::cerr, "xlings: see '{} --help'", error.command.empty() ? "xlings" : error.command);
     return 2;
+}
+
+// The xlings selection belongs to the home (design 2026-12-17 D143): a command whose target is
+// xlings acts on the home's SubOS (default) and declares nothing, whatever the active SubOS or the
+// project; a root system with a selection of its own keeps acting on itself. A command naming
+// xlings beside other packages is a usage error: the two belong to different scopes.
+// -1: the caller goes on; else the exit code.
+int xlings_acts_on_home_(std::span<const std::string> targets, std::string_view command, bool* names = nullptr) {
+    const auto bare = [](std::string_view word) {
+        word = word.substr(0, word.find('@'));
+        if (const auto colon = word.find(':'); colon != std::string_view::npos) word = word.substr(colon + 1);
+        return word;
+    };
+    const auto named = std::ranges::count_if(targets, [&](const std::string& t) { return bare(t) == "xlings"; });
+    if (names) *names = named > 0;
+    if (named == 0) return -1;
+    if (named != static_cast<std::ptrdiff_t>(targets.size()))
+        return usage_error_({.message = std::format("xlings belongs to the home, the other packages to this scope: "
+                                                    "`xlings {} xlings` alone, then the others", command),
+                             .command = std::format("xlings {}", command)});
+    const auto home = Config::paths().homeDir;
+    const auto scope = Config::xvm_artifact_subos_dir();
+    if (scope.parent_path() == luban::subos::HomeView{home}.subos_root()) {
+        const auto name = scope.filename().string();
+        if (auto kind = xlings::subos_root::read_kind(home, name);
+            kind && *kind == luban::subos::roles::Kind::Rootfs
+            && !xlings::entry::resolve::selection_of(scope, "xlings").empty())
+            return -1;
+    }
+    Config::set_force_global_scope(true);
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", "default");
+    (void)Config::set_active_subos_override("default");
+    return -1;
 }
 
 int dispatch_(int argc, char* argv[]) {
@@ -1558,6 +1592,8 @@ int dispatch_(int argc, char* argv[]) {
             auto t = args.positional(i);
             if (!t.empty()) targets.emplace_back(t);
         }
+        bool xlingsOfHome = false;
+        if (const int rc = xlings_acts_on_home_(targets, "install", &xlingsOfHome); rc >= 0) return rc;
         // Friendly hint: `install` treats every positional as an
         // independent target (multi-package semantic). If the user
         // wrote two args where the first looks like a bare package
@@ -1620,7 +1656,8 @@ int dispatch_(int argc, char* argv[]) {
             }
         }
         const bool locked = args.is_flag_set("locked");
-        const bool noDeclare = args.is_flag_set("no-declare");
+        // xlings is never declared: it belongs to the home, not to a SubOS's content (D143).
+        const bool noDeclare = args.is_flag_set("no-declare") || xlingsOfHome;
         if (locked && !targets.empty())
             return usage_error_({.message = "--locked installs what xlings.lock says, so it takes no package: "
                                             "`xlings install --locked`, or `xlings install <package>` to add one",
@@ -1660,6 +1697,11 @@ int dispatch_(int argc, char* argv[]) {
         apply_global_opts_(args);
         if (args.is_flag_set("global")) {
             Config::set_force_global_scope(true);
+        }
+        if (args.positional_count() >= 1) {
+            if (const std::vector<std::string> named{std::string(args.positional(0))};
+                xlings_acts_on_home_(named, "remove") >= 0)
+                return 2;
         }
         // `remove <package> [version]` takes one package. A second word that
         // is an installed package and not a version of the first is a second
@@ -1804,6 +1846,9 @@ int dispatch_(int argc, char* argv[]) {
             log::error("missing target argument");
             return 1;
         }
+        if (const std::vector<std::string> named{std::string(args.positional(0))};
+            xlings_acts_on_home_(named, "use") >= 0)
+            return 2;
         if (n > 2) {
             log::error("too many positional arguments (expected 1 or 2, got {})", n);
             log::error("  hint: use `<name>@<version>` or `<name> <version>`");

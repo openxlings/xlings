@@ -92,6 +92,11 @@ int cmd_update(bool user) {
             return 1;
         }
     }
+    // The xlings selection belongs to the home (design 2026-12-17 D143): this command and the
+    // commands it runs act on the default SubOS, whichever SubOS or project is active.
+    Config::set_force_global_scope(true);
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", "default");
+    (void)Config::set_active_subos_override("default");
     // Both children run with `--ui-mode cli`: no progress bars. This command's
     // output is a short narrative of steps; a bar redrawn inside it, followed
     // by the next step's log, left the two glued together, and the downloads
