@@ -1,0 +1,42 @@
+export module xlings.entry.resolve;
+
+import std;
+
+// Which xlings image runs in a scope when its shim records do not answer (design 2026-12-17 D143,
+// D144): the scope's own `xlings` registration (a root system carries its own), else the home's (the
+// default SubOS's workspace). A registration whose payload cannot be used is an error naming it,
+// never another version; only a home with no registration at all is searched for an image.
+export namespace xlings::entry::resolve {
+
+namespace fs = std::filesystem;
+
+struct Target {
+    enum class Kind { Image, Native, None, Broken };
+    Kind kind { Kind::None };
+    fs::path file;        // the image (an okb or an oke) or the native program
+    std::string source;   // what named it: "scope", "home", "store", "beside the entry"
+    std::string what;     // Broken: the registration and what is missing
+};
+
+// The selection a workspace document holds for `target` (a string, or `{ "active": ... }`).
+std::string selection_of(const fs::path& scope_dir, std::string_view target);
+
+// The home's selection of xlings: the default SubOS's workspace.
+std::string home_selection(const fs::path& home);
+
+// The target of a selection, resolved against the home's registrations.
+Target from_registration(const fs::path& home, std::string_view selection, std::string_view arch,
+                         std::string_view source);
+
+// The registration chain: the scope's selection, then the home's; `None` when neither names one.
+Target registered(const fs::path& home, const fs::path& scope_dir, std::string_view arch);
+
+// A home without registrations (a cold home, a release root): the newest image in the store, then
+// the candidates beside the entry, in order.
+Target unregistered(const fs::path& home, std::string_view arch, const std::vector<fs::path>& beside_entry);
+
+// Release versions compared part by part as numbers (2026.12.17.1 > 2026.12.5.3; 0.4.52 < 2026.7.1.1);
+// a part that is not a number compares as text.
+int compare_versions(std::string_view a, std::string_view b);
+
+}  // namespace xlings::entry::resolve

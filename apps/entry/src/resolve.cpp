@@ -1,0 +1,156 @@
+module xlings.entry.resolve;
+
+import std;
+import mcpplibs.os;
+import nlohmann.json;
+import xlings.entry.compat.v2026_12;
+
+namespace xlings::entry::resolve {
+
+namespace {
+
+nlohmann::json read_json(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return nlohmann::json();
+    return nlohmann::json::parse(in, nullptr, false);
+}
+
+std::string strip_namespace(std::string_view s) {
+    const auto at = s.find(':');
+    return std::string(at == std::string_view::npos ? s : s.substr(at + 1));
+}
+
+std::string expand_home(std::string path, const fs::path& home) {
+    constexpr std::string_view marker = "${XLINGS_HOME}";
+    if (path.starts_with(marker)) path = home.string() + path.substr(marker.size());
+    return path;
+}
+
+std::string program_file() {
+    if constexpr (mcpplibs::os::is_windows) return "xlings.exe";
+    else return "xlings";
+}
+
+bool is_file(const fs::path& p) {
+    std::error_code ec;
+    return fs::is_regular_file(p, ec);
+}
+
+}  // namespace
+
+std::string selection_of(const fs::path& scope_dir, std::string_view target) {
+    const auto doc = read_json(scope_dir / ".xlings.json");
+    if (!doc.is_object()) return {};
+    const auto ws = doc.find("workspace");
+    if (ws == doc.end() || !ws->is_object()) return {};
+    const auto it = ws->find(std::string(target));
+    if (it == ws->end()) return {};
+    if (it->is_string()) return it->get<std::string>();
+    if (it->is_object()) {
+        const auto active = it->find("active");
+        if (active != it->end() && active->is_string()) return active->get<std::string>();
+    }
+    return {};
+}
+
+std::string home_selection(const fs::path& home) {
+    if (auto own = selection_of(home / "subos" / "default", "xlings"); !own.empty()) return own;
+    return compat::v2026_12::selection_in_active_subos(home);
+}
+
+Target from_registration(const fs::path& home, std::string_view selection, std::string_view arch,
+                         std::string_view source) {
+    Target broken{.kind = Target::Kind::Broken, .source = std::string(source)};
+    const auto cfg = read_json(home / ".xlings.json");
+    const nlohmann::json* entries = nullptr;
+    if (cfg.is_object()) {
+        if (auto v = cfg.find("versions"); v != cfg.end() && v->is_object())
+            if (auto x = v->find("xlings"); x != v->end() && x->is_object())
+                if (auto e = x->find("versions"); e != x->end() && e->is_object()) entries = &*e;
+    }
+    const nlohmann::json* data = nullptr;
+    if (entries) {
+        for (auto it = entries->begin(); it != entries->end() && !data; ++it)
+            if (it.key() == selection) data = &it.value();
+        for (auto it = entries->begin(); it != entries->end() && !data; ++it)
+            if (strip_namespace(it.key()) == strip_namespace(selection)) data = &it.value();
+    }
+    if (!data || !data->is_object()) {
+        broken.what = std::format("xlings {} is selected ({}) but not registered", selection, source);
+        return broken;
+    }
+    const fs::path payload = expand_home(data->value("path", std::string{}), home);
+    if (payload.empty()) {
+        broken.what = std::format("the registration of xlings {} names no payload", selection);
+        return broken;
+    }
+    if (data->value("format", std::string{}) == "ok") {
+        auto file = data->value("file", std::string{});
+        for (auto at = file.find("${arch}"); at != std::string::npos; at = file.find("${arch}", at + arch.size()))
+            file.replace(at, 7, arch);
+        if (!file.empty() && is_file(payload / file))
+            return {.kind = Target::Kind::Image, .file = payload / file, .source = std::string(source)};
+        broken.what = std::format("xlings {}: {} is missing", selection, (payload / file).string());
+        return broken;
+    }
+    // An older client's registration of an okb payload (its door and xlings.okb at the root).
+    if (auto image = compat::v2026_12::okb_of_native_registration(payload); !image.empty())
+        return {.kind = Target::Kind::Image, .file = image, .source = std::string(source)};
+    for (const auto& program : {payload / program_file(), payload / "bin" / program_file()})
+        if (is_file(program))
+            return {.kind = Target::Kind::Native, .file = program, .source = std::string(source)};
+    broken.what = std::format("xlings {}: no program in {}", selection, payload.string());
+    return broken;
+}
+
+Target registered(const fs::path& home, const fs::path& scope_dir, std::string_view arch) {
+    if (auto own = selection_of(scope_dir, "xlings"); !own.empty())
+        return from_registration(home, own, arch, "scope");
+    if (auto selected = home_selection(home); !selected.empty())
+        return from_registration(home, selected, arch, "home");
+    return {};
+}
+
+Target unregistered(const fs::path& home, std::string_view arch, const std::vector<fs::path>& beside_entry) {
+    std::error_code ec;
+    const auto store = home / "data" / "xpkgs" / "xim-x-xlings";
+    std::vector<fs::path> versions;
+    if (fs::is_directory(store, ec))
+        for (fs::directory_iterator it(store, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_directory(ec)) versions.push_back(it->path());
+    std::ranges::sort(versions, [](const fs::path& a, const fs::path& b) {
+        return compare_versions(a.filename().string(), b.filename().string()) > 0;
+    });
+    for (const auto& v : versions)
+        for (const auto& image : {v / "lib" / std::string(arch) / "xlings.oke", v / "xlings.okb"})
+            if (is_file(image)) return {.kind = Target::Kind::Image, .file = image, .source = "store"};
+    for (const auto& image : beside_entry)
+        if (is_file(image)) return {.kind = Target::Kind::Image, .file = image, .source = "beside the entry"};
+    return {};
+}
+
+int compare_versions(std::string_view a, std::string_view b) {
+    const auto next = [](std::string_view& s) {
+        const auto dot = s.find('.');
+        auto part = s.substr(0, dot);
+        s = dot == std::string_view::npos ? std::string_view{} : s.substr(dot + 1);
+        return part;
+    };
+    const auto numeric = [](std::string_view p) {
+        return !p.empty() && std::ranges::all_of(p, [](char c) { return c >= '0' && c <= '9'; });
+    };
+    while (!a.empty() || !b.empty()) {
+        auto pa = next(a), pb = next(b);
+        if (pa.empty()) pa = "0";
+        if (pb.empty()) pb = "0";
+        if (numeric(pa) && numeric(pb)) {
+            while (pa.size() > 1 && pa.front() == '0') pa.remove_prefix(1);
+            while (pb.size() > 1 && pb.front() == '0') pb.remove_prefix(1);
+            if (pa.size() != pb.size()) return pa.size() < pb.size() ? -1 : 1;
+        }
+        if (const int c = pa.compare(pb); c != 0) return c < 0 ? -1 : 1;
+    }
+    return 0;
+}
+
+}  // namespace xlings::entry::resolve

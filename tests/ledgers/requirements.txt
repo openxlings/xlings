@@ -9,6 +9,10 @@
 # a scope's shim records round-trip through JSON; a record is fresh while its basis files keep
 # their size and kernel modification time, and stale or absent records hand over to the image
 ENTRY-RECORD
+# the entry runs the scope's own xlings selection, else the home's (the default SubOS's); a selected
+# version whose payload is gone is named, never replaced by another; only a home without registrations
+# is searched for an image, newest version first (design 2026-12-17 D143, D144)
+ENTRY-RESOLVE
 # ── testkit (T1) ────────────────────────────────────────────────────────────────────────────────
 
 # consumer socket caps shorten download connection and read waits without expanding smaller caller

@@ -103,7 +103,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
   (`subos::userdata::delete_subos`, `tools/lint_subos_remove_all.sh`); derived state
   (payloads, shims, generations, registrations) may be rebuilt by any flow.
 - **Compatibility code is marked and located**: `COMPAT(<since> -> drop in <version>)` or `-> permanent`,
-  in a `compat/` directory (`libxlings/src/compat`, `modules/<m>/src/compat`), in a namespace of the version it dates
+  in a `compat/` directory (`libxlings/src/compat`, `modules/<m>/src/compat`, `apps/<a>/src/compat`), in a namespace of the version it dates
   from (`tools/lint_compat.sh`).
 - **The home's format moves forward** (`xlings.home.format`): readers tolerate the
   previous layout, steps bring an older home forward once, idempotently, recorded.
