@@ -106,6 +106,10 @@ struct ExportsRuntime {
     bool libdirs_declared { false };          // written, `{}` (none) included;
                                               // undeclared is {lib64, lib}
     std::string abi;                          // e.g. "linux-x86_64-glibc"
+    // Served by the runtime's loader to every process by name (libxpkg
+    // 0.0.76): a host driver's user space. Recorded in the payload's
+    // resolution record; the ABI layer writes the loader's cache from it.
+    std::vector<std::string> host_libdirs;    // relative paths
 };
 
 // One resolved dependency of a plan node: what the recipe wrote, and the plan

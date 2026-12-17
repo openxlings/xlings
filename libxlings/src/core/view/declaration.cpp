@@ -595,7 +595,17 @@ std::expected<std::string, std::string> from_legacy(const Json& legacy) {
             continue;
         }
         if (key == "versions") continue;   // an older client's state, not a declaration: carried to .xlings/
-        if (key == "workspace") { put_(root, "dependencies", *it); continue; }
+        if (key == "workspace") {
+            put_(root, "dependencies", *it);
+            // An entry declared by platform is one line, `node = { linux = "24.21.0" }`: the form
+            // the declaration's editor reads (declaration_edit.cpp), so a command that declares
+            // another package into the project can still write the file. toml++ would write it as
+            // a `[dependencies.node]` table.
+            if (auto* deps = root["dependencies"].as_table())
+                for (auto&& [name, value] : *deps)
+                    if (auto* platforms = value.as_table()) platforms->is_inline(true);
+            continue;
+        }
         if (key == "index_repos") { put_(root, "index", *it); continue; }
         // Anything else (projectScope, a person's settings) has no table in a project's file: named, nothing converted.
         return std::unexpected(key);

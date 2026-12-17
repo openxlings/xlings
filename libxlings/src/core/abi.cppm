@@ -59,8 +59,49 @@ std::vector<Family> select(const fs::path& home, const std::map<std::string, std
 std::map<std::string, std::string> pins(const fs::path& home);
 
 // The links of a family set: `<rel>` -> target, for a home's abi generation
-// or a root's own copy.
+// or a root's own copy. A glibc family whose payload has a loader cache adds
+// `etc/ld.so.cache` -> that cache (`host_cache` below).
 std::vector<std::pair<fs::path, fs::path>> links(const std::vector<Family>& families);
+
+// The runtime loader's cache (design 2026-12-18, D165-D167).
+//
+// A host driver's user space opens its libraries and their dependencies by
+// bare name and carries no search path. The glibc payload's loader reads a
+// cache beside itself -- `<payload>/etc/ld.so.cache` when a program names the
+// payload's loader, `<home>/abi/etc/ld.so.cache` when it names the ABI link --
+// after each object's own search path. The cache holds what the home declares:
+// each package whose resolution record names `host_libdirs` (libxpkg 0.0.76,
+// `exports.runtime.host_libdirs`), at its newest installed version; its host
+// directories first, then the library directories of its runtime closure (the
+// runtime itself excepted: each payload's `ldconfig` adds its own). It is
+// derived state: written by the payload's own `ldconfig`, beside a record of
+// what it was made from (`etc/ld.so.cache.xlings`), and the generation carries
+// a link to it, so both spellings of the loader read one file.
+struct HostLibs {
+    std::vector<std::string> declarers;   // "xim:nvidia-gl-host-link@0.1.5"
+    std::vector<fs::path> dirs;           // in the cache's order
+    // What each declarer requires of the runtime, from its record:
+    // {"xim:nvidia-gl-host-link@0.1.5", "glibc", ">=2.44.3"}.
+    struct Requirement { std::string declarer, package, range; };
+    std::vector<Requirement> requirements;
+};
+HostLibs host_libs(const fs::path& home);
+
+fs::path cache_of(const fs::path& libcPayload);   // <payload>/etc/ld.so.cache
+
+struct CacheReport {
+    bool changed { false };
+    std::vector<std::string> what;        // "<payload>: 12 directories"
+    std::vector<std::string> findings;    // a cache that could not be made: where and why
+    std::vector<fs::path> stale;          // missing or out of date (reported when not writing)
+};
+// Brings the cache of each glibc payload in the home's own store to what the
+// home declares: written (a temporary file, then a rename) when missing or out
+// of date, removed with its record when nothing is declared. Then the home's
+// generation is refreshed, so its link follows. A cache that cannot be made is
+// a finding, never a failure of the command that asked. `write = false`
+// reports what is stale and changes nothing.
+CacheReport host_cache(const fs::path& home, std::string_view reason, bool write = true);
 
 struct Switched {
     bool changed { false };

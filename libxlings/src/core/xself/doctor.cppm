@@ -306,6 +306,13 @@ enum class FindingKind {
     // contents differ now -- links named for the driver the host had loaded
     // then. `--fix` configures it again and checks the record afterwards.
     HostFactsChanged,
+    // The runtime loader's cache (design 2026-12-18, D167) and what the home
+    // declares disagree. Error: a cache of this home's own glibc payload is
+    // missing or out of date, or could not be made; `--fix` writes it.
+    // Warning: what --fix cannot change -- the runtime the home is bound to is
+    // older than a declaring package requires (its loader reads no cache), or
+    // it is a system layer's, whose cache that layer's home writes.
+    HostLibCache,
     // A payload that carries a stamp from before the stamp recorded what it
     // registered, and that the version database does not reference at all.
     //

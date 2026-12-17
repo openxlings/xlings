@@ -1375,6 +1375,17 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
     if (abi::is_runtime(bare))
         if (auto moved = abi::refresh(Config::paths().homeDir, std::format("remove {}", target)); moved)
             for (const auto& w : moved->what) log::info("runtime {}", w);
+    // The runtime loader's cache (design 2026-12-18, D167) follows what the
+    // home still declares; nothing declared before or after writes nothing.
+    // Inside a root the runtime is its generation's, never changed from here.
+    const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+    if (rc == 0 && !(rootInstance && *rootInstance)) {
+        const auto cache = abi::host_cache(Config::paths().homeDir, std::format("remove {}", target));
+        for (const auto& w : cache.what) log::info("loader cache {}", w);
+        for (const auto& f : cache.findings)
+            // warn-ok: the removal is done; what the cache lacks is `self doctor`'s finding
+            log::warn("loader cache: {}", f);
+    }
     return rc;
 }
 

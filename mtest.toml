@@ -157,6 +157,9 @@ tags = ["suite:contract-scripts"]
 [cases."tests/e2e/index_artifact_update_test.sh"]
 clauses = ["INDEX-CONDITIONAL"]
 
+[cases."tests/e2e/config_hook_resolves_declared_dep_test.sh"]
+clauses = ["HOOK-BUILD-RECORDS"]
+
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]
 

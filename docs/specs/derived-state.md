@@ -1,13 +1,14 @@
 # Derived state
 
-> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3.
+> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3; §7 since 2026.12.18.1.
 > Implemented in `libxlings/src/core/xim/host_facts.cpp` (host facts),
 > `libxlings/src/core/xim/install_state.cpp` (the configured verdict),
 > `libxlings/src/core/xim/installer_uninstall.cpp` (removal) and `installer.cpp` (a release registered again),
 > `libxlings/src/core/xself/doctor.cpp` and `libxlings/src/core/xself/repair.cpp` (repair),
 > `libxlings/src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
 > `libxlings/src/core/xvm/materialize.cpp` and base's `luban.platform` `place_file` (placement),
-> and `libxlings/src/core/xvm/registration.cpp` (a release's members).
+> `libxlings/src/core/xvm/registration.cpp` (a release's members), and
+> `libxlings/src/core/abi_cache.cpp` (the runtime loader's cache).
 
 Much of a home is derived: payload directories, shims, sysroot links, the
 records of which package was configured where, the link farms a recipe
@@ -33,6 +34,7 @@ held.
 | The shell profile | the client's profile version | `self init`, every upgrade | §4.2 |
 | A file placed in a SubOS by copying, or on Windows | the source it was placed from, and the file as placed | every projection change of that SubOS | §5 |
 | A release's registered members | the `config()` that registered them | every registration of that release | §6 |
+| The runtime loader's cache | the home's declarations of host libraries, and their directories | an install or removal that touches them, `self doctor` | §7 |
 
 ## 2. Removal and repair report what the disk says
 
@@ -228,3 +230,66 @@ release -- a raised `revision`, `--reconfig`, a repair -- registers what that
 An index keeps a revision additive while its `requires.xlings.min` is older
 than 2026.12.5.3: an older client refuses a reinstall that drops a member.
 
+## 7. The runtime loader's cache
+
+A host driver's user space (NVIDIA's GL, EGL and Vulkan libraries, Mesa d3d12's
+`libd3d12.so`) opens its own libraries and their dependencies by bare name and
+carries no search path. A package that links such a driver into the store states
+the directories the runtime's loader serves to every process by name
+(`exports.runtime.host_libdirs`, [the xpkg format](xpkg.md) §4.1); the
+installer copies them into the payload's resolution record. The loader of a
+glibc payload (2.44.3 revision 2 and later) reads a cache beside itself,
+`<its directory>/../etc/ld.so.cache`, after each object's own search path.
+
+### 7.1 Contents
+
+The cache of a home holds, in order:
+
+1. the declared directories of each declaring package, at its newest installed
+   version, packages in name order;
+2. the library directories of each declaring package's runtime closure, breadth
+   first, read from the resolution records its dependencies' installs wrote;
+   the runtime itself is not part of it;
+3. the payload's own library directory, which its `ldconfig` adds.
+
+Nothing else of the host is in it: a host library that no package declares
+stays unreachable by name. The cache is consulted after a library's DT_RPATH or
+DT_RUNPATH, so a package's own closure is found first, and a soname already
+loaded is reused. The closure check of a payload does not read it.
+
+### 7.2 Where it is
+
+| File | What it is |
+|---|---|
+| `<glibc payload>/etc/ld.so.cache` | the cache, written by that payload's `sbin/ldconfig -X -f /dev/null -C`, through a temporary file and a rename |
+| `<glibc payload>/etc/ld.so.cache.xlings` | what it was made from: the directories, when each last changed, the declaring packages |
+| `<home>/abi/etc/ld.so.cache` | a link of the runtime generation to the bound payload's cache |
+
+A program whose interpreter is the payload's loader reads the first; one whose
+interpreter is the generation's link (`<home>/abi/<family>/ld-linux-*`) reads
+the third, which is the same file. A root's runtime takes the same links. Each
+glibc payload of the home's own store has a cache of its own, written by its own
+`ldconfig`: the entries of a glibc's own libraries belong to its version. A
+system layer's payloads are written by the system layer's home.
+
+### 7.3 When it changes
+
+The fact is the set of directories and the time each last changed: a host link
+package replaces its links when the driver changes (its `host_facts`, §3), and
+the sonames of a driver's private libraries carry its version.
+
+- An install or configuration of a declaring package, or the install of a
+  runtime, brings every cache of the home to the declarations; a removal does
+  the same. An unchanged fact writes nothing.
+- Nothing declared: a cache this layer wrote is removed with its record and its
+  link; a cache it did not write is left.
+- A cache that cannot be written (no `ldconfig` in the payload, a read-only
+  payload) is reported and does not fail the command.
+- `xlings self doctor` reports a cache that is missing or out of date (fixed by
+  `--fix`), a home bound to a system layer's runtime while it declares host
+  libraries, and a bound runtime outside the range a declaring package requires
+  of it (its loader reads no cache).
+
+No home format step is involved: the cache is derived from the payloads, an
+older client neither writes nor removes it, and a loader older than 2.44.3
+revision 2 does not read it.

@@ -605,6 +605,19 @@ RUNTIME-SCOPE
 # with the install command; each switch is one rename, recorded in logs/abi.ndjson with its
 # reason, and the state is abi.json
 RUNTIME-PIN
+# the runtime loader's cache holds what the home declares through exports.runtime.host_libdirs: each
+# declaring package at its newest installed version, its host directories first, then the library
+# directories of its runtime closure, the runtime itself excepted; written by each glibc payload's own
+# ldconfig beside its loader (etc/ld.so.cache, with the record of what it was made from), and the
+# generation links etc/ld.so.cache to the bound payload's (design 2026-12-18 D165-D167)
+LOADER-CACHE
+# the cache is rewritten only when its directories or their contents changed, reported stale when
+# asked without writing, and removed with its link when nothing declares host libraries; a cache the
+# layer did not make is not removed (design 2026-12-18 D167)
+LOADER-CACHE-CURRENT
+# every hook has the build dependencies' records beside the runtime ones: build_dep(name) answers in
+# config() as in install(), and a build dependency never enters the closure (design 2026-12-18 D169)
+HOOK-BUILD-RECORDS
 # a recipe never runs sudo: it declares a step only an administrator may take (libxpkg
 # system.admin_step: the command and why); xlings asks once after the install where somebody can
 # answer and runs the steps through the host door (subos::door::elevate), recorded; where nobody

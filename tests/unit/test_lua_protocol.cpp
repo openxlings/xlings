@@ -36,7 +36,7 @@ UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     package.xpm.runtime_deps["linux"] = {"fixture:lib@>=2"};
     package.xpm.build_deps["linux"] = {"host:compiler@4"};
     package.xpm.deps["linux"] = {"fixture:lib@>=2", "host:compiler@4"};
-    package.xpm.exports["linux"].runtime = {.loader = "ld", .libdirs = {"lib64"}, .abi = "musl"};
+    package.xpm.exports["linux"].runtime = {.loader = "ld", .libdirs = {"lib64"}, .abi = "musl", .host_libdirs = {"lib"}};
     package.xpm.inherits = {{"ubuntu", "linux"}};
     package.runs["ok"] = {.program = "tool", .command = {"${program}", "--", "${file}"}};
     package.presents["luban"] = {.program = "tool", .command = {"${program}", "__present", "${scope}"}};
@@ -50,6 +50,7 @@ UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     expect(eq(restored.xpm.runtime_deps, package.xpm.runtime_deps));
     expect(eq(restored.xpm.build_deps, package.xpm.build_deps));
     expect(eq(restored.xpm.exports.at("linux").runtime.abi, "musl"));
+    expect(eq(restored.xpm.exports.at("linux").runtime.host_libdirs, package.xpm.exports.at("linux").runtime.host_libdirs));
     // What a package declares the host runs crosses whole: a presenter read in the worker presents.
     expect(eq(restored.runs.at("ok").command, package.runs.at("ok").command));
     expect(eq(restored.presents.at("luban").program, "tool"));
@@ -77,7 +78,16 @@ UTest LuaProtocol__PreservesResolvedDependenciesLogsAndDeferredScopeEffects{"Lua
                                                    .install_dir = "/store/lib",
                                                    .libdirs = {"/store/lib/lib64"},
                                                    .source = "plan-range"};
+    // The build dependencies' records cross apart from the runtime ones (libxpkg 0.0.76).
+    invocation.context.resolved_build_deps["xim:patchelf@0.18.0"] = {.spec = "xim:patchelf@0.18.0",
+                                                                     .name = "xim:patchelf",
+                                                                     .version = "0.18.0",
+                                                                     .install_dir = "/store/patchelf",
+                                                                     .libdirs = {},
+                                                                     .source = "plan-exact"};
     const auto restored = protocol::invocation(protocol::encode(invocation));
+    expect(eq(restored.context.resolved_build_deps.at("xim:patchelf@0.18.0").install_dir, "/store/patchelf"));
+    expect(!restored.context.resolved_deps.contains("xim:patchelf@0.18.0"));
     expect(eq(restored.context.args, invocation.context.args));
     expect(eq(restored.context.hook_log, invocation.context.hook_log));
     expect(eq(restored.context.resolved_deps.at("lib@>=2").source, "plan-range"));

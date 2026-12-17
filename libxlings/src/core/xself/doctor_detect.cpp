@@ -48,6 +48,7 @@ import luban.platform.target;
 import xlings.core.home_identity;
 import xlings.core.admin_steps;
 import xlings.core.abi;
+import xlings.core.semver;
 import luban.subos.home_view;
 
 namespace xlings::xself {
@@ -1584,6 +1585,59 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                 std::error_code rec;
                 if (fs::weakly_canonical(luban::subos::HomeView{p.homeDir}.instance(name), rec) == activeRoot) continue;
                 report(name);
+            }
+        }
+
+        // The runtime loader's cache (design 2026-12-18, D167): what the home
+        // declares through `host_libdirs`, against the caches its glibc
+        // payloads have and the runtime it is bound to.
+        if (luban::platform::on_linux()) {
+            const auto libs = abi::host_libs(p.homeDir);
+            const auto cache = abi::host_cache(p.homeDir, {}, /*write=*/false);
+            for (const auto& stale : cache.stale)
+                add({
+                    .kind   = FindingKind::HostLibCache,
+                    .level  = FindingLevel::Error,
+                    .target = stale.string(),
+                    .detail = libs.dirs.empty()
+                        ? std::format("{}: nothing declares host libraries any more", stale.string())
+                        : std::format("{}: missing or older than what {} declare", stale.string(),
+                                      libs.declarers.size() == 1 ? libs.declarers.front()
+                                          : std::format("{} packages", libs.declarers.size())),
+                    .remedy = "xlings self doctor --fix",
+                });
+            if (!libs.dirs.empty()) {
+                const auto bound = abi::select(p.homeDir, abi::pins(p.homeDir));
+                const auto glibc = std::ranges::find_if(bound, [](const abi::Family& f) {
+                    return f.libc.package == "glibc";
+                });
+                if (glibc != bound.end()) {
+                    std::error_code ec;
+                    const auto own = fs::weakly_canonical(p.homeDir / "data" / "xpkgs", ec);
+                    const auto payload = fs::weakly_canonical(glibc->libc.payload, ec);
+                    if (!payload.string().starts_with(own.string()))
+                        add({
+                            .kind   = FindingKind::HostLibCache,
+                            .level  = FindingLevel::Warning,
+                            .target = glibc->libc.payload.string(),
+                            .detail = std::format("this home declares host libraries, and its runtime is the "
+                                                  "system layer's glibc {}, whose cache that layer's home writes",
+                                                  glibc->libc.version),
+                            .remedy = std::format("sudo xlings install {}", libs.declarers.front()),
+                        });
+                    for (const auto& r : libs.requirements) {
+                        if (r.package != "glibc" || r.range.empty()) continue;
+                        if (semver::satisfies_expr(glibc->libc.version, r.range)) continue;
+                        add({
+                            .kind   = FindingKind::HostLibCache,
+                            .level  = FindingLevel::Warning,
+                            .target = r.declarer,
+                            .detail = std::format("{} needs glibc {}; this home runs glibc {}, whose loader "
+                                                  "reads no cache", r.declarer, r.range, glibc->libc.version),
+                            .remedy = std::format("xlings install 'xim:glibc@{}'", r.range),
+                        });
+                    }
+                }
             }
         }
 

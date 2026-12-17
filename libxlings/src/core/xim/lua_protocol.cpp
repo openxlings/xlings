@@ -64,6 +64,7 @@ Json pack(const xpkg::ExportsRuntime& v) {
     j["libdirs"] = v.libdirs;
     j["libdirs_declared"] = v.libdirs_declared;
     j["abi"] = v.abi;
+    j["host_libdirs"] = v.host_libdirs;
     return j;
 }
 xpkg::ExportsRuntime unpack_ExportsRuntime(const Json& j) {
@@ -72,6 +73,7 @@ xpkg::ExportsRuntime unpack_ExportsRuntime(const Json& j) {
     j.at("libdirs").get_to(v.libdirs);
     if (j.contains("libdirs_declared")) j.at("libdirs_declared").get_to(v.libdirs_declared);
     j.at("abi").get_to(v.abi);
+    if (j.contains("host_libdirs")) j.at("host_libdirs").get_to(v.host_libdirs);
     return v;
 }
 Json pack(const xpkg::ExportsBlock& v) {
@@ -257,6 +259,9 @@ Json pack(const xpkg::ExecutionContext& v) {
     j["resolved_deps"] = Json::object();
     for (const auto& [k, item] : v.resolved_deps)
         j["resolved_deps"][k] = pack(item);
+    j["resolved_build_deps"] = Json::object();
+    for (const auto& [k, item] : v.resolved_build_deps)
+        j["resolved_build_deps"][k] = pack(item);
     j["dependency_store_roots"] = Json::array();
     for (const auto& p : v.dependency_store_roots)
         j["dependency_store_roots"].push_back(p.generic_string());
@@ -286,6 +291,9 @@ xpkg::ExecutionContext unpack_ExecutionContext(const Json& j) {
         v.deps_exports.emplace(it.key(), unpack_DepExport(it.value()));
     for (auto it = j.at("resolved_deps").begin(); it != j.at("resolved_deps").end(); ++it)
         v.resolved_deps.emplace(it.key(), unpack_ResolvedDep(it.value()));
+    if (const auto build = j.find("resolved_build_deps"); build != j.end())
+        for (auto it = build->begin(); it != build->end(); ++it)
+            v.resolved_build_deps.emplace(it.key(), unpack_ResolvedDep(it.value()));
     for (const auto& p : j.at("dependency_store_roots"))
         v.dependency_store_roots.emplace_back(p.get<std::string>());
     v.self_exports = unpack_DepExport(j.at("self_exports"));
