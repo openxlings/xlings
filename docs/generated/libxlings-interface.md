@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 28> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 30> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -81,6 +81,8 @@ The words every operation of libxlings speaks in: how it answers, what it says w
 | `ErrorEvent` | alias | `using ErrorEvent = xlings::ErrorEvent` | the error that ended the operation, as the interface carries it |
 | `PromptEvent` | alias | `using PromptEvent = xlings::PromptEvent` | a question; never asked here: an operation takes the answer it needs as a parameter |
 | `CompletedEvent` | alias | `using CompletedEvent = xlings::CompletedEvent` |  |
+| `ErrorCode` | alias | `using ErrorCode = xlings::ErrorCode` |  |
+| `to_wire_string` | member | `using xlings::to_wire_string` | An error's code as the machine interface writes it (`E_NOT_FOUND`, ...): a program that reads both transports compares one spelling. |
 | `Observer` | alias | `using Observer = std::function<void(const Event&)>` | Called for each event as it happens, one at a time (an event of work on a thread of the operation's own is heard on that thread); an empty observer hears nothing. |
 | `Cancel` | alias | `using Cancel = luban::runtime::CancellationToken` | A request to stop, asked between steps; an operation that stops returns `libxlings.cancelled`. |
 | `Call` | struct | `struct Call` | What every operation takes last: who hears it and who may stop it. |
@@ -126,6 +128,14 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `CreateOptions::mirror` | member | `std::string mirror` | the region it downloads from; empty: its default |
 | `CreateOptions::door` | member | `std::optional<std::filesystem::path> door` | as OpenOptions::door |
 | `CreateOptions::runner` | member | `std::filesystem::path runner` | The home's entry is this runner (an okrun): each program an environment provides is a link to it with a launch record beside it, and the home has no xlings program among its names. |
+| `Finding` | struct | `struct Finding` | A finding of the binding state `xlings self doctor` inspects. |
+| `Finding::code` | member | `std::string code` |  |
+| `Finding::broken` | member | `bool broken{false}` | false: a notice |
+| `Finding::environment` | member | `std::string environment` |  |
+| `Finding::target` | member | `std::string target` |  |
+| `Finding::version` | member | `std::string version` |  |
+| `Finding::summary` | member | `std::string summary` |  |
+| `Finding::hint` | member | `std::string hint` | the command that repairs it, when there is one |
 | `Home` | class | `class Home` | An opened home: its facts and the scopes in it. |
 | `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {})` | Opens the home at `root` (the raw home: its locator is followed). |
 | `Home::create` | function | `[[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {})` | Makes a home at `root` and opens it; a home that is there already is brought to the current format (what `xlings self init` does to an older one) and keeps its packages. |
@@ -135,6 +145,7 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Home::current_environment` | function | `[[nodiscard]] std::string current_environment() const` | The one the home has current. |
 | `Home::scope` | function | `[[nodiscard]] Result<Scope> scope(std::string environment = {}) const` | A scope in this home. |
 | `Home::project` | function | `[[nodiscard]] Result<Scope> project(const std::filesystem::path& declaration, const std::filesystem::path& state = {}) const` | The scope of a project: the SubOS `declaration` declares, its state in `state` (empty: the canonical `.xlings` beside the declaration; a program that keeps it elsewhere names it). |
+| `Home::status` | function | `[[nodiscard]] Result<std::vector<Finding>> status(const Scope& scope, const Call& call = {}) const` | The binding state of the scope's environment and of the home's other environments, as `xlings self doctor` inspects it: read-only. |
 
 ## `libxlings.index`
 
@@ -185,6 +196,14 @@ What the indexes know: which packages exist, what each is, and bringing the home
 | `index::Status::checked_seconds_ago` | member | `std::optional<std::int64_t> checked_seconds_ago` | none: never checked |
 | `index::Status::fresh` | member | `bool fresh{false}` | checked within the ttl asked |
 | `index::status` | function | `[[nodiscard]] Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call = {})` | The scope's indexes and their freshness against `ttl`. |
+| `index::Repo` | struct | `struct Repo` | One configured index as the home's configuration states it. |
+| `index::Repo::name` | member | `std::string name` |  |
+| `index::Repo::url` | member | `std::string url` |  |
+| `index::Repo::scope` | member | `std::string scope` | "global" or "project" |
+| `index::Repo::artifact` | member | `std::vector<std::pair<std::string, std::string>> artifact` | region -> base, in the order tried |
+| `index::repos` | function | `[[nodiscard]] Result<std::vector<Repo>> repos(const Scope& scope, const Call& call = {})` | The indexes the scope reads: the home's, and a project's own when the scope is a project's. |
+| `index::add_repo` | function | `[[nodiscard]] Result<bool> add_repo(const Scope& scope, std::string_view name, std::string_view url, const Call& call = {})` | Adds the index `name` at `url` to the home's configuration, or gives an existing one that URL; returns whether it existed. |
+| `index::remove_repo` | function | `[[nodiscard]] Result<void> remove_repo(const Scope& scope, std::string_view name, const Call& call = {})` | Removes the index `name` from the home's configuration; one it does not have is `libxlings.not_found`. |
 
 ## `libxlings.install`
 

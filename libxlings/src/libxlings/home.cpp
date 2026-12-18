@@ -8,6 +8,8 @@ import luban.subos.home_view;
 import luban.subos.door;
 import xlings.runtime;
 import xlings.core.xself.home_create;
+import xlings.core.status_ops;
+import nlohmann.json;
 
 namespace libxlings {
 
@@ -109,6 +111,24 @@ Result<Scope> Home::project(const std::filesystem::path& declaration, const std:
     return Scope{.home = layout_.root, .environment = {},
                  .project = std::filesystem::absolute(declaration, ec).lexically_normal(),
                  .state = state.empty() ? std::filesystem::path{} : std::filesystem::absolute(state, ec).lexically_normal()};
+}
+
+Result<std::vector<Finding>> Home::status(const Scope& scope, const Call& call) const {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+        return xlings::status_ops::cmd_system_status(s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the home's status"));
+    std::vector<Finding> findings;
+    const auto r = nlohmann::json::parse(out.first("binding_state"), nullptr, false);
+    if (r.is_object() && r.contains("findings") && r["findings"].is_array())
+        for (const auto& f : r["findings"])
+            if (f.is_object())
+                findings.push_back({.code = f.value("code", std::string{}), .broken = f.value("severity", std::string{}) == "broken",
+                                    .environment = f.value("subos", std::string{}), .target = f.value("target", std::string{}),
+                                    .version = f.value("version", std::string{}), .summary = f.value("summary", std::string{}),
+                                    .hint = f.value("hint", std::string{})});
+    return findings;
 }
 
 Result<Scope> Home::scope(std::string environment) const {

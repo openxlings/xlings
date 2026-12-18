@@ -28,6 +28,10 @@ using DataEvent = xlings::DataEvent;             // a fact, by kind, as JSON tex
 using ErrorEvent = xlings::ErrorEvent;           // the error that ended the operation, as the interface carries it
 using PromptEvent = xlings::PromptEvent;         // a question; never asked here: an operation takes the answer it needs as a parameter
 using CompletedEvent = xlings::CompletedEvent;
+using ErrorCode = xlings::ErrorCode;
+// An error's code as the machine interface writes it (`E_NOT_FOUND`, ...): a program that reads
+// both transports compares one spelling.
+using xlings::to_wire_string;
 // Called for each event as it happens, one at a time (an event of work on a thread of the operation's own is
 // heard on that thread); an empty observer hears nothing.
 using Observer = std::function<void(const Event&)>;

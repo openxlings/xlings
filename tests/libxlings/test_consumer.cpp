@@ -77,6 +77,8 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("environment_info"));
     static_assert(libxlings::has_feature("runtime_pin"));
     static_assert(libxlings::has_feature("scope_project"));
+    static_assert(libxlings::has_feature("index_repos"));
+    static_assert(libxlings::has_feature("home_status"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -253,6 +255,26 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto bounds = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(0), call);
     expect(fatal(!static_cast<bool>(bounds)));
     expect(eq(bounds.error().code, std::string("libxlings.invalid_input")));
+
+    // The configured indexes as a list, edited: an index added is listed, removed is gone, and one
+    // the home does not have is not found. The home's binding state reads.
+    {
+        auto listed_repos = libxlings::index::repos(*scope, call);
+        expect(fatal(static_cast<bool>(listed_repos))) << (listed_repos ? "" : listed_repos.error().summary);
+        expect(std::ranges::any_of(*listed_repos, [](const auto& r) { return r.name == "fixture"; }));
+        const auto extra = root.parent_path() / "extra-index";
+        fs::create_directories(extra / "pkgs");
+        auto added = libxlings::index::add_repo(*scope, "extra", extra.generic_string(), call);
+        expect(fatal(static_cast<bool>(added))) << (added ? "" : added.error().summary);
+        expect(eq(*added, false));
+        expect(std::ranges::any_of(*libxlings::index::repos(*scope, call), [](const auto& r) { return r.name == "extra"; }));
+        expect(static_cast<bool>(libxlings::index::remove_repo(*scope, "extra", call)));
+        auto missing = libxlings::index::remove_repo(*scope, "extra", call);
+        expect(fatal(!static_cast<bool>(missing)));
+        expect(eq(missing.error().code, std::string("libxlings.not_found")));
+        auto findings = home->status(*scope, call);
+        expect(fatal(static_cast<bool>(findings))) << (findings ? "" : findings.error().summary);
+    }
 
     // The index group besides a sync: the freshness the sync left, the mirror read and set, and a
     // snapshot taken as an index's copy -- kept where the copy is not one the home placed.
@@ -477,6 +499,8 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
             {"store_duplicates", "{}", "store_duplicates", [&](const libxlings::Call& c) { (void)libxlings::store::duplicates(*scope, c); }},
             {"environment_info", "{}", "environment_info", [&](const libxlings::Call& c) { (void)libxlings::environment::info(*scope, c); }},
             {"payload_status", R"({"targets":["fixture:demo@1.0.0"]})", "payload_status", [&](const libxlings::Call& c) { (void)libxlings::resolve::payloads(*scope, std::span(both).first(1), c); }},
+            {"list_repos", "{}", "repo_list", [&](const libxlings::Call& c) { (void)libxlings::index::repos(*scope, c); }},
+            {"system_status", "{}", "binding_state", [&](const libxlings::Call& c) { (void)home->status(*scope, c); }},
         };
         const auto keys = [](const std::string& text) {
             std::set<std::string> out;

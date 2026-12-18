@@ -65,8 +65,8 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
 | `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
-| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`) -- Unreleased; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
-| `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status` (features `index_adopt`, `index_mirror`, `index_status`; Unreleased) | `sync`, `stage`, `adopt`, `set_mirror` |
+| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`), `Home::status` (the binding state `self doctor` inspects; feature `home_status`) -- Unreleased; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
+| `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status`, `repos`, `add_repo`, `remove_repo` (features `index_adopt`, `index_mirror`, `index_status`, `index_repos`; Unreleased) | `sync`, `stage`, `adopt`, `set_mirror`, `add_repo`, `remove_repo` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply` | `apply` |
 | `libxlings.installed` | `list`: what a scope has opted into | no |

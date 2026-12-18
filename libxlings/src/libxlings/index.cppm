@@ -100,4 +100,26 @@ struct Status {
 // Feature `index_status`.
 [[nodiscard]] Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call = {});
 
+// One configured index as the home's configuration states it.
+struct Repo {
+    std::string name;
+    std::string url;
+    std::string scope;                                           // "global" or "project"
+    std::vector<std::pair<std::string, std::string>> artifact;  // region -> base, in the order tried
+};
+
+// The indexes the scope reads: the home's, and a project's own when the scope is a project's.
+// Feature `index_repos`.
+[[nodiscard]] Result<std::vector<Repo>> repos(const Scope& scope, const Call& call = {});
+
+// Adds the index `name` at `url` to the home's configuration, or gives an existing one that URL;
+// returns whether it existed. A sub-index the default index declares under another URL is
+// `libxlings.invalid_input`. Feature `index_repos`.
+[[nodiscard]] Result<bool> add_repo(const Scope& scope, std::string_view name, std::string_view url,
+                                    const Call& call = {});
+
+// Removes the index `name` from the home's configuration; one it does not have is
+// `libxlings.not_found`. Feature `index_repos`.
+[[nodiscard]] Result<void> remove_repo(const Scope& scope, std::string_view name, const Call& call = {});
+
 }  // namespace libxlings::index

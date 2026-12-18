@@ -9,6 +9,7 @@ import xlings.libapi.records;
 import xlings.runtime;
 import xlings.core.xim.commands;
 import xlings.core.xim.index_state;
+import xlings.core.xim.repo_ops;
 import nlohmann.json;
 
 namespace libxlings::index {
@@ -115,6 +116,48 @@ Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& 
         status.checked_seconds_ago = r["checked_seconds_ago"].get<std::int64_t>();
     status.fresh = r.value("fresh", false);
     return status;
+}
+
+Result<std::vector<Repo>> repos(const Scope& scope, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+        return xlings::xim::repo_ops::cmd_list(s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "listing the indexes"));
+    std::vector<Repo> rows;
+    const auto r = record_(out, "repo_list");
+    if (r.contains("repos") && r["repos"].is_array())
+        for (const auto& row : r["repos"]) {
+            if (!row.is_object()) continue;
+            Repo repo{.name = row.value("name", std::string{}), .url = row.value("url", std::string{}),
+                      .scope = row.value("scope", std::string{})};
+            if (row.contains("artifact_bases") && row["artifact_bases"].is_array())
+                for (const auto& base : row["artifact_bases"])
+                    if (base.is_object())
+                        repo.artifact.emplace_back(base.value("region", std::string{}), base.value("url", std::string{}));
+            rows.push_back(std::move(repo));
+        }
+    return rows;
+}
+
+Result<bool> add_repo(const Scope& scope, std::string_view name, std::string_view url, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    const std::string n(name), u(url);
+    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+        return xlings::xim::repo_ops::cmd_add(n, u, s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "adding the index"));
+    return record_(out, "repo_added").value("updated", false);
+}
+
+Result<void> remove_repo(const Scope& scope, std::string_view name, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    const std::string n(name);
+    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+        return xlings::xim::repo_ops::cmd_remove(n, s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "removing the index"));
+    return {};
 }
 
 }  // namespace libxlings::index

@@ -79,7 +79,8 @@ namespace xlings::interface {
 // `set_store_upstreams`, `store_duplicates`, `link_to_upstream`, `download_packages`
 // (`bundle_written`) and `install_packages`' `bundle` (features `store_collect`, `store_upstreams`, `store_bundle`); `environment_info` and
 // `pin_runtime` (features `environment_info`, `runtime_pin`); `init_home` (`home_created`, feature
-// `home_create`).
+// `home_create`); `add_repo` and `remove_repo` report `repo_added` and `repo_removed` (feature
+// `repo_records`).
 export constexpr const char* kProtocolVersion = "1.22";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings

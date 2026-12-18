@@ -78,6 +78,17 @@ struct CreateOptions {
     std::filesystem::path runner;
 };
 
+// A finding of the binding state `xlings self doctor` inspects.
+struct Finding {
+    std::string code;
+    bool broken{false};                     // false: a notice
+    std::string environment;
+    std::string target;
+    std::string version;
+    std::string summary;
+    std::string hint;                       // the command that repairs it, when there is one
+};
+
 // An opened home: its facts and the scopes in it. Cheap to copy; opening is what claims the process.
 class Home {
 public:
@@ -110,6 +121,10 @@ public:
     // `libxlings.invalid_input`. Feature `scope_project`.
     [[nodiscard]] Result<Scope> project(const std::filesystem::path& declaration,
                                         const std::filesystem::path& state = {}) const;
+
+    // The binding state of the scope's environment and of the home's other environments, as
+    // `xlings self doctor` inspects it: read-only. Feature `home_status`.
+    [[nodiscard]] Result<std::vector<Finding>> status(const Scope& scope, const Call& call = {}) const;
 
 private:
     Layout layout_;

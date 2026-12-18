@@ -11,19 +11,16 @@ import xlings.runtime.capability;
 import nlohmann.json;
 import xlings.core.xim.commands;
 import xlings.core.xim.index_cmd;
-import xlings.core.xim.repo;
-import xlings.core.xim.indexfetch;
 import xlings.core.xim.network;
 import xlings.core.xim.index_state;
 import xlings.core.xim.store_ops;
 import xlings.core.xim.bundle;
 import xlings.core.environment_ops;
 import xlings.core.xself.home_create;
+import xlings.core.xim.repo_ops;
+import xlings.core.status_ops;
 import xlings.core.xvm.commands;
-import xlings.core.xvm.inspect;
-import xlings.core.profile;
 import xlings.core.config;
-import xlings.core.home_config;
 import xlings.core.home.domain_producer;
 import xlings.core.subos;
 import xlings.core.subos.sandbox;
@@ -662,58 +659,8 @@ auto SystemStatus::spec() const -> CapabilitySpec {
     };
 }
 
-auto SystemStatus::execute(Params params, EventStream& stream) -> Result {
-    auto& p = Config::paths();
-    nlohmann::json fields = nlohmann::json::array();
-    auto addField = [&](const std::string& label, const std::string& value, bool hl = false) {
-        fields.push_back({{"label", label}, {"value", value}, {"highlight", hl}});
-    };
-    addField("XLINGS_HOME", p.homeDir.string());
-    addField("XLINGS_DATA", p.dataDir.string());
-    addField("XLINGS_SUBOS", p.subosDir.string());
-    addField("active subos", p.activeSubos, true);
-    addField("bin", p.binDir.string());
-
-    auto mirror = Config::mirror();
-    if (!mirror.empty()) addField("mirror", mirror);
-    auto lang = Config::lang();
-    if (!lang.empty()) addField("lang", lang);
-
-    nlohmann::json payload;
-    payload["title"] = "xlings status";
-    payload["fields"] = std::move(fields);
-    stream.emit(DataEvent{"system_info", payload.dump()});
-
-    // The binding state as `self doctor` reads it, for a client that manages
-    // this home and reports on it without running doctor (feature
-    // `binding_state`, protocol 1.11; mcpp design 2026-10-17 X3). Read-only,
-    // and the same inspectors doctor renders.
-    nlohmann::json findings = nlohmann::json::array();
-    const auto add = [&](const xvm::BindingFinding& f, std::string_view subos) {
-        findings.push_back({{"code", f.code}, {"severity", f.severity == xvm::BindingSeverity::Broken ? "broken" : "notice"},
-                            {"subos", subos}, {"target", f.target}, {"version", f.version},
-                            {"summary", f.summary}, {"hint", f.hint}});
-    };
-    const auto db = Config::versions();
-    const auto active = Config::effective_workspace();
-    for (const auto& f : xvm::inspect_binding_state(db, active)) add(f, p.activeSubos);
-    for (const auto& [target, version] :
-         xvm::plan_scope_reference_repair(db, active, Config::workspace_installed()).dropInstalled)
-        add({.code = "xvm-installed-version-missing", .summary = "an installed[] entry is not registered",
-             .target = target, .version = version,
-             .hint = "run `xlings self doctor --fix` to drop it",
-             .severity = xvm::BindingSeverity::Notice}, p.activeSubos);
-    std::error_code cec;
-    const auto here = std::filesystem::weakly_canonical(p.subosDir, cec);
-    for (const auto& snapshot : profile::load_subos_snapshots(p.homeDir)) {
-        std::error_code sec;
-        if (std::filesystem::weakly_canonical(snapshot.dir, sec) == here) continue;
-        const xvm::SubosRef other{.subos = snapshot.name, .active = snapshot.workspace.active,
-                                  .installed = snapshot.workspace.installed};
-        for (const auto& f : xvm::inspect_subos_references(db, {other})) add(f, snapshot.name);
-    }
-    stream.emit(DataEvent{"binding_state", nlohmann::json{{"findings", std::move(findings)}}.dump()});
-    return exit_result(0);
+auto SystemStatus::execute(Params, EventStream& stream) -> Result {
+    return exit_result(status_ops::cmd_system_status(stream));
 }
 
 auto ListIndexVersions::spec() const -> CapabilitySpec {
@@ -882,26 +829,7 @@ auto ListRepos::spec() const -> CapabilitySpec {
 }
 
 auto ListRepos::execute(Params, EventStream& stream) -> Result {
-    nlohmann::json repos = nlohmann::json::array();
-    // #598: the artifact chain is part of what a repo IS -- reporting only the
-    // git url describes the fallback and hides the path actually taken.
-    auto describe = [](const IndexRepo& r, const char* scope) {
-        nlohmann::json bases = nlohmann::json::array();
-        for (auto& ab : r.artifactBases)
-            bases.push_back({{"region", ab.region}, {"url", ab.url}});
-        return nlohmann::json{{"name", r.name}, {"url", r.url}, {"scope", scope},
-                              {"artifact_bases", std::move(bases)}};
-    };
-    for (auto& r : Config::global_index_repos()) repos.push_back(describe(r, "global"));
-    if (Config::has_project_config()) {
-        for (auto& r : Config::project_index_repos()) repos.push_back(describe(r, "project"));
-    }
-    nlohmann::json payload;
-    payload["repos"] = std::move(repos);
-    payload["override"] = (Config::has_project_config() && !Config::project_index_repos().empty())
-                          ? "project" : "global";
-    stream.emit(DataEvent{"repo_list", payload.dump()});
-    return exit_result(0);
+    return exit_result(xim::repo_ops::cmd_list(stream));
 }
 
 auto AddRepo::spec() const -> CapabilitySpec {
@@ -915,78 +843,9 @@ auto AddRepo::spec() const -> CapabilitySpec {
 }
 
 auto AddRepo::execute(Params params, EventStream& stream) -> Result {
-    auto json = nlohmann::json::parse(params, nullptr, false);
-    auto name = json.value("name", "");
-    auto url  = json.value("url",  "");
-    if (name.empty() || url.empty()) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::InvalidInput,
-            .message = "add_repo requires non-empty name and url",
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-
-    // Same rule as `xlings config --index-repo`, from the same predicate: a
-    // declared sub-index's own url configures it; another url under its name
-    // would be two repositories answering to one namespace.
-    {
-        IndexRepo probe;
-        probe.name = name;
-        probe.url = url;
-        switch (xim::classify_index_entry(probe)) {
-        case xim::IndexEntryKind::NameCollision:
-            stream.emit(ErrorEvent{
-                .code = ErrorCode::InvalidInput,
-                .message = std::format(
-                    "'{}' is already a sub-index declared by the default index ({}); "
-                    "two repositories cannot share one namespace",
-                    name, xim::declared_sub_index_url(name)),
-                .recoverable = true,
-                .hint = "use another name",
-            });
-            return exit_result(1);
-        case xim::IndexEntryKind::DeclaredSubIndex:
-            stream.emit(LogEvent{
-                .level = LogLevel::info,
-                .message = std::format(
-                    "'{}' is a sub-index declared by the default index; this entry "
-                    "configures it and it stays a sub-index", name),
-            });
-            break;
-        case xim::IndexEntryKind::Independent:
-            break;
-        }
-    }
-
-    auto committed = update_home_config(
-        Config::paths().homeDir, [&](nlohmann::json& cfg) {
-            if (!cfg.contains("index_repos")
-                || !cfg["index_repos"].is_array()) {
-                cfg["index_repos"] = nlohmann::json::array();
-            }
-            for (auto& entry : cfg["index_repos"]) {
-                if (entry.is_object() && entry.contains("name")
-                    && entry["name"].get<std::string>() == name) {
-                    entry["url"] = url;
-                    return true;
-                }
-            }
-            nlohmann::json entry;
-            entry["name"] = name;
-            entry["url"]  = url;
-            cfg["index_repos"].push_back(std::move(entry));
-            return true;
-        });
-    if (!committed) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::Permission,
-            .message = "write .xlings.json failed: " + committed.error(),
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-    return exit_result(0);
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    if (!json.is_object()) return exit_result(1);
+    return exit_result(xim::repo_ops::cmd_add(json.value("name", ""), json.value("url", ""), stream));
 }
 
 auto RemoveRepo::spec() const -> CapabilitySpec {
@@ -1000,55 +859,9 @@ auto RemoveRepo::spec() const -> CapabilitySpec {
 }
 
 auto RemoveRepo::execute(Params params, EventStream& stream) -> Result {
-    auto json = nlohmann::json::parse(params, nullptr, false);
-    auto name = json.value("name", "");
-    if (name.empty()) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::InvalidInput,
-            .message = "remove_repo requires non-empty name",
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-
-    // "not found" is decided inside the lock too. Deciding it from an
-    // earlier read could report success for a repo another process had
-    // already deleted, or -- worse -- write back an index_repos array
-    // that predates a repo it had just added.
-    auto committed = update_home_config(
-        Config::paths().homeDir, [&](nlohmann::json& cfg) {
-            if (!cfg.contains("index_repos")
-                || !cfg["index_repos"].is_array()) {
-                return false;
-            }
-            auto& arr = cfg["index_repos"];
-            bool removed = false;
-            for (auto it = arr.begin(); it != arr.end(); ) {
-                if (it->is_object() && it->contains("name")
-                    && (*it)["name"].get<std::string>() == name) {
-                    it = arr.erase(it);
-                    removed = true;
-                } else { ++it; }
-            }
-            return removed;
-        });
-    if (!committed) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::Permission,
-            .message = "write .xlings.json failed: " + committed.error(),
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-    if (!*committed) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::NotFound,
-            .message = "no repo named '" + name + "'",
-            .recoverable = true,
-        });
-        return exit_result(1);
-    }
-    return exit_result(0);
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    if (!json.is_object()) return exit_result(1);
+    return exit_result(xim::repo_ops::cmd_remove(json.value("name", ""), stream));
 }
 
 auto Env::spec() const -> CapabilitySpec {
