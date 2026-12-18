@@ -27,8 +27,15 @@ if [[ ! -x "$X" ]]; then
   [[ -n "$tag" ]] || { echo "cannot tell the newest xlings release" >&2; exit 1; }
   v="${tag#v}"
   w="$(mktemp -d)"
-  curl -fsSL --retry 3 -o "$w/x.tar.gz" "https://github.com/openxlings/xlings/releases/download/$tag/xlings-$v-linux-$arch.tar.gz"
-  curl -fsSL --retry 3 -o "$w/x.tar.gz.sha256" "https://github.com/openxlings/xlings/releases/download/$tag/xlings-$v-linux-$arch.tar.gz.sha256"
+  # The openkal bundle since 2026.12.18.1, which publishes no per-platform archive (design
+  # 2026-12-17 D159); a release before it, its platform archive.
+  base="https://github.com/openxlings/xlings/releases/download/$tag"
+  asset="xlings-$v-openkal-bundle.tar.gz"
+  if ! curl -fsSL --retry 3 -o "$w/x.tar.gz" "$base/$asset"; then
+    asset="xlings-$v-linux-$arch.tar.gz"
+    curl -fsSL --retry 3 -o "$w/x.tar.gz" "$base/$asset"
+  fi
+  curl -fsSL --retry 3 -o "$w/x.tar.gz.sha256" "$base/$asset.sha256"
   [[ "$(sha256sum "$w/x.tar.gz" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$w/x.tar.gz.sha256")" ]] || { echo "xlings $v: digest mismatch" >&2; exit 1; }
   tar -xzf "$w/x.tar.gz" -C "$w"
   (cd "$w"/xlings-*/ && ./bin/xlings self install </dev/null >/dev/null)
