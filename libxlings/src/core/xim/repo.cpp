@@ -600,12 +600,19 @@ bool sync_one_repo(const IndexRepo& repo,
         // so "is there a manifest for this name" is the home answering, not a
         // pattern compiled into xlings.
         const auto key = index_pointer_key(repo);
-        auto& pointers = load_index_pointers(mirror, custom ? &*custom : nullptr);
+        // A process without a network does not use it (XLINGS_NET_UNREACHABLE): neither the
+        // pointer nor the artifact is fetched, as no clone is.
+        const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
+        const bool offline = down && *down;
+        static const std::map<std::string, IndexManifest> kNoPointers;
+        const auto& pointers = offline ? kNoPointers : load_index_pointers(mirror, custom ? &*custom : nullptr);
 
         bool ok = false;
         std::string ferr;
         IndexFetchFacts facts;
-        if (select_manifest(pointers, key, custom.has_value())) {
+        if (offline) {
+            ferr = std::string("no network (") + down + ")";
+        } else if (select_manifest(pointers, key, custom.has_value())) {
             ok = fetch_index_artifact(repoDir, ferr, key,
                                       custom ? &*custom : nullptr, repo.version,
                                       onBytesProgress, &facts);

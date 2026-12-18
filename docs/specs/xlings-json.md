@@ -363,7 +363,7 @@ writes to the same disk), demote nobody, `E_DISK_FULL` with the free space.
 | Variable | Effect |
 |---|---|
 | `XLINGS_ARCHIVES` | archive directories for this process, separated as `PATH` is (`:`, `;` on Windows); asked after `install --from` and before `archives` |
-| `XLINGS_NET_UNREACHABLE` | a reason, non-empty: the network is not used. Downloads take archives from the cache and the directories only, a recipe without a sha256 is served from a transaction-committed cache entry without a probe, and no resource server is probed. xlings sets it (and passes it to the processes it starts) when the index pointer finds no network; a caller sets it to say so beforehand |
+| `XLINGS_NET_UNREACHABLE` | a reason, non-empty: the network is not used. Downloads take archives from the cache and the directories only, a recipe without a sha256 is served from a transaction-committed cache entry without a probe, no resource server is probed, and an index's pointer and artifact are not fetched, as no index is cloned. xlings sets it (and passes it to the processes it starts) when the index pointer finds no network; a caller sets it to say so beforehand |
 
 Offline, the archives of one install that no source has are reported together
 in one diagnostic (`xim.archives_unavailable`): each package, version, sha256
