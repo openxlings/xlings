@@ -2,7 +2,7 @@
 
 - 日期：2026-12-18。状态：D163 到 D181 已定（2026-12-18）；D165、D168、D169、D171、D172、D175、D178 到 D181 按推荐的做法取定，
   理由与不取的做法记在各自的行中。D163、D164 的 xlings 部分、D165 到 D167、D169、D176、D177、D180 已实现，D178、D179、D181 已实现于 libxpkg PR #64 与 PR #774（§8.4）；D168、D170
-  随索引的根治配方实现。前提实测 V111 的 X11 部分已完成并通过（§2.4），Wayland、其他驱动版本与 WSL2 待测。验证项见 §6；
+  已实现于 xim-pkgindex PR #2146（§8.4）。前提实测 V111 的 X11 部分已完成并通过（§2.4），Wayland、其他驱动版本与 WSL2 待测，索引的三个 issue 保留并各附验证方案。验证项见 §6；
   实施计划、任务依赖与实施状态在 §8。
 - 关系：主方案 `2026-12-11-ecosystem-unified-design.md` 的**补充十**，补充九
   `2026-12-17-version-upgrade-design.md`（2026.12.18.1 的发布方案）的后续。D163 确认补充九 D159 的发布物命名；
@@ -40,14 +40,14 @@
 
 ### 2.1 2026.12.18.1 的发布状态
 
-- PR #774 带版本 2026.12.18.1（四处一致），头提交 `b17652e7` 的 CI 全部通过。
-- 预发布 `v2026.12.18.1`（PR 分支 `0a4c2e81`）已发布，资产为 `xlings-2026.12.18.1-openkal-bundle.tar.gz`、
-  `xlings-2026.12.18.1.okb` 与各自的 `.sha256`；四个系统的候选（安装脚本、okb、旧客户端升级）通过；从公开地址经
-  `quick_install.sh` 安装成功，非 default SubOS 的 `xlings` 与 `self doctor` 正常。预发布的标签指向 PR 分支的提交；
-  索引与 `releases/latest` 都不指向预发布。
-- `config/aur/PKGBUILD` 的 sha256 取自预发布的 bundle；正式发布复用该预发布（D175），值不变。
-- 安装脚本只由 `main` 分支提供。合入之后、正式发布之前，`latest` 是 2026.12.17.1：脚本先取
-  `-openkal-bundle`（不存在），再取该版本的平台归档（存在），安装成功。2026.12.18.1 不发布平台归档。
+- PR #774 以 `8f255c05` squash 合入，版本 2026.12.18.1（四处一致）。
+- 正式发布 `v2026.12.18.1` 由经验证的预发布转成（D175），资产为 `xlings-2026.12.18.1-openkal-bundle.tar.gz`、
+  `xlings-2026.12.18.1.okb` 与各自的 `.sha256`，是 `releases/latest`；标签仍指向 PR 分支的头提交 `e88a044c`，不在 `main` 上。
+  `config/aur/PKGBUILD` 的 sha256 取自该 bundle 的 sidecar。
+- 镜像：GitHub 与 GitCode 的 `xlings-res/xlings` 各有 `2026.12.18.1` 的四个资产（GitCode 以 gitany 的镜像计划补齐，匿名 GET
+  的 sha256 与 GitHub 的资产一致）。索引的条目由 xim-pkgindex PR #2144 写入（`latest` 指向它）。
+- 安装脚本只由 `main` 分支提供，先取 `-openkal-bundle`，不存在时取该版本的平台归档（2026.12.17.1 及更早的版本）。
+  2026.12.18.1 不发布平台归档，依赖该名字的脚本需要改为取 bundle（xim-pkgindex 的 `native-binary-hosts` 工作流是一例，见 §8.4 的 P1）。
 
 ### 2.2 加载器的缓存与默认目录
 
@@ -362,13 +362,19 @@ L1 ─ P1 ───────────────────────�
 | X5 | 单元：`test_abi`（内容与顺序、链接、不变不写、过期与删除、宿主 `ldconfig` 的格式）、`test_lua_protocol`、`test_view_declaration`（D176）；e2e：`config_hook_resolves_declared_dep_test.sh`（`config()` 中按名字解析构建依赖，不成为运行时记录）；ledger `LOADER-CACHE`、`LOADER-CACHE-CURRENT`、`HOOK-BUILD-RECORDS` |
 | X6 | `docs/specs/derived-state.md` §7；`docs/30-authoring-a-package.md`（中英）；`graphics-stack-spec.md` §4 的机制说明；本补充 |
 | D177 | `apps/door/src/main.cpp`（door 的镜像查找末项）、`docs/specs/self-update.md` §2、`tests/e2e/candidate-install/okb-smoke.sh`；本地：复制的 door 在空 registry 中运行默认 home 里同版本的镜像，缺少时仍以 127 说明 |
-| P1 | xim-pkgindex 分支 `feat/host-driver-cache`（基于 I1）：`nvidia-gl-host-link` 0.2.0、`wsl-gl-host-link` 0.2.0 声明 `host_libdirs`，NVIDIA 去掉包装库与 patchelf、不向 SubOS 的 lib 声明驱动；`libglvnd` 修订 2 以 `elf.edit` 写 DT_RUNPATH；静态用例 `tests/test_host_driver_cache.py`。`graphics` 的 `libgallium` 追加与 `.wiring` 判定待随 G1（WSL2）修改 |
+| P1、P2 | xim-pkgindex PR #2146 以一个提交合入（`c11a0cc2`）：`nvidia-gl-host-link` 0.2.0、`wsl-gl-host-link` 0.2.0 声明 `host_libdirs`，NVIDIA 去掉包装库与 patchelf、不向 SubOS 的 lib 声明驱动；`libglvnd` 修订 2 以 `elf.edit` 写 DT_RUNPATH；`index-compat.json` 的 `requires.xlings.min` 升到 2026.12.18.1（P2：I1 与索引条目先已合入并发布，指针头 `d66b6607` 的下限仍为 2026.12.5.1）；静态用例 `tests/test_host_driver_cache.py`；`verify-host-link.sh` 改为断言缓存并以 `vkprobe.c` 枚举 GPU。`graphics` 的 `libgallium` 追加与 `.wiring` 判定待随 G1（WSL2）修改 |
 | X8（本地部分） | 隔离 home、P1 分支、PR 的构建，真实安装流程：缓存含驱动目录与 19 个闭包目录（libX11、libXext、libdrm、libxcb、mesa、wayland 等），`abi/etc/ld.so.cache` 链接到载荷的缓存；DT_RUNPATH 消费者以两种 PT_INTERP 得到 NVIDIA EGL 设备、EGL on X11 64 个窗口配置、GLX 15 个配置，Vulkan 得到 RTX 4080；未声明的宿主库打不开；`self doctor` 报告过期缓存，`--fix` 重写，卸载删除缓存与链接（V112 的 X11、580 部分，V113、V114、V119 的本地部分） |
 | L4 | libxpkg PR #64：兼容层的 `io.popen`（Lua 实现，`_LIBXPKG_SPAWN` 之上），测试 `ApiSpawnTest.IoPopenRunsThroughTheHostPortAndItsHandleReadsTheOutput`（去掉修复时失败）与 `ShellTest.IoPopenReadsTheListingOfACommandAndAnswersItsStatus`，规范 §6.6，版本 0.0.77；本地全套 16/16，三个系统的 CI 通过；合入 `2dba20a2`，标签与发布 `0.0.77`，CN 镜像 `mcpp-res/xpkg` 0.0.77（匿名下载的 sha256 一致），mcpp-index PR #1067 |
 | X10、X11 | `src/cli.cpp` 等改用 `mcpplibs.mwrap.lua`；`tests/e2e/fixtures/hook_process/hookpopen.lua`、`tests/e2e/hook_process_layer_test.sh`（本地 Linux 通过）、`okb-smoke.sh` 的步骤、ledger `HOOK-PROCESS-LAYER`；Windows 镜像中的实测：预发布候选的四个系统（Linux x86_64、Linux aarch64、macOS arm64、Windows x86_64）的 `okb-smoke.sh` 全部通过，含复制 door 与 hook 进程层两步（V120） |
 | X7 | PR #774 在 `e88a044c` 上 23 项检查全部通过（Linux、macOS、Windows、aarch64 交叉构建、acceptance、host-matrix、okb、arch-package）；其间 macOS 的 runner 两次未分配（容量，重跑），一次 acceptance 的 `SubosPerf.RootEntryWithACheckedPayloadClosure…` 在 bwrap 中以 139 退出，重跑通过，原因未查明，前两个头提交上同一用例通过 |
 | X8（发布部分） | 旧预发布与标签已删除；`release.yml`（channel=prerelease）在 `e88a044c` 上重出 `v2026.12.18.1`：资产四个，sidecar 与资产一致，标签指向 `e88a044c`，latest 仍是 `v2026.12.17.1`；四个系统的候选通过；`assemble` 一次因 runner 克隆索引返回 403 重跑。本机以发布的 bundle 在隔离 home 中 `self install`，`--version`、`self doctor` 通过；以镜像中的客户端与 P1 的索引分支安装 `nvidia-gl-host-link`，缓存 20 个目录，EGL on X11 64 个窗口配置、GLX 15 个配置，卸载移除缓存与 `abi/etc` 的链接。该安装后 `self doctor` 报告 `usr/lib/gbm` 的两条 `xvm-sysroot-drift`（mesa 的目录链接与 `nvidia-gl-host-link` 放入其中的 `nvidia-drm_gbm.so`），卸载后留下一个悬空链接：P1 不改动 gbm 与文件放置，`lib/gbm/nvidia-drm_gbm.so` 的声明在 main 上同样存在，记为索引的既有缺陷，不在本补充的范围 |
-| X9、P2、G1、S1、C1 | 按 §8.2 的顺序进行 |
+| 与客户端的差异（P1 的 CI） | PR #2146 的 CI 在 2026.12.18.1 的客户端上暴露四处差异，随该 PR 修正：（1）install 测试的客户端固定在 2026.12.5.2（libxpkg 0.0.69，无 `elf` 模块），`libglvnd` 的 `elf.edit` 在其上不起作用，改为下限的版本，三个脚本识别新措辞 "is identical to xim:<name> in the index 'xim'"；（2）`node` 的 glibc compat 预加载：客户端的 elfpatch 把程序头移到映像之后，patchelf 0.18 的 `--add-needed` 随后产生无法启动的 node，配方的保护使其保持原样，`node_native_modules` 以 "does not NEED libresolv.so.2" 失败；改为进程内的 `elf.edit`，`revision = 1`，无该模块的客户端仍走 patchelf；（3）`windows-test.ps1` 对客户端拒绝的移除（反向依赖保护）按 `posix-test.sh` 的终态规则判定；（4）`native-binary-hosts` 改取 openkal bundle（发布不含 `xlings-<v>-linux-<arch>.tar.gz`），客户机根目录按 carrier 镜像放入信任根，因为 2026.12.18.1 的客户端在裸根中找不到 CA 包，下载报 `no CA certificate bundle found` |
+| 快照与旧客户端 | 指针头 `c11a0cc2`（下限 2026.12.18.1，历史保留 `d66b6607` 与 `283b62ea`）发布后，隔离 home 中的 2026.12.5.3 客户端解析为 `d66b6607`（"using d66b6607 instead of c11a0cc2"），`xlings self update` 升到 2026.12.18.1，`self doctor` 通过；升级后的客户端解析为 `c11a0cc2`，`nvidia-gl-host-link` 与 `wsl-gl-host-link` 为 0.2.0。这是 V117 的路由与升级部分；旧客户端上安装 `xim:graphics` 未运行 |
+| X9 | PR #774 以 `8f255c05` 合入；预发布转为正式发布（D175，标签不变）；`config/aur/PKGBUILD` 的 sha256 取自 bundle 的 sidecar；GitHub 与 GitCode 的 `xlings-res/xlings` 各有四个资产，GitCode 以 gitany 的镜像计划补齐，匿名 GET 的 sha256 与 sidecar、GitHub 的资产一致（bundle `abd8bcba…`，okb `cb865c74…`）；索引条目由 xim-pkgindex PR #2144 写入，`latest` 指向 2026.12.18.1；#773 在真实索引与镜像上端到端验证后关闭 |
+| I1（完成） | xim-pkgindex PR #2141 合入（`283b62ea`），指针历史含该快照，下限仍为 2026.12.5.1 |
+| G1 | 未做：Wayland 会话、驱动 550、WSL2 与仅有 Mesa 的宿主。xim-pkgindex #2097、#1152、#2091 与 xlings#775 保留，各附验证方案与可复现的命令（评论） |
+| S1、C1 | S1 在 G1 之后。C1：#773 已关闭；mcpp 的 issue（mcpp-community/mcpp#1102）与 openxlings/xlings#741 的 UP-C6 已提交 |
+| 范围外的发现 | 2026.12.17.1 升级到 2026.12.18.1 时 `self update` 安全地失败（该客户端放置的 door 没有执行位，"cannot load the candidate image… Permission denied"），自 2026.12.5.x 的升级路径通过；`usr/lib/gbm` 的 `xvm-sysroot-drift` 与 acceptance 的一次 139 见上；`xlings install pkg@V` 对已安装版本改写声明而不切换选择与 shim，`use` 与 `self doctor` 不显示（xlings#776） |
 
 ## 附录 A：多角度检查
 
