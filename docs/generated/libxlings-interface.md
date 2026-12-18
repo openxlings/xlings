@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`, `install_declared`, `home_create_bundle`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 32> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 34> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", "install_declared", "home_create_bundle", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -130,6 +130,7 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `CreateOptions::mirror` | member | `std::string mirror` | the region it downloads from; empty: its default |
 | `CreateOptions::door` | member | `std::optional<std::filesystem::path> door` | as OpenOptions::door |
 | `CreateOptions::runner` | member | `std::filesystem::path runner` | The home's entry is this runner (an okrun): each program an environment provides is a link to it with a launch record beside it, and the home has no xlings program among its names. |
+| `CreateOptions::bundle` | member | `std::filesystem::path bundle` | A directory `store::download` wrote: the home is made from its index snapshots and archives, as an install given it is (Options::bundle). |
 | `Finding` | struct | `struct Finding` | A finding of the binding state `xlings self doctor` inspects. |
 | `Finding::code` | member | `std::string code` |  |
 | `Finding::broken` | member | `bool broken{false}` | false: a notice |
@@ -229,6 +230,7 @@ Putting packages into a scope: what an install would do, and doing it. The plan 
 | `install::Plan::empty` | function | `[[nodiscard]] bool empty() const` |  |
 | `install::plan` | function | `[[nodiscard]] Result<Plan> plan(const Scope& scope, std::span<const PackageRef> packages, const Options& options = {}, const Call& call = {})` | What installing `packages` into `scope` would do. |
 | `install::apply` | function | `[[nodiscard]] Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call = {})` | Does what the plan names. |
+| `install::declared` | function | `[[nodiscard]] Result<Change> declared(const Scope& scope, const Options& options = {}, const Call& call = {})` | Makes a project scope (Home::project) what its declaration asks on this machine, as `xlings install` with no package does: the packages it and the files it is built on declare, resolved with the versions their locks keep first; its [envs] and [policy] taken into the scope's state. |
 
 ## `libxlings.installed`
 

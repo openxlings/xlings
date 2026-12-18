@@ -209,6 +209,17 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps,
                 bool useAfterInstall = false, bool* allInStore = nullptr,
                 bool reconfig = false, std::vector<InstallTargetReport_>* report = nullptr);
 
+// A project's SubOS made what its files declare (XT-40 to XT-46), as `xlings install` with no package
+// makes it, and neither file written (xlings-lock XL-9): the packages its declaration and the files
+// it is built on ask on this platform, resolved with the versions their locks keep first; its [envs]
+// and [policy] taken into the scope's state. The command line writes the lock after an install
+// (D118); a program that only reads a person's files (libxlings::install::declared, the
+// `install_declared` capability) stops before it. The SubOS is the one the configuration has
+// selected; its own lock, when there is one, is checked first, and one that does not satisfy the
+// declaration is `scope.lock_stale` with nothing installed. Not a project: exit 2. In declared.cpp.
+int cmd_install_declared(EventStream& stream, luban::runtime::CancellationToken* cancel = nullptr,
+                         bool reconfig = false);
+
 // What the command line knows of where an install lands and what the environment keeps (design
 // 2026-12-15 D117, D119): said on the conclusion line, and the versions a lock keeps, which the
 // resolution takes before anything else. The library's operations set none.

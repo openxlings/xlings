@@ -139,7 +139,7 @@ const std::vector<Row>& rows_() {
                {"take the newest", "xlings install {package}@{version}"}}, "DiagActions.Scope" },
             { "scope.declaration_not_writable", {Error}, "an install or remove would write xlings.toml and cannot (the file or its directory is read-only, or the entry is written in a form a command does not rewrite); said before anything is installed",
               {{"install it without declaring it", "xlings install --no-declare {package}"}}, "DiagActions.Scope" },
-            { "scope.lock_stale", {Error}, "--locked, and xlings.lock does not satisfy xlings.toml (a declared package without a row, a constraint the locked version no longer meets, or no rows for this platform); nothing resolves again",
+            { "scope.lock_stale", {Error}, "--locked, or a program that reads the files without writing them (install_declared), and xlings.lock does not satisfy xlings.toml (a declared package without a row, a constraint the locked version no longer meets, or no rows for this platform); nothing resolves again",
               {{"resolve again and write the lock", "xlings install"}}, "DiagActions.Scope" },
             { "scope.lock_unreproducible", {Error}, "--locked, and a recipe now names another checksum than the one the lock recorded for an archive; the lock stays as it is",
               {{"take the current archive and write the lock again", "xlings update {package}"}}, "DiagActions.Scope" },

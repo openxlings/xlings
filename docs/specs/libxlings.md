@@ -193,6 +193,16 @@ named, as in the command line (`upgrade-and-compatibility.md`).
 - `install::apply` resolves the plan's requests again as it runs: an index that moved in between is the
   index's answer. It installs the packages and their dependencies and registers them in the scope.
   Making a version the active one is `Options::activate` or `versions::activate`.
+- `install::declared` makes a project scope what its declaration asks, as `xlings install` with no
+  package does, and writes neither the declaration nor the lock (feature `install_declared`;
+  [xlings-lock](xlings-lock.md) XL-9): the packages it and the files it is built on declare, resolved
+  with the versions their locks keep, and its `[envs]` and `[policy]` taken into the scope's state.
+  A lock that does not satisfy the declaration is `scope.lock_stale`; a scope of a home's environment
+  is `libxlings.invalid_input`.
+- `Home::create` with `CreateOptions::bundle` makes the home from a bundle's index snapshots and
+  archives (feature `home_create_bundle`): what the creation asks of an index (the runtime the
+  default environment binds to) is the snapshots' answer, not a built-in value where there is no
+  network.
 - `remove::plan` decides what goes and what stays, each with its reason: a version active in an
   environment or a known project, the running program, or bound by a dependent stays
   (design 2026-12-14 D103). It forgets no project; `Plan::missing_projects` lists those whose directory

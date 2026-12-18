@@ -35,6 +35,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.21 | 2026.12.17.1 | added: the handshake's `provides` and `needs` in opencaps' words (§3.1; `xlings-interface=2`, `presenter=1`), which a client compares instead of `protocol_version`; every read capability declares the records it emits as `x-records` in its `outputSchema`, and `reads` in the listing (§7); the records `installed_packages` (`list_packages`, which takes `all`), `package_info` (`package_info`), `installed_versions` (`list_installed_versions`), `resolutions` (`why`), `home_config` (`self config`) and `profile_generations` (`profile list`) (feature `capability_records`); `scope_change` after every write of a scope, whose exit code it decides; `scope_envs` (a scope's variables, read, and set or unset for a home SubOS) and `source` (`user` / `package`) on each of `subos_env`'s variables (design 2026-12-11 §5.7) |
 | 1.22 | (next) | added: each operation libxlings offers is a capability with the same record (design 2026-12-18 X9): `adopt_index` (`index_adopted`), `index_mirror` and `set_index_mirror` (`index_mirror`), `index_status` (`index_status`) (features `index_adopt`, `index_mirror`, `index_status`); `collect_store` (`store_collected`), `store_upstreams` and `set_store_upstreams` (`store_upstreams`), `store_duplicates`, `link_to_upstream` (`store_linked`), `download_packages` (`bundle_written`) and `install_packages`' `bundle` (features `store_collect`, `store_upstreams`, `store_bundle`); `environment_info`, `pin_runtime` (`runtime_pinned`; features `environment_info`, `runtime_pin`); `init_home` (`home_created`; feature `home_create`); `add_repo` and `remove_repo` report `repo_added` and `repo_removed` (feature `repo_records`; §7.8) |
 | 1.23 | (next) | added: `install_packages` takes `keepSelection`: the payload, its version record and its configuration, and no version selected in the scope, not even the first of a program, for a client that uses payloads by path (feature `install_keep_selection`; mcpp design 2026-12-18 §5.13) |
+| 1.24 | (next) | added: `install_declared` makes the project's SubOS (`XLINGS_PROJECT_DIR`, `XLINGS_PROJECT_SUBOS`) what its `xlings.toml` and the files it is built on declare, with the versions their locks keep, and writes neither file; a lock that does not satisfy the declaration is `scope.lock_stale` (feature `install_declared`; [xlings-lock](xlings-lock.md) XL-9); `init_home` takes `bundle`, whose index snapshots answer what the creation asks of an index (feature `home_create_bundle`; mcpp design 2026-12-18 §5.7) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -574,6 +575,7 @@ Sent after 5 s of silence: the process is alive.
 |---|---|---|
 | `search_packages` | fuzzy search by keyword, or by a recipe's category (1.12+: `category`) | no |
 | `install_packages` | install one or more packages | yes |
+| `install_declared` | (1.24+) make the project's SubOS what its files declare, with the versions their locks keep; writes neither the declaration nor the lock; `reconfig`, `bundle` as `install_packages` takes them | yes |
 | `plan_install` | an install dry-run | no |
 | `remove_package` | remove a package; 1.20+: `force`, `all` (every installed version), `subos` (one subos, `"*"` every subos that has it; a subos in a prefix domain removes there) | yes |
 | `update_packages` | refresh indexes or upgrade a package | yes |
@@ -727,7 +729,8 @@ reads ([libxlings](libxlings.md) §3); the two are one function of the core.
 | `add_repo` | `name`, `url` | `repo_added` `{"name", "url", "updated"}` (1.22; before it, no record) |
 | `remove_repo` | `name` | `repo_removed` `{"name"}` (1.22; before it, no record) |
 | `system_status` | `{}` | `system_info`, `binding_state` (unchanged; the library's `Home::status`) |
-| `init_home` | `indexes` (each `name`, `url`, `dir`, `store`, `source`, `artifact`), `mirror` | `home_created` `{"home", "created", "indexes"}` |
+| `init_home` | `indexes` (each `name`, `url`, `dir`, `store`, `source`, `artifact`), `mirror`; 1.24+: `bundle`, a directory `download_packages` wrote, whose index snapshots answer what the creation asks of an index | `home_created` `{"home", "created", "indexes"}` |
+| `install_declared` | `reconfig`, `bundle` | `scope_change`, as `install_packages` (1.24) |
 | `environment_info` | `name` (empty: the one in force) | `environment_info` `{"environment", "dir", "bin", "runtime", "variables": [{"binding", "declarations": [{"var", "op", "value"}]}], "description", "note"}` |
 | `pin_runtime` | `runtime` (`glibc@VERSION`, `glibc@latest`) | `runtime_pinned` `{"runtimes": [{"tag", "package", "version"}]}` |
 

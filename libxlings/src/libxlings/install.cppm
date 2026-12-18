@@ -44,4 +44,13 @@ struct Plan {
 // moved in between is the index's answer, and the observer hears each step.
 [[nodiscard]] Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call = {});
 
+// Makes a project scope (Home::project) what its declaration asks on this machine, as `xlings install`
+// with no package does: the packages it and the files it is built on declare, resolved with the
+// versions their locks keep first; its [envs] and [policy] taken into the scope's state. Neither the
+// declaration nor a lock is written: the commands write them. A lock that does not satisfy the
+// declaration is `scope.lock_stale`, a declaration that cannot be used its own code, and nothing is
+// installed. A scope that is no project's is `libxlings.invalid_input`. `options.bundle` and
+// `options.reconfigure` apply; the declaration decides the rest. Feature `install_declared`.
+[[nodiscard]] Result<Change> declared(const Scope& scope, const Options& options = {}, const Call& call = {});
+
 }  // namespace libxlings::install

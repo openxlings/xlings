@@ -72,4 +72,18 @@ Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call) {
     return xlings::libapi::records::change(out);
 }
 
+Result<Change> declared(const Scope& scope, const Options& options, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    if (scope.project.empty())
+        return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input",
+                                                            "the scope is no project's: Home::project gives one"));
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
+        return with_bundle_(s, options.bundle, [&] {
+            return xlings::xim::cmd_install_declared(s, call.cancel, options.reconfigure);
+        });
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the install of the declaration"));
+    return xlings::libapi::records::change(out);
+}
+
 }  // namespace libxlings::install

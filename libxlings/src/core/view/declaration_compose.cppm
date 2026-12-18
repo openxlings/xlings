@@ -3,6 +3,7 @@ export module xlings.core.view.declaration:compose;
 import std;
 import nlohmann.json;
 import :core;
+import :lock;
 
 // A project's SubOSes beside one another (design 2026-12-15 D123, D124, the specification
 // docs/specs/xlings-toml.md): `xlings.toml` is the default, `xlings.<name>.toml` a variant of it. A
@@ -27,6 +28,11 @@ struct Composed {
 // one), merged in order with the file's own last. A base that cannot be read, a cycle, and constraints
 // that cannot hold together (`env.dependency_conflict`) are the error.
 std::expected<Composed, ReadError> compose(const std::filesystem::path& file);
+
+// What a merged `[dependencies]` (`Composed::settings["workspace"]`) declares on a platform (`linux-x86_64`):
+// each package's key as the table spells it and its constraint there. A package with no constraint on
+// the platform's system and no `default` is not declared on it.
+std::vector<lock::Declared> declared_on(const nlohmann::json& workspace, std::string_view platform);
 
 // Two constraints as one that holds for both (a conjunction of comparators, or the exact version that
 // satisfies the other); nothing when no version can satisfy both.

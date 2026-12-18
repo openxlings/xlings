@@ -73,6 +73,7 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     write_pkg(repo, "demo", {"1.0.0", "2.0.0"});
     write_pkg(repo, "kept", {"1.0.0"});
+    write_pkg(repo, "declared", {"1.0.0"});
     write_env_pkg(repo);
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
@@ -108,6 +109,8 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("home_status"));
     static_assert(libxlings::has_feature("call_variables"));
     static_assert(libxlings::has_feature("install_keep_selection"));
+    static_assert(libxlings::has_feature("install_declared"));
+    static_assert(libxlings::has_feature("home_create_bundle"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -532,6 +535,34 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         auto kept = libxlings::remove::plan(*scope, {.package = "fixture:demo"}, call);
         expect(fatal(static_cast<bool>(kept))) << (kept ? "" : kept.error().summary);
         expect(kept->removing.empty()) << "the project uses it, by the state it was given";
+
+        // The project's SubOS made what its files declare (install::declared), neither file written: a
+        // lock that does not satisfy the declaration is refused before anything is installed; without
+        // one, the declared version is installed into the state named and no lock appears.
+        const auto declaring = root.parent_path() / "a-declaring-project";
+        const auto declaring_state = root.parent_path() / "a-declaring-project-state";
+        const std::string declaration = "[dependencies]\n\"fixture:declared\" = \"1.0.0\"\n";
+        const std::string stale = "version = 1\n\n[[package]]\nid = \"fixture:declared\"\nversion = \"1.0.0\"\nplatform = \"no-such-platform\"\n";
+        tk::write_file(declaring / "xlings.toml", declaration);
+        tk::write_file(declaring / "xlings.lock", stale);
+        const libxlings::PackageRef declared_ref{.ns = "fixture", .name = "declared", .version = "1.0.0"};
+        auto declaring_scope = home->project(declaring / "xlings.toml", declaring_state);
+        expect(fatal(static_cast<bool>(declaring_scope))) << (declaring_scope ? "" : declaring_scope.error().summary);
+        auto stale_refused = libxlings::install::declared(*declaring_scope, {}, call);
+        expect(fatal(!static_cast<bool>(stale_refused)));
+        expect(eq(stale_refused.error().code, std::string("scope.lock_stale"))) << stale_refused.error().summary;
+        expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, declared_ref))));
+        fs::remove(declaring / "xlings.lock");
+        auto made = libxlings::install::declared(*declaring_scope, {}, call);
+        unchanged("install::declared");
+        expect(fatal(static_cast<bool>(made))) << (made ? "" : made.error().summary);
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, declared_ref))));
+        expect(eq(tk::read_file(declaring / "xlings.toml"), declaration));
+        expect(!static_cast<bool>(fs::exists(declaring / "xlings.lock"))) << "a lock was written";
+        expect(static_cast<bool>(fs::exists(declaring_state / ".xlings.json"))) << "the records are not in the state named";
+        auto no_project = libxlings::install::declared(*scope, {}, call);
+        expect(fatal(!static_cast<bool>(no_project)));
+        expect(eq(no_project.error().code, std::string("libxlings.invalid_input")));
     }
 
 

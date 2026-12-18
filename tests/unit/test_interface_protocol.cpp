@@ -158,7 +158,7 @@ UTest InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.Ver
     auto j = nlohmann::json::parse(out, nullptr, false);
     expect(fatal(!static_cast<bool>(j.is_discarded()))) << "non-JSON output: " << out;
     expect(fatal(static_cast<bool>(j.contains("protocol_version"))));
-    expect(eq(j["protocol_version"].get<std::string>(), "1.23"));
+    expect(eq(j["protocol_version"].get<std::string>(), "1.24"));
     // 1.21: the handshake in opencaps' words.
     expect(static_cast<bool>(j.contains("provides") && j["provides"].is_array()));
     expect(static_cast<bool>(j.contains("needs") && j["needs"].is_array()));
@@ -179,11 +179,14 @@ UTest InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.Ver
     // 1.20: refused nodes as outcomes, the packages' notices, a newer xlings
     // as an event, a payload of another machine refused (design 2026-11-27);
     // every diagnostic as its whole record (diagnostics, X2d).
+    // 1.24: a project's SubOS made what its files declare, writing neither (install_declared); a home
+    // made from a bundle (home_create_bundle).
     for (const char* feature : {"payload_currency", "binding_state", "reserved_namespaces", "subos_plan",
                                 "network_diagnostics", "download_socket_budgets", "read_only_queries",
                                 "package_extensions", "domain_relayed", "installed_only", "user_views", "needs_root", "subos_env", "install_into_subos",
                                 "package_versions", "domain_check", "store_roots",
-                                "step_outcomes", "hook_notices", "update_available", "machine_rule", "diagnostics"})
+                                "step_outcomes", "hook_notices", "update_available", "machine_rule", "diagnostics",
+                                "install_declared", "home_create_bundle"})
         expect(ne(std::ranges::find(features, nlohmann::json(feature)), features.end())) << feature;
     std::filesystem::remove_all(home);
 }};

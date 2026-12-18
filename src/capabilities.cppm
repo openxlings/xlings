@@ -28,6 +28,15 @@ public:
     auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
 };
 
+// The project's SubOS (XLINGS_PROJECT_DIR, XLINGS_PROJECT_SUBOS) made what its files declare, with the
+// versions their locks keep; neither file is written (libxlings::install::declared).
+class InstallDeclared : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
+};
+
 // Pre-flight planning entry point. Resolves targets and emits the
 // install_plan dataKind, but does not download or install anything.
 // Clients use this for dry-run / "would do X" UX without committing.

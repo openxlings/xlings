@@ -211,6 +211,23 @@ std::vector<std::string> variants(const fs::path& root) {
     return out;
 }
 
+std::vector<lock::Declared> declared_on(const Json& workspace, std::string_view platform) {
+    std::vector<lock::Declared> out;
+    if (!workspace.is_object()) return out;
+    const auto os = std::string(platform.substr(0, platform.find('-')));
+    for (auto it = workspace.begin(); it != workspace.end(); ++it) {
+        std::string constraint;
+        if (it->is_string()) constraint = it->get<std::string>();
+        else if (it->is_object()) {
+            if (const auto p = it->find(os); p != it->end() && p->is_string()) constraint = p->get<std::string>();
+            else if (const auto d = it->find("default"); d != it->end() && d->is_string()) constraint = d->get<std::string>();
+            else continue;
+        }
+        out.push_back({it.key(), constraint});
+    }
+    return out;
+}
+
 std::optional<std::string> join_constraints(std::string_view a, std::string_view b) {
     if (a == b) return std::string(a);
     const auto ra = semver::parse_range(a), rb = semver::parse_range(b);
