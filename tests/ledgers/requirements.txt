@@ -22,6 +22,10 @@ ENTRY-DOOR-MODE
 # `remove` refuses the version that backs the running image -- this process's release, or the version
 # the home's entry starts -- whatever else is installed and whether or not it has a record (xlings#780)
 SELF-REMOVE-GUARD
+# `self doctor` judges a placed sysroot link by its own target, one hop, with the directory part
+# canonical: a payload file that links out of the payload is not drift, a link replaced by another
+# is, and a home reached through another path is its own (xlings#780)
+DOCTOR-PLACED-LINK
 # an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
 # (three kept, and all younger than thirty days) (design 2026-12-17 D146)
 UPGRADE-BACKUP

@@ -114,6 +114,15 @@ std::expected<Prepared, std::string> prepare_projection_change(
 // that is not a symbolic link, which is how Windows places files.
 bool placed_from(const fs::path& subosRoot, const fs::path& destination, const fs::path& source);
 
+// What a placement stands for, as `self doctor` compares it with the payload root: for a
+// symbolic link its own target, one hop (a relative one taken against the link's directory);
+// for a hard link or a recorded copy, `source`. The directory part is canonical and the last
+// component is kept as written. Canonical, because a home reached through another path still
+// names its own store; one hop, because a payload file that is itself a link out of the payload
+// is the payload's own affair, and following it called the link xlings placed drift (#780).
+// Empty when the link cannot be read.
+fs::path placed_target(const fs::path& destination, const fs::path& source = {});
+
 // Entire-plan preflight is read-only. execute revalidates ownership before
 // publication and keeps old derived entries for rollback until commit.
 //

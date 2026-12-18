@@ -123,8 +123,9 @@ std::vector<BindingFinding> inspect_subos_references(
 struct SysrootEntry {
     // Relative to the subos root, e.g. "usr/include/openssl".
     std::string path;
-    // Where the symlink points, absolute and CANONICAL. Empty when the entry
-    // is a real file or directory rather than a link.
+    // Where the symlink points, absolute, with its directory part CANONICAL
+    // (`materialize::placed_target`: the link's own target, one hop). Empty
+    // when the entry is a real file or directory rather than a link.
     //
     // Canonical because ownership below is decided by a prefix test, and a
     // prefix test on un-resolved text answers a different question than the

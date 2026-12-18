@@ -32,6 +32,7 @@ import xlings.core.xvm.lock;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.commands;
+import xlings.core.xvm.materialize;
 import xlings.compat;
 import xlings.core.config;
 import xlings.core.home_config;
@@ -842,6 +843,44 @@ UTest XvmSysrootOwnership__AnInactiveVersionDoesNotClaimTheDestination{"XvmSysro
         owned_db_(), {}, entries, kPayloadRoot);
     expect(fatal(eq(findings.size(), 1u)));
     expect(eq(findings[0].code, "xvm-sysroot-unmanaged"));
+}};
+
+UTest XvmSysrootOwnership__APlacedLinkIsJudgedByItsOwnTarget{"XvmSysrootOwnership.APlacedLinkIsJudgedByItsOwnTarget",
+    clause{"DOCTOR-PLACED-LINK"}, except{mcpplibs::mtest::platform::windows}, [] {
+    // xlings#780: a payload file that is itself a link out of the payload made the link xlings
+    // placed to it look replaced (`xvm-sysroot-drift`). The placed link's own target decides,
+    // one hop, with its directory canonical: a home reached through another path stays its own.
+    namespace fs = std::filesystem;
+    auto h = luban::testkit::Home::isolated("placed-link");
+    const auto root = h.dir();
+    const auto payload = root / "data/xpkgs/xim-x-demo/1.0.0";
+    fs::create_directories(payload / "include");
+    luban::testkit::write_file(root / "outside/demo.h", "int demo;\n");
+    fs::create_symlink(root / "outside/demo.h", payload / "include/demo.h");
+    const auto placed = root / "subos/default/usr/include/demo.h";
+    fs::create_directories(placed.parent_path());
+    const auto judge = [&] {
+        const std::vector<xlings::xvm::SysrootEntry> entries{
+            {.path = "usr/include/demo.h", .linkTarget = xlings::xvm::materialize::placed_target(placed).string()}};
+        return xlings::xvm::inspect_sysroot_ownership(owned_db_(), {{"demo.files.1", "1.0.0"}}, entries,
+                                                      fs::weakly_canonical(root / "data/xpkgs").string());
+    };
+
+    fs::create_symlink(payload / "include/demo.h", placed);
+    expect(judge().empty()) << "the placed link to a payload file that links out of the payload";
+
+    const auto alias = root.parent_path() / (root.filename().string() + "-alias");
+    fs::create_directory_symlink(root, alias);
+    fs::remove(placed);
+    fs::create_symlink(alias / "data/xpkgs/xim-x-demo/1.0.0/include/demo.h", placed);
+    expect(judge().empty()) << "the placed link written through another path to the home";
+
+    fs::remove(placed);
+    fs::create_symlink(root / "outside/demo.h", placed);
+    const auto replaced = judge();
+    expect(fatal(eq(replaced.size(), 1u))) << "a placed link replaced by another";
+    expect(eq(replaced[0].code, "xvm-sysroot-drift"));
+    fs::remove(alias);
 }};
 
 // ============================================================

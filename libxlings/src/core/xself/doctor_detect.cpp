@@ -1008,25 +1008,13 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             }
             xvm::SysrootEntry entry{.path = dst};
             if (fs::is_symlink(abs, ec)) {
-                // Resolved, not raw: ownership is decided by a prefix test
-                // against this home's payload root, and the raw text of a
-                // link written before the home moved names a root that is
-                // still this home's store by any measure that follows it.
-                auto raw = fs::read_symlink(abs, ec);
-                if (!ec) {
-                    std::error_code cec;
-                    auto resolved = fs::weakly_canonical(raw, cec);
-                    entry.linkTarget =
-                        (cec ? raw : resolved).string();
-                } 
+                entry.linkTarget = xvm::materialize::placed_target(abs).string();
             } else if (const auto file = xvm::file_placement(st.db, target, version, st.homeStr);
                        xvm::materialize::placed_from(p.subosDir, abs, file.source)) {
                 // Not a symbolic link, and still what xlings placed: a hard
                 // link (Windows) or a recorded copy (another volume, #755).
                 // It stands for its source, as a link's target does.
-                std::error_code cec;
-                const auto resolved = fs::weakly_canonical(file.source, cec);
-                entry.linkTarget = (cec ? fs::path(file.source) : resolved).string();
+                entry.linkTarget = xvm::materialize::placed_target(abs, file.source).string();
             }
             entries.push_back(std::move(entry));
         }
