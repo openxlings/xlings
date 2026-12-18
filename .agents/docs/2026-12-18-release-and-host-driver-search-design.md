@@ -184,7 +184,8 @@
 5. 合入 PR #774（squash；合入账号见发布流程）；取消合入触发的 CI；把预发布转为正式发布（D175）。
 6. 镜像与索引：GitHub 与 GitCode 的 `xlings-res/xlings` 以本地的资产补齐（GitCode 以 gitany，以匿名 GET 验证）；
    `tools/bump_index.py 2026.12.18.1 <index>` 与索引 PR；验证新安装与旧客户端的 `self update`；关闭 #773。
-7. 索引：根治的配方与下限合入（V112、V115、V117 通过之后）；规范定稿；关闭 issue。
+7. 索引：根治的配方与下限合入。合入时 V112 的 X11、580 部分与 V117 的路由部分已通过；V115（WSL2）与 V112 的其余部分随 G1 补测，
+   其风险记入 `graphics-stack-spec.md` §12 缺口 5。规范定稿；issue 在补测通过后关闭。
 
 ### 5.2 缓存的位置与读取（D165、D166）
 
@@ -372,8 +373,9 @@ L1 ─ P1 ───────────────────────�
 | 快照与旧客户端 | 指针头 `c11a0cc2`（下限 2026.12.18.1，历史保留 `d66b6607` 与 `283b62ea`）发布后，隔离 home 中的 2026.12.5.3 客户端解析为 `d66b6607`（"using d66b6607 instead of c11a0cc2"），`xlings self update` 升到 2026.12.18.1，`self doctor` 通过；升级后的客户端解析为 `c11a0cc2`，`nvidia-gl-host-link` 与 `wsl-gl-host-link` 为 0.2.0。这是 V117 的路由与升级部分；旧客户端上安装 `xim:graphics` 未运行 |
 | X9 | PR #774 以 `8f255c05` 合入；预发布转为正式发布（D175，标签不变）；`config/aur/PKGBUILD` 的 sha256 取自 bundle 的 sidecar；GitHub 与 GitCode 的 `xlings-res/xlings` 各有四个资产，GitCode 以 gitany 的镜像计划补齐，匿名 GET 的 sha256 与 sidecar、GitHub 的资产一致（bundle `abd8bcba…`，okb `cb865c74…`）；索引条目由 xim-pkgindex PR #2144 写入，`latest` 指向 2026.12.18.1；#773 在真实索引与镜像上端到端验证后关闭 |
 | I1（完成） | xim-pkgindex PR #2141 合入（`283b62ea`），指针历史含该快照，下限仍为 2026.12.5.1 |
-| G1 | 未做：Wayland 会话、驱动 550、WSL2 与仅有 Mesa 的宿主。xim-pkgindex #2097、#1152、#2091 与 xlings#775 保留，各附验证方案与可复现的命令（评论） |
-| S1、C1 | S1 在 G1 之后。C1：#773 已关闭；mcpp 的 issue（mcpp-community/mcpp#1102）与 openxlings/xlings#741 的 UP-C6 已提交 |
+| G1 | 未做：Wayland 会话、驱动 550、WSL2 与仅有 Mesa 的宿主。P2 先于 G1 合入：§8.2 原以 G1 为 P2 的条件，现放宽，代价是这些宿主得到 0.2.0 而其行为未经实测，以 `graphics-stack-spec.md` §12 缺口 5 与各 issue 的验证为准。xim-pkgindex #2097、#1152、#2091 与 xlings#775 保留，各附验证方案与可复现的命令（评论） |
+| S1 | `graphics-stack-spec.md` §1 至 §5.1、§5.4 与 §12 按合入的机制修订：链接取代包装库，GLX 以 libglvnd 自己的 DT_RUNPATH 到达 vendor 目录，宿主驱动的依赖由缓存提供，条件（`PT_INTERP` 在 home 的 glibc 加载器上）与实测范围写明，§12 增加缺口 5（实测范围）与缺口 6（`usr/lib/gbm`）。G1 的结果出来后再核对其余各节 |
+| C1 | #773 已关闭；mcpp 的 issue（mcpp-community/mcpp#1102）与 openxlings/xlings#741 的 UP-C6 已提交；#775、#2097、#1152、#2091 在验证通过后关闭 |
 | 范围外的发现 | 2026.12.17.1 升级到 2026.12.18.1 时 `self update` 安全地失败（该客户端放置的 door 没有执行位，"cannot load the candidate image… Permission denied"），自 2026.12.5.x 的升级路径通过；`usr/lib/gbm` 的 `xvm-sysroot-drift` 与 acceptance 的一次 139 见上；`xlings install pkg@V` 对已安装版本改写声明而不切换选择与 shim，`use` 与 `self doctor` 不显示（xlings#776） |
 
 ## 附录 A：多角度检查

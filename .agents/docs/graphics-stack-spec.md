@@ -4,12 +4,13 @@
 > 调研与方案,会过期;本文随实现变更。
 >
 > 适用平台:Linux / x86_64。macOS 与 Windows 不适用(见 §8)。
-> 最后核对:2026-08-10,xlings 2026.8.10.4 / libxpkg 0.0.57。
+> 最后核对:2026-08-10,xlings 2026.8.10.4 / libxpkg 0.0.57;§1 至 §5.1、§5.4 与 §12 于 2026-12-18 按
+> xlings 2026.12.18.1 / libxpkg 0.0.77 与索引 PR #2146 修订,其余各节仍为前一次核对。
 
 ## 1. 一句话
 
 **GL 程序在 subos 里走的是我们自己的 glvnd 派发和我们自己的 mesa;唯一留在宿主的是
-NVIDIA 专有驱动,通过一个无代码的转发壳(interposer)接进来。**
+NVIDIA 专有驱动,经宿主链接包中指向宿主文件的符号链接与运行时加载器的缓存接进来。**
 
 之所以只有这一处例外,有两条无法用打包消除的理由:NVIDIA 用户态与内核模块**锁步**
 (550.144.03 的用户态只跟 550.144.03 的 `nvidia.ko` 对话),而我们不拥有内核模块;
@@ -23,7 +24,7 @@ NVIDIA 专有驱动,通过一个无代码的转发壳(interposer)接进来。**
   派发层          libglvnd —— libGL.so.1 / libEGL.so.1 / libGLX.so.0 / libGLdispatch.so.0
     │  按 vendor 名 dlopen(四个入口点各自独立)
   vendor 层       libGLX_mesa / libEGL_mesa      ← 我们构建
-                  libGLX_nvidia / libEGL_nvidia  ← interposer,转发到宿主
+                  libGLX_nvidia / libEGL_nvidia  ← 宿主链接包中指向宿主文件的链接
     │
   驱动层          mesa(iris / llvmpipe / zink / d3d12)   ← 我们的载荷
                   宿主 NVIDIA 用户态                        ← 宿主的文件,符号链接
@@ -38,14 +39,14 @@ zink 的状态。任何只覆盖一个入口点的探测或结论都是不完整
 ```
 graphics(装配者)
 ├── xim:mesa                      我们构建的 GL/EGL 实现
-├── xim:nvidia-gl-host-link@>=0.1.2   NVIDIA interposer(仅在有 NVIDIA 的宿主上有内容)
+├── xim:nvidia-gl-host-link@>=0.1.2   指向宿主 NVIDIA 用户态的链接(仅在有 NVIDIA 的宿主上有内容;高于下限的快照解析为 0.2.0)
 ├── xim:wsl-gl-host-link@>=0.1        WSL2 的 d3d12 路线
 └── xim:libglvnd(经上述各包)         派发层
 ```
 
 `libglvnd` ← `libX11`、`libXext`、`glibc`、`patchelf`(build)
-`nvidia-gl-host-link` ← `libglvnd@>=1.7`、`libX11`、`libXext`、`glibc@>=2.39`、
-`interposer-stub`、`patchelf`(build)
+`nvidia-gl-host-link` 0.2.0 ← `glibc@>=2.44.3`、`libglvnd@>=1.7`、`libX11`、`libXext`、`libxcb`、`libdrm`、
+`wayland`、`mesa`(后六项是驱动按名字打开的库的闭包,供加载器的缓存;无 `patchelf`,无 `interposer-stub`)
 `mesa` ← `libllvm@20.1.7`、`libglvnd@>=1.7`、`libdrm`、`libX11`、`libxcb`、`libXext`…
 
 **`graphics` 是唯一的装配者。** 它声明**全部** vendor 和 dispatch,因此严格在它们之后
@@ -68,8 +69,18 @@ vendor 若靠追加就会永远留在那里。
 
 **宿主驱动的按名字查找(xlings 2026.12.18.1 起)**:声明 `exports.runtime.host_libdirs` 的包,
 其目录与其运行时闭包由运行时加载器的缓存按名字提供给每个进程(`docs/specs/derived-state.md` §7)。
-索引的宿主链接包采用它之后(补充十 D168),上表 GLX 一行的 RPATH 与 NVIDIA 包装库不再需要,
-本节与 §5.4、§12 随之修订。
+`nvidia-gl-host-link` 0.2.0 与 `wsl-gl-host-link` 0.2.0 声明它(补充十 D167、D168):
+
+- **GLX**:`libGLX.so.0` 自己的 **DT_RUNPATH**(绝对的 `glx-vendor` 路径,由 libglvnd 修订 2 在进程内以 `elf.edit` 写入)
+  到达 vendor 目录;不再需要强制的 DT_RPATH。vendor 到驱动的下一层由缓存按名字提供。
+- **EGL、Vulkan**:vendor 与 ICD 的 JSON 指向宿主链接包 `lib/` 中的链接,链接指向宿主的文件;驱动私有的库
+  (`libnvidia-eglcore`、`libnvidia-glvkspirv` 等)与其依赖由缓存提供。
+- NVIDIA 的包装库与 `interposer-stub` 依赖不再存在;`nvidia-gl-host-link` 不再向 SubOS 的 `lib` 声明驱动。
+- WSL2:`libd3d12.so`、`libdxcore.so` 由缓存提供,`libgallium` 的搜索路径不被改写(**未在 WSL2 上实测**,见 §12)。
+
+条件:程序运行在 home 的 glibc 加载器上,即 `PT_INTERP` 指向 glibc 载荷或 `<home>/abi/<family>/` 下的加载器;
+名为 `<subos>/lib/ld-linux-*` 的 `PT_INTERP` 不读该缓存。xlings 低于 2026.12.18.1 的客户端不识别
+`host_libdirs`,由索引的下限隔开(补充十 D170)。
 
 ## 5. 加载器契约 —— 本栈最重要的一条规范
 
@@ -89,6 +100,11 @@ DT_RUNPATH 则是 llvmpipe。
 NVIDIA 的 EGL interposer 被这样打标签后 `eglInitialize` 直接失败(xim-pkgindex#593)。
 
 判据是 **PT_INTERP**,与决定是否 `--set-interpreter` 的是同一个。
+
+**宿主驱动不再依赖这条标签(2026.12.18.1 起)。** 驱动的库与依赖由加载器的缓存提供,缓存在加载顺序中位于
+各对象的 RPATH/RUNPATH 之后,只解析其余途径都找不到的名字(D165),与消费者的标签无关。实测(RTX 4080,驱动 580,X11):
+探针以 DT_RUNPATH 链接、仅含我们自己的库、以两种 PT_INTERP 运行,EGL 得到 NVIDIA 设备与 64 个窗口配置,GLX 15 个配置,
+Vulkan 枚举到该设备;缓存缺失时三者全部失败。本节的规则对非宿主的库(mesa 的 `libgallium` 及其依赖)仍然成立。
 
 ### 5.2 谁来打标签
 
@@ -120,6 +136,10 @@ warn-only(与 rule A/D 一致)。标签由**原生解析 ELF dynamic section** �
 修法已验证但未落地:链接器包装注入
 `-Wl,--disable-new-dtags -Wl,-rpath,<subos>/lib -Wl,-rpath-link,<subos>/lib`
 (三条缺一不可)。→ openxlings/xlings#532
+
+**对 NVIDIA 宿主驱动,这一缺口已由加载器的缓存关闭**(条件见 §4):subos 里构建、带 DT_RUNPATH 的程序,
+只要运行在 home 的 glibc 加载器上,就能经缓存到达宿主驱动。仍然开放的是非宿主的库:程序链接的库若自己
+再 dlopen 同一 subos 的库,仍需要传递性标签或链接器包装。
 
 **不要用 gcc specs 承载这个契约**:它是共享可变状态(实测三个 gcc 载荷三种内容,
 一个把 per-subos 路径写死进共享载荷,一个 `-rpath` 里 glibc 出现两次),而且
@@ -317,9 +337,11 @@ LIBGL_ALWAYS_SOFTWARE=1 __EGL_VENDOR_LIBRARY_FILENAMES=<…>/50_mesa.json   # EG
 | # | 缺口 | 追踪 |
 |---|---|---|
 | ~~1~~ | ~~面板低报~~ | **已修**:graphics 0.1.3 + xlings 2026.8.10.5 |
-| 2 | subos 内构建的程序带 DT_RUNPATH,拿不到 GPU;链接非 glibc/gcc 载荷的库也跑不起来 | #532 |
+| 2 | subos 内构建的程序带 DT_RUNPATH:NVIDIA 宿主驱动已由加载器的缓存解决(2026.12.18.1 起,X11、580 实测,条件见 §4);非宿主的库与链接非 glibc/gcc 载荷的库仍不可用 | #532 |
 | 3 | 无显示 GPU 离线渲染(`egl-device` 在 subos 里 `eglInitialize` 失败) | #534 |
 | 4 | 沙箱缺 `--gpu` 时已有提示,但 `--gpu` 仍需用户显式给出 | #533 |
+| 5 | 宿主驱动经缓存到达的实测范围:RTX 4080、驱动 580、X11。Wayland、驱动 550 与 620、WSL2(`libd3d12.so`)、仅有 mesa 的宿主未测;`graphics` 的 `libgallium` 搜索路径与 `.wiring` 的判定(以消费者标签为条件)未随缓存修改 | xim-pkgindex #2097、#1152、#2091;补充十 G1 |
+| 6 | `usr/lib/gbm`:mesa 的目录链接与 `nvidia-gl-host-link` 放入其中的 `nvidia-drm_gbm.so` 冲突,`self doctor` 报 `xvm-sysroot-drift`,卸载后留下悬空链接;索引的既有缺陷 | 补充十 §8.4 |
 
 **缺口 1 与缺口 2 是同一个标签的两面。** 实测:同一个 home、同一个 interposer,
 只改**消费者**的标签 ——
