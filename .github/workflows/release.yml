@@ -24,8 +24,8 @@ env:
   # The bootstrap pair that installs mcpp: a released xlings and an index snapshot known to work
   # with it. Bumped together; the index's client floor routes an older bootstrap to a snapshot
   # without the mcpp of .xlings.json.
-  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
-  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.18.1
+  XIM_PKGINDEX_REF: d3a11a2b75e5de13afa04627b34fec2ecef9d271
 
 jobs:
   version:
