@@ -1,0 +1,17 @@
+# What a terminal is to xlings: its palette and background, glyphs, the console's state, the frontend
+# in speaking (`uimode`), and the colour scheme (`theme`). Leaves, without a renderer: the library
+# (libxlings) and the renderer (modules/ui) both stand on it, and nothing here draws a frame
+# (design 2026-12-18 X5). The theme imports `std` and the JSON reader only, so the frontends and the
+# core's log can all depend on it without a cycle; it owns `Rgb` and `Background`, and whether the
+# terminal can take colour at all is the palette's question.
+[package]
+namespace = "xlings"
+name      = "terminal"
+version   = "0.1.0"
+
+[targets.terminal]
+kind = "lib"
+
+[dependencies]
+nlohmann.json = "3.12.0"   # the theme files
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "de84e361527fab5ff374b0f3e842dab4ca074294" }

@@ -3,7 +3,7 @@ module xlings.core.xim.downloader;
 import std;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 import xlings.compat;
 import luban.platform;
 import luban.subos.door;

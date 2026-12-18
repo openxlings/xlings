@@ -1,4 +1,4 @@
-export module xlings.theme;
+export module xlings.terminal.theme;
 
 import std;
 

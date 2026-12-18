@@ -3,8 +3,8 @@ export module xlings.ui:layout;
 import std;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
-import xlings.ui.console;
-import xlings.ui.palette;
+import xlings.terminal.console;
+import xlings.terminal.palette;
 import :theme;
 
 using mcpplibs::mwrap::libc::macros::stdout;
@@ -43,7 +43,7 @@ export namespace xlings::ui::layout {
 // ─── Output mode ───────────────────────────────────────────
 
 // One switch for every writer — ftxui here, raw SGR in `log::` and the
-// sub-OS lines. See `xlings.ui.palette`.
+// sub-OS lines. See `xlings.terminal.palette`.
 inline void set_plain(bool on)          { palette::set_plain(on); }
 inline auto stdout_is_terminal() -> bool { return palette::stdout_is_terminal(); }
 inline auto colors_enabled() -> bool     { return palette::colors_enabled(); }

@@ -10,7 +10,7 @@ import xlings.core.home.domain_producer_source;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.version_order;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 import luban.subos.manifest;
 import luban.platform;
 import xlings.runtime;

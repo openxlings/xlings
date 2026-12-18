@@ -3,7 +3,7 @@ module xlings.ui;
 import std;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 import xlings.i18n;
 
 using mcpplibs::mwrap::libc::macros::stderr;

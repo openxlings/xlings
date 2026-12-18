@@ -7,7 +7,7 @@ import xlings.core.xself.init;
 import xlings.core.xself.upgrade;
 import xlings.core.xvm.lock;
 import xlings.home.format;
-import xlings.ui.glyph;
+import xlings.terminal.glyph;
 
 namespace xlings::xself {
 

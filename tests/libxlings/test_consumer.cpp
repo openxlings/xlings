@@ -193,6 +193,10 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         expect(changed.empty()) << "after " << after << " the process's environment changed:" << changed;
     };
 
+    // Nothing an operation does is written to the terminal (design 2026-12-18 V5): what it says is
+    // the observer's. Everything from opening the home to the last operation is captured.
+    tk::capture_stdout();
+    tk::capture_stderr();
     auto home = libxlings::Home::open(root);
     unchanged("Home::open");
     expect(fatal(static_cast<bool>(home))) << (home ? "" : home.error().summary);
@@ -459,4 +463,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(!static_cast<bool>(none));
     expect(eq(none.error().code, std::string("libxlings.invalid_input")));
     expect(ne(events, std::size_t{0})) << "the observer heard the operations";
+    const auto printed = tk::captured_stdout(), complained = tk::captured_stderr();
+    expect(printed.empty()) << "the operations wrote to standard output:\n" << printed;
+    expect(complained.empty()) << "the operations wrote to standard error:\n" << complained;
 }};

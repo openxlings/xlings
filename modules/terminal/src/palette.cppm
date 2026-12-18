@@ -1,8 +1,8 @@
-export module xlings.ui.palette;
+export module xlings.terminal.palette;
 
 import std;
 import luban.platform;
-import xlings.theme;
+import xlings.terminal.theme;
 
 // The color table and the single answer to "may we emit color at all".
 //

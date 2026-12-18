@@ -3,8 +3,8 @@ module xlings.ui;
 import std;
 import ftxui;
 import luban.platform;
-import xlings.ui.glyph;
-import xlings.ui.palette;
+import xlings.terminal.glyph;
+import xlings.terminal.palette;
 
 namespace xlings::ui::theme {
 

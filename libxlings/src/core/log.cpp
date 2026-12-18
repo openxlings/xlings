@@ -3,8 +3,8 @@ module xlings.core.log;
 import std;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
-import xlings.ui.console;
-import xlings.ui.palette;
+import xlings.terminal.console;
+import xlings.terminal.palette;
 
 using mcpplibs::mwrap::libc::macros::stderr;
 using mcpplibs::mwrap::libc::macros::stdout;
@@ -81,7 +81,7 @@ void enable_color(bool enabled) {
     gColor_ = enabled;
 }
 
-// Colors come from xlings.ui.palette, so these prefixes follow the
+// Colors come from xlings.terminal.palette, so these prefixes follow the
 // terminal background like the rendered panels do and go quiet under
 // NO_COLOR / TERM=dumb / a pipe. They used to be dark-palette SGR literals
 // spelled out here, which is why a light terminal kept getting the

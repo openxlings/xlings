@@ -7,6 +7,7 @@ members = [
     "modules/home",
     "modules/i18n",
     "modules/runtime",
+    "modules/terminal",
     "modules/ui",
     "modules/subos",
     "libxlings",
@@ -83,6 +84,7 @@ xlings.entry = { path = "apps/entry" }   # shim records and the entry's process 
 xlings.home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 xlings.runtime  = { path = "modules/runtime" }
+xlings.terminal = { path = "modules/terminal" }
 xlings.ui       = { path = "modules/ui" }
 luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "de84e361527fab5ff374b0f3e842dab4ca074294" }
 luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "de84e361527fab5ff374b0f3e842dab4ca074294" }   # asking before what cannot be undone

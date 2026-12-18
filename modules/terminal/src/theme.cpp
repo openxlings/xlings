@@ -1,4 +1,4 @@
-module xlings.theme;
+module xlings.terminal.theme;
 
 import std;
 import nlohmann.json;

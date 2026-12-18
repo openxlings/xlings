@@ -173,7 +173,7 @@ One key for both would make "I want mono on a light terminal" impossible to say.
 
 ## 9. Module boundary
 
-The `xlings.theme` module (the `modules/ui` package) has **no dependencies**
+The `xlings.terminal.theme` module (the `modules/terminal` package) has **no dependencies**
 beyond `std` and the JSON reader. It owns `Rgb` and `Background` instead of
 borrowing them from `core/palette`:
 

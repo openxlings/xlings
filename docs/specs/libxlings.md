@@ -25,7 +25,10 @@ The project has two faces. They do the same things and are designed for differen
 
 What is **not** in libxlings: a command line, a renderer, the framing of the machine interface, any
 prompt. The package `libxlings/` imports none of them, and the build refuses a library that imports its
-consumer (`tools/lint_layer_deps.sh`).
+consumer (`tools/lint_layer_deps.sh`). Its manifest names the terminal's leaves (`modules/terminal`:
+palette, glyphs, console, theme), which the core's log uses when no observer takes its lines, and no
+renderer: `modules/ui` and ftxui are the binary's (Unreleased). The consumer test captures the
+process's standard output and error across its whole flow and finds them empty.
 
 ## 2. Rules of the interface
 
