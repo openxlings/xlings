@@ -45,7 +45,7 @@
   `xlings-2026.12.18.1.okb` 与各自的 `.sha256`；四个系统的候选（安装脚本、okb、旧客户端升级）通过；从公开地址经
   `quick_install.sh` 安装成功，非 default SubOS 的 `xlings` 与 `self doctor` 正常。预发布的标签指向 PR 分支的提交；
   索引与 `releases/latest` 都不指向预发布。
-- `config/aur/PKGBUILD` 的 sha256 取自预发布的 bundle；构建不可复现，正式发布后的 bundle 有另一个值。
+- `config/aur/PKGBUILD` 的 sha256 取自预发布的 bundle；正式发布复用该预发布（D175），值不变。
 - 安装脚本只由 `main` 分支提供。合入之后、正式发布之前，`latest` 是 2026.12.17.1：脚本先取
   `-openkal-bundle`（不存在），再取该版本的平台归档（存在），安装成功。2026.12.18.1 不发布平台归档。
 
@@ -163,7 +163,7 @@
 | D172 | **issue 的去向。** #2091 在 WSL2 上验证 `graphics` 0.1.7 后关闭（根治后改走缓存，不影响关闭）；#2097 第一部分随 D173 关闭，第二部分在根治发布并通过 V112 后关闭；#1152 同根治关闭；mcpp 的 registry 由 mcpp 所用的 xlings 生成缓存，向 mcpp 提 issue 采用该版本（mcpp 只提 issue）；规范 §5.4 的缺口（xlings#532）中到达宿主驱动的部分随之消除 | 各自修补：同一根因修四遍 | 已定（2026-12-18） |
 | D173 | **#2097 第一部分作为索引的缺陷修复先行。** `libglvnd.lua`、`nvidia-gl-host-link.lua` 按 `graphics.lua`（#2095）的写法解析 patchelf（声明构建依赖，`build_dep(name, version)`，`system.run`），升 `revision`。它使现有行为按设计工作，不增加搜索路径补丁，不依赖 xlings 的发布；D168 实现时这段代码随补丁一起删除 | 等根治：在此之前每次安装 `xim:graphics` 输出三条错误，宿主没有 patchelf 的机器上 vendor 目录的改写不发生 | 已定（2026-12-18） |
 | D174 | **每个仓库一个 PR。** libxpkg 一个（`host_libdirs` 与构建记录，发布 0.0.76）；xlings 并入 PR #774；xim-pkgindex 的根治改动一个。索引另有两个 PR 是必要的：D173 的缺陷修复须先于提升下限合入并发布指针，旧客户端回退到的快照才包含它；发布后的 `bump_index` 由发布流程产生 | D173 并入根治的索引 PR：低于下限的客户端停在不含该修复的快照上；xlings 另开 PR：见 D164 | 已定（2026-12-18） |
-| D175 | **版本保持 2026.12.18.1，预发布重出。** 现有预发布及其标签删除，从 PR #774 新的头提交重新出预发布验证；正式发布在合入后从 `main` 出 | 升到 2026.12.18.2：补充九、规范与兼容标记中以 2026.12.18.1 标注的生效版本都要改，而预发布从未被索引或 `latest` 指向；保留旧预发布到正式发布：它不含新增的改动，验证不到 | 已定（2026-12-18） |
+| D175 | **版本保持 2026.12.18.1；预发布重出一次，正式发布复用经验证的预发布。** 旧预发布及其标签删除，从 PR #774 的新头提交 `e88a044c` 重出预发布，四个系统的候选与本机的验证在这一份字节上完成；合入后把该预发布转为正式发布（`prerelease=false`、`latest`），不重新构建：经验证的字节即发布的字节，`config/aur/PKGBUILD` 的 sha256 取自它的 sidecar。标签留在 PR 的头提交上，由此不在 `main` 的历史中；`release.yml` 在 `channel=release` 时才运行的索引发布与镜像两个任务不运行，由本地补齐（GitHub 与 GitCode 的 `xlings-res/xlings`，GitCode 以 gitany；`tools/bump_index.py` 与索引 PR） | 升到 2026.12.18.2：补充九、规范与兼容标记中以 2026.12.18.1 标注的生效版本都要改，而预发布从未被索引或 `latest` 指向；合入后在 `main` 上以 `channel=release` 重新构建：得到另一份未验证的字节（构建不可复现），要再等一轮候选 | 已定（2026-12-18），已实现 |
 | D176 | **旧项目文件转换出的 `xlings.toml` 可由命令写入。** 2026.12.17.1 起，项目的 `.xlings.json` 在第一次写作用域的命令时转换为 `xlings.toml`；按平台声明的条目（`"mcpp": { "linux": "…" }`）被写成 `[dependencies.mcpp]` 子表，而声明的写者只读一行一个条目，之后每个向该项目声明的命令都在安装之后失败（libxpkg 的 macOS、Windows CI 因此失败）。转换改为把按平台的条目写成行内表（`mcpp = { linux = "…" }`），与写者读取的形式一致；按平台声明的条目仍不由命令改写（规范 `xlings-toml.md`）。CI 中只为本次任务安装的工具以 `-g` 装入 home 的 SubOS | 写者读取子表：写者以行为单位保证其余字节不变，读子表要扩大它的语法；保留现状：带按平台条目的旧项目在新版本上不能再声明任何包 | 已定（2026-12-18），已实现（PR #774；libxpkg 的 CI 在其 PR 中） |
 | D177 | **复制出 home 的 door 仍运行其发行版。** mcpp 把 PATH 上的 xlings（"它自带的与 PATH 上的取较新者"）作为单个文件复制到其 registry（`<registry>/bin/xlings`）并在那里运行 `self init`；2026.12.17.1 起该文件是不含客户端的 door，registry 中没有镜像，于是以 127 退出（libxpkg 的 macOS、Windows CI 因此失败，mcpp 2026.11.22.1 与 2026.12.13.2 相同）。door 在既无登记、store 与入口旁也无镜像时，取默认 home 的 store 中**它自己的发行版**（其 `XLINGS_DOOR_BUILD`）的镜像运行；规范 `self-update.md` §2 第 5 条；发布候选的 `okb-smoke.sh` 在四个系统上复制 door 并运行 `--version` 与 `self init` | 只向 mcpp 提 issue：已发布的 mcpp 在装有 2026.12.17.1 及以后版本的机器上首次初始化 registry 时一直失败；door 携带镜像（单文件形态）作为 home 的入口：每个 home 的入口重复一份镜像，且入口前移的规则要改；在 door 中按 PATH 或位置猜测来源 home：复制之后来源已不可知，版本号是唯一与复制一同保留的事实 | 已定（2026-12-18），已实现（PR #774）；向 mcpp 提 issue：复制 xlings 的发布布局而非单个文件 |
 | D178 | **#775 归属宿主侧：libxpkg 的 hook 接口修复，xlings 提供进程层，索引不改。** 失败的调用是镜像里 C 库的 `popen`，它启动镜像所在系统没有的 `/bin/sh`，与 `os.execute`、`os.iorun` 在 0.0.75 之前的缺陷同一性质。hook 的进程接口由 libxpkg 定义，宿主经 `HostPorts.spawn` 提供；缺口在接口，修复一次，索引中 43 个配方与 awesome、scode、d2x 等其他索引的配方、旧快照中的配方同时恢复 | 逐个改配方（`os.iorun`、`fs.list`）：43 个配方，其他索引与已发布的快照改不到，下一个配方还会写 `io.popen`；在 xlings 的 `lua_boundary` 中覆盖 `io.popen`：Lua 状态与兼容层归 libxpkg，每个宿主各写一份；给 Windows 的镜像提供 `/bin/sh`：配方里的命令行在 Windows 上本是 cmd 的写法（`dir /b`、`2>nul`），换 shell 改变含义，违背由宿主选择 shell 的 0.0.75 设计 | 已定（2026-12-18），已实现（libxpkg PR #64） |
@@ -179,12 +179,11 @@
 2. libxpkg：`host_libdirs` 与构建记录合入，发布 0.0.76，进入 mcpp-index。
 3. PR #774：ABI 层的缓存、hook 的两组记录、测试与规范；先以 libxpkg 的提交固定，0.0.76 发布后改为版本；CI 全部通过，
    自审。
-4. 预发布：删除现有预发布 `v2026.12.18.1` 及其标签（对外的删除操作，执行前确认），从新的头提交重出；验证四个系统的
-   候选（安装脚本、okb、旧客户端升级），并以索引的根治分支在本机 NVIDIA 做端到端（V112 的 X11、580 部分）。
-5. 合入 PR #774（squash；合入账号见发布流程）；删除预发布及其标签；在 `main` 上以 `channel=release` 运行
-   `release.yml`。合入到发布之间安装脚本仍可用（§2.1）。
-6. CN 镜像（`tools/mirror-latest.sh xlings`，以 GET 验证两个资产）；`tools/bump_index.py 2026.12.18.1 <index>` 与索引
-   PR；验证新安装与旧客户端的 `self update`；`config/aur/PKGBUILD` 的 sha256 改为正式 bundle 的 sidecar 值；关闭 #773。
+4. 预发布：删除旧预发布 `v2026.12.18.1` 及其标签，从新的头提交重出；验证四个系统的候选（安装脚本、okb、旧客户端升级、
+   镜像中的 hook 进程层），并以索引的根治分支在本机 NVIDIA 做端到端（V112 的 X11、580 部分）。
+5. 合入 PR #774（squash；合入账号见发布流程）；取消合入触发的 CI；把预发布转为正式发布（D175）。
+6. 镜像与索引：GitHub 与 GitCode 的 `xlings-res/xlings` 以本地的资产补齐（GitCode 以 gitany，以匿名 GET 验证）；
+   `tools/bump_index.py 2026.12.18.1 <index>` 与索引 PR；验证新安装与旧客户端的 `self update`；关闭 #773。
 7. 索引：根治的配方与下限合入（V112、V115、V117 通过之后）；规范定稿；关闭 issue。
 
 ### 5.2 缓存的位置与读取（D165、D166）
