@@ -109,6 +109,13 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The home group (libxlings::Home::create; xlings.core.xself.home_create).
+class InitHome : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 // The environment group (libxlings::environment; xlings.core.environment_ops).
 class EnvironmentInfo : public Capability {
 public:

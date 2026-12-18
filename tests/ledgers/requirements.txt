@@ -1247,6 +1247,10 @@ LIBXLINGS-FLOW
 # Home::open, never read from the environment, and a door that is no file is refused before the home is claimed
 LIBXLINGS-WORKER
 
+# a program that links libxlings makes a home with the indexes and the mirror it states, and opens it;
+# one that is there already is brought to the current format and keeps what it has
+LIBXLINGS-HOME-CREATE
+
 # ── release, install and upgrade (design 2026-12-16 supplement eight) ─────────────────────────────
 
 # a bundle's self install and the single-file first run register the same ok home: the image in the

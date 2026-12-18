@@ -161,7 +161,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "machine_rule", "diagnostics", "capability_records", "scope_restore", "index_synced",
                                                    "index_adopt", "index_mirror", "index_status",
                                                    "store_collect", "store_upstreams", "store_bundle",
-                                                   "environment_info", "runtime_pin"}}}).dump()
+                                                   "environment_info", "runtime_pin", "home_create"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }

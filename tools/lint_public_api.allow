@@ -30,6 +30,7 @@ src/capabilities.cpp xlings.core.xim.network
 src/capabilities.cpp xlings.core.xim.repo
 src/capabilities.cpp xlings.core.xim.store_ops
 src/capabilities.cpp xlings.core.xself
+src/capabilities.cpp xlings.core.xself.home_create
 src/capabilities.cpp xlings.core.xvm.commands
 src/capabilities.cpp xlings.core.xvm.inspect
 src/capabilities_local.cpp xlings.core.xim.commands

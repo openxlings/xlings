@@ -62,7 +62,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
 | `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
-| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`; Unreleased), `Layout`, `Scope`, `Change` | claims the process |
+| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`) -- Unreleased; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
 | `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status` (features `index_adopt`, `index_mirror`, `index_status`; Unreleased) | `sync`, `stage`, `adopt`, `set_mirror` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply` | `apply` |
@@ -97,6 +97,12 @@ if (plan && !plan->empty())
 `Home::open` of the same home again is the same home; another path is `libxlings.home_busy`,
 never a silent mix. A path that is no home is `libxlings.no_home`, with the action that makes one
 (`xlings self init --home <path>`).
+
+**Making a home (Unreleased).** `Home::create` makes a home at a path with the indexes and the mirror
+it is given, as `xlings self init` lays one out, and opens it; a home already there is brought to the
+current format and keeps its packages and environments. The indexes given become the home's, in
+order; one named as the default index (`xim`) is the URL that name declares. They are written before
+the process reads the home, so the first operation reads them.
 
 **What opening a home does to the process.** `Home::open` names the home to the core and reads it
 once. It creates nothing: a path that holds no home is refused, `xlings self init` makes one. The

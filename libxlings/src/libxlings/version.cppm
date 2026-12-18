@@ -13,11 +13,12 @@ inline constexpr int api_level = 1;
 
 // What this level offers beyond the names every level has: one word per capability a caller may
 // need to test for, stable once published.
-inline constexpr std::array<std::string_view, 24> features{
+inline constexpr std::array<std::string_view, 26> features{
     "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find",
     "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust",
     "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status",
     "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin",
+    "home_create", "home_upgrade",
 };
 
 [[nodiscard]] constexpr bool has_feature(std::string_view name) {

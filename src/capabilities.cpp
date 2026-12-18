@@ -17,6 +17,7 @@ import xlings.core.xim.network;
 import xlings.core.xim.index_state;
 import xlings.core.xim.store_ops;
 import xlings.core.environment_ops;
+import xlings.core.xself.home_create;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.inspect;
 import xlings.core.profile;
@@ -58,6 +59,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<IndexMirror>());
     reg.register_capability(std::make_unique<SetIndexMirror>());
     reg.register_capability(std::make_unique<IndexStatus>());
+    reg.register_capability(std::make_unique<InitHome>());
     reg.register_capability(std::make_unique<EnvironmentInfo>());
     reg.register_capability(std::make_unique<PinRuntime>());
     reg.register_capability(std::make_unique<CollectStore>());
@@ -439,6 +441,35 @@ auto IndexStatus::execute(Params params, EventStream& stream) -> Result {
         ttl = args["ttl_seconds"].get<std::int64_t>();
     }
     return exit_result(xim::index_state::cmd_status(std::chrono::seconds(ttl), stream));
+}
+
+auto InitHome::spec() const -> CapabilitySpec {
+    return {.name = "init_home",
+            .description = "Lay out this home as `self init` does, or bring it to the current format, and state the indexes and the mirror it reads",
+            .inputSchema = R"JSON({"type":"object","properties":{"indexes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"dir":{"type":"string"},"store":{"type":"string"}},"required":["name","url"]}},"mirror":{"type":"string"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"home_created"}};
+}
+
+auto InitHome::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object()) return exit_result(2);
+    std::vector<xself::IndexSeed> seeds;
+    if (args.contains("indexes")) {
+        if (!args["indexes"].is_array()) return exit_result(2);
+        for (const auto& row : args["indexes"]) {
+            if (!row.is_object()) return exit_result(2);
+            xself::IndexSeed seed{row.value("name", std::string{}), row.value("url", std::string{}),
+                                  row.value("dir", std::string{}), row.value("store", std::string{}),
+                                  row.value("source", std::string{})};
+            if (row.contains("artifact") && row["artifact"].is_object())
+                for (const auto& region : row["artifact"].items())
+                    if (region.value().is_string()) seed.artifact.emplace_back(region.key(), region.value().get<std::string>());
+            seeds.push_back(std::move(seed));
+        }
+    }
+    std::error_code ec;
+    const bool created = !std::filesystem::exists(Config::paths().homeDir / ".xlings.json", ec);
+    return exit_result(xself::cmd_create_home(seeds, args.value("mirror", std::string{}), created, stream));
 }
 
 auto EnvironmentInfo::spec() const -> CapabilitySpec {

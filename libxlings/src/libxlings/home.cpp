@@ -6,8 +6,41 @@ import xlings.libapi;
 import xlings.core.config;
 import luban.subos.home_view;
 import luban.subos.door;
+import xlings.runtime;
+import xlings.core.xself.home_create;
 
 namespace libxlings {
+
+Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions& options) {
+    if (options.door) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(*options.door, ec))
+            return std::unexpected(xlings::libapi::make_problem(
+                "libxlings.invalid_input", "the host door given to Home::create is no file", {},
+                {{"path", options.door->string()}}));
+    }
+    const bool existed = xlings::libapi::holds_home(root);
+    std::vector<xlings::xself::IndexSeed> seeds;
+    for (const auto& i : options.indexes) seeds.push_back({i.name, i.url, i.dir, i.store, i.source, i.artifact});
+    // Stated before the process reads the home: the core reads its configuration once.
+    auto seeded = xlings::xself::seed_home_config(root, seeds, options.mirror);
+    if (!seeded)
+        return std::unexpected(xlings::libapi::make_problem(
+            seeded.error().starts_with("an index") ? "libxlings.invalid_input" : "libxlings.permission",
+            seeded.error(), {}, {{"home", root.string()}}));
+    auto claimed = xlings::libapi::claim_home(root, /*create=*/true);
+    if (!claimed) return std::unexpected(std::move(claimed.error()));
+    // The same home made again in this process: what was stated now is read again.
+    if (*seeded) {
+        if (!options.mirror.empty()) xlings::Config::note_home_mirror(options.mirror);
+        xlings::Config::reload_state();
+    }
+    auto out = xlings::libapi::run({}, {}, [&](xlings::EventStream& s) {
+        return xlings::xself::cmd_create_home({}, {}, !existed, s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "making the home"));
+    return open(root, OpenOptions{.door = options.door});
+}
 
 Result<Home> Home::open(const std::filesystem::path& root, const OpenOptions& options) {
     if (options.door) {

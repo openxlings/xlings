@@ -41,7 +41,12 @@ luban::diag::Diagnostic make_problem(std::string code, std::string summary,
 // One active home per process (§5.14): the first `claim_home` fixes it; the same home again is
 // the same claim, another is `libxlings.home_busy`. Returns the home the core resolved (after the
 // home's locator), which is what every later call is checked against.
-std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root);
+// `create`: the path need not hold a home yet (Home::create makes one there).
+std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root,
+                                                                         bool create = false);
+
+// Whether a path holds an xlings home (its configuration, its locator, its environments or its data).
+bool holds_home(const std::filesystem::path& root);
 
 // The problem when `home` is not the one this process holds, else nothing.
 std::optional<luban::diag::Diagnostic> check_home(const std::filesystem::path& home);

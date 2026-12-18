@@ -50,6 +50,24 @@ struct OpenOptions {
     std::optional<std::filesystem::path> door;
 };
 
+// One index a home reads: its name, its URL (a git URL, an artifact base, or a directory), and where
+// its data and the payloads it serves live (empty: the home's own).
+struct IndexSource {
+    std::string name;
+    std::string url;
+    std::filesystem::path dir;
+    std::filesystem::path store;
+    std::string source;                                          // "", "auto", "artifact" or "git"
+    std::vector<std::pair<std::string, std::string>> artifact;  // region ("GLOBAL", "CN") -> the published index's base
+};
+
+// What a home is made with, as values.
+struct CreateOptions {
+    std::vector<IndexSource> indexes;       // the indexes the home reads, in order; empty: its own default
+    std::string mirror;                     // the region it downloads from; empty: its default
+    std::optional<std::filesystem::path> door;   // as OpenOptions::door
+};
+
 // An opened home: its facts and the scopes in it. Cheap to copy; opening is what claims the process.
 class Home {
 public:
@@ -57,6 +75,12 @@ public:
     // `libxlings.no_home` and the action that makes one; a different home already open in this
     // process is `libxlings.home_busy`. Opening the same home again is the same home.
     [[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {});
+
+    // Makes a home at `root` and opens it; a home that is there already is brought to the current
+    // format (what `xlings self init` does to an older one) and keeps its packages. The indexes and
+    // the mirror given become the home's. Claims the process as `open` does. Features `home_create`,
+    // `home_upgrade`.
+    [[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {});
 
     [[nodiscard]] const Layout& layout() const { return layout_; }
     [[nodiscard]] const std::filesystem::path& root() const { return layout_.root; }

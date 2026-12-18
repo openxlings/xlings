@@ -117,15 +117,26 @@ luban::diag::Diagnostic make_problem(std::string code, std::string summary,
     return d;
 }
 
-std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root) {
+bool holds_home(const std::filesystem::path& root) {
+    const auto wanted = normal_(root);
+    std::error_code ec;
+    return std::filesystem::is_directory(wanted, ec)
+        && (std::filesystem::exists(wanted / ".xlings.json", ec) || std::filesystem::exists(wanted / "home.json", ec)
+            || std::filesystem::is_directory(luban::subos::HomeView{wanted}.subos_root(), ec) || std::filesystem::is_directory(wanted / "data", ec));
+}
+
+std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root, bool create) {
     std::lock_guard lock(gClaim_);
     const auto wanted = normal_(root);
 
     std::error_code ec;
-    const bool looks_like_home = std::filesystem::is_directory(wanted, ec)
-        && (std::filesystem::exists(wanted / ".xlings.json", ec) || std::filesystem::exists(wanted / "home.json", ec)
-            || std::filesystem::is_directory(luban::subos::HomeView{wanted}.subos_root(), ec) || std::filesystem::is_directory(wanted / "data", ec));
-    if (!looks_like_home)
+    if (create && !gHome_) {
+        std::filesystem::create_directories(wanted, ec);
+        if (ec)
+            return std::unexpected(make_problem("libxlings.permission", "the home's directory cannot be made", {},
+                                                {{"path", wanted.string()}, {"why", ec.message()}}));
+    }
+    if (!create && !holds_home(wanted))
         return std::unexpected(make_problem(
             "libxlings.no_home", "there is no xlings home at that path",
             {{.label = "make one", .command = std::format("xlings self init --home {}", wanted.string())}},

@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 24> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 26> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -112,8 +112,20 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Change::targets` | member | `std::vector<Target> targets` |  |
 | `OpenOptions` | struct | `struct OpenOptions` | What opening a home is told, as values: the library reads nothing of the process to fill them. |
 | `OpenOptions::door` | member | `std::optional<std::filesystem::path> door` | The host door of a program that runs as an image: the native program that answers the host's questions and starts a fenced hook's worker (libxlings.worker) inside its fence. |
+| `IndexSource` | struct | `struct IndexSource` | One index a home reads: its name, its URL (a git URL, an artifact base, or a directory), and where its data and the payloads it serves live (empty: the home's own). |
+| `IndexSource::name` | member | `std::string name` |  |
+| `IndexSource::url` | member | `std::string url` |  |
+| `IndexSource::dir` | member | `std::filesystem::path dir` |  |
+| `IndexSource::store` | member | `std::filesystem::path store` |  |
+| `IndexSource::source` | member | `std::string source` | "", "auto", "artifact" or "git" |
+| `IndexSource::artifact` | member | `std::vector<std::pair<std::string, std::string>> artifact` | region ("GLOBAL", "CN") -> the published index's base |
+| `CreateOptions` | struct | `struct CreateOptions` | What a home is made with, as values. |
+| `CreateOptions::indexes` | member | `std::vector<IndexSource> indexes` | the indexes the home reads, in order; empty: its own default |
+| `CreateOptions::mirror` | member | `std::string mirror` | the region it downloads from; empty: its default |
+| `CreateOptions::door` | member | `std::optional<std::filesystem::path> door` | as OpenOptions::door |
 | `Home` | class | `class Home` | An opened home: its facts and the scopes in it. |
 | `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {})` | Opens the home at `root` (the raw home: its locator is followed). |
+| `Home::create` | function | `[[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {})` | Makes a home at `root` and opens it; a home that is there already is brought to the current format (what `xlings self init` does to an older one) and keeps its packages. |
 | `Home::layout` | function | `[[nodiscard]] const Layout& layout() const` |  |
 | `Home::root` | function | `[[nodiscard]] const std::filesystem::path& root() const` |  |
 | `Home::environments` | function | `[[nodiscard]] Result<std::vector<std::string>> environments() const` | The environments of this home, by name. |
