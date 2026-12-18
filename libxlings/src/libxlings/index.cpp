@@ -76,8 +76,16 @@ Result<Adopted> adopt(const Scope& scope, std::string_view name, const std::file
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "taking the snapshot"));
     const auto r = record_(out, "index_adopted");
+    const bool placed = r.value("state", std::string{}) == "placed";
+    // The catalog lives as long as the process: a program that links the library reads the placed
+    // copy in its next operation only once it is built again (a command of the binary starts with
+    // none). Measured: an offline install after adopting into a fresh home found no index.
+    if (placed)
+        (void)xlings::libapi::run(scope, call, [](xlings::EventStream&) {
+            return xlings::xim::get_catalog(xlings::xim::CatalogAccess::CallerBuilds).rebuild(/*forceRebuild=*/true) ? 0 : 1;
+        });
     return Adopted{.name = r.value("name", std::string{}), .dir = r.value("dir", std::string{}),
-                   .placed = r.value("state", std::string{}) == "placed", .reason = r.value("reason", std::string{})};
+                   .placed = placed, .reason = r.value("reason", std::string{})};
 }
 
 Result<std::string> mirror(const Scope& scope, const Call& call) {
