@@ -2,7 +2,6 @@ import std;
 
 import xlings.cli;
 import xlings.ui.i18n;
-import xlings.core.xim.lua_boundary;
 import xlings.core.config;
 import xlings.core.log;
 import luban.platform;
@@ -19,6 +18,7 @@ import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
 import libxlings.network;
+import libxlings.worker;
 import mcpplibs.os;
 import luban.subos.door;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
@@ -132,8 +132,7 @@ int main(int argc, char* argv[]) {
         argc = static_cast<int>(carried.size()) - 1;
         argv = carried.data();
     }
-    if (argc >= 2 && std::string_view(argv[1]) == "__xpkg-worker")
-        return xlings::xim::lua_boundary::worker_main(argc, argv);
+    if (libxlings::worker::claims(argc, argv)) return libxlings::worker::run(argc, argv);
     // A machine set up before stage-0 left this archive boots `init=<home>/boot/xlings-init`, which
     // is this binary: it is handed to the stage-0 beside it (libxlings/src/compat/companions).
     if (const auto handed = xlings::compat::companions::v2026_12::hand_to_stage0(argc, argv)) return *handed;

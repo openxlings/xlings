@@ -133,6 +133,24 @@ UTest Libxlings__AHomeIsOpenedOnlyWhereOneIs{"Libxlings.AHomeIsOpenedOnlyWhereOn
     }
 }};
 
+UTest Libxlings__TheWorkerAndTheDoorAreValues{"Libxlings.TheWorkerAndTheDoorAreValues", tag{"area:libxlings"}, clause{"LIBXLINGS-WORKER"}, [] {
+    static_assert(libxlings::has_feature("worker"));
+    static_assert(libxlings::has_feature("home_door"));
+    std::string program = "consumer", word = "__xpkg-worker", other = "install";
+    char* worker[] = {program.data(), word.data(), nullptr};
+    char* command[] = {program.data(), other.data(), nullptr};
+    char* bare[] = {program.data(), nullptr};
+    expect(libxlings::worker::claims(2, worker));
+    expect(!libxlings::worker::claims(2, command));
+    expect(!libxlings::worker::claims(1, bare));
+
+    // A door that is no file is refused before anything is claimed: the process holds no home after.
+    auto home = tk::Home::isolated("libxlings-door");
+    auto opened = libxlings::Home::open(home.root(), {.door = home.root() / "no-door"});
+    expect(fatal(!static_cast<bool>(opened)));
+    expect(eq(opened.error().code, std::string("libxlings.invalid_input")));
+}};
+
 E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInstallsListsSwitchesAndRemoves", tag{"area:libxlings"}, clause{"LIBXLINGS-FLOW"}, clause{"LIBXLINGS-HOME"}, cap::xlings_bin, [] {
     auto fixture = tk::Home::isolated("libxlings-flow");
     const auto root = seeded_home("libxlings-flow", fixture);

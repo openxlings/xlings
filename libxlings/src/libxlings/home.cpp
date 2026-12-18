@@ -5,10 +5,18 @@ import libxlings.events;
 import xlings.libapi;
 import xlings.core.config;
 import luban.subos.home_view;
+import luban.subos.door;
 
 namespace libxlings {
 
-Result<Home> Home::open(const std::filesystem::path& root) {
+Result<Home> Home::open(const std::filesystem::path& root, const OpenOptions& options) {
+    if (options.door) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(*options.door, ec))
+            return std::unexpected(xlings::libapi::make_problem(
+                "libxlings.invalid_input", "the host door given to Home::open is no file", {},
+                {{"path", options.door->string()}}));
+    }
     auto claimed = xlings::libapi::claim_home(root);
     if (!claimed) return std::unexpected(std::move(claimed.error()));
 
@@ -24,6 +32,7 @@ Result<Home> Home::open(const std::filesystem::path& root) {
         home.layout_.index_dirs.push_back(xlings::Config::repo_dir_for(repo, /*projectScope=*/false));
     home.layout_.environments = luban::subos::HomeView{*claimed}.subos_root();
     home.current_ = xlings::libapi::current_environment();
+    if (options.door) luban::subos::door::use_program(*options.door);
     return home;
 }
 

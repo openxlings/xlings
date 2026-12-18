@@ -41,13 +41,22 @@ struct Change {
     std::vector<Target> targets;
 };
 
+// What opening a home is told, as values: the library reads nothing of the process to fill them.
+struct OpenOptions {
+    // The host door of a program that runs as an image: the native program that answers the host's
+    // questions and starts a fenced hook's worker (libxlings.worker) inside its fence. None: an
+    // image answers both "unavailable", and such a hook does not run. A native build answers them
+    // in this process and does not use it. A path that is no file is `libxlings.invalid_input`.
+    std::optional<std::filesystem::path> door;
+};
+
 // An opened home: its facts and the scopes in it. Cheap to copy; opening is what claims the process.
 class Home {
 public:
     // Opens the home at `root` (the raw home: its locator is followed). A path that is no home is
     // `libxlings.no_home` and the action that makes one; a different home already open in this
     // process is `libxlings.home_busy`. Opening the same home again is the same home.
-    [[nodiscard]] static Result<Home> open(const std::filesystem::path& root);
+    [[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {});
 
     [[nodiscard]] const Layout& layout() const { return layout_; }
     [[nodiscard]] const std::filesystem::path& root() const { return layout_.root; }

@@ -10,7 +10,6 @@ src/main.cpp xlings.core.home
 src/main.cpp xlings.core.home_identity
 src/main.cpp xlings.core.log
 src/main.cpp xlings.core.subos.sandbox
-src/main.cpp xlings.core.xim.lua_boundary
 src/main.cpp xlings.core.xvm.lock
 src/main.cpp xlings.core.xvm.shim
 src/capabilities.cpp xlings.core.config

@@ -821,13 +821,13 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             if (permEc)
                 return std::unexpected("cannot make the Lua worker directory private: " + permEc.message());
         }
-        auto executable = luban::platform::get_executable_path();
-        // In an image the worker is the native program the host door runs (it puts up the fences
-        // an image cannot): the one XLINGS_DOOR names (S2c).
-        if constexpr (mcpplibs::os::is_openkal)
-            if (const char* door = xlings::utils::env_cstr("XLINGS_DOOR"); door && *door)
-                executable = door;
-        std::vector<std::string> command{executable.string(), "__xpkg-worker"};
+        // The worker is this program started again (libxlings.worker); in an image, the entry that
+        // starts the image. An image asks the host door to start it inside the fence (confine_start
+        // below): the door the program named when it started, or the one given when the home was
+        // opened (libxlings::Home::open); with none, the door answers "unavailable" and the hook
+        // does not run.
+        const auto executable = luban::platform::get_executable_path();
+        std::vector<std::string> command{executable.string(), std::string(kWorkerWord)};
         const bool full_trace =
             luban::platform::on_linux() && declared.observe == luban::subos::policy::Observe::Full;
         if (full_trace)

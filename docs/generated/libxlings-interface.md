@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -21,6 +21,7 @@ The explanation of the interface, its rules and its errors is [libxlings](../spe
 | `libxlings.remove` | Taking packages out of a scope. |
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
 | `libxlings.versions` | The versions of one program installed in a scope, and which of them serves. |
+| `libxlings.worker` | The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). |
 | `libxlings` | the whole surface: re-exports every module above |
 
 ## `libxlings.version`
@@ -30,7 +31,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 13> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 15> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -79,8 +80,10 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Change::Target::registered` | member | `std::optional<bool> registered` |  |
 | `Change::satisfied` | member | `bool satisfied{false}` |  |
 | `Change::targets` | member | `std::vector<Target> targets` |  |
+| `OpenOptions` | struct | `struct OpenOptions` | What opening a home is told, as values: the library reads nothing of the process to fill them. |
+| `OpenOptions::door` | member | `std::optional<std::filesystem::path> door` | The host door of a program that runs as an image: the native program that answers the host's questions and starts a fenced hook's worker (libxlings.worker) inside its fence. |
 | `Home` | class | `class Home` | An opened home: its facts and the scopes in it. |
-| `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root)` | Opens the home at `root` (the raw home: its locator is followed). |
+| `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {})` | Opens the home at `root` (the raw home: its locator is followed). |
 | `Home::layout` | function | `[[nodiscard]] const Layout& layout() const` |  |
 | `Home::root` | function | `[[nodiscard]] const std::filesystem::path& root() const` |  |
 | `Home::environments` | function | `[[nodiscard]] Result<std::vector<std::string>> environments() const` | The environments of this home, by name. |
@@ -268,6 +271,15 @@ The versions of one program installed in a scope, and which of them serves. List
 | `versions::ActivateOptions` | struct | `struct ActivateOptions` |  |
 | `versions::ActivateOptions::force` | member | `bool force{false}` | switch although a dependent that follows the program does not allow that version |
 | `versions::activate` | function | `[[nodiscard]] Result<Change> activate(const Scope& scope, std::string_view program, std::string_view version, const ActivateOptions& options = {}, const Call& call = {})` | Makes `version` the one `program` runs in this scope, and reports the scope after it. |
+
+## `libxlings.worker`
+
+The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). The library starts this program again with the worker's arguments; the first line of `main` hands such a start to `run` when `claims` says so.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `worker::claims` | function | `[[nodiscard]] bool claims(int argc, char* argv[])` | Whether this start is the worker's: its first argument is the worker's word, which no command line of a program begins with. |
+| `worker::run` | function | `int run(int argc, char* argv[])` | Runs the hook this start was made for and returns the status `main` returns. |
 
 ## Problem codes
 

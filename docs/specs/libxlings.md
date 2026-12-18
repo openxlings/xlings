@@ -62,7 +62,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
 | `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
-| `libxlings.home` | `Home::open`, `Layout`, `Scope`, `Change` | claims the process |
+| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`; Unreleased), `Layout`, `Scope`, `Change` | claims the process |
 | `libxlings.index` | `find`, `describe`, `sync`, `stage` | `sync`, `stage` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply` | `apply` |
@@ -70,6 +70,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
 | `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`; Unreleased) | the adopter's choice |
+| `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; Unreleased) | the hook's |
 
 Not in `api_level` 1 and reserved by name: `store` (collection, bundles, de-duplication),
 `environment` (variables, runtime information, shims), the connectivity check of `network`, project
@@ -102,6 +103,14 @@ program's environment stays as it is, through `Home::open` and every operation (
 core states — `XLINGS_HOME`, `XLINGS_ACTIVE_SUBOS`, `PATH` and the rest — reaches the programs the
 library starts as their environment (luban.platform's children's overlay), and is not written into
 the program's own. The programs that program starts itself inherit its environment unchanged.
+
+**The worker and the door (Unreleased).** A hook that runs fenced (an environment's policy, a borrowed
+payload, a root without the runtime its loader names) runs in a worker: the program that links the
+library, started again with the worker's word, which `main` hands to `libxlings::worker::run` before it
+reads anything of its own. A program that runs as an image has no fence of its own; its host door, the
+native program that starts the worker inside the fence and answers the host's questions, is
+`OpenOptions::door`. The library reads no variable for it. Without one an image answers both
+"unavailable" and such a hook does not run; a native build answers them in its own process.
 
 **One operation at a time.** Operations in one process are serialized by the library; a caller that
 wants two homes at once starts two processes. Removing the process-wide state is an internal

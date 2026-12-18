@@ -1242,6 +1242,11 @@ LIBXLINGS-HOME
 # operation returning a value or a problem and printing nothing
 LIBXLINGS-FLOW
 
+# a program that links libxlings is the worker its fenced hooks run in: `main` hands a start whose first
+# argument is the worker's word to libxlings.worker; an image's host door is a value given to
+# Home::open, never read from the environment, and a door that is no file is refused before the home is claimed
+LIBXLINGS-WORKER
+
 # ── release, install and upgrade (design 2026-12-16 supplement eight) ─────────────────────────────
 
 # a bundle's self install and the single-file first run register the same ok home: the image in the
