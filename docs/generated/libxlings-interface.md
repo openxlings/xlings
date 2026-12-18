@@ -140,7 +140,7 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Finding::hint` | member | `std::string hint` | the command that repairs it, when there is one |
 | `Home` | class | `class Home` | An opened home: its facts and the scopes in it. |
 | `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {})` | Opens the home at `root` (the raw home: its locator is followed). |
-| `Home::create` | function | `[[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {})` | Makes a home at `root` and opens it; a home that is there already is brought to the current format (what `xlings self init` does to an older one) and keeps its packages. |
+| `Home::create` | function | `[[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {}, const Call& call = {})` | Makes a home at `root` and opens it; a home that is there already is brought to the current format (what `xlings self init` does to an older one) and keeps its packages. |
 | `Home::layout` | function | `[[nodiscard]] const Layout& layout() const` |  |
 | `Home::root` | function | `[[nodiscard]] const std::filesystem::path& root() const` |  |
 | `Home::environments` | function | `[[nodiscard]] Result<std::vector<std::string>> environments() const` | The environments of this home, by name. |

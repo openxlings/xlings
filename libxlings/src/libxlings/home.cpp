@@ -13,7 +13,7 @@ import nlohmann.json;
 
 namespace libxlings {
 
-Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions& options) {
+Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions& options, const Call& call) {
     if (options.door) {
         std::error_code ec;
         if (!std::filesystem::is_regular_file(*options.door, ec))
@@ -44,7 +44,7 @@ Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions
         if (!options.mirror.empty()) xlings::Config::note_home_mirror(options.mirror);
         xlings::Config::reload_state();
     }
-    auto out = xlings::libapi::run(std::string_view{}, {}, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(std::string_view{}, call, [&](xlings::EventStream& s) {
         return xlings::xself::cmd_create_home({}, {}, !existed, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "making the home"));

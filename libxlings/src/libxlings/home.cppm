@@ -100,8 +100,10 @@ public:
     // Makes a home at `root` and opens it; a home that is there already is brought to the current
     // format (what `xlings self init` does to an older one) and keeps its packages. The indexes and
     // the mirror given become the home's. Claims the process as `open` does. Features `home_create`,
-    // `home_upgrade`.
-    [[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {});
+    // `home_upgrade`. Fetching the indexes is an operation like any other: `call` hears it, may stop
+    // it and states the variables it runs under (an unreachable network among them).
+    [[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {},
+                                             const Call& call = {});
 
     [[nodiscard]] const Layout& layout() const { return layout_; }
     [[nodiscard]] const std::filesystem::path& root() const { return layout_.root; }
