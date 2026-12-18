@@ -376,7 +376,7 @@ L1 ─ P1 ───────────────────────�
 | G1 | 未做：Wayland 会话、驱动 550、WSL2 与仅有 Mesa 的宿主。P2 先于 G1 合入：§8.2 原以 G1 为 P2 的条件，现放宽，代价是这些宿主得到 0.2.0 而其行为未经实测，以 `graphics-stack-spec.md` §12 缺口 5 与各 issue 的验证为准。xim-pkgindex #2097、#1152、#2091 与 xlings#775 保留，各附验证方案与可复现的命令（评论） |
 | S1 | `graphics-stack-spec.md` §1 至 §5.1、§5.4 与 §12 按合入的机制修订：链接取代包装库，GLX 以 libglvnd 自己的 DT_RUNPATH 到达 vendor 目录，宿主驱动的依赖由缓存提供，条件（`PT_INTERP` 在 home 的 glibc 加载器上）与实测范围写明，§12 增加缺口 5（实测范围）与缺口 6（`usr/lib/gbm`）。G1 的结果出来后再核对其余各节 |
 | C1 | #773 已关闭；mcpp 的 issue（mcpp-community/mcpp#1102）与 openxlings/xlings#741 的 UP-C6 已提交；#775、#2097、#1152、#2091 在验证通过后关闭 |
-| 范围外的发现 | 2026.12.17.1 升级到 2026.12.18.1 时 `self update` 安全地失败（该客户端放置的 door 没有执行位，"cannot load the candidate image… Permission denied"），自 2026.12.5.x 的升级路径通过；`usr/lib/gbm` 的 `xvm-sysroot-drift` 与 acceptance 的一次 139 见上；`xlings install pkg@V` 对已安装版本改写声明而不切换选择与 shim，`use` 与 `self doctor` 不显示（xlings#776） |
+| 范围外的发现 | 2026.12.17.1 的客户端执行 `self update` 或 `use xlings` 时，把 2026.12.18.1 的载荷（只含 `xlings.okb`）放入 store，返回 0，入口二进制仍报 2026.12.17.1，`self doctor` 报入口与激活版本不符，其提示的命令不能解决；用 2026.12.18.1 的 bundle 安装器可升到 2026.12.18.1（已验证）。2026.12.17.1 的条目保留在 `xim:xlings` 中：索引的守卫拒绝删除已有版本（`existing version was removed`，只有整个包经 `.github/removed-packages.txt` 删除），且改动 `pkgs/x/xlings.lua` 的 PR 在 `latest` 等于 CI 客户端的版本时，安装测试卸载的是 runner 自己客户端的镜像。`usr/lib/gbm` 的冲突已由索引 PR #2152 修复（mesa 修订 1，按文件声明）；NVIDIA 宿主上仍剩 `nvidia-drm_gbm.so` 一条漂移，由 xlings 以规范化目标判断归属所致。acceptance 的一次 139 见上。`xlings install pkg@V` 对已安装版本改写声明而不切换选择与 shim，`use` 与 `self doctor` 不显示（xlings#776）。`xlings remove xim:xlings@<正在运行的版本>` 会删除当前客户端的镜像 |
 
 ## 附录 A：多角度检查
 

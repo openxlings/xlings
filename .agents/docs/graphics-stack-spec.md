@@ -341,7 +341,7 @@ LIBGL_ALWAYS_SOFTWARE=1 __EGL_VENDOR_LIBRARY_FILENAMES=<…>/50_mesa.json   # EG
 | 3 | 无显示 GPU 离线渲染(`egl-device` 在 subos 里 `eglInitialize` 失败) | #534 |
 | 4 | 沙箱缺 `--gpu` 时已有提示,但 `--gpu` 仍需用户显式给出 | #533 |
 | 5 | 宿主驱动经缓存到达的实测范围:RTX 4080、驱动 580、X11。Wayland、驱动 550 与 620、WSL2(`libd3d12.so`)、仅有 mesa 的宿主未测;`graphics` 的 `libgallium` 搜索路径与 `.wiring` 的判定(以消费者标签为条件)未随缓存修改 | xim-pkgindex #2097、#1152、#2091;补充十 G1 |
-| 6 | `usr/lib/gbm`:mesa 的目录链接与 `nvidia-gl-host-link` 放入其中的 `nvidia-drm_gbm.so` 冲突,`self doctor` 报 `xvm-sysroot-drift`,卸载后留下悬空链接;索引的既有缺陷 | 补充十 §8.4 |
+| 6 | `usr/lib/gbm` 是共享目录:mesa 声明整个目录、`nvidia-gl-host-link` 声明其中一个文件时,目录变成真实目录,mesa 声明的链接不再是 xlings 放置的链接(`xvm-sysroot-drift`),卸载持有文件的包留下悬空链接。**已修复**:索引 PR #2152(mesa 修订 1)起各包只声明自己的文件(`declare_gbm` 放置 `dri_gbm.so`)。**剩余**:NVIDIA 宿主上 `usr/lib/gbm/nvidia-drm_gbm.so` 仍被 `self doctor` 报为漂移,因为 xlings 以链接的规范化目标判断归属,而该链接经载荷中的链接指向宿主的 `libnvidia-allocator`,目标落在载荷之外;这是 xlings 的判定,不是配方的 | 补充十 §8.4 |
 
 **缺口 1 与缺口 2 是同一个标签的两面。** 实测:同一个 home、同一个 interposer,
 只改**消费者**的标签 ——
