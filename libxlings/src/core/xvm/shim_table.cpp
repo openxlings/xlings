@@ -12,7 +12,6 @@ import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.db;
 import xlings.core.xvm.runner;
 import xlings.core.xvm.bound_view;
-import xlings.core.semver;
 import xlings.core.xself.init;
 import xlings.entry.record;
 import xlings.entry.resolve;
@@ -248,23 +247,6 @@ const VData* find_vdata(const VersionDB& db, const std::string& target, const st
     return nullptr;
 }
 
-// Whether the entry's built-in libokrun (`0.8.0`) satisfies a program's runner condition.
-bool entry_okrun_meets(const std::string& condition, const std::string& entry_version) {
-    const auto parsed = runner::parse_condition(condition);
-    if (!parsed) return false;
-    const auto& c = *parsed;
-    const auto bare = [](std::string_view p) {
-        const auto colon = p.find(':');
-        return std::string(colon == std::string_view::npos ? p : p.substr(colon + 1));
-    };
-    if (!c.package.empty() && bare(c.package) != "okrun") return false;
-    if (!c.exact.empty()) return c.exact == entry_version;
-    if (c.range.empty()) return true;
-    const auto version = semver::parse(entry_version);
-    const auto range = semver::parse_range(c.range);
-    return version && range && semver::satisfies(*version, *range);
-}
-
 }  // namespace
 
 namespace {
@@ -389,10 +371,11 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             record_format = "native";
             resolvable = true;
         } else if (fmt == "ok") {
-            const auto configured = ctx.runners.find("ok");
-            const bool configured_ok = configured == ctx.runners.end()
-                || entry_okrun_meets(configured->second, ctx.entry_okrun_version);
-            if (configured_ok && entry_okrun_meets(data->runner, ctx.entry_okrun_version)) {
+            // The entry starts it: xlings' image through any loader entry, another program's
+            // image where the entry starts programs with their own arguments (a runner entry,
+            // a door with the V2 marker); else the image starts it through the entry's okrun role.
+            const bool starts = program == "xlings" || ctx.entry_starts_programs || !ctx.runner_entry.empty();
+            if (starts && runner::entry_runs_ok(ctx.runners, data->runner, ctx.entry_okrun_version)) {
                 record_format = "ok";
                 resolvable = true;
             }

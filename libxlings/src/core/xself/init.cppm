@@ -94,6 +94,12 @@ export std::string entry_reinstall_command();
 // dispatches by shim record. An older entry (no loader) is replaced by the active payload as before.
 export bool entry_supports_loader(const std::filesystem::path& entry);
 
+// True when the entry's hidden loader starts a program's image other than xlings' with that
+// program's own name and arguments (the door carries `XLINGS_DOOR_LOADER_V2`, from 2026.12.19.1): only
+// then may such a program's shim record name the loader. An entry with V1 alone gave every image
+// xlings' start words; its programs start through the image and the entry's okrun role.
+export bool entry_starts_programs(const std::filesystem::path& entry);
+
 // Before an ok-form xlings becomes active, load its image through the home's own entry in a
 // temporary home and ask its version (design 2026-12-16 §5.4, ENTRY-FLOOR): the entry's protocol
 // and libokrun must accept the candidate. An older entry (one that predates `__entry-loader`) is

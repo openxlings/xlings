@@ -838,7 +838,9 @@ std::string entry_reinstall_command() {
     return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
 }
 
-bool entry_supports_loader(const fs::path& entry) {
+namespace {
+// Whether an entry binary carries a protocol marker of the door (the string itself is in its data).
+bool entry_carries_(const fs::path& entry, std::string_view needle) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (entry.empty() || !fs::is_regular_file(entry, ec)) return false;
@@ -846,7 +848,6 @@ bool entry_supports_loader(const fs::path& entry) {
     if (!in) return false;
     bool found = false;
     std::string carry;
-    constexpr std::string_view needle = "XLINGS_DOOR_LOADER_V1";
     std::vector<char> chunk(1u << 20);
     while (in) {
         in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
@@ -862,6 +863,11 @@ bool entry_supports_loader(const fs::path& entry) {
     }
     return found;
 }
+}  // namespace
+
+bool entry_supports_loader(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V1"); }
+
+bool entry_starts_programs(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V2"); }
 
 std::string door_build_of(const fs::path& file) { return xlings::entry::resolve::door_build_of(file); }
 
@@ -1171,6 +1177,7 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
             if (!diff.empty()) (void)xvm::apply_table(diff, subos_dir / "bin", entry);
             xvm::ShimRecordContext rctx;
             rctx.home_dir = home;
+            rctx.entry_starts_programs = entry_starts_programs(entry);
             xvm::write_shim_records(subos_dir, sws.active, db, none, rctx);
         }
     }
@@ -1409,6 +1416,7 @@ ShimSyncSummary sync_shim_tables() {
         // The shim records (N1): derived beside the shim directory, for the native entry.
         xvm::ShimRecordContext rctx;
         rctx.home_dir = Config::paths().homeDir;
+        rctx.entry_starts_programs = entry_starts_programs(xlings_binary_in_home(rctx.home_dir));
         rctx.runner_entry = Config::runner_entry();
         rctx.runners = Config::runners();
         rctx.bindings = Config::bindings();

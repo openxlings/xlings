@@ -959,6 +959,20 @@ std::filesystem::path program_file_(const VData& vdata, const std::string& xling
 int run_through_runner_(const std::string& program_name, const std::string& version, const VData& vdata,
                         const Workspace& workspace, const std::map<std::string, std::string>& table,
                         const std::string& xlings_home, int argc, char* argv[], int depth) {
+    // An ok program the entry's libokrun runs, as its shim record would have it: started through
+    // the entry's okrun role, which every loader entry has. Measured: before this, the first start
+    // after an install (no record yet) refused with "xim:okrun is not installed".
+    if (vdata.format == "ok" && runner::entry_runs_ok(table, vdata.runner)) {
+        const auto entry = xself::xlings_binary_in_home(xlings_home);
+        auto file = program_file_(vdata, xlings_home);
+        if (xself::entry_supports_loader(entry) && !file.empty() && std::filesystem::exists(file)) {
+            log::debug("runner for {} (ok): the entry's okrun ({})", program_name, entry.string());
+            auto args = runner::command_line(runner::entry_okrun_command(), entry.string(), file.string(), program_name);
+            for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+            xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+            return become_or_run_(args, Config::display_path(entry), 1);
+        }
+    }
     const auto db = Config::versions();
     auto chosen = runner::resolve(db, workspace, table, vdata.format, vdata.runner);
     if (!chosen) {

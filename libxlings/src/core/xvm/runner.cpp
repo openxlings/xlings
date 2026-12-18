@@ -203,6 +203,17 @@ bool entry_okrun_meets(std::string_view condition, std::string_view version) {
     return v && r && semver::satisfies(*v, *r);
 }
 
+bool entry_runs_ok(const std::map<std::string, std::string>& configured, std::string_view condition,
+                   std::string_view version) {
+    const auto it = configured.find("ok");
+    if (it != configured.end() && !entry_okrun_meets(it->second, version)) return false;
+    return entry_okrun_meets(condition, version);
+}
+
+RunsCommand entry_okrun_command() {
+    return RunsCommand{"okrun", {"${program}", "--argv0=${argv0}", "--", "${file}"}};
+}
+
 VersionDB without(const VersionDB& db, std::string_view package, std::string_view version) {
     VersionDB out = db;
     for (auto& [target, info] : out)

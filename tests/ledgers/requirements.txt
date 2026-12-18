@@ -13,6 +13,11 @@ ENTRY-RECORD
 # version whose payload is gone is named, never replaced by another; only a home without registrations
 # is searched for an image, newest version first (design 2026-12-17 D143, D144)
 ENTRY-RESOLVE
+# an ok program other than xlings starts with its own name and arguments: the entry's loader gives
+# its start words to xlings' image alone; another program's record names the loader only where the
+# entry carries XLINGS_DOOR_LOADER_V2, and one without a record starts through the entry's okrun role
+# whenever the entry's libokrun meets its condition, never refused for an okrun package (2026.12.19.1)
+ENTRY-OK-PROGRAM
 # the entry moves only forward: a door replaces it only when the release its marker names is later; a
 # switch to an older version keeps the newer door (design 2026-12-17 D150)
 ENTRY-FORWARD
