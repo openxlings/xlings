@@ -33,6 +33,10 @@ version is installed:
 xlings use xlings 2026.12.17.1
 ```
 
+`xlings remove xim:xlings@<version>` removes a version that neither runs this command nor is the
+one the home's entry starts; those two are refused (exit 2) with the way out: select another
+version first, or remove xlings itself with `xlings self uninstall`.
+
 `--check` says whether a newer version exists and the advisories of this one, and installs nothing:
 
 ```bash
@@ -46,7 +50,8 @@ only to look.
 
 When `self update` cannot work it says what to try: the other mirror
 (`xlings config --mirror CN`), or the install script, which installs over the home and keeps
-everything in it. Inside a SubOS session it is refused: the home is the owner's. A session an
+everything in it. It also fails, naming the install script, when at its end the entry does not
+start the version it selected. Inside a SubOS session it is refused: the home is the owner's. A session an
 older version started is listed by `xlings subos ps` as "older xlings"; `xlings subos stop <name>`
 ends it, and the next `subos use` starts one with this version. The rules are in
 [Self update](specs/self-update.md) and [Upgrade and compatibility](specs/upgrade-and-compatibility.md).

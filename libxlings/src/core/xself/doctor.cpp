@@ -848,6 +848,18 @@ std::vector<Finding> detect_versions_sources_() {
 //
 // An unreadable entry produces NOTHING. No observation is not a verdict --
 // the same rule `registered`/`kRegisteredUnrecorded` follows one module over.
+// Whether the payload of the selection `bound` (`xim:2026.12.18.1`, or a bare version) holds a door:
+// one placed, or an image a door is taken from (xself::payload_door).
+bool selected_payload_has_door_(std::string_view bound) {
+    const auto colon = bound.rfind(':');
+    const auto ns = colon == std::string_view::npos ? std::string_view{"xim"} : bound.substr(0, colon);
+    const auto version = colon == std::string_view::npos ? bound : bound.substr(colon + 1);
+    const auto payload = Config::global_data_dir() / "xpkgs" / std::format("{}-x-xlings", ns) / version;
+    std::error_code ec;
+    return fs::is_regular_file(payload / "bin" / shim_filename_("xlings"), ec)
+        || fs::is_regular_file(payload / "xlings.okb", ec);
+}
+
 std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
     std::vector<Finding> out;
     auto& p = Config::paths();
@@ -855,6 +867,8 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
     const auto actual = entry_binary::version_of(entry);
     if (actual.empty()) return out;   // absent, or would not answer
 
+    // The selected version, when the finding below already says the entry is behind it.
+    std::string behindSelection;
     // What the home says is active for the `xlings` program, in this subos.
     if (auto it = st.ws.find("xlings");
         it != st.ws.end() && !it->second.empty()) {
@@ -886,6 +900,12 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
             const bool bindingIsNewer =
                 version_order::compare(boundVersion, actual) > 0;
             const auto toward = bindingIsNewer ? it->second : actual;
+            // A selected payload that holds a door (xlings#780): `use` is what already ran and
+            // left the entry here -- a client before 2026.12.18.1 places no door from an image --
+            // so naming it again names a command that does nothing. The install script places the
+            // door over the home and keeps the rest (measured on a 2026.12.17.1 home).
+            const bool doorUnplaced = bindingIsNewer && selected_payload_has_door_(it->second);
+            if (bindingIsNewer) behindSelection = boundVersion;
             out.push_back({
                 .kind    = FindingKind::EntryBinaryDrift,
                 .level   = FindingLevel::Notice,
@@ -894,9 +914,11 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
                 .detail  = std::format(
                     "bin/xlings reports {}, but this subos has {} active -- "
                     "every shim in the home dispatches through the file, not "
-                    "the binding",
-                    actual, it->second),
-                .remedy  = std::format("xlings use xlings {}", toward),
+                    "the binding{}",
+                    actual, it->second,
+                    doorUnplaced ? "; the selected version's door is not in place" : ""),
+                .remedy  = doorUnplaced ? entry_reinstall_command()
+                                        : std::format("xlings use xlings {}", toward),
             });
         }
     }
@@ -943,7 +965,8 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
             }
         }
     }
-    if (!newest.empty()) {
+    // The newest installed version being the selection is the finding above, said once.
+    if (!newest.empty() && newest != behindSelection) {
         out.push_back({
             .kind    = FindingKind::EntryBinaryDrift,
             .level   = FindingLevel::Notice,

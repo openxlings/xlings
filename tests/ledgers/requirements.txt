@@ -26,6 +26,9 @@ SELF-REMOVE-GUARD
 # canonical: a payload file that links out of the payload is not drift, a link replaced by another
 # is, and a home reached through another path is its own (xlings#780)
 DOCTOR-PLACED-LINK
+# `self update` ends with the entry starting the version it selected, else it fails naming the install
+# script; `self doctor` names that script, not `use`, for an entry behind a selection with a door (xlings#780)
+SELF-UPDATE-ENTRY
 # an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
 # (three kept, and all younger than thirty days) (design 2026-12-17 D146)
 UPGRADE-BACKUP

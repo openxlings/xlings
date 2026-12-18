@@ -215,6 +215,7 @@ luban-os/luban `docs/specs/upgrade-and-compatibility.md` (`os/compat`).
 | the new version misbehaves | `xlings use xlings <previous>` |
 | `self update` cannot reach the index | `xlings config --mirror CN` or `GLOBAL`, then `xlings self update` |
 | `self update` cannot install | the install script, which installs over the home and keeps everything in it: `curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \| bash` (Windows: `irm …/quick_install.ps1 \| iex`) |
+| the entry still starts the previous version after a switch (a 2026.12.17.1 client places no door from an image-only payload: its `self update` and `use xlings` exit 0 with the entry on 2026.12.17.1) | the install script, as above; a later `self update` fails in this state and names it (xlings#780) |
 
 ## 6. Starting points and what each release delivers
 

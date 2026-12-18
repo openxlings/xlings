@@ -443,7 +443,7 @@ jobs:
         run: |
           bash tests/e2e/mirror_fallback_test.sh
 
-      - name: "E2E-10: remove xim:xlings — single-version guard"
+      - name: "E2E-10: remove xim:xlings — the running and the entry's version are kept"
         run: |
           bash tests/e2e/remove_self_guard_test.sh
 

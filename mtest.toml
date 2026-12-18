@@ -166,6 +166,9 @@ clauses = ["HOOK-PROCESS-LAYER"]
 [cases."tests/e2e/remove_self_guard_test.sh"]
 clauses = ["SELF-REMOVE-GUARD"]
 
+[cases."tests/e2e/self_update_entry_postcondition_test.sh"]
+clauses = ["SELF-UPDATE-ENTRY"]
+
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]
 

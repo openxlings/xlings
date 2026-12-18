@@ -151,7 +151,7 @@ it declared are reclaimed. The four paths share one rule:
 | no surviving declaration | deleted, with empty directories that existed only for it (two-level paths such as `usr/include` stay) |
 | a surviving declaration that is **active in this SubOS** | **re-pointed** at that release's payload |
 | a surviving declaration not active in this SubOS | deleted |
-| a link pointing outside the payload store (someone replaced it) | kept, with a warning: that is `xvm-sysroot-drift`, not for removal to decide (POSIX only; on Windows files are hard links or copies and only the declaration decides) |
+| a link pointing outside the payload store (someone replaced it) | kept, with a warning: that is `xvm-sysroot-drift`, not for removal to decide (POSIX only; on Windows files are hard links or copies and only the declaration decides). The link's own target decides, one hop, with its directory part canonical: a payload file that is itself a link out of the payload does not make the placed link drift |
 
 So a recipe **never** hand-writes an `rm` in `uninstall()` mirroring its
 declarations.

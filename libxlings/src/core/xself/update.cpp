@@ -245,6 +245,26 @@ int cmd_update(bool user) {
         return 1;
     }
 
+    // THE ENTRY STARTS THE VERSION SWITCHED TO (xlings#780). Every check above reads the
+    // records, and the records were right when 2026.12.17.1 exited 0 here with its entry still
+    // starting itself: the payload held only an image, and that client placed no door from it.
+    // What a user runs is the entry, so the entry is asked; one that does not answer, or answers
+    // another version, fails the update with the way that measurably recovers the home.
+    if (const auto active = xvm::get_active_version(Config::effective_workspace(), "xlings"); !active.empty()) {
+        const auto want = active.substr(active.find(':') == std::string::npos ? 0 : active.find(':') + 1);
+        const auto entry = entry_binary::path_of(Config::paths().homeDir);
+        std::error_code ec;
+        if (fs::exists(entry, ec)) {
+            if (const auto reported = entry_binary::version_of(entry); reported != want) {
+                log::error("{} is selected, but the entry {} {}", want, Config::display_path(entry),
+                           reported.empty() ? std::string("does not answer `--version`")
+                                            : std::format("still starts xlings {}", reported));
+                log::error("  reinstall over this home (keeps everything in it): {}", reinstall_command_());
+                return 1;
+            }
+        }
+    }
+
     // Nothing moved. `use` no longer announces a switch that did not happen,
     // so without this line an already-current home would end its update on
     // "is in the store" and leave the reader to infer the rest.
