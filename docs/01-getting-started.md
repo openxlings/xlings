@@ -17,7 +17,10 @@ irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_i
 The installer puts the home in `~/.xlings` (`%USERPROFILE%\.xlings` on
 Windows) and adds its `bin/` to your shell's PATH. Nothing else on the machine
 changes. Where nobody can answer (CI, an agent's shell), the same line works:
-with no terminal it installs without asking.
+with no terminal it installs without asking. The Windows installer runs under
+Windows PowerShell 5.1 (`powershell.exe`) and PowerShell 7 (`pwsh`). A source
+that does not serve the release is reported as not found; a source that cannot
+be reached is reported with the address it was asked and the request's error.
 
 From China, the mirror makes downloads come from GitCode instead of GitHub:
 

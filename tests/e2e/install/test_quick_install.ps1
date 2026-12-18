@@ -12,9 +12,17 @@
 #
 # What is asserted is HOW FAR IT GETS, because the checksum gate sits between
 # download and extraction:
-#   good sidecar     -> reaches extraction ("Extracting...")
+#   good sidecar     -> reaches extraction ("Extracting..."), under Windows
+#                       PowerShell 5.1 and under PowerShell 7
 #   tampered sidecar -> stops at the checksum, never extracts
 #   missing sidecar  -> stops at the checksum, never extracts
+#
+# Every source is probed by the first byte of its asset, this local one too, so the
+# probe runs under Windows PowerShell 5.1 here: it refused the Range header and
+# every source read as "release not found" (xlings#782). Two more runs hold the
+# probe's wording: a version the source does not serve is "not found" with its
+# 404, and a source that does not answer is reported with its address and the
+# request's own message, never as "not found".
 #
 # The final `self install` needs a real PE, which a test fixture cannot
 # fabricate, so the run is expected to fail THERE and nowhere earlier. That is
@@ -83,13 +91,18 @@ $serveScript = {
 $serveJob = Start-ThreadJob -ScriptBlock $serveScript -ArgumentList $listener, $serve
 
 function Invoke-Installer {
+    param(
+        [string]$Shell = "powershell",
+        [string]$Version = $version,
+        [string]$BaseUrl = "http://127.0.0.1:$port"
+    )
     $env:XLINGS_HOME = Join-Path $work "home"
     $env:USERPROFILE = $fakeHome
     $env:XLINGS_NON_INTERACTIVE = "1"
     $env:NO_COLOR = "1"
-    $env:XLINGS_BASE_URL = "http://127.0.0.1:$port"
-    $output = & powershell -NoLogo -NonInteractive -ExecutionPolicy Bypass `
-        -File $script $version 2>&1 | Out-String
+    $env:XLINGS_BASE_URL = $BaseUrl
+    $output = & $Shell -NoLogo -NonInteractive -ExecutionPolicy Bypass `
+        -File $script $Version 2>&1 | Out-String
     return $output
 }
 
@@ -119,6 +132,27 @@ try {
     if ($output -match "$([char]27)\[") {
         throw "NO_COLOR=1 output still carries ANSI escapes"
     }
+    $output = Invoke-Installer -Shell pwsh
+    if ($output -notmatch "Extracting\.\.\.") {
+        Write-Host $output
+        throw "under PowerShell 7 a valid archive never reached extraction"
+    }
+
+    # --- a version the source does not serve is not found, by its 404 ------
+    $output = Invoke-Installer -Version "9999.0.0.2"
+    if ($output -notmatch "release '9999\.0\.0\.2' not found" -or $output -notmatch "HTTP 404") {
+        Write-Host $output
+        throw "a version the source does not serve was not reported as not found with its 404"
+    }
+
+    # --- a source that does not answer is not a missing release ------------
+    $closed = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $closed.Start(); $closedPort = $closed.LocalEndpoint.Port; $closed.Stop()
+    $output = Invoke-Installer -BaseUrl "http://127.0.0.1:$closedPort"
+    if ($output -match "not found" -or $output -notmatch "127\.0\.0\.1:$closedPort/xlings-$version") {
+        Write-Host $output
+        throw "a source that did not answer was reported as a missing release, or without the address it asked"
+    }
 
     # --- a tampered sidecar must stop it -----------------------------------
     $first = if ($goodHash[0] -ne '0') { '0' } else { '1' }
@@ -134,7 +168,7 @@ try {
         throw "a missing sidecar was treated as 'nothing to verify'"
     }
 
-    Write-Host "quick_install.ps1: ok (bundle unpacked; tampered and missing sidecars both rejected)"
+    Write-Host "quick_install.ps1: ok (bundle unpacked under 5.1 and 7; a missing release and a silent source told apart; tampered and missing sidecars both rejected)"
 } finally {
     $listener.Stop()
     $listener.Close()

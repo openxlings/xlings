@@ -214,6 +214,31 @@ function Measure-ReleaseLatency {
     }
 }
 
+# The first byte of an asset: whether the source serves it, and how fast it answers.
+# Windows PowerShell 5.1 runs on .NET Framework's HttpWebRequest, where Range is a
+# restricted header: `Invoke-WebRequest -Headers @{ Range = ... }` throws before any request
+# is sent (xlings#782). AddRange sets it on both runtimes.
+function Invoke-AssetProbe {
+    param([string]$Url)
+
+    $request = [System.Net.HttpWebRequest]::Create($Url)
+    $request.UserAgent = "xlings-quick-install"
+    $request.Timeout = 30000
+    $request.AddRange(0, 0)
+    $response = $request.GetResponse()
+    $response.Close()
+}
+
+# The message of the exception a failed call ends in: PowerShell wraps the one a .NET call
+# throws (MethodInvocationException), and only the innermost names what happened.
+function Get-InnermostMessage {
+    param([System.Exception]$Exception)
+
+    $e = $Exception
+    while ($e.InnerException) { $e = $e.InnerException }
+    return $e.Message
+}
+
 function Resolve-SourceCandidate {
     param(
         [object]$Source,
@@ -221,59 +246,61 @@ function Resolve-SourceCandidate {
         [string]$PackageArch
     )
 
-    if ($Source.Direct) {
-        if (-not $RequestedVersion) {
-            throw "XLINGS_BASE_URL requires an explicit version"
-        }
-        $versionNum = Get-VersionNumber $RequestedVersion
-        $bundleName = "xlings-$versionNum-openkal-bundle.tar.gz"
-        $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
-        return [pscustomobject]@{
-            Source       = $Source.Name
-            Tag          = $versionNum
-            Version      = $versionNum
-            VersionKey   = (Get-VersionSortKey $versionNum)
-            ProbeMs      = 0
-            BaseUrl      = $Source.WebBase
-            ArchiveNames = @($bundleName, $legacyName)
-        }
+    if ($Source.Direct -and -not $RequestedVersion) {
+        throw "XLINGS_BASE_URL requires an explicit version"
     }
 
     # A version named needs no release metadata: its asset is at a known path.
     # Asking the API for it spent the API's hourly limit (GitHub 403, GitCode
     # 429 on shared runners); the first byte of the asset finds the tag and
-    # measures the source.
+    # measures the source. A source given by XLINGS_BASE_URL is asked the same
+    # way, at its one address.
     if ($RequestedVersion) {
         $versionNum = Get-VersionNumber $RequestedVersion
         $bundleName = "xlings-$versionNum-openkal-bundle.tar.gz"
         $legacyName = "xlings-$versionNum-windows-$PackageArch.zip"
-        $lastError = $null
-        foreach ($tag in (Get-TagCandidates -RequestedVersion $RequestedVersion -PreferVTag $Source.PreferVTag)) {
-            $baseUrl = "$($Source.WebBase)/$($Source.Repo)/releases/download/$tag"
+        $bases = if ($Source.Direct) {
+            @([pscustomobject]@{ Tag = $versionNum; Url = $Source.WebBase })
+        } else {
+            @(Get-TagCandidates -RequestedVersion $RequestedVersion -PreferVTag $Source.PreferVTag | ForEach-Object {
+                [pscustomobject]@{ Tag = $_; Url = "$($Source.WebBase)/$($Source.Repo)/releases/download/$_" }
+            })
+        }
+        # Only an answer of 404 says the release is not there; any other failure is the
+        # request's, and is reported with its own message and the address it asked.
+        $missing = @()
+        $failed = @()
+        foreach ($base in $bases) {
             foreach ($assetName in @($bundleName, $legacyName)) {
-                $assetUrl = "$baseUrl/$assetName"
+                $assetUrl = "$($base.Url)/$assetName"
                 $timer = [System.Diagnostics.Stopwatch]::StartNew()
                 try {
-                    Invoke-WebRequest -Uri $assetUrl -Headers @{ Range = "bytes=0-0" } -UseBasicParsing `
-                        -UserAgent "xlings-quick-install" -ErrorAction Stop | Out-Null
+                    Invoke-AssetProbe $assetUrl
                     $timer.Stop()
                     $names = if ($assetName -eq $bundleName) { @($bundleName, $legacyName) } else { @($legacyName) }
                     return [pscustomobject]@{
                         Source       = $Source.Name
-                        Tag          = $tag
+                        Tag          = $base.Tag
                         Version      = $versionNum
                         VersionKey   = (Get-VersionSortKey $versionNum)
                         ProbeMs      = [int]$timer.ElapsedMilliseconds
-                        BaseUrl      = $baseUrl
+                        BaseUrl      = $base.Url
                         ArchiveNames = $names
                     }
                 } catch {
                     $timer.Stop()
-                    $lastError = $_.Exception.Message
+                    if ((Get-HttpStatus $_) -eq 404) {
+                        $missing += $assetUrl
+                    } else {
+                        $failed += "$assetUrl ($(Get-InnermostMessage $_.Exception))"
+                    }
                 }
             }
         }
-        throw "release '$RequestedVersion' not found on $($Source.Name): $lastError"
+        if ($failed.Count -gt 0) {
+            throw "could not ask $($Source.Name) for release '$RequestedVersion': $($failed -join '; ')"
+        }
+        throw "release '$RequestedVersion' not found on $($Source.Name) (HTTP 404: $($missing -join ', '))"
     }
 
     $probe = Measure-ReleaseLatency -Source $Source -RequestedVersion $RequestedVersion
@@ -364,12 +391,16 @@ function Test-GzipPackage {
     }
 }
 
+# The HTTP status a failed request was answered with; $null where no answer came. A .NET
+# call from PowerShell wraps the request's exception, so the chain is walked to the one
+# that carries the response.
 function Get-HttpStatus {
     param([object]$ErrorRecord)
-    try {
-        $response = $ErrorRecord.Exception.Response
-        if ($response -and $response.StatusCode) { return [int]$response.StatusCode }
-    } catch { }
+    for ($e = $ErrorRecord.Exception; $e; $e = $e.InnerException) {
+        try {
+            if ($e.Response -and $e.Response.StatusCode) { return [int]$e.Response.StatusCode }
+        } catch { }
+    }
     return $null
 }
 
