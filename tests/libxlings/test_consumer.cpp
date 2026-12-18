@@ -524,8 +524,12 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         expect(!static_cast<bool>(fs::exists(project_dir / ".xlings"))) << "nothing beside the declaration:" << listing(project_dir) << " state:" << listing(state_dir);
         // The home knows the project by the state it was given: what reads a known project's records
         // (a removal's check, the routing rebuild) reads them there.
-        std::ifstream config(home->root() / ".xlings.json");
-        const auto known = nlohmann::json::parse(config, nullptr, false);
+        // Read and closed: on Windows an open stream keeps the home's configuration from being written
+        // by the operations below.
+        const auto known = [&] {
+            std::ifstream config(home->root() / ".xlings.json");
+            return nlohmann::json::parse(config, nullptr, false);
+        }();
         std::error_code ec;
         const auto key = fs::weakly_canonical(project_dir, ec).string();
         expect(fatal(static_cast<bool>(known.is_object() && known.contains("knownProjects")
