@@ -498,6 +498,11 @@ jobs:
           test -x "$candidate"
           echo "XLINGS_BIN=$candidate" >> "$GITHUB_ENV"
 
+      # A process that ends by a signal leaves its core and its threads' stacks in the report
+      # (xlings#780: a performance case ended with 139 once, and nothing of it was kept).
+      - name: Keep the cores of the steps below
+        run: bash tools/ci/core_capture.sh arm "$RUNNER_TEMP/cores"
+
       - name: Static domain lifecycle, checked system source and exported system home
         id: static_domain
         continue-on-error: true
@@ -548,6 +553,10 @@ jobs:
           python3 tools/ci/tests.py run --out target/mtest/linux-nat-root \
             --caps linux,posix,xlings-bin,static-xlings,userns,bwrap,sandbox,pasta,sudo,network \
             -- --program tests/e2e --case 'SubosNetworkE2E.*'
+
+      - name: The stacks of a process that ended by a signal
+        if: always()
+        run: bash tools/ci/core_capture.sh stacks "$RUNNER_TEMP/cores" target/mtest/cores
 
       - name: Attach the runs
         uses: actions/upload-artifact@v4

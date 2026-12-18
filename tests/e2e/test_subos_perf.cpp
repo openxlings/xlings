@@ -111,6 +111,12 @@ struct Samples {
     }
 };
 
+// One line per stage of a case, written before the stage starts (xlings#780: a case ended with 139
+// once in acceptance and nothing said how far it had come).
+void stage_(std::string_view label, std::string_view what) {
+    std::cerr << "[" << label << "] " << what << std::endl;
+}
+
 Samples paired(const std::vector<std::string>& candidate, const std::vector<std::string>& baseline,
                const std::map<std::string, std::string>& candidateEnv,
                const std::map<std::string, std::string>& baselineEnv, const fs::path& cwd) {
@@ -243,9 +249,12 @@ E2E SubosPerf__ColdExecAddsAtMostTenMillisecondsToTheDirectProvider{"SubosPerf.C
 
 E2E SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds{"SubosPerf.RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMilliseconds", tag{"area:subos"}, tag{"medium"}, clause{"PERF-ROOT-ENTRY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:PERF-ROOT-ENTRY"}, [] {
     if (!static_candidate()) skip((std::ostringstream{} << "release performance requires a static candidate").str());
+    constexpr std::string_view label = "root-perf";
+    stage_(label, "the box and the root");
     Box box;
     const auto created = xlings::test::new_root(box.home, "root-perf");
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
+    stage_(label, "the checked payload closure");
     const auto payload = box.home.dir() / "data/xpkgs/fixture-x-xlings/1.0.0";
     fs::create_directories(payload / "bin");
     tk::place_entry(payload / "bin/xlings");
@@ -260,9 +269,11 @@ E2E SubosPerf__RootEntryWithACheckedPayloadClosureAddsAtMostOneHundredMillisecon
     workspace["workspace"]["xlings"] = {{"active", "fixture:1.0.0"}, {"installed", {"fixture:1.0.0"}}};
     tk::write_file(box.home.dir() / "subos/root-perf/.xlings.json", workspace.dump());
     Samples samples;
+    stage_(label, "paired samples: the root's entry and the view's");
     expect(fatal(nothrow([&] { samples = paired(box.exec("root-perf", {"/usr/bin/xlings", "--version"}),
                                     box.exec("box", {(payload / "bin/xlings").string(), "--version"}),
                                     box.home.env(), box.home.env(), box.home.root()); })));
+    stage_(label, "the budget and the root's state");
     const auto budget = samples.budget(100'000, 11608);
     samples.print("root_exact_closure_vs_view_cold_exec", budget);
     expect(le(samples.median(), budget));
