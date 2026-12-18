@@ -71,10 +71,11 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
 | `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); Unreleased | the adopter's choice |
 | `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; Unreleased) | `collect`, `set_upstreams`, `link_to_upstream`, `download` |
+| `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; Unreleased) | `pin_runtime` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; Unreleased) | the hook's |
 
-Not in `api_level` 1 and reserved by name: `environment` (variables, runtime information, shims), project scopes, and the creation of an
-environment. They are not offered by a lesser form; an operation is
+Not in `api_level` 1 and reserved by name: an environment's shims, project scopes, and the creation of
+an environment. They are not offered by a lesser form; an operation is
 added when its plan/apply shape is designed.
 
 ## 4. A home and a scope

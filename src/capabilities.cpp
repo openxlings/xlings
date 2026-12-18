@@ -16,6 +16,7 @@ import xlings.core.xim.indexfetch;
 import xlings.core.xim.network;
 import xlings.core.xim.index_state;
 import xlings.core.xim.store_ops;
+import xlings.core.environment_ops;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.inspect;
 import xlings.core.profile;
@@ -57,6 +58,8 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<IndexMirror>());
     reg.register_capability(std::make_unique<SetIndexMirror>());
     reg.register_capability(std::make_unique<IndexStatus>());
+    reg.register_capability(std::make_unique<EnvironmentInfo>());
+    reg.register_capability(std::make_unique<PinRuntime>());
     reg.register_capability(std::make_unique<CollectStore>());
     reg.register_capability(std::make_unique<StoreUpstreams>());
     reg.register_capability(std::make_unique<SetStoreUpstreams>());
@@ -436,6 +439,32 @@ auto IndexStatus::execute(Params params, EventStream& stream) -> Result {
         ttl = args["ttl_seconds"].get<std::int64_t>();
     }
     return exit_result(xim::index_state::cmd_status(std::chrono::seconds(ttl), stream));
+}
+
+auto EnvironmentInfo::spec() const -> CapabilitySpec {
+    return {.name = "environment_info",
+            .description = "What one environment is for the programs run in it: its directories, runtime and declared variables",
+            .inputSchema = R"JSON({"type":"object","properties":{"name":{"type":"string","description":"The environment; empty: the one in force"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"environment_info"}};
+}
+
+auto EnvironmentInfo::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    const auto name = args.is_object() ? args.value("name", std::string{}) : std::string{};
+    return exit_result(environment_ops::cmd_info(name, stream));
+}
+
+auto PinRuntime::spec() const -> CapabilitySpec {
+    return {.name = "pin_runtime",
+            .description = "Pin the home's runtime of a family (glibc@VERSION, or glibc@latest for the newest installed)",
+            .inputSchema = R"JSON({"type":"object","properties":{"runtime":{"type":"string"}},"required":["runtime"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"runtime_pinned"}};
+}
+
+auto PinRuntime::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("runtime") || !args["runtime"].is_string()) return exit_result(2);
+    return exit_result(environment_ops::cmd_pin_runtime(args["runtime"].get<std::string>(), stream));
 }
 
 auto CollectStore::spec() const -> CapabilitySpec {

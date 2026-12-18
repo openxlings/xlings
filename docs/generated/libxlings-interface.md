@@ -3,13 +3,14 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
 | Module | What it is for |
 |---|---|
 | `libxlings.version` | What a program using libxlings asks before it relies on anything else: which contract it is linked against and what that contract has. |
+| `libxlings.environment` | What one environment of a home is for the programs run in it, and the runtime the home pins. |
 | `libxlings.events` | The words every operation of libxlings speaks in: how it answers, what it says while it runs, how it is asked to stop. |
 | `libxlings.home` | The place xlings keeps its state: a home, the environments in it, and the scope an operation acts on. |
 | `libxlings.index` | What the indexes know: which packages exist, what each is, and bringing the home's copy of the indexes up to date. |
@@ -32,9 +33,37 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 22> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 24> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
+
+## `libxlings.environment`
+
+What one environment of a home is for the programs run in it, and the runtime the home pins. A program that starts tools of an environment composes their environment from this; it never reads the environment's state files.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `environment::Declaration` | struct | `struct Declaration` | One variable a package declares for the programs run in the environment. |
+| `environment::Declaration::variable` | member | `std::string variable` |  |
+| `environment::Declaration::op` | member | `std::string op` | "set" or "prepend" |
+| `environment::Declaration::value` | member | `std::string value` | may name the environment's own directory |
+| `environment::Declarer` | struct | `struct Declarer` | The declarations of one installed package, by its binding (`name@version`). |
+| `environment::Declarer::binding` | member | `std::string binding` |  |
+| `environment::Declarer::declarations` | member | `std::vector<Declaration> declarations` |  |
+| `environment::Info` | struct | `struct Info` |  |
+| `environment::Info::environment` | member | `std::string environment` | its name |
+| `environment::Info::dir` | member | `std::filesystem::path dir` | its root: what a build targets as its sysroot |
+| `environment::Info::bin` | member | `std::filesystem::path bin` | the programs it provides |
+| `environment::Info::runtime` | member | `std::string runtime` | the libc it is bound to ("glibc@2.44.3"); empty: none stated |
+| `environment::Info::variables` | member | `std::vector<Declarer> variables` |  |
+| `environment::Info::description` | member | `std::string description` | the environment's whole description (the record's `description`, JSON text) |
+| `environment::Info::note` | member | `std::string note` | why it does not describe itself; empty when it does |
+| `environment::info` | function | `[[nodiscard]] Result<Info> info(const Scope& scope, const Call& call = {})` | The scope's environment as the programs run in it see it. |
+| `environment::Runtime` | struct | `struct Runtime` | One family's runtime in force after a pin. |
+| `environment::Runtime::tag` | member | `std::string tag` | linux-x86_64-glibc |
+| `environment::Runtime::package` | member | `std::string package` |  |
+| `environment::Runtime::version` | member | `std::string version` |  |
+| `environment::pin_runtime` | function | `[[nodiscard]] Result<std::vector<Runtime>> pin_runtime(const Scope& scope, std::string_view runtime, const Call& call = {})` | Pins the home's runtime of a family (`glibc@2.44.3`; `glibc@latest`: the newest installed); the version must be installed (`libxlings.invalid_input` says how to install it). |
 
 ## `libxlings.events`
 

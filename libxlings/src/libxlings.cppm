@@ -20,3 +20,4 @@ export import libxlings.remove;
 export import libxlings.network;
 export import libxlings.worker;
 export import libxlings.store;
+export import libxlings.environment;

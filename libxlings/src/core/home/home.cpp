@@ -302,7 +302,8 @@ bool is_read_only_command(std::span<const std::string_view> argv) {
             || argv[1] == "network_endpoints" || argv[1] == "probe_url"
             || argv[1] == "system_status" || argv[1] == "payload_status"
             || argv[1] == "index_mirror" || argv[1] == "index_status"
-            || argv[1] == "store_upstreams" || argv[1] == "store_duplicates";
+            || argv[1] == "store_upstreams" || argv[1] == "store_duplicates"
+            || argv[1] == "environment_info";
     if (first == "subos" || first == "self") {
         if (argv.size() < 2) return first == "subos";
         const auto sub = argv[1];

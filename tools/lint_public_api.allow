@@ -13,6 +13,7 @@ src/main.cpp xlings.core.subos.sandbox
 src/main.cpp xlings.core.xvm.lock
 src/main.cpp xlings.core.xvm.shim
 src/capabilities.cpp xlings.core.config
+src/capabilities.cpp xlings.core.environment_ops
 src/capabilities.cpp xlings.core.home_config
 src/capabilities.cpp xlings.core.home.domain_producer
 src/capabilities.cpp xlings.core.profile
@@ -114,9 +115,9 @@ src/cli_scope.cpp xlings.core.owner_commands
 src/cli_scope.cpp xlings.core.subos.root
 src/cli_scope.cpp xlings.core.view.declaration
 src/cli_scope.cpp xlings.core.view.scope
+src/cli_settings.cpp xlings.core.environment_ops
 src/cli_settings.cpp xlings.cli.completion
 src/cli_settings.cpp xlings.cli.spec
-src/cli_settings.cpp xlings.core.abi
 src/cli_settings.cpp xlings.core.config
 src/cli_settings.cpp xlings.core.diag
 src/cli_settings.cpp xlings.core.diag.codes

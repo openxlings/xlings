@@ -74,6 +74,8 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("store_collect"));
     static_assert(libxlings::has_feature("store_upstreams"));
     static_assert(libxlings::has_feature("store_bundle"));
+    static_assert(libxlings::has_feature("environment_info"));
+    static_assert(libxlings::has_feature("runtime_pin"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -359,6 +361,19 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         expect(eq(planned->dry_run, true));
         expect(planned->removed.empty()) << "both versions are held by the environment";
     }
+
+    // The environment as the programs run in it see it: its directories and what it states. A runtime
+    // that is not installed is refused with the install that brings it.
+    auto described_env = libxlings::environment::info(*scope, call);
+    expect(fatal(static_cast<bool>(described_env))) << (described_env ? "" : described_env.error().summary);
+    expect(eq(described_env->environment, home->current_environment()));
+    expect(eq(described_env->bin.generic_string(), (described_env->dir / "bin").generic_string()));
+    expect(described_env->note.empty() || described_env->description.empty());
+    auto no_runtime = libxlings::environment::pin_runtime(*scope, "glibc@0.0.1", call);
+    expect(fatal(!static_cast<bool>(no_runtime)));
+    expect(eq(no_runtime.error().code, std::string("libxlings.invalid_input")));
+    auto not_a_runtime = libxlings::environment::pin_runtime(*scope, "demo@1.0.0", call);
+    expect(fatal(!static_cast<bool>(not_a_runtime)));
 
     // Callers on several threads: operations are one at a time, each caller gets its own answer.
     {

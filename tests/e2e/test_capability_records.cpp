@@ -40,6 +40,7 @@ const std::map<std::string, std::string>& read_arguments() {
         {"index_status", R"({"ttl_seconds":3600})"},
         {"store_upstreams", R"({})"},
         {"store_duplicates", R"({})"},
+        {"environment_info", R"({})"},
         {"list_installed_versions", R"({"target":"fixture-tool"})"},
         {"system_status", R"({})"},
         {"list_index_versions", R"({})"},

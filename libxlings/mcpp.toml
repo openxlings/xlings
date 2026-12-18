@@ -28,7 +28,7 @@ exports = [
     "libxlings", "libxlings.version", "libxlings.events", "libxlings.package", "libxlings.home",
     "libxlings.layout", "libxlings.index", "libxlings.resolve", "libxlings.install",
     "libxlings.versions", "libxlings.installed", "libxlings.remove", "libxlings.network",
-    "libxlings.worker", "libxlings.store",
+    "libxlings.worker", "libxlings.store", "libxlings.environment",
 ]
 strict = true
 

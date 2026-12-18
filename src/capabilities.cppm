@@ -109,6 +109,18 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The environment group (libxlings::environment; xlings.core.environment_ops).
+class EnvironmentInfo : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class PinRuntime : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 // The store group (libxlings::store; xlings.core.xim.store_ops).
 class CollectStore : public Capability {
 public:
