@@ -27,7 +27,7 @@ kind = "lib"
 exports = [
     "libxlings", "libxlings.version", "libxlings.events", "libxlings.package", "libxlings.home",
     "libxlings.layout", "libxlings.index", "libxlings.resolve", "libxlings.install",
-    "libxlings.versions", "libxlings.installed", "libxlings.remove",
+    "libxlings.versions", "libxlings.installed", "libxlings.remove", "libxlings.network",
 ]
 strict = true
 

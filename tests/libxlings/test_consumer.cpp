@@ -69,6 +69,7 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
 UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxlings"}, clause{"LIBXLINGS-CONTRACT"}, [] {
     static_assert(libxlings::api_level >= 1);
     static_assert(libxlings::has_feature("install_plan"));
+    static_assert(libxlings::has_feature("network_trust"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 

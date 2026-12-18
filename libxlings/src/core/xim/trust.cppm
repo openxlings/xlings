@@ -11,9 +11,9 @@ import std;
 
 export namespace xlings::xim::trust {
 
-// How the program takes the home's bundle as its trust roots: the xlings program sets
-// SSL_CERT_FILE for itself and the processes it starts. A program that links libxlings sets no
-// adopter, and its environment stays as it is (design 2026-12-18 X2); it is told the bundle's path.
+// How the program takes the home's bundle as its trust roots (libxlings::network::set_trust_adopter):
+// the xlings program sets SSL_CERT_FILE for itself and the processes it starts. Without an adopter
+// the process's environment stays as it is (design 2026-12-18 X2), and the failure names the path.
 void set_adopter(std::function<bool(const std::filesystem::path& bundle)> adopt);
 
 // Empty when this process can verify a server; else what is missing and what to do. Asked once a

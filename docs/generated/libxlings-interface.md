@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -16,6 +16,7 @@ The explanation of the interface, its rules and its errors is [libxlings](../spe
 | `libxlings.install` | Putting packages into a scope: what an install would do, and doing it. |
 | `libxlings.installed` | What a scope has opted into: the packages installed in it and the programs each provides. |
 | `libxlings.layout` | Where a package's payload is in a store, and whose payload a directory is: the store's layout as pure functions of paths and names. |
+| `libxlings.network` | What this process trusts on the network. |
 | `libxlings.package` | What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`. |
 | `libxlings.remove` | Taking packages out of a scope. |
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
@@ -29,7 +30,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 12> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 13> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -170,6 +171,14 @@ Where a package's payload is in a store, and whose payload a directory is: the s
 | `layout::Entry::package` | member | `PackageRef package` |  |
 | `layout::Entry::dir` | member | `std::filesystem::path dir` |  |
 | `layout::entries` | function | `[[nodiscard]] std::expected<std::vector<Entry>, std::string> entries(const std::filesystem::path& store)` | Every payload directory of `store` (a directory that is empty is not one), by name then version. |
+
+## `libxlings.network`
+
+What this process trusts on the network. The connectivity check of the network group is not in this level; the trust roots are, because a transfer cannot verify a server without them.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `network::set_trust_adopter` | function | `void set_trust_adopter(std::function<bool(const std::filesystem::path& bundle)> adopt)` | How this program takes the home's trust roots. |
 
 ## `libxlings.package`
 

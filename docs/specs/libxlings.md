@@ -69,9 +69,10 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
+| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`; Unreleased) | the adopter's choice |
 
 Not in `api_level` 1 and reserved by name: `store` (collection, bundles, de-duplication),
-`environment` (variables, runtime information, shims), `network` (the connectivity check), project
+`environment` (variables, runtime information, shims), the connectivity check of `network`, project
 scopes, and the creation of an environment. They are not offered by a lesser form; an operation is
 added when its plan/apply shape is designed.
 
