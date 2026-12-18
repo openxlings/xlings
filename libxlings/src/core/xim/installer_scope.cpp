@@ -984,7 +984,21 @@ int keeping_selection(const std::function<int()>& body) {
         Kept() { kept_selection_().fetch_add(1); }
         ~Kept() { kept_selection_().fetch_sub(1); }
     } kept;
-    return body();
+    // The scope's selections after the call are the ones before it, whichever step of an install
+    // would select (a dependency placed from the store, a registration): what changed is put back,
+    // the version records kept, and the scope's routes derived again.
+    const auto before = Config::workspace();
+    const int rc = body();
+    Config::reload_state();
+    if (Config::workspace() != before) {
+        Config::workspace_mut() = before;
+        Config::save_workspace();
+        if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty()) {
+            log::error("{}", sync.root_error);
+            return rc == 0 ? 1 : rc;
+        }
+    }
+    return rc;
 }
 
 bool selection_kept() { return kept_selection_().load() > 0; }
