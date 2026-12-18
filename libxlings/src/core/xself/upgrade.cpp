@@ -1,6 +1,7 @@
 module xlings.core.xself.upgrade;
 
 import std;
+import xlings.core.utils;
 import xlings.ui.glyph;
 import nlohmann.json;
 import xlings.core.config;
@@ -227,14 +228,14 @@ std::span<const home::format::Step> format_steps() {
 
 std::optional<Outcome> on_first_command() {
     try {
-        if (const char* mode = std::getenv("XLINGS_SUBOS_MODE"); mode && *mode) return std::nullopt;
+        if (const char* mode = xlings::utils::env_cstr("XLINGS_SUBOS_MODE"); mode && *mode) return std::nullopt;
         // A command an xlings runs for itself (a hook's, `self update`'s
         // steps): the outermost one upgrades the home, after it is done,
         // never in the middle of its transaction.
-        if (const char* held = std::getenv("XLINGS_STATE_LOCK_HELD"); held && *held) return std::nullopt;
+        if (const char* held = xlings::utils::env_cstr("XLINGS_STATE_LOCK_HELD"); held && *held) return std::nullopt;
         // A step of `self update` before its last: the version it switches to upgrades the home in
         // `__upgrade-finish`, once (design 2026-12-17 D149).
-        if (const char* deferred = std::getenv("XLINGS_UPGRADE_DEFERRED"); deferred && *deferred) return std::nullopt;
+        if (const char* deferred = xlings::utils::env_cstr("XLINGS_UPGRADE_DEFERRED"); deferred && *deferred) return std::nullopt;
         const std::string now(Info::VERSION);
         const auto record = Config::recorded_upgrade();
         std::string last = record.value("to", std::string{});

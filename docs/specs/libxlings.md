@@ -96,9 +96,12 @@ if (plan && !plan->empty())
 never a silent mix. A path that is no home is `libxlings.no_home`, with the action that makes one
 (`xlings self init --home <path>`).
 
-**What opening a home does to the process.** `Home::open` names the home to the core
-(`XLINGS_HOME` for this process, and so for the programs it starts) and reads it once. It creates
-nothing: a path that holds no home is refused, `xlings self init` makes one.
+**What opening a home does to the process.** `Home::open` names the home to the core and reads it
+once. It creates nothing: a path that holds no home is refused, `xlings self init` makes one. The
+program's environment stays as it is, through `Home::open` and every operation (Unreleased): what the
+core states — `XLINGS_HOME`, `XLINGS_ACTIVE_SUBOS`, `PATH` and the rest — reaches the programs the
+library starts as their environment (luban.platform's children's overlay), and is not written into
+the program's own. The programs that program starts itself inherit its environment unchanged.
 
 **One operation at a time.** Operations in one process are serialized by the library; a caller that
 wants two homes at once starts two processes. Removing the process-wide state is an internal

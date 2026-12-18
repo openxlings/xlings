@@ -1,6 +1,7 @@
 module xlings.core.subos.carrier_image;
 
 import std;
+import xlings.core.utils;
 import luban.subos.carrier;
 import xlings.core.config;
 import xlings.core.log;
@@ -79,7 +80,7 @@ std::expected<fs::path, std::string> download_linux_build(const fs::path& home) 
 // index's xim:linux-kernel-virt for Linux on this architecture, fetched once
 // per version into carriers/linux-kernel/<version>.
 std::expected<fs::path, std::string> linux_kernel(const fs::path& home) {
-    if (const char* named = std::getenv("XLINGS_CARRIER_GUEST_KERNEL"); named && *named) return fs::path(named);
+    if (const char* named = xlings::utils::env_cstr("XLINGS_CARRIER_GUEST_KERNEL"); named && *named) return fs::path(named);
     auto& catalog = xim::get_catalog(xim::CatalogAccess::InstallReady);
     auto match = catalog.resolve_target("xim:linux-kernel-virt", "linux");
     if (!match) return std::unexpected("the index has no xim:linux-kernel-virt for linux: " + match.error());
@@ -217,7 +218,7 @@ std::expected<fs::path, std::string> image(const luban::subos::HomeView& home, s
 }  // namespace
 
 std::expected<fs::path, std::string> linux_xlings(const fs::path& home) {
-    if (const char* named = std::getenv("XLINGS_CARRIER_GUEST_XLINGS"); named && *named) {
+    if (const char* named = xlings::utils::env_cstr("XLINGS_CARRIER_GUEST_XLINGS"); named && *named) {
         std::error_code ec;
         if (!fs::is_regular_file(named, ec)) return std::unexpected(std::string(named) + " is not a file");
         return fs::path(named);

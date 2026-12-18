@@ -3,6 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.utils;
 import luban.journal;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
@@ -948,7 +949,7 @@ std::filesystem::path hook_log_path_(std::string_view coordinate,
                                      std::string_view hook) {
     if (!luban::platform::is_tui_mode()) {
         if (log::get_level() <= log::Level::Debug) return {};
-        if (const char* e = std::getenv("XLINGS_HOOK_OUTPUT");
+        if (const char* e = xlings::utils::env_cstr("XLINGS_HOOK_OUTPUT");
             e && std::string_view(e) == "inherit") {
             return {};
         }
@@ -1010,7 +1011,7 @@ HookHeartbeat_::HookHeartbeat_(std::function<void(const InstallStatus&)> onStatu
                                std::string name, std::string planKey,
                                std::string hook, std::filesystem::path log) {
     int firstSec = 10, everySec = 30;
-    if (const char* e = std::getenv("XLINGS_HOOK_HEARTBEAT"); e && *e) {
+    if (const char* e = xlings::utils::env_cstr("XLINGS_HOOK_HEARTBEAT"); e && *e) {
         std::string_view v = e;
         if (v == "off" || v == "0") return;
         if (auto colon = v.find(':'); colon != std::string_view::npos) {
@@ -1837,7 +1838,7 @@ std::vector<std::string> views_choosing(const std::string& target, const std::st
     if (!paths.systemLayer.empty()) return users;   // a view itself has no views
     std::error_code ec;
     const auto self = fs::weakly_canonical(paths.homeDir, ec);
-    const char* override_ = std::getenv("XLINGS_ETC_PASSWD");
+    const char* override_ = xlings::utils::env_cstr("XLINGS_ETC_PASSWD");
     std::ifstream passwd(override_ && *override_ ? override_ : "/etc/passwd");
     for (std::string line; std::getline(passwd, line);) {
         std::vector<std::string> f;

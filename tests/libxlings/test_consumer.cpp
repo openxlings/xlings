@@ -141,7 +141,35 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     libxlings::Call call;
     call.observer = [&](const libxlings::Event&) { ++events; };
 
+    // The program's environment stays as it is (design 2026-12-18 D7): what it starts inherits it,
+    // and an XLINGS_HOME written into it would point the programs it runs at the home it opened.
+    // Read live (std::getenv): the names the core states for the programs it starts.
+    constexpr std::array<const char*, 26> kStated{
+        "XLINGS_HOME", "XLINGS_ACTIVE_SUBOS", "PATH", "XLINGS_SHIM_DEPTH", "XLINGS_INDEX_PIN", "XLINGS_BIN",
+        "XLINGS_AGENT_MODE", "XLINGS_UPGRADE_DEFERRED", "XLINGS_SYSTEM_LAYER", "XLINGS_SUBOS_LIB",
+        "XLINGS_ROOT_LOGIN", "XLINGS_ROOT_INSTANCE", "XLINGS_PROJECT_SUBOS", "XLINGS_PROJECT_DIR",
+        "XLINGS_COMPACT_INSTALL_TARGET", "XLINGS_COMPACT_GIT_BOOTSTRAP", "XLINGS_NON_INTERACTIVE",
+        "XLINGS_NET_UNREACHABLE", "XLINGS_HANDOFF", "XLINGS_ENTERED_DIR", "XLINGS_ENTERED", "XLINGS_CLOSED",
+        "GIT_TERMINAL_PROMPT", "GIT_SSL_CAINFO", "GIT_HTTP_LOW_SPEED_TIME", "GIT_HTTP_LOW_SPEED_LIMIT"};
+    const auto snapshot = [&] {
+        std::map<std::string, std::string> out;
+        for (const auto* name : kStated)
+            if (const char* v = std::getenv(name)) out[name] = v;
+        return out;
+    };
+    const auto environment = snapshot();
+    const auto unchanged = [&](std::string_view after) {
+        const auto now = snapshot();
+        std::string changed;
+        for (const auto* name : kStated)
+            if (now.contains(name) != environment.contains(name)
+                || (now.contains(name) && now.at(name) != environment.at(name)))
+                changed += std::string(" ") + name;
+        expect(changed.empty()) << "after " << after << " the process's environment changed:" << changed;
+    };
+
     auto home = libxlings::Home::open(root);
+    unchanged("Home::open");
     expect(fatal(static_cast<bool>(home))) << (home ? "" : home.error().summary);
     expect(eq(home->root().generic_string(), root.lexically_normal().generic_string()));
     // The same home again is the same home; another is refused and nothing is mixed.
@@ -173,6 +201,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
 
     // The indexes are brought up to date as `xlings update` does, and each says what happened.
     auto synced = libxlings::index::sync(*scope, call);
+    unchanged("index::sync");
     expect(fatal(static_cast<bool>(synced))) << (synced ? "" : synced.error().summary);
     expect(!synced->indexes.empty());
     expect(synced->ok());
@@ -198,6 +227,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
 
     auto applied = libxlings::install::apply(*scope, *plan, call);
+    unchanged("install::apply");
     expect(fatal(static_cast<bool>(applied))) << (applied ? "" : applied.error().summary);
     expect(eq(applied->satisfied, true));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
@@ -221,6 +251,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(fatal(static_cast<bool>(list))) << (list ? "" : list.error().summary);
     expect(eq(list->versions.size(), std::size_t{2}));
     auto switched = libxlings::versions::activate(*scope, "demo", "2.0.0", {}, call);
+    unchanged("versions::activate");
     expect(fatal(static_cast<bool>(switched))) << (switched ? "" : switched.error().summary);
     expect(eq(switched->satisfied, true));
     list = libxlings::versions::list(*scope, "demo", call);
@@ -249,12 +280,14 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(eq(removal->keeping.size(), std::size_t{1}));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
     auto removed = libxlings::remove::apply(*scope, *removal, call);
+    unchanged("remove::apply");
     expect(fatal(static_cast<bool>(removed))) << (removed ? "" : removed.error().summary);
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
 
     // One named version: it goes, and the scope says it is no longer there.
     auto gone = libxlings::remove::exact(*scope, second, {}, call);
+    unchanged("remove::exact");
     expect(fatal(static_cast<bool>(gone))) << (gone ? "" : gone.error().summary);
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
     auto empty = libxlings::installed::list(*scope, "demo", call);

@@ -1,6 +1,7 @@
 module xlings.core.xim.indexfetch;
 
 import std;
+import xlings.core.utils;
 import nlohmann.json;
 import luban.http;
 import luban.sha.sha256;
@@ -19,12 +20,12 @@ namespace detail_ {
 
 // Repo + tag are fixed discovery anchors; overridable for testing/mirrors.
 std::string index_repo_name_() {
-    if (auto* e = std::getenv("XLINGS_INDEX_REPO"); e && *e) return e;
+    if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_REPO"); e && *e) return e;
     return "xim-index";
 }
 
 std::string index_tag_() {
-    if (auto* e = std::getenv("XLINGS_INDEX_TAG"); e && *e) return e;
+    if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_TAG"); e && *e) return e;
     return "latest";
 }
 
@@ -60,7 +61,7 @@ std::string download_candidates_(std::vector<std::string> urls,
     // XLINGS_INDEX_HTTP_TIMEOUT=<connectSec>:<maxSec>, or `off` for the
     // download defaults.
     int connectSec = 10, maxSec = 120;
-    if (auto* e = std::getenv("XLINGS_INDEX_HTTP_TIMEOUT"); e && *e) {
+    if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_HTTP_TIMEOUT"); e && *e) {
         std::string v = e;
         if (v == "off") { connectSec = 0; maxSec = 0; }
         else if (auto colon = v.find(':'); colon != std::string::npos) {
@@ -138,7 +139,7 @@ BaseOverride resolve_base_() {
     BaseOverride b;
     // The env override is a single base by construction (one variable, one
     // value); the config key is a region chain (#598).
-    if (auto* e = std::getenv("XLINGS_INDEX_BASE_URL"); e && *e) {
+    if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_BASE_URL"); e && *e) {
         b.entries.push_back(base_entry_(e));
         return b;
     }
@@ -649,7 +650,7 @@ const std::map<std::string, IndexManifest>& load_index_pointers(std::string_view
         const bool down = err.find("Connection failed") != std::string::npos || err.find("resolve") != std::string::npos
                           || err.find("timed out") != std::string::npos
                           || err.find("Network is unreachable") != std::string::npos;
-        if (down) luban::platform::set_env_variable("XLINGS_NET_UNREACHABLE", err.substr(0, 200));
+        if (down) xlings::utils::set_env("XLINGS_NET_UNREACHABLE", err.substr(0, 200));
         if (down) log::debug("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         else log::warn("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         return cache;
@@ -726,7 +727,7 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
     // debugging, and the mechanism `self update` uses to reach a newer client
     // through an index this version would not otherwise route to.
     std::string effectivePin{pin};
-    if (const auto* env = std::getenv("XLINGS_INDEX_PIN"); env && *env) {
+    if (const auto* env = xlings::utils::env_cstr("XLINGS_INDEX_PIN"); env && *env) {
         effectivePin = env;
     }
     const auto choice = choose_snapshot(manifest, Info::VERSION, effectivePin);
@@ -746,7 +747,7 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
                                              || localVersion.back() == ' '))
                 localVersion.pop_back();
         }
-        const char* refetch = std::getenv("XLINGS_INDEX_REFETCH");
+        const char* refetch = xlings::utils::env_cstr("XLINGS_INDEX_REFETCH");
         if (!localVersion.empty() && localVersion == snapshot.index_version
             && fs::is_directory(destIndexDir / "pkgs", mec)
             && fs::is_regular_file(destIndexDir / ".xlings-index-snapshot.json", mec)

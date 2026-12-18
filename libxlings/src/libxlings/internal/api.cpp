@@ -1,6 +1,7 @@
 module xlings.libapi;
 
 import std;
+import xlings.core.utils;
 import luban.diag;
 import xlings.runtime;
 import xlings.core.config;
@@ -138,7 +139,10 @@ std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const s
     }
 
     // The core reads its home once, from the start of the process: say which, then let it resolve.
-    luban::platform::set_env_variable("XLINGS_HOME", wanted.string());
+    // Said to the core and to the programs it starts, never into this program's environment
+    // (design 2026-12-18 D7): from here on what the core states for itself is the children's.
+    xlings::utils::embed_environment();
+    xlings::utils::set_env("XLINGS_HOME", wanted.string());
     const auto& paths = Config::paths();
     if (!paths.locatorError.empty())
         return std::unexpected(make_problem("libxlings.home_locator", paths.locatorError, {},

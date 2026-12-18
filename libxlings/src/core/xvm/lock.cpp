@@ -192,7 +192,7 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
     // Children spawned from here on inherit this and skip locking -- but
     // only for this home.
     lock.previousMarker_ = marker;
-    luban::platform::set_env_variable(std::string(reentry_env()), scope);
+    xlings::utils::set_env(std::string(reentry_env()), scope);
     lock.ownsMarker_ = true;
     lock.held_ = true;
     return lock;
@@ -250,7 +250,7 @@ void StateLock::clear_marker_() {
     // Restore whatever was there rather than clearing outright: locking
     // a second home while holding the first must not erase the first
     // one's marker, or a later child would try to re-lock it and hang.
-    luban::platform::set_env_variable(std::string(reentry_env()), previousMarker_);
+    xlings::utils::set_env(std::string(reentry_env()), previousMarker_);
     ownsMarker_ = false;
 }
 

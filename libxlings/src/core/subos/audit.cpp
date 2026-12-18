@@ -144,7 +144,7 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
     std::vector<std::string> full{ luban::platform::get_executable_path().string() };
     full.insert(full.end(), r->argv.begin(), r->argv.end());
     if (std::ranges::find(full, std::string("-y")) == full.end()) full.push_back("-y");
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
     const int rc = luban::platform::run_argv(full);
     luban::journal::append(logfile, luban::journal::Event{ .kind = luban::journal::Kind::Perm,
         .fields = {{"event", "request-done"}, {"instance", name}, {"request", r->id}, {"exit", rc}}});
@@ -220,9 +220,9 @@ int run_broker_serve_(int argc, char* argv[], const std::function<void(std::stri
     // instance, from the home (never the caller's project).
     std::vector<std::string> full{luban::platform::get_executable_path().string()};
     full.insert(full.end(), request.begin(), request.end());
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-    for (const auto* k : {"XLINGS_SUBOS_MODE", "XLINGS_PROJECT_DIR"}) luban::platform::unset_env_variable(k);
-    if (!luban::platform::stdin_is_terminal()) luban::platform::set_env_variable("XLINGS_NON_INTERACTIVE", "1");
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
+    for (const auto* k : {"XLINGS_SUBOS_MODE", "XLINGS_PROJECT_DIR"}) xlings::utils::unset_env(k);
+    if (!luban::platform::stdin_is_terminal()) xlings::utils::set_env("XLINGS_NON_INTERACTIVE", "1");
     std::error_code ec;
     fs::current_path(home.home, ec);
     const int rc = luban::platform::run_argv(full);

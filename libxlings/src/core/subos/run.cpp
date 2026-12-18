@@ -185,7 +185,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
         else if (a == "--temp") temp = true;
         else if (a == "--from" && i + 1 < argc) from = argv[++i];
         else if (a == "--cwd" && i + 1 < argc) cwd = argv[++i];
-        else if (a == "--user" && i + 1 < argc) luban::platform::set_env_variable("XLINGS_ROOT_LOGIN", argv[++i]);
+        else if (a == "--user" && i + 1 < argc) xlings::utils::set_env("XLINGS_ROOT_LOGIN", argv[++i]);
         else if (a == "--env" && i + 1 < argc) {
             auto kv = split_env_(argv[++i]);
             if (!kv) return fail("--env expects K=V");
@@ -263,13 +263,13 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
         }
         auto& p = Config::paths();
         auto bin_dir = luban::subos::HomeView{p.homeDir}.instance(name) / "bin";
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-        luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
-        luban::platform::set_env_variable("XLINGS_SUBOS_LIB", (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
-        luban::platform::set_env_variable("PATH", use_detail_::rebuild_path_for_subos_(
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
+        xlings::utils::set_env("XLINGS_BIN", bin_dir.string());
+        xlings::utils::set_env("XLINGS_SUBOS_LIB", (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
+        xlings::utils::set_env("PATH", use_detail_::rebuild_path_for_subos_(
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
-        for (auto& [k, v] : env) luban::platform::set_env_variable(k, v);
+        for (auto& [k, v] : env) xlings::utils::set_env(k, v);
         luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
             .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec"}, {"instance", name}, {"mode", "shell"},

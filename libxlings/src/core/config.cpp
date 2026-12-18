@@ -86,7 +86,7 @@ using detail_::configured_from_json_;
 void capture_ambient_home_env() {
     if (detail_::ambientHomeCaptured_) return;   // first call wins
     detail_::ambientHomeCaptured_ = true;
-    if (const char* v = std::getenv("XLINGS_HOME"); v != nullptr && *v != '\0') {
+    if (const char* v = xlings::utils::env_cstr("XLINGS_HOME"); v != nullptr && *v != '\0') {
         detail_::ambientHome_ = std::string(v);
     }
 }
@@ -676,7 +676,7 @@ double Config::probe_resource_server_latency_(const std::string& server) {
     auto selected = candidates.front();
     // Without a network (XLINGS_NET_UNREACHABLE) a probe can only time out,
     // and an archive taken from a directory needs no server at all.
-    const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+    const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
     if (candidates.size() > 1 && !(down && *down)) {
         double bestLatency = std::numeric_limits<double>::infinity();
         for (auto& candidate : candidates) {
@@ -808,12 +808,12 @@ Config::Config() {
             paths_.homeDir = own;
             paths_.homeSource = home::Source::Default;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
-                luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
+                xlings::utils::set_env("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
             // What it and the xlings it starts act on is this home, not the
             // system's subos and runtime.
-            luban::platform::set_env_variable("XLINGS_HOME", own.string());
+            xlings::utils::set_env("XLINGS_HOME", own.string());
             systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            luban::platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
+            xlings::utils::unset_env("XLINGS_ROOT_INSTANCE");
         }
     }
     // A shim of a user's own view (part 2 J48): anchored at their ~/.xlings,
@@ -827,9 +827,9 @@ Config::Config() {
             && luban::subos::situation::measure(record->home).who == luban::subos::situation::Who::User) {
             paths_.systemLayer = record->home;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
-                luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
+                xlings::utils::set_env("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
             systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            luban::platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
+            xlings::utils::unset_env("XLINGS_ROOT_INSTANCE");
         }
     }
 
@@ -1673,10 +1673,10 @@ std::expected<void, std::string> rmw_home_config_locked_(
     const std::string timeoutEnv(xvm::lock_timeout_env());
     const bool timeoutWasSet = utils::env_is_set(timeoutEnv);
     const auto savedTimeout = utils::get_env_or_default(timeoutEnv);
-    luban::platform::set_env_variable(timeoutEnv, "");
+    xlings::utils::set_env(timeoutEnv, "");
     auto lock = xvm::acquire_state_lock(homeDir, kTimeout);
-    if (timeoutWasSet) luban::platform::set_env_variable(timeoutEnv, savedTimeout);
-    else luban::platform::unset_env_variable(timeoutEnv);
+    if (timeoutWasSet) xlings::utils::set_env(timeoutEnv, savedTimeout);
+    else xlings::utils::unset_env(timeoutEnv);
     if (!lock) return std::unexpected(lock.error());
 
     nlohmann::json json = nlohmann::json::object();

@@ -402,7 +402,7 @@ int cmd_sync_index(const std::string& name, const std::filesystem::path& dest, E
     }
     const auto dir = dest.empty() ? Config::repo_dir_for(*repo, projectScope) : dest;
     std::string source = "auto";
-    if (const auto* e = std::getenv("XLINGS_INDEX_SOURCE"); e && *e) source = e;
+    if (const auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e) source = e;
     std::error_code ec;
     std::filesystem::create_directories(dir.parent_path(), ec);
     if (!sync_one_repo(*repo, dir, source, Config::mirror(), projectScope, /*force=*/true, /*linkLocalSource=*/true)) {

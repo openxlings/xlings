@@ -4,6 +4,7 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.utils;
 import xlings.core.owner_commands;
 import xlings.core.config;
 import xlings.core.home;
@@ -424,7 +425,7 @@ std::optional<int> run_domain_operation_(const std::string& name,
             }
         }
     }
-    const auto* callerMode = std::getenv("XLINGS_SUBOS_MODE");
+    const auto* callerMode = xlings::utils::env_cstr("XLINGS_SUBOS_MODE");
     if (callerMode && std::string_view(callerMode) == "sandbox" && arguments.size() >= 2 && arguments[1] == "config" &&
         std::ranges::any_of(arguments.subspan(2), [](const std::string& value) { return value.starts_with("--") && value != "--json"; })) {
         const auto decision = luban::subos::policy::decide(luban::subos::policy::legacy(), {.kind = "policy_change", .from_inside = true, .instance = name});
@@ -687,12 +688,12 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     // into it (an edition's install has presented it already, and this is the same content again).
     if (luban::subos::rootfs::current(luban::subos::HomeView{home}.instance(name))) return 0;
     const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
     const auto prevOverride = Config::set_active_subos_override(name);
     Config::reload_state();
     const auto synced = xself::sync_shim_tables();
     (void)Config::set_active_subos_override(prevOverride);
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
     Config::reload_state();
     if (!synced.root_error.empty()) {
         error_(stream, synced.root_error, std::format("xlings subos remove {}", name), ErrorCode::Internal);

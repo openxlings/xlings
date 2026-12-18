@@ -8,6 +8,7 @@
 module xlings.core.mirror.expand;
 
 import std;
+import xlings.core.utils;
 import xlings.core.config;
 import xlings.core.log;
 import nlohmann.json;
@@ -33,7 +34,7 @@ Mode parse_mode_(std::string_view s) {
 
 // Resolve the process-wide mode once: env var > .xlings.json > Auto.
 Mode resolve_mode_() {
-    if (auto env = std::getenv("XLINGS_MIRROR_FALLBACK"); env && *env)
+    if (auto env = xlings::utils::env_cstr("XLINGS_MIRROR_FALLBACK"); env && *env)
         return parse_mode_(env);
 
     // Read from ~/.xlings.json directly. Adding a typed field to Config

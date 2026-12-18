@@ -116,7 +116,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             projectDeclaration_ = toml;
             projectFailure_ = declared.error();
             projectSubosMode_ = ProjectSubosMode::Anonymous;
-            luban::platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
             return;
         }
         json = std::move(declared->settings);
@@ -168,7 +168,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             hasProjectConfig_ = true;
             // Export project dir so child processes (shims, os.execute)
             // can find project workspace even when CWD changes.
-            luban::platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
             // Project-level mirror/lang override global
             if (json.contains("mirror") && json["mirror"].is_string())
                 mirror_ = json["mirror"].get<std::string>();
@@ -373,7 +373,7 @@ bool Config::select_project_variant(std::string_view name) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(view::declaration_file(self.projectDir_, name), ec)) return false;
     // Children (a recipe that runs xlings) act on the same SubOS of the project.
-    luban::platform::set_env_variable("XLINGS_PROJECT_SUBOS", std::string(name));
+    xlings::utils::set_env("XLINGS_PROJECT_SUBOS", std::string(name));
     (void)set_active_subos_override(std::string(name));
     return self.projectVariant_ == name;
 }

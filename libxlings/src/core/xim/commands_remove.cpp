@@ -1367,7 +1367,7 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
     // The runtime loader's cache (design 2026-12-18, D167) follows what the
     // home still declares; nothing declared before or after writes nothing.
     // Inside a root the runtime is its generation's, never changed from here.
-    const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+    const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
     if (rc == 0 && !(rootInstance && *rootInstance)) {
         const auto cache = abi::host_cache(Config::paths().homeDir, std::format("remove {}", target));
         for (const auto& w : cache.what) log::info("loader cache {}", w);
@@ -1475,7 +1475,7 @@ ScopedSubosOverride::ScopedSubosOverride(std::string name)
     // what the activation path re-reads for itself. Same pairing subos.cpp
     // uses for the same reason.
     prevEnv_ = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
     prevOverride_ = Config::set_active_subos_override(std::move(name));
     // No second reload here any more.
     //
@@ -1515,7 +1515,7 @@ ScopedSubosOverride::~ScopedSubosOverride() {
     // `global_subos_name_()` and `resolve_subos_scope_()` consult the override
     // FIRST. The explicit call was a duplicate of the inner one.
     try {
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv_);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv_);
         (void)Config::set_active_subos_override(prevOverride_);
     } catch (const std::exception& e) {
         log::debug("ScopedSubosOverride: restore failed: {}", std::string(e.what()));

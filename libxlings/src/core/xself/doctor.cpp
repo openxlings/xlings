@@ -1006,7 +1006,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             });
             return 2;
         }
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", *subos);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", *subos);
         Config::set_active_subos_override(*subos);
     }
 

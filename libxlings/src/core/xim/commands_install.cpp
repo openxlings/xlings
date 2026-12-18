@@ -598,7 +598,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 luban::subos::HomeView view{paths.homeDir};
                 // An agent is never elevated (it is told the command); nobody
                 // at a terminal is, unless sudo needs no question.
-                const char* agentMode = std::getenv("XLINGS_AGENT_MODE");
+                const char* agentMode = xlings::utils::env_cstr("XLINGS_AGENT_MODE");
                 const bool agent = agentMode && std::string_view(agentMode) == "1";
                 if (agent || (!luban::subos::door::can_ask() && !luban::subos::door::rights_without_question())) {
                     stream.emit(ErrorEvent{.code = ErrorCode::NeedsRoot,

@@ -645,8 +645,8 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // XLINGS_BIN; XLINGS_BIN we set here is mostly defensive (covers the
     // case where the child shell is started with --norc and never sources
     // the profile).
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
-    luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
+    xlings::utils::set_env("XLINGS_BIN", bin_dir.string());
     // E2a: the subos's library farm, DECLARED rather than derivable.
     //
     // Two consumers need it and neither should have to guess. The linker
@@ -660,10 +660,10 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // `XLINGS_BIN` + "/../lib" would work today and is exactly the coincidence
     // this replaces: it is true because of how the farm happens to be laid
     // out, not because anything promised it.
-    luban::platform::set_env_variable(
+    xlings::utils::set_env(
         "XLINGS_SUBOS_LIB",
         (luban::subos::HomeView{p.homeDir}.instance(name) / "lib").string());
-    luban::platform::set_env_variable("PATH", new_path);
+    xlings::utils::set_env("PATH", new_path);
 
     // The subos's declared environment, applied to this process before it is
     // replaced -- so the shell (or the single `--cmd`) inherits it, and so
@@ -783,13 +783,13 @@ int use_enter_project_(const std::string& cmd, EventStream& stream) {
     const auto name = Config::project_name().empty() ? Config::project_dir().filename().string() : Config::project_name();
     const auto bin_dir = scope.root / "bin";
     const auto new_path = use_detail_::rebuild_path_for_subos_(utils::get_env_or_default("PATH"), Config::paths().homeDir, bin_dir);
-    luban::platform::set_env_variable("XLINGS_ENTERED", name);
-    luban::platform::set_env_variable("XLINGS_ENTERED_DIR", scope.root.string());
-    luban::platform::set_env_variable("XLINGS_PROJECT_SUBOS", Config::project_variant());
-    luban::platform::set_env_variable("XLINGS_CLOSED", "1");
-    luban::platform::set_env_variable("XLINGS_BIN", bin_dir.string());
-    luban::platform::set_env_variable("XLINGS_SUBOS_LIB", (scope.root / "lib").string());
-    luban::platform::set_env_variable("PATH", new_path);
+    xlings::utils::set_env("XLINGS_ENTERED", name);
+    xlings::utils::set_env("XLINGS_ENTERED_DIR", scope.root.string());
+    xlings::utils::set_env("XLINGS_PROJECT_SUBOS", Config::project_variant());
+    xlings::utils::set_env("XLINGS_CLOSED", "1");
+    xlings::utils::set_env("XLINGS_BIN", bin_dir.string());
+    xlings::utils::set_env("XLINGS_SUBOS_LIB", (scope.root / "lib").string());
+    xlings::utils::set_env("PATH", new_path);
     nlohmann::json payload;
     payload["name"] = name;
     payload["mode"] = "spawn";
@@ -1584,7 +1584,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             }
             else if (a == "--user" && i + 1 < argc) {
                 // Who logs in to a root this once (part 3 §6.1).
-                luban::platform::set_env_variable("XLINGS_ROOT_LOGIN", argv[++i]);
+                xlings::utils::set_env("XLINGS_ROOT_LOGIN", argv[++i]);
             }
             else if (!a.empty() && a[0] != '-' && name.empty()) {
                 name = std::move(a);
@@ -1897,13 +1897,13 @@ int run(int argc, char* argv[], EventStream& stream) {
         auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
         std::optional<std::string> prevOverride;
         const auto enter = [&] {
-            luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", target);
+            xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", target);
             prevOverride = Config::set_active_subos_override(target);
         };
         const auto leave = [&] {
             if (!prevOverride) return;
             (void)Config::set_active_subos_override(*prevOverride);
-            luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+            xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
             prevOverride.reset();
         };
         if (!hosted) {

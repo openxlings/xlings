@@ -1,6 +1,7 @@
 module xlings.core.xself.repair;
 
 import std;
+import xlings.core.utils;
 import xlings.core.log;
 import luban.platform;
 
@@ -32,13 +33,13 @@ std::string logged_suffix(const std::filesystem::path& log) {
 }
 
 int run_unattended(const std::string& cmd, std::optional<std::chrono::seconds> limit) {
-    const char* before = std::getenv("XLINGS_AGENT_MODE");
+    const char* before = xlings::utils::env_cstr("XLINGS_AGENT_MODE");
     const std::optional<std::string> saved = before ? std::optional<std::string>(before) : std::nullopt;
-    luban::platform::set_env_variable("XLINGS_AGENT_MODE", "1");
+    xlings::utils::set_env("XLINGS_AGENT_MODE", "1");
     const int rc = luban::platform::run_shell_unattended(
         cmd, limit ? std::optional<std::chrono::milliseconds>(*limit) : std::nullopt);
-    if (saved) luban::platform::set_env_variable("XLINGS_AGENT_MODE", *saved);
-    else luban::platform::unset_env_variable("XLINGS_AGENT_MODE");
+    if (saved) xlings::utils::set_env("XLINGS_AGENT_MODE", *saved);
+    else xlings::utils::unset_env("XLINGS_AGENT_MODE");
     return rc;
 }
 

@@ -21,6 +21,7 @@ module;
 module xlings.core.mirror.adaptive;
 
 import std;
+import xlings.core.utils;
 import xlings.core.log;
 import luban.http;
 
@@ -51,7 +52,7 @@ Cache& cache_() {
 }
 
 bool adaptive_disabled_() {
-    const char* env = std::getenv("XLINGS_ADAPTIVE_MIRROR");
+    const char* env = xlings::utils::env_cstr("XLINGS_ADAPTIVE_MIRROR");
     if (!env || !*env) return false;
     std::string v = env;
     return v == "off" || v == "0";

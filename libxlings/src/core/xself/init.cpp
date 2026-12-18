@@ -1225,7 +1225,7 @@ std::vector<std::pair<std::string, std::string>> rebuild_routes_all() {
         if (auto kind = subos_root::read_kind(home, name); kind && *kind == luban::subos::roles::Kind::Rootfs) continue;
         if (auto presenter = view::present::presenter_of(home, name); !presenter || *presenter != view::present::kOverlay)
             continue;
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
         const auto prevOverride = Config::set_active_subos_override(name);
         try {
             Config::reload_state();
@@ -1236,7 +1236,7 @@ std::vector<std::pair<std::string, std::string>> rebuild_routes_all() {
         }
         (void)Config::set_active_subos_override(prevOverride);
     }
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
     Config::reload_state();
     return failed;
 }
@@ -1647,7 +1647,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             log::error("shared entry activation cannot inspect scope policy: {}", ec.message());
             return false;
         }
-        const auto entered = std::getenv("XLINGS_SUBOS_MODE");
+        const auto entered = xlings::utils::env_cstr("XLINGS_SUBOS_MODE");
         const bool borrowed = !activation.source_home.empty();
         if (Config::workspace_config_path().lexically_normal() !=
                 (Config::global_subos_dir() / ".xlings.json").lexically_normal() || borrowed ||

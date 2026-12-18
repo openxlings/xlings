@@ -1,6 +1,7 @@
 module xlings.core.xim.archives;
 
 import std;
+import xlings.core.utils;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.config;
 import xlings.core.diag;
@@ -363,7 +364,7 @@ std::vector<fs::path> directories() {
         std::lock_guard guard(registry_lock_());
         for (const auto& p : prepended_()) add(p);
     }
-    if (const char* env = std::getenv("XLINGS_ARCHIVES"); env && *env) {
+    if (const char* env = xlings::utils::env_cstr("XLINGS_ARCHIVES"); env && *env) {
         std::string_view rest(env);
         while (!rest.empty()) {
             const auto sep = rest.find(luban::platform::path_separator());
@@ -385,7 +386,7 @@ void prepend_directory(const fs::path& dir) {
 }
 
 std::string offline_reason() {
-    const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+    const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
     return down && *down ? std::string(down) : std::string{};
 }
 

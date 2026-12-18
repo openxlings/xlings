@@ -1,6 +1,7 @@
 module xlings.core.view.envs;
 
 import std;
+import xlings.core.utils;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.manifest;
@@ -303,11 +304,11 @@ void apply(const std::vector<Env>& table) {
             if (v.source != source || v.unresolved) continue;
             const char* now = std::getenv(v.name.c_str());
             if (v.op == "prepend") {
-                luban::platform::set_env_variable(
+                xlings::utils::set_env(
                     v.name, luban::platform::prepend_to_list(v.name, v.value, now ? std::string(now) : std::string{},
                                                              luban::platform::path_separator()));
             } else if (v.source == std::string_view("user") || now == nullptr) {
-                luban::platform::set_env_variable(v.name, v.value);
+                xlings::utils::set_env(v.name, v.value);
             }
         }
 }

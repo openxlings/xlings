@@ -235,7 +235,7 @@ PackageCatalog& get_catalog(CatalogAccess access) {
                 result = mgr.rebuild(true);
             }
             // Without a network the caller says it once, with where to look.
-            const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+            const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
             if (result.has_value() && !result->has_value() && !(down && *down)) {
                 log::error("failed to build catalog: {}", result->error());
                 log::info("try running: xlings update");
@@ -257,7 +257,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
     auto& catalog = need == CatalogNeed::Synced ? get_catalog(CatalogAccess::InstallReady) : get_catalog();
     if (catalog.is_loaded()) return &catalog;
     std::string why;
-    const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+    const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
     const bool offline = down && *down;
     // A view's index is the system's: root fetches it (design 2026-10-20 §4.13 V1).
     if (!Config::paths().systemLayer.empty()) {
@@ -280,7 +280,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
     // No network, said once, with where to look (design 2026-10-19 §27.4): in
     // a Luban machine its network is the host's to check.
     if (offline) {
-        const char* system = std::getenv("XLINGS_ROOT_INSTANCE");
+        const char* system = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
         stream.emit(ErrorEvent{
             .code = ErrorCode::NotFound,
             .message = std::format("the package index could not be fetched: no network ({})", down),
@@ -578,13 +578,13 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
     const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
     std::string prevOverride;
     if (scoped) {
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", std::string(subos));
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", std::string(subos));
         prevOverride = Config::set_active_subos_override(std::string(subos));
     }
     const int rc = cmd_install(targets, /*yes=*/true, /*noDeps=*/false, step);
     if (scoped) {
         (void)Config::set_active_subos_override(prevOverride);
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
     }
     return rc;
 }

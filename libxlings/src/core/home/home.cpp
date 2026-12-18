@@ -1,6 +1,7 @@
 module xlings.core.home;
 
 import std;
+import xlings.core.utils;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
@@ -94,7 +95,7 @@ Entry describe_entry(const fs::path& exe, const fs::path& home) {
 namespace {
 
 std::string env_or_empty(const char* name) {
-    const char* v = std::getenv(name);
+    const char* v = xlings::utils::env_cstr(name);
     return v ? std::string(v) : std::string{};
 }
 

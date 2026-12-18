@@ -1,5 +1,6 @@
 module xlings.core.xim.lua_boundary;
 import std;
+import xlings.core.utils;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
@@ -824,7 +825,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // In an image the worker is the native program the host door runs (it puts up the fences
         // an image cannot): the one XLINGS_DOOR names (S2c).
         if constexpr (mcpplibs::os::is_openkal)
-            if (const char* door = std::getenv("XLINGS_DOOR"); door && *door)
+            if (const char* door = xlings::utils::env_cstr("XLINGS_DOOR"); door && *door)
                 executable = door;
         std::vector<std::string> command{executable.string(), "__xpkg-worker"};
         const bool full_trace =
@@ -1420,7 +1421,7 @@ int worker_main(int argc, char* argv[]) {
         for (std::string line; std::getline(in, line);)
             if (!line.empty())
                 paths.emplace_back(line);
-        luban::platform::unset_env_variable(std::string(luban::subos::session::kLandlockRwEnv));
+        xlings::utils::unset_env(std::string(luban::subos::session::kLandlockRwEnv));
         if (!luban::platform::landlock::restrict_writes(paths, true))
             return 125;
     }
@@ -1466,7 +1467,7 @@ int worker_main(int argc, char* argv[]) {
                     const auto& name = it.key();
                     if (name != "PATH" && !name.starts_with("XLINGS_BUILDDEP_"))
                         throw std::runtime_error("invalid worker environment update");
-                    luban::platform::set_env_variable(name, it.value().get<std::string>());
+                    xlings::utils::set_env(name, it.value().get<std::string>());
                 }
                 fs::current_path(request.at("cwd").get<std::string>());
                 auto result = worker.dispatch(lua_protocol::invocation(request.at("invocation")));
