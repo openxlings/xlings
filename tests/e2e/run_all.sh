@@ -281,6 +281,8 @@ TESTS=(
     "E2E-134|hook_process_layer_test.sh||"
     # The entry starts the version `self update` selected, or the update fails (xlings#780).
     "E2E-135|self_update_entry_postcondition_test.sh||"
+    # HTTPS in a root without the system's trust roots (xlings#780).
+    "E2E-136|trust_roots_bare_root_test.sh||"
 )
 
 # ── orphan check: a test that runs NOWHERE looks exactly like one that passes ──

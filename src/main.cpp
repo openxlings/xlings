@@ -18,6 +18,7 @@ import luban.subos.carrier.wsl2;
 import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
+import xlings.core.xim.trust;
 import mcpplibs.os;
 import luban.subos.door;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
@@ -334,6 +335,12 @@ int main(int argc, char* argv[]) {
         // actually passed. See config.cppm's ambient_home_env.
         xlings::capture_ambient_home_env();
         luban::platform::set_env_variable("XLINGS_HOME", p.homeDir.string());
+        // The home's ca-certificates bundle is this program's trust roots where the system has
+        // none, for its own transfers and the processes it starts (xlings#780).
+        xlings::xim::trust::set_adopter([](const std::filesystem::path& bundle) {
+            luban::platform::set_env_variable("SSL_CERT_FILE", bundle.string());
+            return true;
+        });
 
         const std::vector<std::string_view> commandWords(argv + 1, argv + argc);
         const bool readOnlyInterface = is_cli && !commandWords.empty()

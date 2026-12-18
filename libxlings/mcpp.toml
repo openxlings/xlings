@@ -64,5 +64,7 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 # library's macros (stdout, errno), as functions (a named module exports no macro). One graph holds the
 # collection's module or an archived per-library package of the same name, never both.
 mcpplibs.mwrap = { version = "2026.12.17.1", features = ["libarchive", "libc"] }
+# The TLS client's own lookup of trust roots (xlings.core.xim.trust); the version luban.http links.
+mcpplibs.tinyhttps = "0.3.7"
 mcpplibs.xpkg = "0.0.77"   # io.popen through the process layer, host_libdirs, build records for every hook
 

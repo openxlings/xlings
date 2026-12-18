@@ -9,6 +9,7 @@ import xlings.core.update_notice;
 import xlings.core.config;
 import xlings.core.mirror;
 import luban.platform;
+import xlings.core.xim.trust;
 import xlings.core.xim.extract;
 import xlings.core.version_order;
 
@@ -44,6 +45,9 @@ std::string download_candidates_(std::vector<std::string> urls,
                                  std::string_view wantSha256,
                                  BytesProgress onProgress = nullptr) {
     if (urls.empty()) return "no candidate URLs";
+    // Nothing to verify a server against: no candidate can answer (xlings#780).
+    if (std::ranges::any_of(urls, [](const std::string& u) { return u.starts_with("https://"); }))
+        if (auto why = trust::missing(); !why.empty()) return why;
     // With a pinned sha256, mirrors may race ahead of the authoritative URL;
     // without one (the manifest pointer), keep the authoritative server first.
     urls = mirror::adaptive::reorder(std::move(urls), !wantSha256.empty());

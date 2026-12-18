@@ -169,6 +169,9 @@ clauses = ["SELF-REMOVE-GUARD"]
 [cases."tests/e2e/self_update_entry_postcondition_test.sh"]
 clauses = ["SELF-UPDATE-ENTRY"]
 
+[cases."tests/e2e/trust_roots_bare_root_test.sh"]
+clauses = ["TRUST-ROOTS"]
+
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]
 

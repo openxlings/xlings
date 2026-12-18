@@ -15,6 +15,7 @@ import xlings.core.mirror;
 import luban.sha.sha256;
 import xlings.core.xim.extract;
 import xlings.core.xim.archives;
+import xlings.core.xim.trust;
 
 namespace xlings::xim {
 
@@ -698,6 +699,15 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         result.errorCode = "E_NETWORK";
         result.unavailable = true;
         return result;
+    }
+
+    // Nothing to verify a server against: no mirror and no retry changes that (xlings#780).
+    if (task.url.starts_with("https://")) {
+        if (auto why = trust::missing(); !why.empty()) {
+            result.error = std::move(why);
+            result.errorCode = "E_NETWORK";
+            return result;
+        }
     }
 
     // Build ordered list of URLs to try:

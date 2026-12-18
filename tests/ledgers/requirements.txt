@@ -29,6 +29,9 @@ DOCTOR-PLACED-LINK
 # `self update` ends with the entry starting the version it selected, else it fails naming the install
 # script; `self doctor` names that script, not `use`, for an entry behind a selection with a door (xlings#780)
 SELF-UPDATE-ENTRY
+# where the system has no trust roots the home's ca-certificates bundle is taken; with none at all an HTTPS
+# transfer fails at once naming SSL_CERT_FILE and `xlings install ca-certificates` (xlings#780)
+TRUST-ROOTS
 # an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
 # (three kept, and all younger than thirty days) (design 2026-12-17 D146)
 UPGRADE-BACKUP

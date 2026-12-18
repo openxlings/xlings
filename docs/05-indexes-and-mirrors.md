@@ -154,6 +154,14 @@ says whose fault it was: the source (wrong bytes, HTTP error — the next
 candidate is tried), the transfer (timeout, short read — retried), or this
 machine (a full disk — nothing else is tried, and nobody is blamed).
 
+HTTPS verifies a server against the bundle `SSL_CERT_FILE` names, else the
+system's trust roots. Where the system has none (a minimal root without
+`/etc/ssl`), xlings takes the home's `ca-certificates` payload and sets
+`SSL_CERT_FILE` to it for itself and the processes it starts. With no roots at
+all a transfer fails at once, naming `SSL_CERT_FILE` and
+`xlings install ca-certificates`; no mirror or retry is tried, since none can
+change it.
+
 The region selects where xlings' own resources come from. A recipe's GitHub
 URL (a release asset, a raw file, a source archive, a git source) is a
 separate case: its candidates are the URL itself and third-party GitHub proxies
