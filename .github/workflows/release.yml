@@ -2,8 +2,8 @@ name: Release
 
 # The release in six stages (design 2026-12-17 D159, D160): the version; the ok images, built once;
 # each system's host door; the cross-platform bundle and the raw okb; a candidate per system (the
-# install script, the okb, an older client's upgrade); the release. The index and the CN mirror
-# follow a published release only.
+# install script, the okb, an older client's upgrade); the release, once the website's one-line
+# installers are this commit's scripts. The index and the CN mirror follow a published release only.
 on:
   workflow_dispatch:
     inputs:
@@ -154,8 +154,17 @@ jobs:
           bash tests/e2e/candidate-install/old-upgrade-smoke.sh "${{ needs.version.outputs.version }}" \
             assets/xlings-*.okb assets/xlings-*.okb.sha256 tests/e2e/candidate-install/old-upgrade-recipe.lua 2026.12.5.3
 
+  # The website's one-line installers are this commit's install scripts (xlings#780): a release
+  # whose assets the hosted copies cannot install is not published.
+  hosted-installers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The website's installers are this commit's
+        run: bash tools/ci/hosted_installers.sh HEAD
+
   release:
-    needs: [version, candidates]
+    needs: [version, candidates, hosted-installers]
     runs-on: ubuntu-latest
     permissions:
       contents: write

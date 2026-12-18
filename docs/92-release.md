@@ -40,7 +40,10 @@ AUR package (`config/aur/PKGBUILD`) installs the openkal bundle's door and image
 takes the released version and the bundle's sha256 after the release.
 
 The openkal bundle and the okb share the ok images built once on Linux and are checked by the
-release workflow's candidate on every system.
+release workflow's candidate on every system. The release is published only when the website's
+one-line installers (`https://d2learn.org/xlings-install.sh`, `…/xlings-install.ps1.txt`) are the
+commit's `tools/other/quick_install.sh` and `.ps1` byte for byte; `tools/ci/hosted_installers.sh
+[<ref>]` checks it and names each copy to sync.
 
 ## Upgrades
 

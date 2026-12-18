@@ -28,7 +28,9 @@ xlings 的一个版本怎样到达用户。release 工作流变绿并不代表�
 安装脚本只在某个版本没有 openkal bundle（HTTP 404）时回退到它们，因此固定的历史版本仍可安装；AUR 包（`config/aur/PKGBUILD`）
 安装 openkal bundle 中的门与镜像，不剥离，并在发布之后写入发布的版本与 bundle 的 sha256。
 
-openkal bundle 与 okb 共用 Linux 上构建一次的 ok 镜像，并由发布工作流在每个系统的候选中检查。
+openkal bundle 与 okb 共用 Linux 上构建一次的 ok 镜像，并由发布工作流在每个系统的候选中检查。网站托管的一行安装脚本
+（`https://d2learn.org/xlings-install.sh`、`…/xlings-install.ps1.txt`）与该提交的 `tools/other/quick_install.sh`、
+`.ps1` 逐字节相同时，发布才会公开；`tools/ci/hosted_installers.sh [<ref>]` 检查这一点，并写出需要同步的副本。
 
 ## 升级
 
