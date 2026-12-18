@@ -825,6 +825,13 @@ public:
     // Get effective workspace: project overrides subos
     [[nodiscard]] static xvm::Workspace effective_workspace();
 
+    // What runs in the scope this command acts on: the selections the shim records are derived
+    // from. In a project the declaration is the selection; in an environment the declaration is
+    // laid over the selections by `effective_workspace()` and is not what runs until a switch
+    // moves them, so asking the effective view whether a version is current answered yes while the
+    // shim stayed on the previous version (#776).
+    [[nodiscard]] static xvm::Workspace selected_workspace();
+
     // WHO ASKED FOR THIS VERSION.
     //
     // `effective_workspace()` merges three layers and hands back the winner

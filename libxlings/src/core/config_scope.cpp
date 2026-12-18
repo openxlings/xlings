@@ -435,6 +435,13 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
                                        self.projectSubosMode_));
 }
 
+[[nodiscard]] xvm::Workspace Config::selected_workspace() {
+    auto& self = instance_();
+    self.ensure_global_workspace_();
+    if (self.acts_on_project_()) return effective_workspace();
+    return self.globalWorkspace_;
+}
+
 [[nodiscard]] Config::VersionOrigin Config::version_origin(const std::string& target) {
     auto& self = instance_();
     self.ensure_global_workspace_();

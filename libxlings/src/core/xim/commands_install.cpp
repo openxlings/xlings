@@ -819,7 +819,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 aliasesChanged = true;
             }
 
-            auto active = xvm::get_active_version(Config::effective_workspace(), match.name);
+            // What runs, not the effective view: that view already lays the declaration this
+            // command writes over the selection, and read as "already this version" it left the
+            // shim on the previous one (#776).
+            auto active = xvm::get_active_version(Config::selected_workspace(), match.name);
             // A declaration's constraint (`^16`) is served by the highest installed version it admits.
             if (!active.empty() && !xvm::has_version(db, match.name, active)) active = xvm::match_version(db, match.name, active);
             const bool servedThen = servedBefore.contains(match.name);
@@ -838,7 +841,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             if (!xvm::has_version(db, match.name, key) && !match.namespaceName.empty())
                 key = match.namespaceName + ":" + match.version;
             const bool already = !active.empty() && (active == key || xvm::version_key_matches(key, active));
-            if ((active.empty() || !servedThen || useAfterInstall) && !already && !keptOut
+            // The declaration names this version: what is declared is what runs (design 2026-12-11
+            // §5.4), so the selection follows it as a first install's does.
+            const bool declaredHere = declared && xvm::version_key_matches(match.version, *declared);
+            if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut
                 && xvm::has_version(db, match.name, key)) {
                 auto useRet = xvm::cmd_use(match.name, key, stream);
                 if (useRet != 0) {

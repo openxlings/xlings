@@ -116,6 +116,10 @@ Counts count_(const Scan& scan) {
             case FindingKind::LoaderLibcSplit:
             case FindingKind::PayloadForeignMachine:
             case FindingKind::RunnerUnresolved:
+            case FindingKind::DeclarationNotSelected:
+                // A selection, counted as the binding state is, so it reaches the exit code.
+                ++c.binding;
+                break;
             case FindingKind::FollowOutsideRange:
                 // Counted as broken, so it reaches the exit code. A finding
                 // that prints and then exits 0 is how a check gets ignored by
@@ -590,6 +594,11 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                 break;
             case FindingKind::FollowOutsideRange:
                 add(glyph::mark(glyph::failed, "follows"), f.detail);
+                if (!f.remedy.empty())
+                    add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
+                break;
+            case FindingKind::DeclarationNotSelected:
+                add(glyph::mark(glyph::failed, "declaration"), f.detail);
                 if (!f.remedy.empty())
                     add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
                 break;

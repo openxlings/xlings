@@ -25,7 +25,9 @@ xlings use gcc@14.2.0     # the same
 ```
 
 SubOS 声明了这个包时，`xlings use` 另一个版本会被拒绝（`xvm.pinned_by_declaration`），并说出改它的命令：
-`xlings install gcc@14.2.0` 把新版本写进声明。没有被声明点名的包，照常用 `use` 切换。
+`xlings install gcc@14.2.0` 把新版本写进声明，运行的就是它声明的版本，无论该版本是这次安装的还是早已安装的。
+声明版本的前缀选中它（声明为 `16.1.0` 时 `xlings use gcc 16.1`）。没有被声明点名的包，照常用 `use` 切换。
+`xlings self doctor` 写出 SubOS 声明了却没有运行的版本，以及让它运行的 `use`。
 
 切换后，这个 SubOS 里的 `gcc` 就是 14.2.0。属于一个发布组的包（gcc 提供 `gcc`、`g++`、`cpp` 等）整组一起切换。
 

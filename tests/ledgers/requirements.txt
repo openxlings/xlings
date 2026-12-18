@@ -32,6 +32,9 @@ SELF-UPDATE-ENTRY
 # where the system has no trust roots the home's ca-certificates bundle is taken; with none at all an HTTPS
 # transfer fails at once naming SSL_CERT_FILE and `xlings install ca-certificates` (xlings#780)
 TRUST-ROOTS
+# an installed version installed again runs, in both directions; `self doctor` names an environment's
+# declaration its selection does not follow; a prefix of the declared version selects it (xlings#776)
+INSTALL-INSTALLED-RUNS
 # an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
 # (three kept, and all younger than thirty days) (design 2026-12-17 D146)
 UPGRADE-BACKUP

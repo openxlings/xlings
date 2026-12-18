@@ -140,6 +140,31 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         }
 
     for (auto&& f : detect_entry_binary_(st)) add(std::move(f));
+    // An environment's declaration its selection does not follow (#776). In a project the
+    // declaration is the selection.
+    if (!projectScope) {
+        const auto selected = Config::selected_workspace();
+        for (const auto& [target, _] : st.ws) {
+            const auto declared = Config::declared_version(target);
+            if (!declared) continue;
+            const auto want = xvm::match_version(st.db, target, *declared);
+            const auto running = xvm::get_active_version(selected, target);
+            // Not installed is install's to say; nothing selected is InactiveInstalled's.
+            if (want.empty() || running.empty() || xvm::version_key_matches(want, running)
+                || xvm::version_key_matches(running, want))
+                continue;
+            add({
+                .kind    = FindingKind::DeclarationNotSelected,
+                .level   = FindingLevel::Error,
+                .target  = target,
+                .version = running,
+                .detail  = std::format("{} is declared at {}, and {} runs: the selection has not followed the "
+                                       "declaration", target, xvm::strip_namespace(*declared),
+                                       xvm::strip_namespace(running)),
+                .remedy  = std::format("xlings use {} {}", target, xvm::strip_namespace(want)),
+            });
+        }
+    }
     for (auto&& f : detect_policy_clients_(p.homeDir,
             entry_binary::version_of(entry_binary::path_of(p.homeDir)))) add(std::move(f));
 

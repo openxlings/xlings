@@ -318,3 +318,50 @@ E2E VersionGraph__AProgramRunsOnTheVersionItIsBoundToWhateverPathTheCallerHas{"V
     const auto direct = s->home.xlings({"use", "dep"});
     expect(ne(direct.transcript().find("4.0.0"), std::string::npos)) << direct.transcript();
 }};
+
+// An installed version installed again runs (xlings#776): the selection follows the version the
+// install declares, in both directions, and `self doctor` names a declaration the selection does
+// not follow. A prefix of the declared version selects it (`use dep 1.0` under a declared 1.0.0).
+E2E VersionGraph__AnInstalledVersionInstalledAgainRuns{"VersionGraph.AnInstalledVersionInstalledAgainRuns", tag{"area:xvm"}, clause{"INSTALL-INSTALLED-RUNS"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    auto s = serve_("graph-install-installed");
+    const auto shim = s->home.dir() / "subos" / "default" / "bin" / "dep";
+    const auto declaration = s->home.dir() / "subos" / "default" / "xlings.toml";
+    const auto runs = [&] {
+        tk::RunOptions o;
+        o.argv = {shim.string()};
+        o.env = s->home.env();
+        o.cwd = s->home.root();
+        return tk::run(o).out;
+    };
+    const auto install = [&](std::string_view version) {
+        const auto r = s->home.xlings({"install", std::format("fixture:dep@{}", version), "-y"});
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    };
+    for (const auto* version : {"1.0.0", "2.0.0", "1.0.0", "2.0.0", "1.0.0"}) {
+        install(version);
+        expect(eq(runs(), std::format("dep {}\n", version)))
+            << "after installing " << version << "; the declaration: " << tk::read_file(declaration);
+    }
+
+    // A declaration the selection does not follow: named, with the `use` that answers it.
+    auto text = tk::read_file(declaration);
+    const auto at = text.find("\"1.0.0\"");
+    expect(fatal(at != std::string::npos)) << text;
+    text.replace(at, 7, "\"2.0.0\"");
+    tk::write_file(declaration, text);
+    const auto doctor = s->home.xlings({"self", "doctor"});
+    expect(ne(doctor.transcript().find("dep is declared at 2.0.0, and 1.0.0 runs"), std::string::npos)) << doctor.transcript();
+    expect(ne(doctor.transcript().find("xlings use dep 2.0.0"), std::string::npos)) << doctor.transcript();
+    expect(fatal(eq(s->home.xlings({"use", "dep", "2.0.0"}).exit_code, 0)));
+    expect(eq(runs(), std::string("dep 2.0.0\n")));
+    const auto clean = s->home.xlings({"self", "doctor"});
+    expect(eq(clean.transcript().find("the selection has not followed"), std::string::npos)) << clean.transcript();
+
+    // A prefix that is the declared version selects it; one that is another version is refused.
+    install("1.0.0");
+    const auto prefix = s->home.xlings({"use", "dep", "1.0"});
+    expect(eq(prefix.exit_code, 0)) << prefix.transcript();
+    expect(eq(runs(), std::string("dep 1.0.0\n")));
+    const auto other = s->home.xlings({"use", "dep", "2.0"});
+    expect(ne(other.exit_code, 0)) << other.transcript();
+}};
