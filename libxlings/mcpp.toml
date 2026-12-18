@@ -65,5 +65,5 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 mcpplibs.mwrap = { version = "2026.12.17.1", features = ["libarchive", "libc"] }
 # The TLS client's own lookup of trust roots (xlings.core.xim.trust); the version luban.http links.
 mcpplibs.tinyhttps = "0.3.7"
-mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg.git", rev = "fb48314e3f50dc7db0f26e44004c99bc2be11e65" }   # 0.0.78: os.getenv through the host (HostPorts.getenv)
+mcpplibs.xpkg = "0.0.78"   # os.getenv through the host (HostPorts.getenv)
 

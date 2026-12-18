@@ -107,7 +107,7 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 # functions, a named module exporting no macro. Its key is quoted because `mcpplibs.mwrap.lua` above
 # makes `mcpplibs.mwrap` a table; quoted, it names the package beside its children.
 "mcpplibs.mwrap" = { version = "2026.12.17.1", features = ["libarchive", "libc"] }
-mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg.git", rev = "fb48314e3f50dc7db0f26e44004c99bc2be11e65" }   # 0.0.78: os.getenv through the host (HostPorts.getenv)
+mcpplibs.xpkg = "0.0.78"   # os.getenv through the host (HostPorts.getenv)
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).

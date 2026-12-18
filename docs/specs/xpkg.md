@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.77.
+> Status: in force. This is the specification of libxpkg 0.0.78.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -615,6 +615,16 @@ standard error goes to the hook log, and the handle reads what was kept with
 answers as `os.execute` does (`true, "exit", 0`, or `nil, "exit", <code>`). The
 read mode only: `io.popen(cmd, "w")` answers `nil` and a message, and the
 handle is not a Lua file (`io.type` knows it as `"file"`).
+
+### 6.7 The environment (libxpkg 0.0.78)
+
+`os.getenv(name)` answers what the hook's programs receive when the host lends
+the port `HostPorts.getenv`: a host that keeps the environment of the programs
+it starts apart from its own process's (a library inside another program) has
+the variables it states for them read by its hooks as well, and lends `spawn`
+with it, so that a command a hook runs receives them. A host that lends none
+leaves `os.getenv` the C library's. A recipe's top level runs before a host
+lends its ports and reads the C library's.
 
 ## 7. Declarations
 
