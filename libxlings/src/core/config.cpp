@@ -854,6 +854,7 @@ Config::Config() {
         cap && cap->ok) {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
         const auto& json = cap->json;
+        read_runner_entry_(json);
         if (json.contains("activeSubos") && json["activeSubos"].is_string()) {
             auto val = json["activeSubos"].get<std::string>();
             if (!val.empty()) globalActiveSubos_ = val;
@@ -1046,6 +1047,7 @@ void Config::reload_state_() {
                                        HomeCaptureMode::AbortAtVersions);
         cap && cap->ok) {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
+        read_runner_entry_(cap->json);
     }
     load_global_workspace_();
     globalWorkspaceLoaded_ = true;
@@ -1128,6 +1130,16 @@ void Config::reload_state() { instance_().reload_state_(); }
 }
 
 [[nodiscard]] const std::string& Config::mirror() { return instance_().mirror_; }
+
+void Config::read_runner_entry_(const nlohmann::json& json) {
+    runnerEntry_.clear();
+    if (const auto it = json.find("runner_entry"); it != json.end() && it->is_string() && !it->get<std::string>().empty()) {
+        const std::filesystem::path entry = it->get<std::string>();
+        runnerEntry_ = entry.is_absolute() ? entry : paths_.homeDir / entry;
+    }
+}
+
+const std::filesystem::path& Config::runner_entry() { return instance_().runnerEntry_; }
 
 void Config::note_home_mirror(const std::string& value) {
     if (!instance_().mirrorDeclaredAbove_) instance_().mirror_ = value;

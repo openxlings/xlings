@@ -487,9 +487,15 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
     // the image (an okb payload carries images only; design 2026-12-16 D136/§5.5).
     (void)theme_resources::sync(home_dir, true);
 
-    ensure_system_entry_link(home_dir);
-    auto xlings_bin = xlings_binary_in_home(home_dir);
-    if (!xlings_bin.empty()) {
+    // A home whose entry is a runner has no xlings program among its names: the table alone, with
+    // its launch records (design 2026-12-18 X7).
+    const bool runnerHome = home_dir == Config::paths().homeDir && !Config::runner_entry().empty();
+    if (!runnerHome) ensure_system_entry_link(home_dir);
+    auto xlings_bin = runnerHome ? Config::runner_entry() : xlings_binary_in_home(home_dir);
+    if (runnerHome && sync_routes) {
+        const auto sync = sync_shim_tables();
+        if (!sync.root_error.empty()) return false;
+    } else if (!xlings_bin.empty()) {
         // A home whose shims could not be written is not a laid-out home. It
         // used to report success anyway, which is how a failed Windows update
         // produced "healed" alongside the state that made it fail.
@@ -681,6 +687,8 @@ std::vector<xvm::ProjectContribution> project_contributions() {
 // has none of its own -- the system's (part 2 J48: a user's own versions had
 // no shims, so what they chose was never what ran).
 fs::path shim_entry_() {
+    // A home whose entry is a runner: its names are links to the runner (design 2026-12-18 X7).
+    if (const auto& runner = Config::runner_entry(); !runner.empty()) return runner;
     auto entry = xlings_binary_in_home(Config::paths().homeDir);
     if (entry.empty() && !Config::paths().systemLayer.empty())
         entry = xlings_binary_in_home(Config::paths().systemLayer);
@@ -1396,6 +1404,7 @@ ShimSyncSummary sync_shim_tables() {
         // The shim records (N1): derived beside the shim directory, for the native entry.
         xvm::ShimRecordContext rctx;
         rctx.home_dir = Config::paths().homeDir;
+        rctx.runner_entry = Config::runner_entry();
         rctx.runners = Config::runners();
         rctx.bindings = Config::bindings();
         std::vector<xlings::view::envs::Env> table;

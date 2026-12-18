@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 27> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 28> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -125,6 +125,7 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `CreateOptions::indexes` | member | `std::vector<IndexSource> indexes` | the indexes the home reads, in order; empty: its own default |
 | `CreateOptions::mirror` | member | `std::string mirror` | the region it downloads from; empty: its default |
 | `CreateOptions::door` | member | `std::optional<std::filesystem::path> door` | as OpenOptions::door |
+| `CreateOptions::runner` | member | `std::filesystem::path runner` | The home's entry is this runner (an okrun): each program an environment provides is a link to it with a launch record beside it, and the home has no xlings program among its names. |
 | `Home` | class | `class Home` | An opened home: its facts and the scopes in it. |
 | `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {})` | Opens the home at `root` (the raw home: its locator is followed). |
 | `Home::create` | function | `[[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {})` | Makes a home at `root` and opens it; a home that is there already is brought to the current format (what `xlings self init` does to an older one) and keeps its packages. |

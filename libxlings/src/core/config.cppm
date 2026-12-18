@@ -238,6 +238,7 @@ private:
     PathInfo paths_;
     std::string mirror_;
     bool mirrorDeclaredAbove_ = false;   // a declaration above the home's .xlings.json sets it
+    std::filesystem::path runnerEntry_;   // the runner the home's names start through; empty: the xlings program
     // xim.index-base override, as a preference chain (#598); empty = default
     // xlings-res. Two layers, read by index_bases(): the project's wins when
     // it sets one. Kept apart because they load at different times -- the
@@ -512,6 +513,7 @@ private:
     [[nodiscard]] bool acts_on_project_() const;
 
     void update_effective_paths_();
+    void read_runner_entry_(const nlohmann::json& json);
 
     Config();
 
@@ -632,6 +634,11 @@ public:
     // The home's .xlings.json was given `mirror` by this process: the effective value follows unless a
     // declaration above it (the home's xlings.toml, a project) sets it.
     static void note_home_mirror(const std::string& value);
+
+    // The runner a home's programs start through (design 2026-12-18 X7, `.xlings.json`
+    // `runner_entry`): each name in an environment's `bin` is a link to it and a launch record
+    // beside it says what the name starts. Empty: the xlings program is the entry (its shims).
+    [[nodiscard]] static const std::filesystem::path& runner_entry();
     [[nodiscard]] static const std::string& lang();
 
     // "cli" | "tui" | "" (auto). Empty means detect; see ui::resolve.

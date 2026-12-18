@@ -202,7 +202,12 @@ struct ShimRecordContext {
     std::vector<ShimEnvOp> envs;                  // the scope's env table, in apply order
     std::map<std::string, std::string> bindings;  // the scope's [bindings]
     std::string entry_okrun_version { "0.8.0" };  // the libokrun version the entry carries
+    // The home's runner entry (Config::runner_entry): each name's record is exported beside it in
+    // `<subos>/bin` as `<name>.okrun`, the launch record the runner reads (openkal-image
+    // docs/names.md); a name only the xlings program can start has none and its link goes.
+    fs::path runner_entry;
 };
+
 
 // Writes (and removes stale) records for `subos_dir`, from the same inputs the shim table is
 // derived from. Called by sync_shim_tables after the table is applied.

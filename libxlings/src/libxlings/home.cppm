@@ -71,6 +71,11 @@ struct CreateOptions {
     std::vector<IndexSource> indexes;       // the indexes the home reads, in order; empty: its own default
     std::string mirror;                     // the region it downloads from; empty: its default
     std::optional<std::filesystem::path> door;   // as OpenOptions::door
+    // The home's entry is this runner (an okrun): each program an environment provides is a link to
+    // it with a launch record beside it, and the home has no xlings program among its names. A
+    // name only the xlings program can start (an alias, an environment with a policy) is left
+    // out and said so. Empty: the xlings program is the entry. Feature `home_runner_entry`.
+    std::filesystem::path runner;
 };
 
 // An opened home: its facts and the scopes in it. Cheap to copy; opening is what claims the process.

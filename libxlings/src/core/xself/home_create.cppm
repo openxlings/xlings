@@ -24,8 +24,10 @@ struct IndexSeed {
 // the default index is its declared URL too) and the mirror (when given) into the configuration of
 // the home at `home`, under its lock. By path: a program states them before its process reads the
 // home. Whether the file changed, or why it could not be written.
+// `runner`, when given: the home's entry is that runner (`runner_entry`; design 2026-12-18 X7).
 std::expected<bool, std::string> seed_home_config(const std::filesystem::path& home,
-                                                  std::span<const IndexSeed> indexes, std::string_view mirror);
+                                                  std::span<const IndexSeed> indexes, std::string_view mirror,
+                                                  const std::filesystem::path& runner = {});
 
 // Lays out the process's home as `self init` does, after seed_home_config with what is given. Record
 // `home_created`: `home`, `created` (whether the caller found no home there), `indexes` (the names
@@ -45,7 +47,8 @@ import xlings.core.xself.init;
 namespace xlings::xself {
 
 std::expected<bool, std::string> seed_home_config(const std::filesystem::path& home,
-                                                  std::span<const IndexSeed> indexes, std::string_view mirror) {
+                                                  std::span<const IndexSeed> indexes, std::string_view mirror,
+                                                  const std::filesystem::path& runner) {
     auto rows = nlohmann::json::array();
     for (const auto& seed : indexes) {
         if (seed.name.empty() || seed.url.empty()) return std::unexpected("an index names itself and its URL");
@@ -61,7 +64,9 @@ std::expected<bool, std::string> seed_home_config(const std::filesystem::path& h
         rows.push_back(std::move(row));
     }
     const std::string mirrorValue(mirror);
-    if (rows.empty() && mirrorValue.empty()) return false;
+    std::error_code rec;
+    const auto runnerValue = runner.empty() ? std::string{} : std::filesystem::absolute(runner, rec).lexically_normal().string();
+    if (rows.empty() && mirrorValue.empty() && runnerValue.empty()) return false;
     std::error_code ec;
     std::filesystem::create_directories(home, ec);
     return update_home_config(home, [&](nlohmann::json& j) {
@@ -82,6 +87,10 @@ std::expected<bool, std::string> seed_home_config(const std::filesystem::path& h
             }
         if (!mirrorValue.empty() && j.value("mirror", std::string{}) != mirrorValue) {
             j["mirror"] = mirrorValue;
+            changed = true;
+        }
+        if (!runnerValue.empty() && j.value("runner_entry", std::string{}) != runnerValue) {
+            j["runner_entry"] = runnerValue;
             changed = true;
         }
         return changed;

@@ -104,7 +104,11 @@ never a silent mix. A path that is no home is `libxlings.no_home`, with the acti
 it is given, as `xlings self init` lays one out, and opens it; a home already there is brought to the
 current format and keeps its packages and environments. The indexes given become the home's, in
 order; one named as the default index (`xim`) is the URL that name declares. They are written before
-the process reads the home, so the first operation reads them.
+the process reads the home, so the first operation reads them. With `CreateOptions::runner` the home's
+entry is that runner (an okrun of openkal-image 0.8.1 or later): each program an environment provides
+is a link to it with a launch record beside it, exported from the program's shim record whenever the
+routing is written, and the home has no xlings program among its names ([.xlings.json](xlings-json.md)
+`runner_entry`; feature `home_runner_entry`).
 
 **A project's scope (Unreleased).** `Home::project(declaration, state)` is the scope of the SubOS a
 project's `xlings.toml` (or a variant `xlings.<name>.toml`) declares. Its state is in `state` when the

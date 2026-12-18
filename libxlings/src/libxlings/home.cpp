@@ -19,11 +19,18 @@ Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions
                 "libxlings.invalid_input", "the host door given to Home::create is no file", {},
                 {{"path", options.door->string()}}));
     }
+    if (!options.runner.empty()) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(options.runner, ec))
+            return std::unexpected(xlings::libapi::make_problem(
+                "libxlings.invalid_input", "the runner given to Home::create is no file", {},
+                {{"path", options.runner.string()}}));
+    }
     const bool existed = xlings::libapi::holds_home(root);
     std::vector<xlings::xself::IndexSeed> seeds;
     for (const auto& i : options.indexes) seeds.push_back({i.name, i.url, i.dir, i.store, i.source, i.artifact});
     // Stated before the process reads the home: the core reads its configuration once.
-    auto seeded = xlings::xself::seed_home_config(root, seeds, options.mirror);
+    auto seeded = xlings::xself::seed_home_config(root, seeds, options.mirror, options.runner);
     if (!seeded)
         return std::unexpected(xlings::libapi::make_problem(
             seeded.error().starts_with("an index") ? "libxlings.invalid_input" : "libxlings.permission",
