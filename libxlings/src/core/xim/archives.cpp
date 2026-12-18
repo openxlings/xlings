@@ -385,6 +385,11 @@ void prepend_directory(const fs::path& dir) {
     dirs.insert(dirs.begin(), abs);
 }
 
+void drop_directory(const fs::path& dir) {
+    std::lock_guard guard(registry_lock_());
+    std::erase(prepended_(), absolute_(dir));
+}
+
 std::string offline_reason() {
     const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
     return down && *down ? std::string(down) : std::string{};

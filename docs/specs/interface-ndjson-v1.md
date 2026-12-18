@@ -33,7 +33,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.19 | 2026.11.23.1 | added: `self clean` keeps every payload a root under `<home>/data/roots/<owner>/` holds, and removes the dangling ones ([store roots](store-roots.md)); a program that registers roots requires this feature before it asks for a collection (feature `store_roots`) |
 | 1.20 | 2026.12.5.1 | added: a node a gate refuses (a recipe of a newer `spec`, a target with no artifact) is an `error` with `E_UNSUPPORTED`, `refused` in `install_targets` and `install_summary`, and fails the command (feature `step_outcomes`); `install_summary.findings` and the `install_notices` data event, what the packages' hooks said (feature `hook_notices`); `update_available` after `update_packages`' sync (feature `update_available`); `E_FOREIGN_MACHINE`, a payload of another machine (rule M; feature `machine_rule`); a plan refused for nodes with no artifact for this machine is one `E_UNSUPPORTED` per request and the `install_unsupported` data event (was one `E_INVALID_INPUT` per node); a package installed by an alias (`node@lts`) is updated along it, and `update_plan` carries the `alias`; the command line's remove, local-recipe and doctor verbs as `remove_package`'s `force`/`all`/`subos` and the `local_recipes` and `self_doctor` capabilities (#593); the `diagnostic` data event: every note, warning and refusal a capability says, as its whole record (feature `diagnostics`, §6.3.3) |
 | 1.21 | 2026.12.17.1 | added: the handshake's `provides` and `needs` in opencaps' words (§3.1; `xlings-interface=2`, `presenter=1`), which a client compares instead of `protocol_version`; every read capability declares the records it emits as `x-records` in its `outputSchema`, and `reads` in the listing (§7); the records `installed_packages` (`list_packages`, which takes `all`), `package_info` (`package_info`), `installed_versions` (`list_installed_versions`), `resolutions` (`why`), `home_config` (`self config`) and `profile_generations` (`profile list`) (feature `capability_records`); `scope_change` after every write of a scope, whose exit code it decides; `scope_envs` (a scope's variables, read, and set or unset for a home SubOS) and `source` (`user` / `package`) on each of `subos_env`'s variables (design 2026-12-11 §5.7) |
-| 1.22 | (next) | added: each operation libxlings offers is a capability with the same record (design 2026-12-18 X9): `adopt_index` (`index_adopted`), `index_mirror` and `set_index_mirror` (`index_mirror`), `index_status` (`index_status`) (features `index_adopt`, `index_mirror`, `index_status`; §7.8) |
+| 1.22 | (next) | added: each operation libxlings offers is a capability with the same record (design 2026-12-18 X9): `adopt_index` (`index_adopted`), `index_mirror` and `set_index_mirror` (`index_mirror`), `index_status` (`index_status`) (features `index_adopt`, `index_mirror`, `index_status`); `collect_store` (`store_collected`), `store_upstreams` and `set_store_upstreams` (`store_upstreams`), `store_duplicates`, `link_to_upstream` (`store_linked`), and `bundle_written` after a download (features `store_collect`, `store_upstreams`, `store_bundle`; §7.8) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -716,6 +716,17 @@ reads ([libxlings](libxlings.md) §3); the two are one function of the core.
 | `index_mirror` | `{}` | `index_mirror` `{"mirror"}` |
 | `set_index_mirror` | `mirror` | `index_mirror` `{"mirror", "changed"}` |
 | `index_status` | `ttl_seconds` (default `index.refresh_ttl`) | `index_status` `{"indexes": [{"name", "dir", "present", "revision"}], "checked_seconds_ago", "fresh"}` |
+| `collect_store` | `dry_run` | `store_collected` `{"dry_run", "removed": [{"name", "version", "path", "bytes"}], "bytes"}` |
+| `store_upstreams` | `{}` | `store_upstreams` `{"upstreams": [{"home", "store", "namespaces"}]}` |
+| `set_store_upstreams` | `upstreams` (each `home`, absolute; `store`; `namespaces`) | `store_upstreams` `{"upstreams", "changed"}` |
+| `store_duplicates` | `{}` | `store_duplicates` `{"duplicates": [{"local", "upstream"}]}` |
+| `link_to_upstream` | `local`, `upstream` | `store_linked` `{"local", "upstream"}` |
+
+`download` (the command, and `libxlings::store::download`) emits `bundle_written`
+`{"dir", "archives", "bytes", "index_snapshots", "failed"}`. `link_to_upstream`
+is refused unless the pair is one `store_duplicates` finds at that moment: the
+same name, version and packaging revision, the local one a directory of this
+home's stores.
 
 `adopt_index` never replaces a copy the home did not place (a git checkout, or a
 directory with neither `.xlings-index-version` nor `.xlings-index-snapshot`): the

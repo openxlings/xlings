@@ -38,6 +38,8 @@ const std::map<std::string, std::string>& read_arguments() {
         {"probe_url", R"({"url":"http://127.0.0.1:9/","socket_timeout_ms":500})"},
         {"index_mirror", R"({})"},
         {"index_status", R"({"ttl_seconds":3600})"},
+        {"store_upstreams", R"({})"},
+        {"store_duplicates", R"({})"},
         {"list_installed_versions", R"({"target":"fixture-tool"})"},
         {"system_status", R"({})"},
         {"list_index_versions", R"({})"},

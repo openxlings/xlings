@@ -13,6 +13,9 @@ export namespace libxlings::install {
 struct Options {
     bool activate{false};       // make an installed version the active one even when another is
     bool reconfigure{false};    // run each package's configuration again, even where it is current
+    // A directory `store::download` wrote: its archives are taken before any other source and its
+    // index snapshots resolve the request, for this call only (feature `store_bundle`). Empty: none.
+    std::filesystem::path bundle;
 };
 
 // One package the install would put in place, dependencies included.

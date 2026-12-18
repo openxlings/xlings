@@ -70,10 +70,10 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
 | `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); Unreleased | the adopter's choice |
+| `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; Unreleased) | `collect`, `set_upstreams`, `link_to_upstream`, `download` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; Unreleased) | the hook's |
 
-Not in `api_level` 1 and reserved by name: `store` (collection, bundles, de-duplication),
-`environment` (variables, runtime information, shims), project scopes, and the creation of an
+Not in `api_level` 1 and reserved by name: `environment` (variables, runtime information, shims), project scopes, and the creation of an
 environment. They are not offered by a lesser form; an operation is
 added when its plan/apply shape is designed.
 
@@ -171,6 +171,10 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   local index, a git checkout, a directory without the marker of a fetch or a snapshot): the answer
   says it was kept and why. `index::set_mirror` writes the home's configuration; the value in force
   is the one a declaration above it (the home's `xlings.toml`, a project) sets, if any.
+- `store::collect` removes what `xlings self clean` removes and refuses as a whole when ownership or
+  an environment's state cannot be read. `store::link_to_upstream` acts only on a pair
+  `store::duplicates` finds at that moment. A bundle given to `install::Options::bundle` serves that
+  call only: the process's archive directories and indexes are its own again after it.
 - `network::endpoints` reads configuration only; `network::probe` makes one small request and
   reports an unreachable URL as its answer, not as a problem.
 - Each of these operations is the machine interface's capability of the same name with the same

@@ -27,6 +27,7 @@ src/capabilities.cpp xlings.core.xim.index_state
 src/capabilities.cpp xlings.core.xim.indexfetch
 src/capabilities.cpp xlings.core.xim.network
 src/capabilities.cpp xlings.core.xim.repo
+src/capabilities.cpp xlings.core.xim.store_ops
 src/capabilities.cpp xlings.core.xself
 src/capabilities.cpp xlings.core.xvm.commands
 src/capabilities.cpp xlings.core.xvm.inspect

@@ -19,6 +19,7 @@ import xlings.core.xim.downloader;
 import xlings.core.xim.archives;
 import xlings.core.xim.repo;
 import xlings.core.xim.commands;
+import nlohmann.json;
 
 namespace xlings::xim {
 
@@ -346,6 +347,9 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
     }
     lock.release();
     const auto written = archived.size();
+    stream.emit(DataEvent{"bundle_written", nlohmann::json{
+        {"dir", to.string()}, {"archives", written}, {"bytes", bytes},
+        {"index_snapshots", withIndex ? snapshots : 0}, {"failed", failed}}.dump()});
     log::println("{} archive{} ({:.1f} MB) for {}{} in {}", written, written == 1 ? "" : "s",
                  static_cast<double>(bytes) / (1024.0 * 1024.0), host,
                  withIndex ? std::format(" and {} index snapshot{}", snapshots, snapshots == 1 ? "" : "s") : "",
@@ -389,6 +393,23 @@ std::expected<std::size_t, std::string> use_bundle(const fs::path& dirArg) {
     Config::use_index_snapshots(std::move(repos));
     log::debug("--from {}: {} index snapshot(s) resolve this install", dir.string(), count);
     return count;
+}
+
+std::expected<int, std::string> with_bundle(const fs::path& dir, const std::function<int()>& body) {
+    const bool snapshotsBefore = Config::index_snapshots_in_use();
+    auto used = use_bundle(dir);
+    const auto undo = [&] {
+        std::error_code ec;
+        archives::drop_directory(fs::absolute(dir, ec).lexically_normal());
+        if (!snapshotsBefore && Config::index_snapshots_in_use()) Config::stop_index_snapshots();
+    };
+    if (!used) {
+        undo();
+        return std::unexpected(used.error());
+    }
+    const int rc = body();
+    undo();
+    return rc;
 }
 
 }  // namespace xlings::xim

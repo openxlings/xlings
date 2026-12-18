@@ -109,6 +109,33 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The store group (libxlings::store; xlings.core.xim.store_ops).
+class CollectStore : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class StoreUpstreams : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class SetStoreUpstreams : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class StoreDuplicates : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class LinkToUpstream : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class ListVersions : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

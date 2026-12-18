@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -20,6 +20,7 @@ The explanation of the interface, its rules and its errors is [libxlings](../spe
 | `libxlings.package` | What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`. |
 | `libxlings.remove` | Taking packages out of a scope. |
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
+| `libxlings.store` | The home's store as a whole: collecting what nothing holds, the upstream homes it borrows payloads from and the copies it holds of theirs, and a directory that carries what an install needs to a machine without a network. |
 | `libxlings.versions` | The versions of one program installed in a scope, and which of them serves. |
 | `libxlings.worker` | The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). |
 | `libxlings` | the whole surface: re-exports every module above |
@@ -31,7 +32,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 19> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 22> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -149,6 +150,7 @@ Putting packages into a scope: what an install would do, and doing it. The plan 
 | `install::Options` | struct | `struct Options` | What an install may be asked beyond the packages. |
 | `install::Options::activate` | member | `bool activate{false}` | make an installed version the active one even when another is |
 | `install::Options::reconfigure` | member | `bool reconfigure{false}` | run each package's configuration again, even where it is current |
+| `install::Options::bundle` | member | `std::filesystem::path bundle` | A directory `store::download` wrote: its archives are taken before any other source and its index snapshots resolve the request, for this call only (feature `store_bundle`). |
 | `install::Step` | struct | `struct Step` | One package the install would put in place, dependencies included. |
 | `install::Step::package` | member | `PackageRef package` | namespace, name and version, all stated |
 | `install::Step::note` | member | `std::string note` | why it is done again, when it is ("reinstall: recipe revision 1, installed revision 0"); else empty |
@@ -281,6 +283,40 @@ What a package reference means on this machine, without installing anything: whi
 | `resolve::Payload::usable` | member | `bool usable{false}` | an installed revision at or above the recipe's floor: enough to use it |
 | `resolve::Payload::current` | member | `bool current{false}` | the installed revision is the recipe's: no reinstall is due |
 | `resolve::payloads` | function | `[[nodiscard]] Result<std::vector<Payload>> payloads(const Scope& scope, std::span<const PackageRef> packages, const Call& call = {})` | One answer per reference, in the order given. |
+
+## `libxlings.store`
+
+The home's store as a whole: collecting what nothing holds, the upstream homes it borrows payloads from and the copies it holds of theirs, and a directory that carries what an install needs to a machine without a network. A payload's own place is libxlings.layout's.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `store::Collected` | struct | `struct Collected` | One payload a collection removed, or would remove. |
+| `store::Collected::name` | member | `std::string name` | the store directory's name (`xim-x-gcc`) |
+| `store::Collected::version` | member | `std::string version` |  |
+| `store::Collected::path` | member | `std::filesystem::path path` |  |
+| `store::Collected::bytes` | member | `std::uintmax_t bytes{}` |  |
+| `store::Collection` | struct | `struct Collection` |  |
+| `store::Collection::dry_run` | member | `bool dry_run{false}` |  |
+| `store::Collection::removed` | member | `std::vector<Collected> removed` |  |
+| `store::Collection::bytes` | member | `std::uintmax_t bytes{}` |  |
+| `store::collect` | function | `[[nodiscard]] Result<Collection> collect(const Scope& scope, bool dry_run = false, const Call& call = {})` | Removes the payloads of the home's own store that no environment, no project and no root holds, as `xlings self clean` does; `dry_run` removes nothing and returns what would go (the plan). |
+| `store::Upstream` | struct | `struct Upstream` | A home this one borrows payloads from: its store is read after this home's own. |
+| `store::Upstream::home` | member | `std::filesystem::path home` |  |
+| `store::Upstream::store` | member | `std::filesystem::path store` | empty: <home>/data/xpkgs |
+| `store::Upstream::namespaces` | member | `std::vector<std::string> namespaces` | empty: every namespace |
+| `store::upstreams` | function | `[[nodiscard]] Result<std::vector<Upstream>> upstreams(const Scope& scope, const Call& call = {})` | The home's upstreams, as its configuration states them. |
+| `store::set_upstreams` | function | `[[nodiscard]] Result<bool> set_upstreams(const Scope& scope, std::span<const Upstream> upstreams, const Call& call = {})` | Replaces the home's upstreams (an empty list: none); returns whether the configuration changed. |
+| `store::Duplicate` | struct | `struct Duplicate` | A payload this home holds that an upstream holds too: the same name, version and packaging revision. |
+| `store::Duplicate::local` | member | `std::filesystem::path local` |  |
+| `store::Duplicate::upstream` | member | `std::filesystem::path upstream` |  |
+| `store::duplicates` | function | `[[nodiscard]] Result<std::vector<Duplicate>> duplicates(const Scope& scope, const Call& call = {})` | The home's copies of what its upstreams hold, the first upstream that has each. |
+| `store::link_to_upstream` | function | `[[nodiscard]] Result<void> link_to_upstream(const Scope& scope, const Duplicate& duplicate, const Call& call = {})` | Puts a link to the upstream's payload in the place of the copy, in one step, and removes the copy. |
+| `store::Bundle` | struct | `struct Bundle` | What a bundle holds after `download`. |
+| `store::Bundle::dir` | member | `std::filesystem::path dir` |  |
+| `store::Bundle::archives` | member | `std::size_t archives{}` |  |
+| `store::Bundle::bytes` | member | `std::uintmax_t bytes{}` |  |
+| `store::Bundle::index_snapshots` | member | `std::size_t index_snapshots{}` |  |
+| `store::download` | function | `[[nodiscard]] Result<Bundle> download(const Scope& scope, std::span<const PackageRef> packages, const std::filesystem::path& dir, const Call& call = {})` | Writes into `dir` every archive the packages' closures download on this machine, named by content, the snapshots of the indexes that resolved them and the bundle's manifest, as `xlings download --with-index` does. |
 
 ## `libxlings.versions`
 

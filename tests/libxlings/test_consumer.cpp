@@ -71,6 +71,9 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("install_plan"));
     static_assert(libxlings::has_feature("network_trust"));
     static_assert(libxlings::has_feature("network_check"));
+    static_assert(libxlings::has_feature("store_collect"));
+    static_assert(libxlings::has_feature("store_upstreams"));
+    static_assert(libxlings::has_feature("store_bundle"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -316,6 +319,47 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(fatal(static_cast<bool>(listed)));
     expect(!listed->packages.empty());
 
+    // The store group: an upstream home holds the same payload (same name, version and revision), so
+    // this home's copy is a duplicate; linking puts the upstream's in its place. A collection's dry
+    // run is its plan; the store then holds nothing that nothing holds.
+    {
+        auto upstream = tk::Home::isolated("libxlings-upstream");
+        const auto local_copy = libxlings::layout::payload_dir(home->layout().store, first);
+        const auto upstream_copy = libxlings::layout::payload_dir(upstream.dir() / "data" / "xpkgs", first);
+        fs::create_directories(upstream_copy.parent_path());
+        fs::copy(local_copy, upstream_copy, fs::copy_options::recursive);
+        auto none_yet = libxlings::store::upstreams(*scope, call);
+        expect(fatal(static_cast<bool>(none_yet))) << (none_yet ? "" : none_yet.error().summary);
+        expect(none_yet->empty());
+        const std::vector<libxlings::store::Upstream> ups{{.home = upstream.dir()}};
+        auto set = libxlings::store::set_upstreams(*scope, ups, call);
+        expect(fatal(static_cast<bool>(set))) << (set ? "" : set.error().summary);
+        expect(eq(*set, true));
+        expect(eq(libxlings::store::upstreams(*scope, call)->size(), std::size_t{1}));
+        auto dups = libxlings::store::duplicates(*scope, call);
+        expect(fatal(static_cast<bool>(dups))) << (dups ? "" : dups.error().summary);
+        expect(fatal(eq(dups->size(), std::size_t{1})));
+        expect(eq(dups->front().local.generic_string(), local_copy.generic_string()));
+        const libxlings::store::Duplicate stranger{.local = local_copy, .upstream = upstream.dir() / "elsewhere"};
+        auto refused = libxlings::store::link_to_upstream(*scope, stranger, call);
+        expect(fatal(!static_cast<bool>(refused)));
+        expect(eq(refused.error().code, std::string("libxlings.invalid_input")));
+        auto linked = libxlings::store::link_to_upstream(*scope, dups->front(), call);
+        expect(fatal(static_cast<bool>(linked))) << (linked ? "" : linked.error().summary);
+        expect(static_cast<bool>(fs::is_symlink(local_copy)));
+        expect(libxlings::store::duplicates(*scope, call)->empty()) << "a link is no copy";
+        auto cleared = libxlings::store::set_upstreams(*scope, {}, call);
+        expect(fatal(static_cast<bool>(cleared)));
+        expect(eq(*cleared, true));
+        // The link goes; the version is installed again from the index for the rest of the flow.
+        fs::remove(local_copy);
+        fs::copy(upstream_copy, local_copy, fs::copy_options::recursive);
+        auto planned = libxlings::store::collect(*scope, /*dry_run=*/true, call);
+        expect(fatal(static_cast<bool>(planned))) << (planned ? "" : planned.error().summary);
+        expect(eq(planned->dry_run, true));
+        expect(planned->removed.empty()) << "both versions are held by the environment";
+    }
+
     // Callers on several threads: operations are one at a time, each caller gets its own answer.
     {
         std::atomic<int> answered{0};
@@ -348,6 +392,9 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto empty = libxlings::installed::list(*scope, "demo", call);
     expect(fatal(static_cast<bool>(empty)));
     expect(empty->packages.empty());
+    auto collected = libxlings::store::collect(*scope, /*dry_run=*/false, call);
+    expect(fatal(static_cast<bool>(collected))) << (collected ? "" : collected.error().summary);
+    expect(eq(collected->dry_run, false));
 
     // A refusal is a problem with a code, not an exit.
     auto none = libxlings::install::plan(*scope, std::span<const libxlings::PackageRef>{}, {}, call);

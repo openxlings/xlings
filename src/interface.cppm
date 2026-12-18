@@ -75,7 +75,9 @@ namespace xlings::interface {
 // builds a private domain there (feature `domain_check`, J47).
 // 1.22 (additive; design 2026-12-18 X4, X9): each operation libxlings offers is a capability with
 // the same record -- `adopt_index`, `index_mirror`, `set_index_mirror`, `index_status` (features
-// `index_adopt`, `index_mirror`, `index_status`).
+// `index_adopt`, `index_mirror`, `index_status`); `collect_store`, `store_upstreams`,
+// `set_store_upstreams`, `store_duplicates`, `link_to_upstream`, and `bundle_written` after a
+// download (features `store_collect`, `store_upstreams`, `store_bundle`).
 export constexpr const char* kProtocolVersion = "1.22";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings

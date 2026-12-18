@@ -15,6 +15,7 @@ import xlings.core.xim.repo;
 import xlings.core.xim.indexfetch;
 import xlings.core.xim.network;
 import xlings.core.xim.index_state;
+import xlings.core.xim.store_ops;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.inspect;
 import xlings.core.profile;
@@ -56,6 +57,11 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<IndexMirror>());
     reg.register_capability(std::make_unique<SetIndexMirror>());
     reg.register_capability(std::make_unique<IndexStatus>());
+    reg.register_capability(std::make_unique<CollectStore>());
+    reg.register_capability(std::make_unique<StoreUpstreams>());
+    reg.register_capability(std::make_unique<SetStoreUpstreams>());
+    reg.register_capability(std::make_unique<StoreDuplicates>());
+    reg.register_capability(std::make_unique<LinkToUpstream>());
     reg.register_capability(std::make_unique<UseVersion>());
     reg.register_capability(std::make_unique<ScopeRestore>());
     reg.register_capability(std::make_unique<SystemStatus>());
@@ -430,6 +436,68 @@ auto IndexStatus::execute(Params params, EventStream& stream) -> Result {
         ttl = args["ttl_seconds"].get<std::int64_t>();
     }
     return exit_result(xim::index_state::cmd_status(std::chrono::seconds(ttl), stream));
+}
+
+auto CollectStore::spec() const -> CapabilitySpec {
+    return {.name = "collect_store",
+            .description = "Remove the payloads of the home's own store that nothing holds, as `xlings self clean`; dry_run lists them",
+            .inputSchema = R"JSON({"type":"object","properties":{"dry_run":{"type":"boolean"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"store_collected"}};
+}
+
+auto CollectStore::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    const bool dryRun = args.is_object() && args.value("dry_run", false);
+    return exit_result(xim::store_ops::cmd_collect(dryRun, stream));
+}
+
+auto StoreUpstreams::spec() const -> CapabilitySpec {
+    return {.name = "store_upstreams", .description = "The homes this home borrows payloads from",
+            .inputSchema = R"({"type":"object","properties":{}})",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"store_upstreams"}};
+}
+
+auto StoreUpstreams::execute(Params, EventStream& stream) -> Result {
+    return exit_result(xim::store_ops::cmd_upstreams(stream));
+}
+
+auto SetStoreUpstreams::spec() const -> CapabilitySpec {
+    return {.name = "set_store_upstreams", .description = "Replace the homes this home borrows payloads from",
+            .inputSchema = R"JSON({"type":"object","properties":{"upstreams":{"type":"array","items":{"type":"object","properties":{"home":{"type":"string"},"store":{"type":"string"},"namespaces":{"type":"array","items":{"type":"string"}}},"required":["home"]}}},"required":["upstreams"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"store_upstreams"}};
+}
+
+auto SetStoreUpstreams::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("upstreams") || !args["upstreams"].is_array()) return exit_result(2);
+    const auto list = parse_upstreams_json(args);
+    return exit_result(xim::store_ops::cmd_set_upstreams(list, stream));
+}
+
+auto StoreDuplicates::spec() const -> CapabilitySpec {
+    return {.name = "store_duplicates", .description = "The payloads this home holds that an upstream holds too",
+            .inputSchema = R"({"type":"object","properties":{}})",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"store_duplicates"}};
+}
+
+auto StoreDuplicates::execute(Params, EventStream& stream) -> Result {
+    return exit_result(xim::store_ops::cmd_duplicates(stream));
+}
+
+auto LinkToUpstream::spec() const -> CapabilitySpec {
+    return {.name = "link_to_upstream",
+            .description = "Put a link to the upstream's payload in the place of this home's copy, and remove the copy",
+            .inputSchema = R"JSON({"type":"object","properties":{"local":{"type":"string"},"upstream":{"type":"string"}},"required":["local","upstream"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"store_linked"}};
+}
+
+auto LinkToUpstream::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("local") || !args["local"].is_string() || !args.contains("upstream")
+        || !args["upstream"].is_string())
+        return exit_result(2);
+    return exit_result(xim::store_ops::cmd_link_to_upstream(args["local"].get<std::string>(),
+                                                            args["upstream"].get<std::string>(), stream));
 }
 
 auto ListVersions::spec() const -> CapabilitySpec {

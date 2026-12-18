@@ -8,6 +8,7 @@ import xlings.libapi;
 import xlings.libapi.records;
 import xlings.runtime;
 import xlings.core.xim.commands;
+import xlings.core.xim.bundle;
 
 namespace libxlings::install {
 
@@ -19,6 +20,16 @@ std::vector<std::string> texts_(std::span<const PackageRef> packages) {
     return out;
 }
 
+// `body` with the bundle the options give, if any; a bundle that cannot be used is the error.
+int with_bundle_(xlings::EventStream& s, const std::filesystem::path& bundle, const std::function<int()>& body) {
+    if (bundle.empty()) return body();
+    auto rc = xlings::xim::with_bundle(bundle, body);
+    if (rc) return *rc;
+    s.emit(xlings::ErrorEvent{.code = xlings::ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                              .hint = "a directory written by libxlings::store::download"});
+    return 2;
+}
+
 }  // namespace
 
 Result<Plan> plan(const Scope& scope, std::span<const PackageRef> packages, const Options& options, const Call& call) {
@@ -27,8 +38,10 @@ Result<Plan> plan(const Scope& scope, std::span<const PackageRef> packages, cons
         return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", "nothing was asked to install"));
     const auto targets = texts_(packages);
     auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
-        return xlings::xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, s, /*forceGlobal=*/false, call.cancel,
-                                        /*dryRun=*/true, options.activate, nullptr, options.reconfigure);
+        return with_bundle_(s, options.bundle, [&] {
+            return xlings::xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, s, /*forceGlobal=*/false, call.cancel,
+                                            /*dryRun=*/true, options.activate, nullptr, options.reconfigure);
+        });
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "planning the install"));
 
@@ -45,8 +58,10 @@ Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call) {
         return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", "the plan asks for nothing"));
     const auto targets = texts_(plan.requested);
     auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
-        return xlings::xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, s, /*forceGlobal=*/false, call.cancel,
-                                        /*dryRun=*/false, plan.options.activate, nullptr, plan.options.reconfigure);
+        return with_bundle_(s, plan.options.bundle, [&] {
+            return xlings::xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, s, /*forceGlobal=*/false, call.cancel,
+                                            /*dryRun=*/false, plan.options.activate, nullptr, plan.options.reconfigure);
+        });
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the install"));
     return xlings::libapi::records::change(out);

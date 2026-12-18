@@ -1377,6 +1377,13 @@ void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     self.ensure_index_config_();
 }
 
+void Config::stop_index_snapshots() {
+    auto& self = instance_();
+    self.indexSnapshots_.reset();
+    self.indexConfigLoaded_ = false;
+    self.ensure_index_config_();
+}
+
 [[nodiscard]] bool Config::index_snapshots_in_use() {
     return instance_().indexSnapshots_.has_value();
 }

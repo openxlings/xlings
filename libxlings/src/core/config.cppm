@@ -812,6 +812,8 @@ public:
     // read, and nothing is fetched: the resolution is the bundle's, whatever
     // the home holds. Survives reload_state().
     static void use_index_snapshots(std::vector<IndexRepo> snapshots);
+    // The configured indexes again, after a library call that resolved from a bundle's snapshots.
+    static void stop_index_snapshots();
     [[nodiscard]] static bool index_snapshots_in_use();
 
     [[nodiscard]] static std::filesystem::path resolve_repo_source(const IndexRepo& repo,

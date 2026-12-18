@@ -159,7 +159,8 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "package_versions", "domain_check", "store_roots",
                                                    "step_outcomes", "hook_notices", "update_available",
                                                    "machine_rule", "diagnostics", "capability_records", "scope_restore", "index_synced",
-                                                   "index_adopt", "index_mirror", "index_status"}}}).dump()
+                                                   "index_adopt", "index_mirror", "index_status",
+                                                   "store_collect", "store_upstreams", "store_bundle"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }
