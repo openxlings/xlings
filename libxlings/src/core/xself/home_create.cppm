@@ -76,15 +76,27 @@ std::expected<bool, std::string> seed_home_config(const std::filesystem::path& h
             changed = true;
         }
         // The default index's URL is also the one its name declares (`xim.index-repo`): an index
-        // stated under that name is the default the home reads, not a second copy of it.
-        for (const auto& seed : indexes)
-            if (seed.name == Config::DEFAULT_INDEX_REPO_NAME) {
-                if (!j.contains("xim") || !j["xim"].is_object()) j["xim"] = nlohmann::json::object();
-                if (j["xim"].value("index-repo", std::string{}) != seed.url) {
-                    j["xim"]["index-repo"] = seed.url;
+        // stated under that name is the default the home reads, not a second copy of it. A URL a
+        // statement wrote is marked so; a later statement without the default index takes it back,
+        // and the home reads its default again. A URL a person or the installer wrote is never
+        // touched.
+        if (!rows.empty()) {
+            const auto stated = std::ranges::find(indexes, std::string_view(Config::DEFAULT_INDEX_REPO_NAME), &IndexSeed::name);
+            if (!j.contains("xim") || !j["xim"].is_object()) j["xim"] = nlohmann::json::object();
+            auto& xim = j["xim"];
+            if (stated != indexes.end()) {
+                if (xim.value("index-repo", std::string{}) != stated->url || !xim.value("index-repo-stated", false)) {
+                    xim["index-repo"] = stated->url;
+                    xim["index-repo-stated"] = true;
                     changed = true;
                 }
+            } else if (xim.value("index-repo-stated", false)) {
+                xim.erase("index-repo");
+                xim.erase("index-repo-stated");
+                changed = true;
             }
+            if (xim.empty()) j.erase("xim");
+        }
         if (!mirrorValue.empty() && j.value("mirror", std::string{}) != mirrorValue) {
             j["mirror"] = mirrorValue;
             changed = true;

@@ -52,4 +52,14 @@ UTest LibxlingsHome__AHomeIsMadeWithItsIndexesAndBroughtForward{"LibxlingsHome.A
     expect(fatal(static_cast<bool>(again))) << (again ? "" : again.error().summary);
     expect(static_cast<bool>(fs::exists(root / "data" / "kept-by-the-home")));
     expect(eq(*libxlings::index::mirror(*scope), std::string("CN"))) << "a mirror not given is not changed";
+
+    // The default index stated is the URL its name declares; stated again without it, the URL the
+    // statement wrote is taken back and the home reads its default again.
+    expect(tk::read_file(root / ".xlings.json").find("\"index-repo-stated\"") != std::string::npos);
+    const std::vector<libxlings::IndexSource> without{{.name = "fixture", .url = index.generic_string(), .source = "git"}};
+    auto third = libxlings::Home::create(root, {.indexes = without});
+    expect(fatal(static_cast<bool>(third))) << (third ? "" : third.error().summary);
+    const auto config = tk::read_file(root / ".xlings.json");
+    expect(config.find(primary.generic_string()) == std::string::npos) << config;
+    expect(config.find("\"index-repo-stated\"") == std::string::npos) << config;
 }};
