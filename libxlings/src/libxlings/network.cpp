@@ -36,7 +36,8 @@ Result<Probe> probe(const Scope& scope, std::string_view url, std::chrono::milli
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string target(url);
     const auto timeout = static_cast<int>(socket_timeout.count());
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    // A probe reads nothing of the home: probes run together, as a check of several endpoints asks.
+    auto out = xlings::libapi::run_apart(call.observer, [&](xlings::EventStream& s) {
         return xlings::xim::network::cmd_probe(target, timeout, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the probe"));

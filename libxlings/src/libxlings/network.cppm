@@ -32,7 +32,8 @@ struct Probe {
 
 // One small GET of `url` through the download transport, each socket wait bounded by
 // `socket_timeout` (1 ms to 3 s; outside is `libxlings.invalid_input`). An unreachable URL is a
-// probe that says so, not a problem. Feature `network_check`.
+// probe that says so, not a problem. It reads nothing of the home and runs beside any other call,
+// so a check of several endpoints probes them together. Feature `network_check`.
 [[nodiscard]] Result<Probe> probe(const Scope& scope, std::string_view url,
                                   std::chrono::milliseconds socket_timeout = std::chrono::seconds(2),
                                   const Call& call = {});

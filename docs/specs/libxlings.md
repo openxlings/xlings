@@ -197,7 +197,9 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   `store::duplicates` finds at that moment. A bundle given to `install::Options::bundle` serves that
   call only: the process's archive directories and indexes are its own again after it.
 - `network::endpoints` reads configuration only; `network::probe` makes one small request and
-  reports an unreachable URL as its answer, not as a problem.
+  reports an unreachable URL as its answer, not as a problem. A probe reads nothing of the home, so
+  probes run together, beside each other and beside another operation; every other operation of a
+  process runs one at a time.
 - Each of these operations is the machine interface's capability of the same name with the same
   record ([interface-ndjson-v1](interface-ndjson-v1.md) §7.8).
 

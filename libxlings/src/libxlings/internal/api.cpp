@@ -122,6 +122,28 @@ Outcome run_(std::optional<std::string_view> environment, const std::function<vo
 }
 }  // namespace
 
+Outcome run_apart(const std::function<void(const Event&)>& observer, const Body& body) {
+    Outcome out;
+    std::mutex heard;
+    EventStream stream;
+    stream.set_structured(true);
+    stream.set_interactive(false);
+    stream.set_can_confirm(false);
+    stream.on_event([&](const Event& event) {
+        std::lock_guard lock(heard);
+        if (const auto* data = std::get_if<DataEvent>(&event)) out.data.push_back(*data);
+        else if (const auto* error = std::get_if<ErrorEvent>(&event)) out.error = *error;
+        if (observer) observer(event);
+    });
+    try {
+        out.exit = body(stream);
+    } catch (const std::exception& e) {
+        out.exit = 1;
+        out.error = ErrorEvent{.code = ErrorCode::Internal, .message = e.what()};
+    }
+    return out;
+}
+
 Outcome run(const libxlings::Scope& scope, const std::function<void(const Event&)>& observer, const Body& body) {
     if (scope.project.empty()) return run_(scope.environment, observer, body);
     return run_(std::nullopt, observer, [&](EventStream& s) {

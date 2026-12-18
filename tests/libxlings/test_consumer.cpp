@@ -255,6 +255,17 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto bounds = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(0), call);
     expect(fatal(!static_cast<bool>(bounds)));
     expect(eq(bounds.error().code, std::string("libxlings.invalid_input")));
+    // A probe reads nothing of the home and runs beside another operation: one asked while a call's
+    // observer is being told of its record ends, and so does the call.
+    bool probedInside = false;
+    libxlings::Call nested{.observer = [&](const libxlings::Event&) {
+        if (probedInside) return;
+        probedInside = true;
+        auto inner = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(200));
+        expect(static_cast<bool>(inner)) << (inner ? "" : inner.error().summary);
+    }};
+    expect(static_cast<bool>(libxlings::index::status(*scope, std::chrono::hours(1), nested)));
+    expect(probedInside);
 
     // The configured indexes as a list, edited: an index added is listed, removed is gone, and one
     // the home does not have is not found. The home's binding state reads.

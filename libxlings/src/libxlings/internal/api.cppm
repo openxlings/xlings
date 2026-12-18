@@ -38,6 +38,11 @@ Outcome run(std::string_view environment, const std::function<void(const Event&)
 // the call (Config::use_project), and the working directory's again after it.
 Outcome run(const libxlings::Scope& scope, const std::function<void(const Event&)>& observer, const Body& body);
 
+// An operation that reads nothing of the home and writes no line (a network probe): run at once,
+// beside any other, its events to `observer`. Several run together where `run` would take them one
+// after another.
+Outcome run_apart(const std::function<void(const Event&)>& observer, const Body& body);
+
 // A problem built by the library itself: a stable code, one line, what to run next.
 luban::diag::Diagnostic make_problem(std::string code, std::string summary,
                                      std::vector<luban::diag::Action> actions = {},
