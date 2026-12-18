@@ -2,7 +2,7 @@
 # Deployment S as Arch Linux ships it (design part 2 §5): config/aur/PKGBUILD
 # built from the binary under test, installed with pacman, used by two users.
 #
-#   1. the package holds /usr/bin/xlings and nothing else;
+#   1. the package holds /usr/bin/xlings and the image it loads, nothing else;
 #   2. each user's first install links their home's entry to it, and what
 #      they install runs;
 #   3. self update names pacman instead of replacing the binary;
@@ -12,7 +12,7 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-TARBALL="$(realpath "${1:?usage: aur_package_test.sh <release tarball>}")"
+TARBALL="$(realpath "${1:?usage: aur_package_test.sh <release bundle>}")"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 log() { echo "[aur] $*"; }
 [[ -f /etc/arch-release ]] || fail "not Arch Linux"
@@ -21,19 +21,19 @@ pacman -Sy --noconfirm --needed base-devel >/dev/null  # host-dep-ok: the AUR pa
 for u in builder alice bob; do id "$u" >/dev/null 2>&1 || useradd -m "$u"; done
 
 # `head` closes the pipe early; tar's SIGPIPE is not a failure of this test.
-ver="$( (tar tzf "$TARBALL" || true) | head -1 | sed -E 's|^xlings-(.*)-linux-x86_64/?$|\1|')"
+ver="$( (tar tzf "$TARBALL" || true) | head -1 | sed -E 's|^xlings-([^/]*)-openkal-bundle/?.*$|\1|')"
 work="$(mktemp -d)"
 cp config/aur/PKGBUILD "$work/"
 sed -i "s/^pkgver=.*/pkgver=$ver/" "$work/PKGBUILD"
-cp "$TARBALL" "$work/xlings-$ver-linux-x86_64.tar.gz"
+cp "$TARBALL" "$work/xlings-$ver-openkal-bundle.tar.gz"
 chown -R builder "$work"
 log "makepkg $ver"
-su builder -c "cd '$work' && XLINGS_LOCAL_TARBALL=xlings-$ver-linux-x86_64.tar.gz makepkg --noconfirm" >/dev/null
+su builder -c "cd '$work' && XLINGS_LOCAL_TARBALL=xlings-$ver-openkal-bundle.tar.gz makepkg --noconfirm" >/dev/null
 pacman -U --noconfirm "$work"/xlings-"$ver"-*.pkg.tar.zst >/dev/null  # host-dep-ok: the AUR package is the subject
 
-log "1. the package holds the binary and nothing else"
-files="$(pacman -Qlq xlings | grep -v '/$')"
-[[ "$files" == "/usr/bin/xlings" ]] || fail "unexpected files: $files"
+log "1. the package holds the entry and its image, nothing else"
+files="$(pacman -Qlq xlings | grep -v '/$' | sort | tr '\n' ' ')"
+[[ "$files" == "/usr/bin/xlings /usr/lib/xlings/x86_64/xlings.oke " ]] || fail "unexpected files: $files"
 [[ "$(stat -c %U /usr/bin/xlings)" == root ]] || fail "/usr/bin/xlings is not root's"
 
 for u in alice bob; do

@@ -2,9 +2,9 @@
 # The raw ok package loaded by this release's entry on each system (design 2026-12-16 V78,
 # OKB-RAW): the `.okb` holds both architectures' images and okb.json, this release's xlings-door
 # loads it with --argv0=xlings, answers --version, and a home made by the bundle passes
-# self doctor with the raw image.
+# self doctor with the raw image; a copied door runs its release; a hook's process layer works.
 #
-#   okb-smoke.sh <xlings-<ver>.okb> <its .sha256> <xlings-<ver>-bundle.tar.gz>
+#   okb-smoke.sh <xlings-<ver>.okb> <its .sha256> <xlings-<ver>-openkal-bundle.tar.gz>
 set -euo pipefail
 
 fail() { echo "candidate-okb: $*" >&2; exit 1; }
@@ -75,8 +75,9 @@ PY
 [[ -f "$door" ]] || fail "could not extract the host door $door_member from the .okb"
 chmod +x "$door" 2>/dev/null || true
 
-home="$work/home"
 fakehome="$work/fakehome"
+# The default home of the process ($HOME/.xlings), as an installed user's is.
+home="$fakehome/.xlings"
 entry_name=xlings; [[ "$os" == windows ]] && entry_name=xlings.exe
 bundle_entry="$bundle_root/bin/$entry_name"
 [[ -f "$bundle_entry" ]] || fail "the bundle has no bin/$entry_name"
@@ -100,4 +101,62 @@ echo "$version"
 grep -q '^xlings ' <<<"$version" || fail "the raw .okb answered --version with: $version"
 "${clean_env[@]}" "$door" --argv0=xlings -- "$okb" self doctor \
   || fail "self doctor with the raw .okb reports a defect in the home"
+
+# A door copied out of its home into a tool's private one (mcpp copies the xlings on PATH into its
+# registry, `<registry>/bin/xlings`, and runs `self init` there): it runs the image of its own
+# release from the default home's store (design 2026-12-18 D177). xlings 2026.12.17.1 exited 127.
+registry="$work/registry"
+mkdir -p "$registry/bin"
+cp "$home/bin/$entry_name" "$registry/bin/$entry_name"
+copied_env=("${clean_env[@]}")
+copied_env[${#copied_env[@]}-1]="XLINGS_HOME=$registry"
+version=$("${copied_env[@]}" "$registry/bin/$entry_name" --version 2>&1) \
+  || fail "a door copied out of its home could not run its release: $version"
+grep -q '^xlings ' <<<"$version" || fail "a copied door answered --version with: $version"
+"${copied_env[@]}" XLINGS_NON_INTERACTIVE=1 NO_COLOR=1 "$registry/bin/$entry_name" self init >/dev/null \
+  || fail "self init in a copied door's home failed"
+
+# A hook's process layer in the image of each system (design 2026-12-18 D178, xlings#775): the
+# fixture recipe lists a directory through io.popen as xim:llvm's recipe lists its bin/, and runs
+# commands through os.iorun and os.execute. An image on Windows has no /bin/sh, and 2026.12.17.1's
+# io.popen answered nil there: the install failed. A home of its own, a local index, no network.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+hook_home="$work/hook-home"
+hook_idx="$work/hook-index"
+mkdir -p "$hook_home/bin" "$hook_home/data/xim-index-repos" "$hook_idx/pkgs/h"
+printf 'xim_indexrepos = {}\n' > "$hook_idx/xim-indexrepos.lua"
+printf '{}\n' > "$hook_home/data/xim-index-repos/xim-indexrepos.json"
+cp "$root/tests/e2e/fixtures/hook_process/hookpopen.lua" "$hook_idx/pkgs/h/hookpopen.lua"
+cp "$home/bin/$entry_name" "$hook_home/bin/$entry_name"
+hook_home_env="$hook_home"
+hook_idx_env="$hook_idx"
+if [[ "$os" == windows ]] && command -v cygpath >/dev/null 2>&1; then
+  hook_home_env=$(cygpath -w "$hook_home")
+  hook_idx_env=$(cygpath -m "$hook_idx")
+fi
+"$py" - "$hook_home/.xlings.json" "$hook_idx_env" <<'PY'
+import json, sys
+json.dump({
+    "activeSubos": "default",
+    "subos": {"default": {"dir": ""}},
+    "mirror": "GLOBAL",
+    "updateNotice": False,
+    "index_repos": [{"name": "xim", "url": sys.argv[2]}],
+}, open(sys.argv[1], "w"))
+PY
+hook_env=("${clean_env[@]}")
+hook_env[${#hook_env[@]}-1]="XLINGS_HOME=$hook_home_env"
+run_hook() {
+  "${hook_env[@]}" XLINGS_NON_INTERACTIVE=1 NO_COLOR=1 "$hook_home/bin/$entry_name" "$@"
+}
+run_hook update >"$work/hook-update.log" 2>&1 \
+  || { cat "$work/hook-update.log" >&2; fail "the image could not read the local index"; }
+run_hook install xim:hookpopen@1.0.0 -y >"$work/hook-install.log" 2>&1 \
+  || { cat "$work/hook-install.log" >&2; fail "a hook's io.popen, os.iorun or os.execute failed in the image"; }
+layers="$hook_home/data/xpkgs/xim-x-hookpopen/1.0.0/layers.txt"
+[[ -f "$layers" ]] || { cat "$work/hook-install.log" >&2; fail "the hook recorded nothing"; }
+grep -q '^popen=alpha,beta' "$layers" || fail "io.popen listed: $(cat "$layers")"
+grep -q '^iorun=iorun-ok' "$layers" || fail "os.iorun answered: $(cat "$layers")"
+grep -q '^execute=true' "$layers" || fail "os.execute answered: $(cat "$layers")"
+
 echo "candidate-okb: ok ($(basename "$okb"))"

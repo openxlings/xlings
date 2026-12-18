@@ -3,6 +3,7 @@ module;
 module xlings.core.xvm.shim_table;
 
 import std;
+import luban.subos.home_view;
 
 import xlings.core.log;
 import xlings.core.xvm.types;
@@ -14,6 +15,7 @@ import xlings.core.xvm.bound_view;
 import xlings.core.semver;
 import xlings.core.xself.init;
 import xlings.entry.record;
+import xlings.entry.resolve;
 import luban.platform;
 import nlohmann.json;
 
@@ -302,7 +304,18 @@ void write_shim_records(const std::filesystem::path& subos_dir,
         }
     }
 
-    auto desired = compute_desired(db, active, projects);
+    // The home's xlings selection serves a scope without its own (design 2026-12-17 D143, D145):
+    // every scope gets an `xlings` record, and the home's selection is in its basis.
+    Workspace effective = active;
+    if (const auto homeScope = luban::subos::HomeView{ctx.home_dir}.instance("default");
+        !effective.contains("xlings") && subos_dir.lexically_normal() != homeScope.lexically_normal()) {
+        if (auto selected = xlings::entry::resolve::home_selection(ctx.home_dir); !selected.empty()) {
+            effective["xlings"] = std::move(selected);
+            basis.push_back(rec::basis_of(homeScope / ".xlings.json"));
+        }
+    }
+
+    auto desired = compute_desired(db, effective, projects);
     std::set<std::string> written;
 
     const auto write_record = [&](const rec::Record& r) -> bool {
@@ -326,11 +339,11 @@ void write_shim_records(const std::filesystem::path& subos_dir,
 
         const VData* data = nullptr;
         std::string version;
-        if (const auto it = active.find(program); it != active.end() && !it->second.empty()) {
+        if (const auto it = effective.find(program); it != effective.end() && !it->second.empty()) {
             version = it->second;
             data = find_vdata(db, program, version);
         } else {
-            for (const auto& [target, v] : active) {
+            for (const auto& [target, v] : effective) {
                 if (v.empty()) continue;
                 if (fs::path(shim_filename(target)).stem().string() != program) continue;
                 if (const auto* found = find_vdata(db, target, v)) {

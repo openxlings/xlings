@@ -806,7 +806,14 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         if (!resolved || !resolved->active || !xvm::is_xlings_binary(resolved->target))
             continue;
         const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
-        if (xself::entry_supports_loader(entry)) continue;
+        if (xself::entry_supports_loader(entry)) {
+            // The door stays in place and moves only forward, to a later release's (D150).
+            if (auto moved = xself::advance_entry(Config::paths().homeDir, std::filesystem::path(resolved->path), effect.version);
+                !moved)
+                // warn-ok: the install succeeded; the entry stays at a release that loads this version
+                log::warn("{}; `xlings self doctor --fix` moves it forward", moved.error());
+            continue;
+        }
         auto sourceName = resolved->sourceName;
         if (!sourceName.ends_with(luban::platform::exe_suffix()))
             sourceName += luban::platform::exe_suffix();

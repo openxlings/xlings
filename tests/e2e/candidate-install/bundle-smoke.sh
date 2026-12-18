@@ -4,7 +4,7 @@
 # verifies it, unpacks it and runs its host door's `self install`; the installed home works after
 # the temporary unpack is gone.
 #
-#   bundle-smoke.sh <xlings-<ver>-bundle.tar.gz> <its .sha256>
+#   bundle-smoke.sh <xlings-<ver>-openkal-bundle.tar.gz> <its .sha256>
 set -euo pipefail
 
 fail() { echo "candidate-bundle: $*" >&2; exit 1; }
@@ -30,7 +30,7 @@ else actual=$(shasum -a 256 "$bundle" | awk '{print $1}'); fi
 
 name=$(basename "$bundle")
 version=${name#xlings-}
-version=${version%-bundle.tar.gz}
+version=${version%-openkal-bundle.tar.gz}
 [[ "$version" != "$name" && -n "$version" ]] || fail "cannot read the version from $name"
 
 py=""

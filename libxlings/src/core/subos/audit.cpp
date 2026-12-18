@@ -3,6 +3,7 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.subos.sessions;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -348,10 +349,10 @@ int run_ps_(int argc, char* argv[], EventStream& stream) {
     for (int i = 3; i < argc; ++i) if (std::string_view(argv[i]) == "--json") json = true;
     // Every home sessions may run from: this one, and the private domain's
     // (part 2 J40) -- one luban started where its system lives.
-    auto sessions = luban::subos::session::list(home_view());
+    auto sessions = xlings::subos::sessions::list(home_view());
     if (auto domain = xlings::home::prefix_domain::resolve(Config::paths().homeDir); domain && domain->privateHome)
         if (std::error_code dec; fs::is_directory(luban::subos::HomeView{domain->physicalHome}.run_root(), dec))
-            for (auto& i : luban::subos::session::list(luban::subos::HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
+            for (auto& i : xlings::subos::sessions::list(luban::subos::HomeView{domain->physicalHome})) sessions.push_back(std::move(i));
     if (json) {
         for (auto& i : sessions) std::println(std::cout, "{}", luban::subos::session::to_json(i).dump());
         return 0;
@@ -366,8 +367,8 @@ int run_ps_(int argc, char* argv[], EventStream& stream) {
     for (auto& i : sessions) {
         table["rows"].push_back({i.instance, i.id, i.backend, i.started,
                                  std::to_string(i.supervisor_pid),
-                                 i.detached ? std::format("detached, ttl {}s", i.ttl)
-                                            : std::string("attached")});
+                                 (i.detached ? std::format("detached, ttl {}s", i.ttl) : std::string("attached"))
+                                     + (xlings::subos::sessions::older(i) ? ", older xlings" : "")});
     }
     stream.emit(DataEvent{"table", table.dump()});
     return 0;

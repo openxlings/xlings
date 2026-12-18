@@ -9,7 +9,6 @@ import std;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
-import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.home;
@@ -68,6 +67,7 @@ import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.ui.palette;
+import xlings.ui.glyph;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -567,16 +567,29 @@ void show_interactive_hint_once_() {
 // piping `xlings list` output must see only what it asked for. Excluded on
 // `self`/`interface`: `self doctor`/`self update` already say this as part of
 // their job, and `interface` is a machine's NDJSON stream.
-// Once a day per newer version, at the end of a command whose index sync saw
-// it, unless the home turned it off (`xlings config --update-notice false`).
-void show_update_notice_once_(bool agent) {
+// At the end of a command whose index sync read the pointer (design 2026-12-17 D151, D152): an
+// advisory for this client once a day, whatever the setting; a newer xlings every time `update` is
+// run, and otherwise at most once in seven days unless the home turned it off (`xlings config
+// --update-notice false`). Remembered in state/notices.json, never in the home config.
+void show_update_notice_once_(bool agent, bool asked) {
+    if (agent || !palette::stdout_is_terminal()) return;
+    const auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
+    const auto day = std::format("{:%F}", today);
+    for (const auto& a : update_notice::advisories()) {
+        if (Config::advisory_said(a.id) == day) continue;
+        log::println("{}", glyph::mark(glyph::warn, std::format("xlings {}: {}{} · xlings self update", Info::VERSION, a.summary,
+                                                               a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));
+        Config::mark_advisory_said(a.id, day);
+    }
     const auto newer = update_notice::pending();
-    if (!newer || agent || !Config::update_notice() || !palette::stdout_is_terminal()) return;
-    const auto key = std::format("{}@{:%F}", *newer,
-                                 std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
-    if (Config::update_notice_said() == key) return;
-    log::println("xlings {} is available (this is {}): xlings self update", *newer, Info::VERSION);
-    Config::mark_update_notice_said(key);
+    if (!newer) return;
+    if (!asked) {
+        if (!Config::update_notice() || !update_notice::notice_due(Config::update_notice_said(), today, false)) return;
+        Config::mark_update_notice_said(day);
+        log::println("");
+    }
+    log::println("{}", glyph::mark(glyph::arrow, std::format("xlings {} is available (this is {}) · xlings self update",
+                                                            *newer, Info::VERSION)));
 }
 
 void show_upgrade_notice_once_() {

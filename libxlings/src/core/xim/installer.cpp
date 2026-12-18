@@ -1340,6 +1340,14 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
                                       // graph of the home is read from these records.
                                       {"bind", edge != node.depEdges.end() && !edge->bind.empty() ? edge->bind : "bound"}});
         }
+        // What the runtime's loader serves to every process by name (libxpkg
+        // 0.0.76): the ABI layer writes the loader's cache from these records
+        // (xlings::abi::host_cache), as the version graph is read from them.
+        if (!node.exports.host_libdirs.empty()) {
+            auto dirs = nlohmann::json::array();
+            for (const auto& d : node.exports.host_libdirs) dirs.push_back((ctx.install_dir / d).generic_string());
+            record["host_libdirs"] = std::move(dirs);
+        }
         luban::platform::write_file_atomic(path.string(), record.dump(2) + "\n");
         return {};
     } catch (const std::exception& error) {

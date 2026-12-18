@@ -11,28 +11,37 @@
 xlings self update
 ```
 
-它刷新索引，然后把最新的 xlings 作为一个包安装。新版本第一条修改 home 的命令成功之后，随即自己完成 home 的升级：检查 home
-配置、重建命令路由，并像 `self doctor` 一样检查 home。都成功时什么也不说；自己做不到的，说一次：有几个问题（按原因计——
-一个不在了的 payload 是一个问题，不论它登记了多少个名字）、修复它们的一条命令、详情在哪里：
-
 ```text
-[warn] xlings 2026.10.13.1 (from 2026.10.12.3): 1 problem(s) in this home it could not fix by itself
-         log          @xlings/logs/upgrade.ndjson
-         fix          xlings self doctor --fix
-         details      xlings self doctor
-         or go back   xlings use xlings 2026.10.12.3
+✓ index   updated xim 2026.12.17 -> 2026.12.18
+✓ xlings  2026.12.17.1 -> 2026.12.18.1
+✓ home    brought forward · backup kept
 ```
 
-每一项及其命令都在日志和 `xlings self doctor` 里；命令加 `-v` 时也在这里列出。从没有升级记录的 home 会说这些问题在这个版本之前就已存在。
+它同步索引，把最新的 xlings 作为一个包安装并选中，最后由新版本升级 home：home 的格式、每个 SubOS 的命令路由，以及
+与 `self doctor` 相同的检查。升级要改写的 home 状态文件先保存在 `state/upgrade-backups/`。自己做不到的说一次，每一项带上
+修复它的命令；日志是 `logs/upgrade.ndjson`。经由其他途径（`install xlings`、`use xlings`、安装脚本）到达的版本，由它第一条
+修改 home 的命令完成升级。
 
-上一个版本还在时，回去只要一条命令：
+xlings 的版本属于 home：`self update`、`install xlings` 与 `use xlings` 改变的是所有 SubOS 与项目的版本，不论当前活动的是
+哪一个。上一个版本还在时，回去只要一条命令：
 
 ```bash
-xlings use xlings 2026.10.11.1
+xlings use xlings 2026.12.17.1
 ```
 
-`self update` 本身无法完成时，它会说该试什么：另一个镜像（`xlings config --mirror CN`），或者安装脚本——它覆盖安装，
-保留 home 里的一切。规则见[升级与兼容](../specs/upgrade-and-compatibility.md)。
+`--check` 说出有没有更新的版本、本版本有没有公告，不安装任何东西：
+
+```bash
+xlings self update --check
+```
+
+`xlings update` 会说出更新的 xlings；其他命令在本次同步索引时看到它，至多每周在末尾说一次
+（`xlings config --update-notice false` 关闭）。索引为本版本列出的缺陷每天说一次，直到升级。不会为了查看而单独联网。
+
+`self update` 无法完成时，它会说该试什么：另一个镜像（`xlings config --mirror CN`），或者安装脚本——它覆盖安装，保留 home
+里的一切。在 SubOS 会话里它被拒绝：home 属于会话的所有者。旧版本启动的会话在 `xlings subos ps` 里标为 "older xlings"；
+`xlings subos stop <name>` 结束它，下一次 `subos use` 由本版本启动新会话。规则见[自我更新](../specs/self-update.md)与
+[升级与兼容](../specs/upgrade-and-compatibility.md)。
 
 ## 体检
 
@@ -151,7 +160,7 @@ SubOS 的 home 是用户数据，从不被清理：只有用户发起并确认�
 xlings self config     # the home, the current SubOS, the mirror
 xlings self install    # install from a release tarball (what the installer runs)
 xlings self init       # create the home's directories
-xlings self migrate    # move an old layout into subos/default
+xlings self migrate    # bring the home to this client's format now (--dry-run: what it would do)
 xlings self uninstall  # remove xlings, asking first
 ```
 

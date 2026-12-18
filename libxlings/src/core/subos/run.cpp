@@ -3,6 +3,7 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.subos.sessions;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -238,7 +239,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
     const auto started = std::chrono::steady_clock::now();
     int rc = 0;
     std::string mode;
-    if (iso.sandbox || iso.preset || luban::subos::session::find(home_view(), name)
+    if (iso.sandbox || iso.preset || xlings::subos::sessions::find(home_view(), name)
         || enters_sandboxed_(name)) {
         mode = "sandbox";
         use_detail_::apply_subos_env_(name);
@@ -344,7 +345,12 @@ int run_start_(int argc, char* argv[], EventStream& stream,
     domainArgs[nameIndex - 1] = name;
     for (const auto& [index, spec] : normalizedMounts) domainArgs[index - 1] = spec;
     if (auto result = run_domain_operation_(name, domainArgs, stream)) return *result;
-    if (auto live = luban::subos::session::find(home_view(), name)) {
+    if (auto live = xlings::subos::sessions::find(home_view(), name)) {
+        if (xlings::subos::sessions::older(*live)) {
+            log::error("'{}' runs a session an older xlings started; stop it, then start again: xlings subos stop {}",
+                       name, name);
+            return 1;
+        }
         log::info("'{}' is already running (session {})", name, live->id);
         return 0;
     }
@@ -354,7 +360,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
         .backend = iso.backend, .env = declared_env_(name), .ttl = ttl, .detached = true,
         .preset = iso.preset, .overrides = iso.overrides, .publish = iso.publish });
     if (rc != 0) return rc;
-    if (auto live = luban::subos::session::find(home_view(), name)) {
+    if (auto live = xlings::subos::sessions::find(home_view(), name)) {
         log::info("started session {} for '{}'{}", live->id, name,
                   ttl > 0 ? std::format(" (ends after {}s idle)", ttl) : std::string(" (until `subos stop`)"));
         return 0;

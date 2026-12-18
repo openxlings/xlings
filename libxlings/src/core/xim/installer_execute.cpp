@@ -666,6 +666,26 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             }
         }
 
+        // The build dependencies' records (libxpkg 0.0.76), for every hook of
+        // this node: config() and a reconfiguration answer
+        // `pkginfo.build_dep(name)` as install() does. Kept apart from
+        // resolved_deps, from which elfpatch computes the closure.
+        for (const auto& dep_spec : node.build_deps) {
+            const auto* d = detail_::dep_node_for_(plan, node, dep_spec);
+            if (!d) continue;
+            const auto at = dep_spec.find('@');
+            const auto dep_ver = at == std::string::npos ? std::string{} : dep_spec.substr(at + 1);
+            mcpplibs::xpkg::ResolvedDep r;
+            r.spec        = dep_spec;
+            r.name        = d->canonicalName.empty() ? d->name : d->canonicalName;
+            r.version     = d->version;
+            r.install_dir = node_payload_path(*d, dataDir).string();
+            r.source      = dep_ver.empty()        ? "plan-any"
+                          : dep_ver == d->version  ? "plan-exact"
+                                                   : "plan-range";
+            ctx.resolved_build_deps[dep_spec] = std::move(r);
+        }
+
         auto planKey = detail_::plan_key_(node);
         if (borrowedPayload) {
             const auto& selected = borrowedPlans.at(planKey);
@@ -1769,6 +1789,24 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             log::debug("{}@{} mapping to current subos", node.name, node.version);
         } else {
             log::debug("{}@{} installed successfully", node.name, node.version);
+        }
+    }
+
+    // The runtime loader's cache (design 2026-12-18, D167): brought to what
+    // the home declares when a package declaring host libraries was installed
+    // or configured, or a runtime payload installed. Unchanged declarations
+    // write nothing. Inside a root the runtime is its generation's.
+    if (luban::platform::on_linux()) {
+        const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+        const bool declares = std::ranges::any_of(plan.nodes, [](const PlanNode& n) {
+            return !n.exports.host_libdirs.empty() || (abi::is_runtime(n.name) && !n.alreadyInstalled);
+        });
+        if (declares && !(rootInstance && *rootInstance)) {
+            const auto cache = abi::host_cache(Config::paths().homeDir, "install");
+            for (const auto& w : cache.what) log::info("loader cache {}", w);
+            for (const auto& f : cache.findings)
+                // warn-ok: the packages are installed; what the cache lacks is `self doctor`'s finding
+                log::warn("loader cache: {}", f);
         }
     }
 

@@ -1,6 +1,8 @@
 module xlings.core.subos.sandbox;
 
 import std;
+import luban.sha.sha256;
+import xlings.core.subos.sessions;
 import xlings.core.owner_commands;
 import xlings.core.config;
 import nlohmann.json;
@@ -437,7 +439,9 @@ std::string spec_digest_(const luban::subos::spec::SandboxSpec& sb, const luban:
         j["root_policy"] = luban::subos::policy::to_json(pol);
     }
     for (auto k : {"argv", "env", "cwd", "degraded"}) j.erase(k);
-    return std::format("{:016x}", std::hash<std::string>{}(j.dump()));
+    // A digest every build computes alike (design 2026-12-17 D148): `std::hash` differs between
+    // standard libraries, and a session outlives the client that started it.
+    return "sha256:" + luban::sha256::hex(j.dump());
 }
 
 
@@ -1042,8 +1046,18 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 
         // One session per instance (design §12.1): a running one is JOINED --
         // same /tmp, processes and network as the terminal that started it.
-        if (auto live = luban::subos::session::find(home, name)) {
+        if (auto live = xlings::subos::sessions::find(home, name)) {
             if (storage == StorageMode::Image) unmount_image_(image_mountpoint);
+            if (xlings::subos::sessions::older(*live)) {
+                stream.emit(ErrorEvent{
+                    .code = ErrorCode::InvalidInput,
+                    .message = std::format("'{}' runs a session an older xlings started; this xlings does not "
+                                           "join it", name),
+                    .recoverable = true,
+                    .hint = std::format("xlings subos stop {}, then enter again (the SubOS and its files stay)", name),
+                });
+                return luban::subos::session::kExitSetup;
+            }
             if (live->digest != digest) {
                 stream.emit(ErrorEvent{
                     .code = ErrorCode::InvalidInput,

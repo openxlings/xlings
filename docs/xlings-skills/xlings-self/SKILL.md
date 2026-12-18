@@ -14,6 +14,8 @@ xlings self doctor
 xlings self doctor --fix
 xlings self doctor --isolation --json
 xlings self update
+xlings self update --check
+xlings self migrate --dry-run
 xlings self log
 xlings self log 3f2a --json
 xlings self clean --dry-run
@@ -37,8 +39,12 @@ xlings self config
   `declared` in `--json`); `log <trace>` shows each entry written, the lock change and what was resolved.
 - `log --bundle [file]` writes an operation and its side files in one file, the home's paths and the user's
   name taken out; `log --subos <name>` selects the latest operation on that SubOS.
-- `update` downloads and installs the newest xlings; it says the index and xlings in one line each, and
-  shows its steps under `-v` or when one fails.
+- `update` installs and selects the newest xlings for the whole home (every SubOS and project), then the
+  new version upgrades the home: one line each for the index, xlings and the home, steps under `-v` or
+  on failure. Refused inside a SubOS session. `update --check` reads the index's pointer and says a
+  newer version or an advisory for this one; it installs nothing.
+- `migrate` runs the home's upgrade now (format steps, kept first in `state/upgrade-backups/`, then
+  every SubOS's routes); `--dry-run` names the steps due and the files they would rewrite.
 - `clean` deletes caches; `uninstall` (`-y`/`--yes` skips the question) removes xlings and, without
   `--keep-data`, its home.
 - `log` reads the journal of operations under `<home>/logs/`.

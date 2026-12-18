@@ -137,7 +137,9 @@ jobs:
           V: ${{ needs.plan.outputs.version }}
         run: |
           mkdir -p build
-          gh release download "v$V" -R openxlings/xlings -p "xlings-$V-linux-${{ matrix.arch }}.tar.gz" -O build/release.tar.gz
+          # A release's bundle (design 2026-12-17 D159); a release before it, its platform archive.
+          gh release download "v$V" -R openxlings/xlings -p "xlings-$V-openkal-bundle.tar.gz" -O build/release.tar.gz \
+            || gh release download "v$V" -R openxlings/xlings -p "xlings-$V-linux-${{ matrix.arch }}.tar.gz" -O build/release.tar.gz
       - name: The index under test
         if: inputs.index_repository != ''
         uses: actions/checkout@v4

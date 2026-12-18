@@ -8,33 +8,39 @@ release workflow is green: two steps run outside it.
 ## The version
 
 `YYYY.M.D.N`, `N` from 1; `.0` is reserved for a formal release. The version is
-in two places that must agree — `mcpp.toml` and `libxlings/src/core/config.cppm`. Luban OS (luban,
+in four places that must agree — `mcpp.toml`, `libxlings/mcpp.toml`, `libxlings/src/core/config.cppm`
+and the door's `XLINGS_DOOR_BUILD` marker (`apps/door/src/main.cpp`), by which the entry moves only
+forward. Luban OS (luban,
 luban-os, xdesk) is released from its own repositories (luban-os/*): an xlings archive carries
 xlings alone.
 
 ## Release artifacts
 
-Each artifact has a `.sha256` sidecar.
+Each artifact has a `.sha256` sidecar. xlings is distributed as openkal images, in two forms: the
+openkal bundle, an archive that starts on every supported system by itself, and the okb, the package
+an xlings already installed takes.
 
-- **Bundle** — `xlings-<version>-bundle.tar.gz`: the universal cold-start and install-script
+- **openkal bundle** — `xlings-<version>-openkal-bundle.tar.gz` (unpacked to
+  `xlings-<version>-openkal-bundle/`): the universal cold-start and install-script
   bundle for Linux x86_64/aarch64, macOS arm64 and Windows x86_64. Its root carries both
   architectures' ok images (`lib/<arch>/xlings.oke`), the four host doors
   (`libexec/xlings/<os>-<arch>/xlings-door[.exe]`), the POSIX launcher `bin/xlings`, the Windows
   door `bin/xlings.exe`, the initial home seed (`.xlings.json`, `config/themes/`,
   `data/xim-pkgindex/`) and `mcpp-package.json`. `quick_install.sh`/`.ps1` fetch it and run the
   host door's `self install`; the installed home no longer refers to the unpacked bundle.
-- **Raw ok package** — `xlings-<version>.okb`: the openkal-image ok package built once for both
+- **okb** — `xlings-<version>.okb`: the openkal-image ok package built once for both
   architectures (`okb.json`, `x86_64/xlings.oke`, `aarch64/xlings.oke`). It is the payload of every
   `xlings install xlings` and `xlings self update`. The release appends the four host doors under
   `libexec/xlings/<os>-<arch>/` as extra archive members; loaders read the images, while an older
   client's `xlings.lua` recipe extracts the host door as its native `xlings` entry.
-- **Platform single-file archives** — `xlings-<version>-<os>-<arch>.tar.gz`, `.zip` on Windows:
-  kept during the transition for copies of older `quick_install` scripts. The index no longer
-  refers to them; the new scripts prefer the bundle and fall back to these archives only when the
-  bundle asset is absent (HTTP 404), so pinned historical versions stay installable.
+The platform single-file archives (`xlings-<version>-<os>-<arch>.tar.gz`, `.zip` on Windows) are
+no longer released (design 2026-12-17 D159). The install scripts fall back to them only for a
+version that has no openkal bundle (HTTP 404), so pinned historical versions stay installable; the
+AUR package (`config/aur/PKGBUILD`) installs the openkal bundle's door and image, unstripped, and
+takes the released version and the bundle's sha256 after the release.
 
-The bundle and the raw ok package share the ok images built once on Linux and are checked by the
-release workflow's candidate jobs on every system.
+The openkal bundle and the okb share the ok images built once on Linux and are checked by the
+release workflow's candidate on every system.
 
 ## Upgrades
 
@@ -45,15 +51,18 @@ release workflow's candidate jobs on every system.
   an older client it extracts the host door from the same `.okb` and registers the payload root,
   whose `use` replaces the home entry with the door. No external `okrun` package is needed.
 - Historical versions keep their platform-archive entries; `xlings use xlings <version>` rolls
-  back across forms.
+  back across forms, and the entry stays the newest door, which loads them all.
+- A release is upgraded to in one `self update` from every version of its starting set
+  ([upgrade and compatibility](specs/upgrade-and-compatibility.md) §6).
 
 ## Steps
 
 1. The change is merged (squash) to `main`.
-2. The release workflow builds Linux (x86_64, aarch64), macOS and Windows, assembles the bundle
-   and the raw `.okb` from the shared images, checks every candidate on its system
-   (`candidate-bundle`, `candidate-okb`, `candidate-old-upgrade` and the transition
-   platform-archive candidates) and publishes the GitHub release with a `.sha256` per asset.
+2. The release workflow (`release.yml`, a `draft`, `prerelease` or `release` channel) runs six
+   stages: the version; the ok images, built once; the doors of every system (Linux both
+   architectures); the bundle, the raw `.okb` and their sidecars; one candidate per system (the
+   install script from the bundle, the okb, an older client's upgrade with a second SubOS); the
+   GitHub release. A change of the workflow is first released as a `draft` from its branch.
 3. **The China mirror**: the assets are pushed to GitCode from a machine in
    China (`tools/mirror-latest.sh xlings`), and each is verified by downloading it (GET, not HEAD)
    and comparing its sha256.
@@ -65,14 +74,13 @@ release workflow's candidate jobs on every system.
 6. The release is verified for real: a fresh install, the host matrix, the
    index's acceptance.
 
-## Retiring the transition
+## Retiring older clients
 
-After copies of older `quick_install` scripts are no longer expected: stop building, mirroring
-and publishing the platform single-file archives (the release then publishes the bundle, the raw
-`.okb` and their sidecars); the index entries remain okb-only and `tools/bump_index.py` does not
-change. Retiring old-client support is separate: declare the floor in `index-compat.json`
-(`requires.xlings.min`) after confirming the pointer's `history` carries an old-compatible
-snapshot, and direct a client below it to the `quick_install` reinstall command.
+Retiring old-client support: declare the floor in `index-compat.json` (`requires.xlings.min`)
+after confirming the pointer's `history` carries an old-compatible snapshot, move the release
+gate's starting points with it, and direct a client below it to the `quick_install` reinstall
+command. A known defect of released clients is named by the pointer's `client_advisories`, not by a
+floor.
 
 ## What CI never does
 

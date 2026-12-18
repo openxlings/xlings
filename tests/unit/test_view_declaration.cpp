@@ -208,6 +208,17 @@ UTest ViewDeclaration__APersonsJsonIsWrittenAsTheSameToml{"ViewDeclaration.APers
     expect(eq(d->settings["index_repos"], legacy["index_repos"]));
     expect(!static_cast<bool>(d->settings.contains("versions")));
     expect(eq(view::legacy_local_name(legacy), std::string("mine")));
+    // An entry declared by platform is one inline line, the form the editor reads: a later command
+    // that declares another package into the project writes the file (xlings 2026.12.17.1 wrote a
+    // `[dependencies.node]` table, and every such command then refused).
+    expect(ne(text->find("node = {"), std::string::npos)) << *text;
+    expect(eq(text->find("[dependencies.node]"), std::string::npos)) << *text;
+    const auto added = view::edit::apply(*text, {.kind = view::edit::Change::Kind::Set, .key = "cmake", .value = "3.31.6"});
+    expect(fatal(static_cast<bool>(added))) << (added ? "" : added.error()) << "\n" << *text;
+    const auto again = view::read(file_("xlings.toml", added->text));
+    expect(fatal(static_cast<bool>(again))) << added->text;
+    expect(eq(again->settings["workspace"]["cmake"], Json("3.31.6")));
+    expect(eq(again->settings["workspace"]["node"], legacy["workspace"]["node"]));
     // A key the mapping does not have converts nothing, and is named: a person's setting, or the retired project flag.
     for (const auto* key : {"colour", "mirror", "projectScope"}) {
         const auto unmapped = view::from_legacy(Json{{"workspace", Json::object()}, {key, "x"}});

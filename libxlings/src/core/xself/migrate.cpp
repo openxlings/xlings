@@ -2,84 +2,56 @@ module xlings.core.xself.migrate;
 
 import std;
 import xlings.core.config;
-import xlings.core.home_config;
-import nlohmann.json;
 import xlings.core.log;
-import luban.platform;
-import luban.subos.home_view;
+import xlings.core.xself.init;
+import xlings.core.xself.upgrade;
+import xlings.core.xvm.lock;
+import xlings.home.format;
+import xlings.ui.glyph;
 
 namespace xlings::xself {
 
-int cmd_migrate() {
+int cmd_migrate(bool dry_run) {
     namespace fs = std::filesystem;
-    auto& p = Config::paths();
-    auto subosDir   = luban::subos::HomeView{p.homeDir}.subos_root();
-    auto defaultDir = subosDir / "default";
-
-    if (fs::exists(defaultDir / "bin")) {
-        log::info("already migrated (subos/default/bin exists)");
+    const auto home = Config::paths().homeDir;
+    const auto steps = upgrade::format_steps();
+    if (dry_run) {
+        bool any = false;
+        for (const auto& step : steps) {
+            bool due = false;
+            try { due = !step.needed || step.needed(home); } catch (...) { due = true; }
+            if (!due) continue;
+            any = true;
+            std::string files;
+            if (step.writes)
+                for (const auto& f : step.writes(home))
+                    files += (files.empty() ? "" : ", ") + Config::display_path(f);
+            log::println("{}", glyph::mark(glyph::bullet, std::format("{}{}", step.name,
+                                                                      files.empty() ? "" : " · writes " + files)));
+        }
+        log::println("{}", glyph::mark(glyph::bullet, "command routes of every SubOS"));
+        if (!any) log::println("the home's format is this client's; only the routes would be rebuilt");
         return 0;
     }
-
-    fs::create_directories(defaultDir);
-
-    auto oldDataDir = p.homeDir / "data";
-    bool moved = false;
-
-    auto move_if_exists = [&](const std::string& name) {
-        auto src = oldDataDir / name;
-        auto dst = defaultDir / name;
-        if (fs::exists(src)) {
-            std::error_code ec;
-            fs::rename(src, dst, ec);
-            if (ec) {
-                fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-                if (ec) {
-                    log::error("failed to move {}: {}", name, ec.message());
-                    return;
-                }
-                fs::remove_all(src, ec);
-            }
-            log::info("migrated data/{} -> subos/default/{}", name, name);
-            moved = true;
-        }
-    };
-
-    move_if_exists("bin");
-    move_if_exists("lib");
-    move_if_exists("xvm");
-
-    fs::create_directories(defaultDir / "usr");
-    fs::create_directories(defaultDir / "generations");
-
-    // The data-tree move above is the slow part; commit the config edit
-    // afterwards under the state lock rather than rewriting a document read
-    // before it. See core/home_config.cppm.
-    auto committed = update_home_config(p.homeDir, [](nlohmann::json& json) {
-        json["activeSubos"] = "default";
-        if (!json.contains("subos") || !json["subos"].is_object()) {
-            json["subos"] = nlohmann::json::object();
-        }
-        json["subos"]["default"] = {{"dir", ""}};
-        return true;
-    });
-    if (!committed) {
-        log::error("migration moved the data tree but could not update "
-                   "the config: {}", committed.error());
+    auto lock = xvm::acquire_state_lock(home);
+    if (!lock) {
+        log::error("another xlings is changing this home: {}", lock.error());
         return 1;
     }
-
-    auto currentLink = subosDir / "current";
-    std::error_code lec;
-    fs::remove(currentLink, lec);
-    fs::create_directory_symlink(defaultDir, currentLink, lec);
-
-    if (moved) {
-        log::info("migration complete");
-    } else {
-        log::info("no legacy data found; initialized subos/default");
+    const auto report = home::format::run(home, steps, {.from = "migrate", .to = std::string(Info::VERSION)});
+    for (const auto& [step, what] : report.done) log::println("{}", glyph::mark(glyph::done, what));
+    for (const auto& [step, why] : report.failed)
+        log::println("{}", glyph::mark(glyph::failed, std::format("{}: {} (put back as it was)", step, why)));
+    if (!report.backup.empty())
+        log::println("  the files as they were: {}", Config::display_path(report.backup));
+    Config::reload_state();
+    int rc = report.failed.empty() ? 0 : 1;
+    for (const auto& [name, why] : rebuild_routes_all()) {
+        log::println("{}", glyph::mark(glyph::failed, std::format("routes of subos '{}': {}", name, why)));
+        rc = 1;
     }
-    return 0;
+    if (rc == 0) log::println("{}", glyph::mark(glyph::done, std::format("home    the format of xlings {}", Info::VERSION)));
+    return rc;
 }
 
-}
+}  // namespace xlings::xself

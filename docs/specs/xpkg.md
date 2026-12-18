@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.69.
+> Status: in force. This is the specification of libxpkg 0.0.77.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -201,7 +201,7 @@ versions:
 |---|---|---|
 | `deps` | dependencies, §4.8 | — |
 | `inherits` | the name of a platform whose versions, `deps`, `exports` and `source` this one takes where it states none; a cycle or an unknown platform stops the chain | libxpkg 0.0.64 (`{ ref = "<platform>" }` reads the same) |
-| `exports` | what the package exposes to consumers at run time (`exports.runtime.loader`, `libdirs`, `abi`). `libdirs` names the directories of shared libraries a consumer's search path and the host load from; none stated is `lib64` or `lib`, `{}` is none -- target content (a sysroot, a bare-metal C library) that no host loads | — (`{}` as none: libxpkg 0.0.68) |
+| `exports` | what the package exposes to consumers at run time (`exports.runtime.loader`, `libdirs`, `abi`, `host_libdirs`). `libdirs` names the directories of shared libraries a consumer's search path and the host load from; none stated is `lib64` or `lib`, `{}` is none -- target content (a sysroot, a bare-metal C library) that no host loads. `host_libdirs` names directories whose libraries the runtime's loader serves to every process by name, after each object's own search path: a host driver's user space, which opens its libraries and their dependencies by bare name. They enter no consumer's search path; the host serves them, then the package's runtime dependency closure, through the loader's cache | — (`{}` as none: libxpkg 0.0.68; `host_libdirs`: libxpkg 0.0.76) |
 | `source` | the platform's default source, §4.5 | libxpkg 0.0.44 |
 | `strip` | the default of the entries' `strip`, §4.6 | spec 3, libxpkg 0.0.68 |
 
@@ -342,9 +342,15 @@ deps = { runtime = { "python" }, build = { "cmake", "ninja" } }
 deps = { runtime = { "a@>=1 <4", { "plugin-host@^2", bind = "follow" } } }
 ```
 
-- `runtime`: activated in the workspace after the install. `build`: available
-  only while the hooks run (`PATH`, `XLINGS_BUILDDEP_<NAME>_PATH`), not
-  activated.
+- `runtime`: activated in the workspace after the install. `build`: in the
+  store for the package's hooks, not activated. Every hook gets both sets of
+  records, the runtime one and the build one (libxpkg 0.0.76); only the runtime
+  one enters the closure that search paths are computed from.
+  `pkginfo.build_dep(name [, version])` answers from the build records by the
+  name as declared, in `install()`, `config()` and a later configuration alike;
+  a record whose payload is no longer in the store answers `nil`, saying so.
+  `install()` also has the build dependencies on `PATH` and as
+  `XLINGS_BUILDDEP_<NAME>_PATH`, the only answer of a host before 0.0.76.
 - A bare name means the package of that name in the index the recipe is in;
   only a name that index lacks falls through to the host's other indexes. A
   version the declaring index cannot satisfy is an error naming it.
@@ -593,12 +599,22 @@ never written. A host that lent no port gives names that raise, saying so.
 
 ### 6.6 Processes (libxpkg 0.0.75)
 
-`os.execute`, `os.iorun`, `system.exec` and `system.run` run through the host's
-process layer when the host lends one (`HostPorts.spawn`): a program built for
-an image runs on whichever system loads it, and the shell or process interface
-is that system's. The port starts the command, routes captured output into the
-result and hands the hook log's output to a callback as written. A host that
-lends none keeps this library's own layer for the system it was built for.
+`os.execute`, `os.iorun`, `io.popen` (libxpkg 0.0.77), `system.exec` and
+`system.run` run through the host's process layer when the host lends one
+(`HostPorts.spawn`): a program built for an image runs on whichever system
+loads it, and the shell or process interface is that system's. The port starts
+the command, routes captured output into the result and hands the hook log's
+output to a callback as written. A host that lends none keeps this library's
+own layer for the system it was built for.
+
+`io.popen(cmd)` of the compatibility layer is the same: the C library's `popen`
+starts `/bin/sh`, which the system an image runs upon need not have (Windows
+has `cmd`). The command runs to its end, its standard output is kept, its
+standard error goes to the hook log, and the handle reads what was kept with
+`read` (`"l"`, `"L"`, `"a"`, `"n"`, a count), `lines` and `close`; `close`
+answers as `os.execute` does (`true, "exit", 0`, or `nil, "exit", <code>`). The
+read mode only: `io.popen(cmd, "w")` answers `nil` and a message, and the
+handle is not a Lua file (`io.type` knows it as `"file"`).
 
 ## 7. Declarations
 

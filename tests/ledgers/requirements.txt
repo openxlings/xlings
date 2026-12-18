@@ -9,6 +9,18 @@
 # a scope's shim records round-trip through JSON; a record is fresh while its basis files keep
 # their size and kernel modification time, and stale or absent records hand over to the image
 ENTRY-RECORD
+# the entry runs the scope's own xlings selection, else the home's (the default SubOS's); a selected
+# version whose payload is gone is named, never replaced by another; only a home without registrations
+# is searched for an image, newest version first (design 2026-12-17 D143, D144)
+ENTRY-RESOLVE
+# the entry moves only forward: a door replaces it only when the release its marker names is later; a
+# switch to an older version keeps the newer door (design 2026-12-17 D150)
+ENTRY-FORWARD
+# an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
+# (three kept, and all younger than thirty days) (design 2026-12-17 D146)
+UPGRADE-BACKUP
+# a step that fails puts back what it declared as it was before that step (design 2026-12-17 D146)
+UPGRADE-STEP-ROLLBACK
 # ── testkit (T1) ────────────────────────────────────────────────────────────────────────────────
 
 # consumer socket caps shorten download connection and read waits without expanding smaller caller
@@ -210,9 +222,12 @@ SES-TEMP
 SES-CP
 # SIGTERM/SIGHUP reach the session; the supervisor ignores SIGINT while waiting
 SES-SIGNALS
-# a session whose supervisor an older xlings started (a local socket, exec.sock) is listed, joined
+# a session whose supervisor an older xlings started (a local socket, exec.sock) is listed
 # and stopped as it speaks until 2027.4 (COMPAT)
 SES-COMPAT
+# a session an older xlings started is listed as such, stopped through the door from an image client, and
+# never joined or started over: `use` and `start` name `subos stop` (design 2026-12-17 D148)
+SESSION-LEGACY
 
 # ── broker and permissions (design §8, §9) ──────────────────────────────────────────────────────
 
@@ -590,6 +605,23 @@ RUNTIME-SCOPE
 # with the install command; each switch is one rename, recorded in logs/abi.ndjson with its
 # reason, and the state is abi.json
 RUNTIME-PIN
+# the runtime loader's cache holds what the home declares through exports.runtime.host_libdirs: each
+# declaring package at its newest installed version, its host directories first, then the library
+# directories of its runtime closure, the runtime itself excepted; written by each glibc payload's own
+# ldconfig beside its loader (etc/ld.so.cache, with the record of what it was made from), and the
+# generation links etc/ld.so.cache to the bound payload's (design 2026-12-18 D165-D167)
+LOADER-CACHE
+# the cache is rewritten only when its directories or their contents changed, reported stale when
+# asked without writing, and removed with its link when nothing declares host libraries; a cache the
+# layer did not make is not removed (design 2026-12-18 D167)
+LOADER-CACHE-CURRENT
+# every hook has the build dependencies' records beside the runtime ones: build_dep(name) answers in
+# config() as in install(), and a build dependency never enters the closure (design 2026-12-18 D169)
+HOOK-BUILD-RECORDS
+# a hook's io.popen, os.iorun and os.execute run through the host's process layer and answer the same
+# on every system an image runs upon: a directory listed by io.popen (dir /b on Windows) is read back,
+# not nil (design 2026-12-18 D178, xlings#775)
+HOOK-PROCESS-LAYER
 # a recipe never runs sudo: it declares a step only an administrator may take (libxpkg
 # system.admin_step: the command and why); xlings asks once after the install where somebody can
 # answer and runs the steps through the host door (subos::door::elevate), recorded; where nobody
@@ -864,6 +896,18 @@ CURRENT-SUBOS-UNREADABLE
 # update`, at most once a day, in a terminal only (an agent, a program, a redirected output do not
 # get it); `xlings config --update-notice false` turns it off
 UPDATE-NOTICE
+# the newer-xlings line: every `update`; another command whose sync read the pointer at most once in seven
+# days, unless turned off; remembered in state/notices.json, never in the home config (design 2026-12-17 D151)
+UPDATE-NOTICE-CADENCE
+# an advisory of the pointer whose range holds this client is said once a day, whatever the setting, until
+# the client is past it (design 2026-12-17 D152)
+CLIENT-ADVISORY
+# `self update` is refused inside a SubOS session; its steps defer the home's upgrade to the version it
+# switched to, which runs it once in `__upgrade-finish` (design 2026-12-17 D149)
+SELF-UPDATE-PHASES
+# `self migrate` runs the home's upgrade now; `--dry-run` names the steps due and the files they would
+# rewrite and changes nothing (design 2026-12-17 D155)
+SELF-MIGRATE
 # a command's scope -- the subos directory and its state (workspace, installed, configured,
 # versions) -- is one answer: a removal run inside a project for a package only a home subos has
 # acts on that subos, rebuilds its shim table from its own workspace (other programs' shims stay),

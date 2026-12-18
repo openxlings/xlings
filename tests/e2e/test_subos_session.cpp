@@ -291,8 +291,9 @@ print("b-left", os.waitstatus_to_exitcode(status))
 
 // COMPAT: 2027.4 -- a session whose supervisor an xlings before 2026.12 started listens on exec.sock
 // and speaks one JSON object a datagram. A client that finds nobody at the new name lists that
-// session and asks it to end the way it speaks (session family design §2a).
-E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.AnOlderSupervisorIsListedAndStoppedAsItSpeaks", tag{"area:subos"}, clause{"SES-COMPAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
+// session and asks it to end the way it speaks (session family design §2a); an image client asks
+// its native door (design 2026-12-17 D148). It is never joined or started over.
+E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.AnOlderSupervisorIsListedAndStoppedAsItSpeaks", tag{"area:subos"}, clause{"SES-COMPAT"}, clause{"SESSION-LEGACY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     namespace p = luban::platform;
     auto home = tk::Home::isolated("session-compat");
     auto created = home.xlings({"subos", "new", "box"});
@@ -332,6 +333,11 @@ E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.An
     expect(eq(ps.exit_code, 0)) << ps.transcript();
     const auto lines = ps.json_lines();
     expect(eq(lines.size(), 1u)) << "the older session is listed: " << ps.transcript();
+    auto table = home.xlings({"subos", "ps"});
+    expect(table.transcript().find("older xlings") != std::string::npos) << table.transcript();
+    auto start = home.xlings({"subos", "start", "box"});
+    expect(ne(start.exit_code, 0)) << "a second session beside the older one: " << start.transcript();
+    expect(start.transcript().find("xlings subos stop box") != std::string::npos) << start.transcript();
     auto stop = home.xlings({"subos", "stop", "box"});
     expect(eq(stop.exit_code, 0)) << stop.transcript();
     expect(static_cast<bool>(asked.load())) << "asked as the older supervisor speaks";

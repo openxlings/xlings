@@ -5,13 +5,14 @@
 # writes one links its entry to this binary, so `pacman -Syu` upgrades every
 # user and `xlings self update` points at pacman instead of replacing it.
 #
-# Nothing is installed but the binary: a user's home is created by xlings on
-# first use, and it is user data -- removing this package never touches it.
+# Nothing is installed but the entry (the release's host door) and the image it
+# loads (design 2026-12-17 D159): a user's home is created by xlings on first
+# use, and it is user data -- removing this package never touches it.
 #
-# CI builds this package from the binary under test:
-#   XLINGS_LOCAL_TARBALL=/path/xlings-<ver>-linux-x86_64.tar.gz makepkg
+# CI builds this package from the bundle under test:
+#   XLINGS_LOCAL_TARBALL=/path/xlings-<ver>-openkal-bundle.tar.gz makepkg
 pkgname=xlings
-pkgver=2026.10.4.1
+pkgver=2026.12.18.1
 pkgrel=1
 pkgdesc="Universal package infrastructure with OS-like SubOS isolation"
 arch=('x86_64')
@@ -20,14 +21,19 @@ license=('Apache-2.0')
 depends=()
 optdepends=('bubblewrap: kernel-enforced SubOS sandboxes'
             'passt: private networks (net=nat) for SubOS sandboxes')
+# The image is an ok image whose notes describe its own segments; stripped, it no longer loads.
+# Both files are installed as released.
+options=('!strip' '!debug')
 if [[ -n ${XLINGS_LOCAL_TARBALL:-} ]]; then
     source=("$XLINGS_LOCAL_TARBALL")
     sha256sums=('SKIP')
 else
-    source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-linux-x86_64.tar.gz")
-    sha256sums=('721f0e3752f5a43b023ed12d6327757ffb51b7814e302c1c88e3c3bf4b00a0b0')
+    source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-openkal-bundle.tar.gz")
+    sha256sums=('abd8bcbaebc7c74b80a9d09d02c24eaf8afab9cbd8ac4bb7f011ddcb19c2f395')
 fi
 
 package() {
-  install -Dm755 "$srcdir/xlings-${pkgver}-linux-x86_64/bin/xlings" "$pkgdir/usr/bin/xlings"
+  local bundle="$srcdir/xlings-${pkgver}-openkal-bundle"
+  install -Dm755 "$bundle/libexec/xlings/linux-x86_64/xlings-door" "$pkgdir/usr/bin/xlings"
+  install -Dm644 "$bundle/lib/x86_64/xlings.oke" "$pkgdir/usr/lib/xlings/x86_64/xlings.oke"
 }

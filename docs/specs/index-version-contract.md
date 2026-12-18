@@ -72,6 +72,10 @@ as a whole depends on the new capability.
 | a recipe capability probe | one recipe | a few recipes trying something new |
 | the index version contract | a whole snapshot | the index as a whole depending on it |
 
+Raising the floor also shrinks the set of versions a release is upgraded to from in one
+`self update` ([upgrade and compatibility](upgrade-and-compatibility.md) §6): the release gate's
+starting points move with it.
+
 ## 4. The pointer file
 
 A client reads a **pointer file** (`<name>-pointers.json`, a repository file a
@@ -99,7 +103,12 @@ history**:
       "history_truncated": false
     }
   },
-  "client_latest": { "xlings": "2026.8.4.1" }
+  "client_latest": { "xlings": "2026.8.4.1" },
+  "client_advisories": [
+    { "id": "2026-12-17-subos-shims", "client": "xlings", "versions": ">=2026.12.17.1 <2026.12.18.1",
+      "level": "warn", "summary": "non-default SubOS shims fail after an upgrade from 2026.12.5",
+      "fixed_in": "2026.12.18.1" }
+  ]
 }
 ```
 
@@ -116,6 +125,12 @@ history**:
   **It cannot be left out**: a client routed to an old snapshot reads that
   snapshot's xlings recipe (pointing at that era's `latest`); without this field
   it never learns a newer client exists, and never upgrades.
+- **`client_advisories`** (optional, read since 2026.12.18.1) names a known defect of a range of
+  clients: `id`, `client` (default `xlings`), `versions` (constraints separated by spaces or commas,
+  all holding: `>=`, `<=`, `>`, `<`, `=` or a bare version), `level` (`warn`, `critical`), `summary`
+  and `fixed_in`. A client in the range says it once a day until it is past it
+  ([self update](self-update.md) §5). An older client ignores the field. It is not a floor: it routes
+  nothing.
 
 ### What `history` keeps
 

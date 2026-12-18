@@ -85,6 +85,12 @@ xlings config --remove-xpkg hello
   运行时依赖可以写成 `{ "x@>=1 <4", bind = "follow" }`：这个包运行在作用域的活动版本上，限于该范围，让它越界的 `use`
   被拒绝；字符串写法是 `bound`，即安装时解析到的版本。用到其中任一种的版本，须写 `min_client = "2026.12.14.1"` 或更新
   （检查器的 `deps-min-client`）。
+- **构建依赖在每个 hook 中按名字可得**（xlings 2026.12.18.1）：`pkginfo.build_dep("xim:patchelf")` 在 `config()` 中与在
+  `install()` 中一样得到回答，且不进入任何产物的搜索路径。更旧的客户端只在 `install()` 中回答它，面向它们时带上声明的版本：
+  `build_dep(name, version)`。
+- **宿主驱动经运行时的加载器到达**，而不是经写入 ELF 文件的搜索路径。链接宿主驱动用户态的包在 `exports.runtime.host_libdirs`
+  中声明其目录，`libdirs` 写作 `{}`；加载器按名字把这些目录、其后是该包的运行时闭包，提供给每个进程
+  （[派生状态](../specs/derived-state.md) §7）。
 - 版本上的 **`revision`**：已发布版本的 payload 或 `config()` 的效果变了就提升它——这是安装该版本时（在任何一个 scope）唯一会响应的信号。
 - **重装登记的是这次 `config()` 注册的全部。** 一个 revision 的 `config()` 不再注册某个程序、库或补全，重装的机器上它连同 shim 与放置的文件一起被撤回；新注册的会加进当前激活的版本。xlings 2026.12.5.3 起如此；更早的客户端遇到前一种会拒绝（`xvm-owned-group-incomplete`），所以在索引的 `requires.xlings.min` 到 2026.12.5.3 之前，revision 只增不减。
 - **`installed()`** 回答安装前机器上有什么：返回非空的版本字符串表示已有，xlings 不执行 `install()`；其他返回（`nil`、`false`、`true`、`""`）都表示没有，`install()` 照常执行。返回版本，而不是 `true`。

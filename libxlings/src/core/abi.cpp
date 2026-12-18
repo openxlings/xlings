@@ -158,6 +158,12 @@ std::vector<std::pair<fs::path, fs::path>> links(const std::vector<Family>& fami
         };
         add_dir(f.libc.libdir);
         if (f.cxx) add_dir(f.cxx->libdir);
+        // The loader reads `<its directory>/../etc/ld.so.cache`: from
+        // <home>/abi/<family>/ that is this link, to the cache beside the
+        // payload's own loader (host_cache).
+        std::error_code ec;
+        if (f.libc.package == "glibc" && fs::is_regular_file(cache_of(f.libc.payload), ec))
+            out.emplace_back(fs::path("etc") / "ld.so.cache", cache_of(f.libc.payload));
     }
     return out;
 }

@@ -12,37 +12,44 @@ a command starts failing strangely, start here.
 xlings self update
 ```
 
-It refreshes the indexes and installs the newest xlings as a package. The first
-command of the new version that changes the home then upgrades it by itself,
-once that command has succeeded: it checks the
-home config, rebuilds the command routes and checks the home the way
-`self doctor` does. When all of that worked, it says nothing. What it could not
-do by itself it says once: how many problems (one per cause -- a payload that
-is gone is one problem, however many names it registered), the one command that
-repairs them, and where the details are:
-
 ```text
-[warn] xlings 2026.10.13.1 (from 2026.10.12.3): 1 problem(s) in this home it could not fix by itself
-         log          @xlings/logs/upgrade.ndjson
-         fix          xlings self doctor --fix
-         details      xlings self doctor
-         or go back   xlings use xlings 2026.10.12.3
+✓ index   updated xim 2026.12.17 -> 2026.12.18
+✓ xlings  2026.12.17.1 -> 2026.12.18.1
+✓ home    brought forward · backup kept
 ```
 
-Each item, with its own command, is in the log and in `xlings self doctor`;
-`-v` on the command prints them there too. A home that has never been through an
-upgrade record says the problems were already there before this version.
+It syncs the index, installs the newest xlings as a package and selects it, and ends with the new
+version upgrading the home: the home's format, the command routes of every SubOS, and the same
+check `self doctor` makes. The files of the home's state an upgrade rewrites are kept first, in
+`state/upgrade-backups/`. What it could not do by itself is said once, each item with the command
+that repairs it; the log is `logs/upgrade.ndjson`. A version reached another way (`install xlings`,
+`use xlings`, the install script) upgrades the home with its first command that changes it.
 
-Going back is one command while the previous version is installed:
+The version of xlings is the home's: `self update`, `install xlings` and `use xlings` change it
+for every SubOS and project, whichever is active. Going back is one command while the previous
+version is installed:
 
 ```bash
-xlings use xlings 2026.10.11.1
+xlings use xlings 2026.12.17.1
 ```
 
-When `self update` itself cannot work, it says what to try: the other mirror
-(`xlings config --mirror CN`), or the install script, which installs over the
-home and keeps everything in it. The rules are in
-[Upgrade and compatibility](specs/upgrade-and-compatibility.md).
+`--check` says whether a newer version exists and the advisories of this one, and installs nothing:
+
+```bash
+xlings self update --check
+```
+
+`xlings update` says when a newer xlings exists; another command whose index sync saw it says so
+at its end at most once a week (`xlings config --update-notice false` turns that off). A defect the
+index names for this version is said once a day until the upgrade. Nothing contacts the network
+only to look.
+
+When `self update` cannot work it says what to try: the other mirror
+(`xlings config --mirror CN`), or the install script, which installs over the home and keeps
+everything in it. Inside a SubOS session it is refused: the home is the owner's. A session an
+older version started is listed by `xlings subos ps` as "older xlings"; `xlings subos stop <name>`
+ends it, and the next `subos use` starts one with this version. The rules are in
+[Self update](specs/self-update.md) and [Upgrade and compatibility](specs/upgrade-and-compatibility.md).
 
 ## Check
 
@@ -179,7 +186,7 @@ started and confirmed removes it (`subos remove`).
 xlings self config     # the home, the current SubOS, the mirror
 xlings self install    # install from a release tarball (what the installer runs)
 xlings self init       # create the home's directories
-xlings self migrate    # move an old layout into subos/default
+xlings self migrate    # bring the home to this client's format now (--dry-run: what it would do)
 xlings self uninstall  # remove xlings, asking first
 ```
 

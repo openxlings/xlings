@@ -164,6 +164,37 @@ jobs:
             build/release.tar.gz
             build/xlings-*-linux-x86_64.tar.gz
 
+      # The release's form on Linux (design 2026-12-17 D161): the bundle of this commit's images and
+      # Linux's two doors, through the install script, and an older client's upgrade through the okb
+      # with a second SubOS (#773). The single file above stays the lanes' binary under test.
+      - name: The Linux bundle
+        id: bundle
+        run: |
+          ver=$(sed -n 's/.*VERSION = "\([^"]*\)".*/\1/p' libxlings/src/core/config.cppm | head -1)
+          mkdir -p door/xlings-okb && echo '{}' > door/xlings-okb/mcpp-package.json
+          bash tools/ci/okb_package.sh door door/xlings-okb
+          OKB_DOOR_ARCH=aarch64 bash tools/ci/okb_package.sh door door/xlings-okb
+          cp target/okb-artifact/xlings-*.okb target/okb-images/
+          BUNDLE_SYSTEMS="linux-x86_64 linux-aarch64" \
+            bash tools/ci/bundle_package.sh "$ver" target/okb-images door/xlings-okb/libexec target/assets
+          bash tools/gen_release_sidecars.sh target/assets target/assets
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: The bundle through the install script
+        run: bash tests/e2e/candidate-install/bundle-smoke.sh target/assets/xlings-*-openkal-bundle.tar.gz target/assets/xlings-*-openkal-bundle.tar.gz.sha256
+
+      - name: An older client's upgrade through the okb
+        run: |
+          bash tests/e2e/candidate-install/old-upgrade-smoke.sh "${{ steps.bundle.outputs.version }}" \
+            target/assets/xlings-*.okb target/assets/xlings-*.okb.sha256 tests/e2e/candidate-install/old-upgrade-recipe.lua 2026.12.5.3
+
+      - name: Attach the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlings-bundle-linux
+          path: target/assets/
+          if-no-files-found: error
+
       - name: Diagnose a failed mcpp build
         if: failure()
         run: bash tools/ci/diagnose_mcpp.sh
@@ -218,7 +249,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xlings-okb
-          path: target/okb/xlings-okb.tar.gz
+          path: |
+            target/okb/xlings-okb.tar.gz
+            target/okb/xlings-*.okb
           if-no-files-found: error
 
   # The e2e cases with the ok package as the program under test on Linux x86_64 (D80): its image
@@ -785,10 +818,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fetch the release artifact
+      - name: Fetch the Linux bundle
         uses: actions/download-artifact@v4
         with:
-          name: xlings-linux-x86_64
+          name: xlings-bundle-linux
           path: build
 
       # The engine, and the Python its wrapper is, from xlings: the image has
@@ -808,7 +841,7 @@ jobs:
 
       - name: Package, install, use
         run: |
-          export XLINGS_TARBALL="$GITHUB_WORKSPACE/build/release.tar.gz"
+          export XLINGS_TARBALL="$(ls "$GITHUB_WORKSPACE"/build/xlings-*-openkal-bundle.tar.gz)"
           python3 tools/ci/tests.py run --no-host --out target/mtest/linux-arch-package --count 1 \
             -- --tag suite:aur
 

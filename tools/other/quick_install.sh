@@ -143,11 +143,11 @@ trap cleanup EXIT
 # Each resolver echoes a single line "<version>|<download_url>|<probe_seconds>"
 # on success, or returns non-zero on failure.
 
-# The universal bundle is the asset new releases publish (design 2026-12-16 D131-D142). Releases
+# The openkal bundle is the asset new releases publish (design 2026-12-17 D159). Releases
 # before the bundle carry only the platform single-file archive; a pinned old version (CI's
 # bootstrap) or an explicit historical version still installs from that archive when the bundle
 # asset is absent. The newest version always resolves to the bundle.
-ASSET_NAME() { echo "xlings-$1-bundle.tar.gz"; }
+ASSET_NAME() { echo "xlings-$1-openkal-bundle.tar.gz"; }
 LEGACY_ASSET_NAME() { echo "xlings-$1-${PLATFORM}-${ARCH_TYPE}.tar.gz"; }
 
 # GitHub: discover the tag via the /releases/latest redirect (no API token, no

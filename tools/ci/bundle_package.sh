@@ -7,7 +7,7 @@
 # package metadata and the POSIX launcher) and the raw `xlings-<version>.okb` from the image build.
 # <doors-dir> holds the four systems' `xlings/<os>-<arch>/xlings-door[.exe]` trees from the platform
 # builds. The output is:
-#   <out-dir>/xlings-<version>-bundle.tar.gz   universal cold-start/install-script bundle
+#   <out-dir>/xlings-<version>-openkal-bundle.tar.gz   universal cold-start/install-script bundle
 #   <out-dir>/xlings-<version>.okb             raw ok package for package-manager installs and updates;
 #                                              carries the four host doors under libexec/xlings/ so
 #                                              an older client's recipe installs the host door as its
@@ -37,11 +37,13 @@ fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/xlings-bundle.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-bundle="$work/xlings-$VER-bundle"
+bundle="$work/xlings-$VER-openkal-bundle"
 cp -a "$source_tree" "$bundle"
 mkdir -p "$bundle/libexec"
 cp -a "$DOORS/." "$bundle/libexec/"
-for system in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do
+# BUNDLE_SYSTEMS: the systems this bundle carries doors for (all four for a release; a CI lane's
+# Linux bundle carries Linux's).
+for system in ${BUNDLE_SYSTEMS:-linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64}; do
   door="$bundle/libexec/xlings/$system/xlings-door"
   [[ "$system" == windows-* ]] && door="$door.exe"
   [[ -f "$door" ]] || fail "no host door for $system under $DOORS"
@@ -52,8 +54,10 @@ if [[ -f "$bundle/bin/xlings" ]]; then
   grep -q 'libexec/xlings/\$os-\$arch/xlings-door' "$bundle/bin/xlings" \
     || fail "the POSIX launcher does not select libexec/xlings/<os>-<arch>/xlings-door"
 fi
-cp "$bundle/libexec/xlings/windows-x86_64/xlings-door.exe" "$bundle/bin/xlings.exe"
-chmod +x "$bundle/bin/xlings.exe"
+if [[ -f "$bundle/libexec/xlings/windows-x86_64/xlings-door.exe" ]]; then
+  cp "$bundle/libexec/xlings/windows-x86_64/xlings-door.exe" "$bundle/bin/xlings.exe"
+  chmod +x "$bundle/bin/xlings.exe"
+fi
 
 # The common home seed at the bundle root (same sources as the platform single-file templates).
 bash "$ROOT/tools/ci/bundle_seed.sh" "$bundle" "$VER"
@@ -65,7 +69,7 @@ done
   || fail "bundle seed has no empty sub-index marker"
 
 mkdir -p "$OUT"
-tar -C "$work" -czf "$OUT/xlings-$VER-bundle.tar.gz" "xlings-$VER-bundle"
+tar -C "$work" -czf "$OUT/xlings-$VER-openkal-bundle.tar.gz" "xlings-$VER-openkal-bundle"
 cp "$raw_okb" "$OUT/xlings-$VER.okb"
 # Append the host doors to the raw okb (the images stay in place and aligned; okrun ignores extra
 # members): an older client's recipe extracts the host door from it as its native xlings launcher.

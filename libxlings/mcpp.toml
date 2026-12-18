@@ -13,7 +13,7 @@
 [package]
 namespace = "xlings"
 name      = "libxlings"
-version   = "2026.12.17.1"
+version   = "2026.12.18.1"
 description = "The package manager of xlings as a library"
 license   = "Apache-2.0"
 repo      = "https://github.com/openxlings/xlings"
@@ -59,11 +59,10 @@ compat.ftxui = { version = "7.0.3", features = ["modules"] }
 compat.libarchive = "3.8.7"
 # xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.
 marzer.tomlplusplus = "3.4.0"
-mcpplibs.capi.lua = "0.0.3"
 mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 # libarchive as modules, its constants as C++ constants (D25).
 mcpplibs.mwrap.libarchive = "3.8.7.1"
 # The C standard library's macros (stdout, errno), as functions (a named module exports no macro).
 mcpplibs.mwrap.libc = "17.0.0.1"
-mcpplibs.xpkg = "0.0.75"   # per-version deps tables, ELF writer, program formats, host spawn port; copies keep the execute property
+mcpplibs.xpkg = "0.0.77"   # io.popen through the process layer, host_libdirs, build records for every hook
 

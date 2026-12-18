@@ -41,7 +41,7 @@ if ($arch -ne "x86_64") {
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("xlings-qi-" + [System.Guid]::NewGuid().ToString("N"))
 $serve = Join-Path $work "serve"
 $stage = Join-Path $work "stage"
-$pkg = Join-Path $stage "xlings-$version-bundle"
+$pkg = Join-Path $stage "xlings-$version-openkal-bundle"
 $fakeHome = Join-Path $work "fakehome"
 New-Item -ItemType Directory -Force -Path (Join-Path $pkg "bin"), $serve, $fakeHome | Out-Null
 
@@ -49,10 +49,10 @@ New-Item -ItemType Directory -Force -Path (Join-Path $pkg "bin"), $serve, $fakeH
 # not a runnable PE, so `self install` is expected to fail -- see the header.
 [System.IO.File]::WriteAllBytes((Join-Path $pkg "bin\xlings.exe"), [byte[]]@(0x4D, 0x5A))
 
-$archiveName = "xlings-$version-bundle.tar.gz"
+$archiveName = "xlings-$version-openkal-bundle.tar.gz"
 $archivePath = Join-Path $serve $archiveName
 $tarExe = Join-Path $env:SystemRoot "System32\tar.exe"
-& $tarExe -czf $archivePath -C $stage "xlings-$version-bundle"
+& $tarExe -czf $archivePath -C $stage "xlings-$version-openkal-bundle"
 if ($LASTEXITCODE -ne 0) { throw "tar.exe could not stage the bundle" }
 $goodHash = (Get-FileHash -Algorithm SHA256 -Path $archivePath).Hash.ToLowerInvariant()
 Set-Content -Path "$archivePath.sha256" -Value "$goodHash  $archiveName" -Encoding ascii

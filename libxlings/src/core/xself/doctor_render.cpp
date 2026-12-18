@@ -195,6 +195,10 @@ Counts count_(const Scan& scan) {
             case FindingKind::HostFactsChanged:
                 ++c.broken;
                 break;
+            case FindingKind::HostLibCache:
+                if (f.level == FindingLevel::Error) ++c.broken;
+                else ++c.warnings;
+                break;
             case FindingKind::UnverifiedPayload:
                 // Counts as nothing, on purpose. It is a Notice about state we
                 // could not observe, not a defect we found -- and a home with
@@ -616,6 +620,13 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                 break;
             case FindingKind::HostFactsChanged:
                 add(glyph::mark(glyph::failed, "host facts changed"), f.detail);
+                if (!f.remedy.empty())
+                    add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
+                break;
+            case FindingKind::HostLibCache:
+                add(f.level == FindingLevel::Error ? glyph::mark(glyph::failed, "loader cache")
+                                                   : glyph::mark(glyph::note, "loader cache"),
+                    f.detail);
                 if (!f.remedy.empty())
                     add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
                 break;

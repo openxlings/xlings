@@ -992,6 +992,11 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
     if (fix && !dryRun) {
         if (auto moved = abi::refresh(Config::paths().homeDir, "self doctor --fix"); moved)
             for (const auto& w : moved->what) log::println("runtime {}", w);
+        // The runtime loader's cache (design 2026-12-18, D167), then the
+        // generation's link to it.
+        const auto cache = abi::host_cache(Config::paths().homeDir, "self doctor --fix");
+        for (const auto& w : cache.what) log::println("loader cache {}", w);
+        for (const auto& f : cache.findings) log::println("loader cache: {}", f);
     }
 
     // Administrator steps recipes declared and nobody could answer (part 3

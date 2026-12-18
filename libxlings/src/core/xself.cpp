@@ -119,7 +119,10 @@ int run(int argc, char* argv[], EventStream& stream) {
         bool user = false;
         for (const auto& a : args) {
             if (a == "--user") user = true;
-            else return reject("update", a);
+            else if (a == "--check") {
+                log::error("`xlings self update --check` takes no other option");
+                return 2;
+            } else return reject("update", a);
         }
         return cmd_update(user);
     }
@@ -136,8 +139,12 @@ int run(int argc, char* argv[], EventStream& stream) {
         return cmd_clean(dryRun);
     }
     if (action == "migrate") {
-        if (auto rc = reject_surplus(action); rc != 0) return rc;
-        return cmd_migrate();
+        bool dryRun = false;
+        for (const auto& arg : args) {
+            if (arg == "--dry-run") dryRun = true;
+            else return reject("migrate", arg);
+        }
+        return cmd_migrate(dryRun);
     }
     if (action == "log") return cmd_log(args);
     if (action == "doctor") {

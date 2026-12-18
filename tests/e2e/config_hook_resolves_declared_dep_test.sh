@@ -204,4 +204,62 @@ grep -qi "not a declared dependency" <<<"$stranger_output" \
   || fail "the failure must say WHY it cannot answer, not just that it did not
 $stranger_output"
 
+log "a build dependency answers in config() as in install(), by name alone"
+
+# The build records (libxpkg 0.0.76, design 2026-12-18 D169). A client sets
+# XLINGS_BUILDDEP_* around install() only; config() of a client before them got
+# no record of a build dependency, and a name-only build_dep() there returned
+# nil with a dep_install_dir error (xim-pkgindex#2097).
+cat > "$INDEX_DIR/pkgs/c/build-dep-consumer.lua" <<'LUA'
+package = {
+    spec = "1",
+    name = "build-dep-consumer",
+    description = "Resolves its declared build dependency from a config hook",
+    type = "package",
+    archs = {"x86_64", "aarch64"},
+    status = "stable",
+    xpm = {
+        linux   = { deps = { runtime = {}, build = { "xim:depender-payload@>=1.0" } },
+                    ["latest"] = { ref = "1.0.0" }, ["1.0.0"] = {} },
+        macosx  = { deps = { runtime = {}, build = { "xim:depender-payload@>=1.0" } },
+                    ["latest"] = { ref = "1.0.0" }, ["1.0.0"] = {} },
+        windows = { deps = { runtime = {}, build = { "xim:depender-payload@>=1.0" } },
+                    ["latest"] = { ref = "1.0.0" }, ["1.0.0"] = {} },
+    },
+}
+
+import("xim.libxpkg.pkginfo")
+
+function config()
+    local named = pkginfo.build_dep("xim:depender-payload")
+    local bare  = pkginfo.build_dep("depender-payload")
+    local f = io.open(path.join(pkginfo.install_dir(), "build-resolved.txt"), "w")
+    if not f then return false end
+    f:write("named=" .. tostring(named and named.path) .. "\n")
+    f:write("bare=" .. tostring(bare and bare.path) .. "\n")
+    f:write("runtime=" .. tostring(pkginfo.resolved_dep("xim:depender-payload")) .. "\n")
+    f:close()
+    return named ~= nil and bare ~= nil
+end
+LUA
+
+RUN update >/dev/null 2>&1 || fail "failed to refresh the isolated index"
+set +e
+build_output="$(RUN install xim:build-dep-consumer@1.0.0 -y 2>&1)"
+build_rc=$?
+set -e
+[[ "$build_rc" -eq 0 ]] \
+  || fail "a config hook could not resolve its declared build dependency (exit $build_rc)
+$build_output"
+BUILD_RESULT="$HOME_DIR/data/xpkgs/xim-x-build-dep-consumer/1.0.0/build-resolved.txt"
+[[ "$(sed -n 's/^named=//p' "$BUILD_RESULT")" == "$EXPECT" ]] \
+  || fail "build_dep(\"xim:depender-payload\") in config(): $(cat "$BUILD_RESULT")"
+[[ "$(sed -n 's/^bare=//p' "$BUILD_RESULT")" == "$EXPECT" ]] \
+  || fail "build_dep(\"depender-payload\") in config(): $(cat "$BUILD_RESULT")"
+[[ "$(sed -n 's/^runtime=//p' "$BUILD_RESULT")" == "nil" ]] \
+  || fail "a build dependency must not be a runtime record: $(cat "$BUILD_RESULT")"
+grep -q "dep_install_dir" <<<"$build_output" \
+  && fail "the build dependency was looked up as a runtime one:
+$build_output"
+
 log "PASS: a config hook resolves its declared dependency on a cold home"

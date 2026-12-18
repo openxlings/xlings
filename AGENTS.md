@@ -57,8 +57,9 @@ XLINGS_TEST_MIRROR=CN mcpp test [pattern]   # set the mirror when testing from C
 
 Tests are mcpplibs.mtest programs (`luban.testkit`, `Home::isolated`); every case covers a
 requirement of `tests/ledgers/` with `clause{"ID"}`. Tests use
-an isolated home and never touch the user's. Release builds: `tools/{linux,macos}_release.sh`,
-`tools/windows_release.ps1`. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
+an isolated home and never touch the user's. The release is `.github/workflows/release.yml`
+(one cross-platform bundle and the okb); `tools/{linux,macos}_release.sh` and `tools/windows_release.ps1` build
+the single-file form the CI lanes test. Sets, shards, ledgers and the suites of scripts are `mtest.toml`;
 `mtest run --set cxx --shard i/n` runs what one CI machine runs (`tests/README.md`). The test tree has
 no preprocessor and no header (`tools/lint_test_tree.sh`): platforms are `if constexpr` over
 mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testkit.sys`.
@@ -103,7 +104,7 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
   (`subos::userdata::delete_subos`, `tools/lint_subos_remove_all.sh`); derived state
   (payloads, shims, generations, registrations) may be rebuilt by any flow.
 - **Compatibility code is marked and located**: `COMPAT(<since> -> drop in <version>)` or `-> permanent`,
-  in a `compat/` directory (`libxlings/src/compat`, `modules/<m>/src/compat`), in a namespace of the version it dates
+  in a `compat/` directory (`libxlings/src/compat`, `modules/<m>/src/compat`, `apps/<a>/src/compat`), in a namespace of the version it dates
   from (`tools/lint_compat.sh`).
 - **The home's format moves forward** (`xlings.home.format`): readers tolerate the
   previous layout, steps bring an older home forward once, idempotently, recorded.
@@ -135,7 +136,8 @@ mcpplibs.os' constants or mtest's `only{}`, system calls come from `luban.testki
 ## Versions and releases
 
 - Releases are `YYYY.M.D.N`; **N starts at 1**, `.0` is reserved for a deliberate
-  formal release. Bump `mcpp.toml`, `libxlings/mcpp.toml` and `libxlings/src/core/config.cppm` together.
+  formal release. Bump `mcpp.toml`, `libxlings/mcpp.toml`, `libxlings/src/core/config.cppm` and the door's
+  `XLINGS_DOOR_BUILD` marker (`apps/door/src/main.cpp`) together.
 - After `release.yml` is green: push the assets to the CN mirror from a CN machine
   (`tools/mirror-latest.sh xlings`; verify with GET), then write the release into an xim-pkgindex
   checkout with `tools/bump_index.py <version> <index>` (xlings, every platform block and `latest`)

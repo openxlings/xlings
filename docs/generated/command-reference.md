@@ -294,7 +294,7 @@ Update xlings
 
 Effect: `external`; scope: `home`
 
-Options: `--user` — Install into this home even when xlings is a system package's
+Options: `--user` — Install into this home even when xlings is a system package's; `--check` — Say whether a newer xlings or an advisory for this one exists; install nothing
 
 ## `xlings self config`
 
@@ -314,9 +314,11 @@ Options: `--dry-run` — Preview
 
 ## `xlings self migrate`
 
-Migrate old layout
+Bring this home to this client's format now
 
 Effect: `reversible`; scope: `home`
+
+Options: `--dry-run` — Name the steps due and the files they would rewrite
 
 ## `xlings self log [trace]`
 

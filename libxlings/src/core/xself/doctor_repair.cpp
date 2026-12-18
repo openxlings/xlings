@@ -634,10 +634,23 @@ void repair_state_(RepairReport& out) {
     // The home's format (xlings.home.format): the same steps the upgrade
     // runs, so the command the upgrade names repairs what it could not.
     {
-        const auto format = home::format::run(Config::paths().homeDir, upgrade::format_steps());
+        const auto format = home::format::run(Config::paths().homeDir, upgrade::format_steps(),
+                                              {.from = "doctor", .to = std::string(Info::VERSION)});
         for (const auto& [step, what] : format.done) note(glyph::mark(glyph::bullet, "home layout"), what);
         for (const auto& [step, why] : format.failed)
             note(glyph::mark(glyph::failed, "home layout"), std::format("{}: {}", step, why));
+        if (!format.backup.empty())
+            note(glyph::mark(glyph::bullet, "home layout"), std::format("the files as they were are kept in {}",
+                                                                      Config::display_path(format.backup)));
+        // Every instance's routes, as a command acting on it leaves them (design 2026-12-17 D145).
+        Config::reload_state();
+        for (const auto& [name, why] : rebuild_routes_all())
+            note(glyph::mark(glyph::failed, "command routes"), std::format("subos '{}': {}", name, why));
+        // The entry moves forward to the selected version's door (design 2026-12-17 D150).
+        if (auto moved = advance_entry_to_selection(Config::paths().homeDir); !moved)
+            note(glyph::mark(glyph::failed, "entry"), moved.error());
+        else if (*moved)
+            note(glyph::mark(glyph::bullet, "entry"), "moved forward to the selected version's door");
     }
 
     // A versions DB file that disagrees with the home config's `versions`

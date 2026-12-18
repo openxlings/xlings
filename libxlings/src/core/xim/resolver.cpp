@@ -490,6 +490,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
                 node.exports.libdirs = exIt->second.runtime.libdirs;
                 node.exports.libdirs_declared = exIt->second.runtime.libdirs_declared;
                 node.exports.abi     = exIt->second.runtime.abi;
+                node.exports.host_libdirs = exIt->second.runtime.host_libdirs;
             }
 
             // What the recipe promises this package provides. Verified after

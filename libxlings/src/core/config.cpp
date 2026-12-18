@@ -1157,21 +1157,40 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     return instance_().tuiInteractive_;
 }
 
-[[nodiscard]] bool Config::hint_seen(std::string_view id) {
-    namespace fs = std::filesystem;
-    auto configPath = instance_().paths_.homeDir / ".xlings.json";
+namespace {
+
+nlohmann::json read_notices_(const std::filesystem::path& file) {
     std::error_code ec;
-    if (!fs::exists(configPath, ec)) return false;
+    if (!std::filesystem::exists(file, ec)) return nlohmann::json::object();
     try {
-        auto content = luban::platform::read_file_to_string(configPath.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (json.is_discarded() || !json.is_object()) return false;
-        auto it = json.find("hintsSeen");
-        if (it == json.end() || !it->is_array()) return false;
-        for (const auto& e : *it) {
-            if (e.is_string() && e.get<std::string>() == id) return true;
-        }
+        auto j = nlohmann::json::parse(luban::platform::read_file_to_string(file.string()), nullptr, false);
+        return j.is_object() ? j : nlohmann::json::object();
+    } catch (...) {
+        return nlohmann::json::object();
+    }
+}
+
+// A lost write here repeats a notice once: no lock, an atomic replace.
+void write_notices_(const std::filesystem::path& file, const std::function<void(nlohmann::json&)>& change) {
+    auto j = read_notices_(file);
+    change(j);
+    try {
+        std::error_code ec;
+        std::filesystem::create_directories(file.parent_path(), ec);
+        luban::platform::write_file_atomic(file.string(), j.dump(2));
     } catch (...) {}
+}
+
+}  // namespace
+
+std::filesystem::path Config::notices_path() { return instance_().paths_.homeDir / "state" / "notices.json"; }
+
+[[nodiscard]] bool Config::hint_seen(std::string_view id) {
+    const auto j = read_notices_(notices_path());
+    const auto it = j.find("hints");
+    if (it == j.end() || !it->is_array()) return false;
+    for (const auto& e : *it)
+        if (e.is_string() && e.get<std::string>() == id) return true;
     return false;
 }
 
@@ -1770,55 +1789,36 @@ bool Config::update_notice() { return instance_().updateNotice_.value_or(true); 
 int Config::index_refresh_ttl() { return instance_().indexRefreshTtl_.value_or(600); }
 
 std::string Config::update_notice_said() {
-    namespace fs = std::filesystem;
-    const auto configPath = instance_().paths_.homeDir / ".xlings.json";
-    std::error_code ec;
-    if (!fs::exists(configPath, ec)) return {};
-    try {
-        const auto json = nlohmann::json::parse(luban::platform::read_file_to_string(configPath.string()), nullptr, false);
-        if (json.is_object() && json.contains("updateNoticeSaid") && json["updateNoticeSaid"].is_string())
-            return json["updateNoticeSaid"].get<std::string>();
-    } catch (...) {}
-    return {};
+    const auto j = read_notices_(notices_path());
+    return j.value("update", std::string{});
 }
 
 void Config::mark_update_notice_said(std::string_view key) {
-    auto& self = instance_();
-    const auto configPath = self.paths_.homeDir / ".xlings.json";
-    std::string value(key);
-    (void)rmw_home_config_locked_(self.paths_.homeDir, configPath, [&](nlohmann::json& json) {
-        json["updateNoticeSaid"] = value;
-        return true;
+    write_notices_(notices_path(), [&](nlohmann::json& j) { j["update"] = std::string(key); });
+}
+
+std::string Config::advisory_said(std::string_view id) {
+    const auto j = read_notices_(notices_path());
+    const auto it = j.find("advisories");
+    if (it == j.end() || !it->is_object()) return {};
+    return it->value(std::string(id), std::string{});
+}
+
+void Config::mark_advisory_said(std::string_view id, std::string_view day) {
+    write_notices_(notices_path(), [&](nlohmann::json& j) {
+        if (!j.contains("advisories") || !j["advisories"].is_object()) j["advisories"] = nlohmann::json::object();
+        j["advisories"][std::string(id)] = std::string(day);
     });
 }
 
 void Config::mark_hint_seen(std::string_view id) {
-    auto& self = instance_();
-    auto configPath = self.paths_.homeDir / ".xlings.json";
-    // Under the state lock: see record_client_version and
-    // rmw_home_config_locked_. This one fires from `notice::notice_once`,
-    // called by `list`/`use`/`install`'s own upgrade notice on nearly every
-    // invocation -- the highest-frequency of the three writers this lock
-    // protects, and a lost `mark` here just means the same note shows up
-    // again next time. The error is not surfaced: this function always
-    // returned void, and a repeated hint was already the accepted failure
-    // mode of its pre-lock parse refusal.
-    std::string idCopy(id);
-    (void)rmw_home_config_locked_(self.paths_.homeDir, configPath,
-                                  [&](nlohmann::json& json) {
-                                      auto& seen = json["hintsSeen"];
-                                      if (!seen.is_array()) {
-                                          seen = nlohmann::json::array();
-                                      }
-                                      for (const auto& e : seen) {
-                                          if (e.is_string()
-                                              && e.get<std::string>() == idCopy) {
-                                              return false;  // already there
-                                          }
-                                      }
-                                      seen.push_back(idCopy);
-                                      return true;
-                                  });
+    write_notices_(notices_path(), [&](nlohmann::json& j) {
+        auto& seen = j["hints"];
+        if (!seen.is_array()) seen = nlohmann::json::array();
+        for (const auto& e : seen)
+            if (e.is_string() && e.get<std::string>() == id) return;
+        seen.push_back(std::string(id));
+    });
 }
 
 // The map `save_workspace` writes for the scope this command acts on -- the

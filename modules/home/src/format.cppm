@@ -57,16 +57,33 @@ struct Step {
     std::string_view name;
     std::function<bool(const fs::path& home)> needed;
     std::function<std::expected<std::string, std::string>(const fs::path& home)> apply;
+    // The files of the home's state (never payloads, never a SubOS's home) `apply` may rewrite:
+    // kept before the upgrade, and put back when this step fails (design 2026-12-17 D146).
+    std::function<std::vector<fs::path>(const fs::path& home)> writes;
 };
 
 struct Report {
     std::vector<std::pair<std::string, std::string>> done;      // step, what it did
     std::vector<std::pair<std::string, std::string>> failed;    // step, why
+    fs::path backup;                                            // where the state was kept, if any
 };
 
-// Each step is its own failure domain: one that throws or fails is reported
-// and the others still run.
-Report run(const fs::path& home, std::span<const Step> steps);
+// The upgrade a run belongs to: names its backup.
+struct RunOptions {
+    std::string from;
+    std::string to;
+};
+
+// Each step is its own failure domain: one that throws or fails is reported, the files it
+// declares are put back as they were before it, and the others still run. Before the first step
+// that declares writes, those of every step due are kept under `backup_root(home)`.
+Report run(const fs::path& home, std::span<const Step> steps, const RunOptions& options = {});
+
+// `<home>/state/upgrade-backups`: one directory per upgrade, `<from>-to-<to>-<time>`, with the kept
+// files at their paths relative to the home and `manifest.json`. The newest three are kept, and
+// every one younger than thirty days.
+fs::path backup_root(const fs::path& home);
+std::vector<fs::path> backups(const fs::path& home);   // newest first
 
 // ── Problem classes ─────────────────────────────────────────────────
 

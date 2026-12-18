@@ -10,7 +10,7 @@ import xlings.core.view.isolation;
 import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
-import mcpplibs.capi.lua;
+import mcpplibs.mwrap.lua;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.home;
@@ -47,6 +47,7 @@ import xlings.agent.text_renderer;
 import xlings.interface;
 import xlings.core.subos;
 import xlings.core.subos.root;
+import xlings.entry.resolve;
 import luban.subos.roles;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
@@ -68,6 +69,7 @@ import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.ui.palette;
+import xlings.ui.glyph;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -203,48 +205,50 @@ int run_completion_(int argc, char* argv[], int first) {
 xvm::Workspace parse_legacy_config_(const std::filesystem::path& configFile) {
     namespace fs = std::filesystem;
     xvm::Workspace workspace;
+    // The C API under its own names; its macros are the functions and constants of this namespace.
+    using namespace mcpplibs::mwrap::lua::macros;
 
     if (!fs::exists(configFile)) return workspace;
 
-    auto* L = lua::L_newstate();
+    auto* L = luaL_newstate();
     if (!L) return workspace;
-    lua::L_openlibs(L);
+    luaL_openlibs(L);
 
     // Provide a no-op is_host() so Lua files with conditionals don't error
-    lua::L_dostring(L, "function is_host() return false end");
+    luaL_dostring(L, "function is_host() return false end");
 
-    if (lua::L_dofile(L, configFile.string().c_str()) != lua::OK) {
-        log::warn("failed to parse legacy config: {}", lua::tostring(L, -1));
-        lua::close(L);
+    if (luaL_dofile(L, configFile.string().c_str()) != LUA_OK) {
+        log::warn("failed to parse legacy config: {}", lua_tostring(L, -1));
+        lua_close(L);
         return workspace;
     }
 
     // Read xim table: { pkg_name = "version", ... }
-    lua::getglobal(L, "xim");
-    if (lua::type(L, -1) == lua::TTABLE) {
-        lua::pushnil(L);
-        while (lua::next(L, -2)) {
-            if (lua::type(L, -2) == lua::TSTRING) {
-                std::string key = lua::tostring(L, -2);
+    lua_getglobal(L, "xim");
+    if (lua_type(L, -1) == LUA_TTABLE) {
+        lua_pushnil(L);
+        while (lua_next(L, -2)) {
+            if (lua_type(L, -2) == LUA_TSTRING) {
+                std::string key = lua_tostring(L, -2);
                 // Skip non-package entries
                 if (key != "xppcmds") {
                     std::string version;
-                    if (lua::type(L, -1) == lua::TSTRING) {
-                        version = lua::tostring(L, -1);
+                    if (lua_type(L, -1) == LUA_TSTRING) {
+                        version = lua_tostring(L, -1);
                     }
                     workspace[key] = version;
                 }
             }
-            lua::pop(L, 1); // pop value, keep key for next iteration
+            lua_pop(L, 1); // pop value, keep key for next iteration
         }
     }
-    lua::pop(L, 1); // pop xim
+    lua_pop(L, 1); // pop xim
 
     // Fallback: older format uses xlings_deps = "cpp, vscode, mdbook"
     if (workspace.empty()) {
-        lua::getglobal(L, "xlings_deps");
-        if (lua::type(L, -1) == lua::TSTRING) {
-            std::string deps = lua::tostring(L, -1);
+        lua_getglobal(L, "xlings_deps");
+        if (lua_type(L, -1) == LUA_TSTRING) {
+            std::string deps = lua_tostring(L, -1);
             std::istringstream ss(deps);
             std::string token;
             while (std::getline(ss, token, ',')) {
@@ -255,10 +259,10 @@ xvm::Workspace parse_legacy_config_(const std::filesystem::path& configFile) {
                 }
             }
         }
-        lua::pop(L, 1);
+        lua_pop(L, 1);
     }
 
-    lua::close(L);
+    lua_close(L);
     return workspace;
 }
 
@@ -773,6 +777,68 @@ int usage_error_(const spec::CliError& error) {
     return 2;
 }
 
+// The xlings selection belongs to the home (design 2026-12-17 D143): a command whose target is
+// xlings acts on the home's SubOS (default) and declares nothing, whatever the active SubOS or the
+// project; a root system with a selection of its own keeps acting on itself. A command naming
+// xlings beside other packages is a usage error: the two belong to different scopes.
+// -1: the caller goes on; else the exit code.
+int xlings_acts_on_home_(std::span<const std::string> targets, std::string_view command, bool* names = nullptr) {
+    const auto bare = [](std::string_view word) {
+        word = word.substr(0, word.find('@'));
+        if (const auto colon = word.find(':'); colon != std::string_view::npos) word = word.substr(colon + 1);
+        return word;
+    };
+    const auto named = std::ranges::count_if(targets, [&](const std::string& t) { return bare(t) == "xlings"; });
+    if (names) *names = named > 0;
+    if (named == 0) return -1;
+    if (named != static_cast<std::ptrdiff_t>(targets.size()))
+        return usage_error_({.message = std::format("xlings belongs to the home, the other packages to this scope: "
+                                                    "`xlings {} xlings` alone, then the others", command),
+                             .command = std::format("xlings {}", command)});
+    const auto home = Config::paths().homeDir;
+    const auto scope = Config::xvm_artifact_subos_dir();
+    if (scope.parent_path() == luban::subos::HomeView{home}.subos_root()) {
+        const auto name = scope.filename().string();
+        if (auto kind = xlings::subos_root::read_kind(home, name);
+            kind && *kind == luban::subos::roles::Kind::Rootfs
+            && !xlings::entry::resolve::selection_of(scope, "xlings").empty())
+            return -1;
+    }
+    Config::set_force_global_scope(true);
+    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", "default");
+    (void)Config::set_active_subos_override("default");
+    return -1;
+}
+
+// `self update --check` (design 2026-12-17 D154): the index's pointer is read, and what it says of
+// xlings is told -- a newer version, the advisories of this one -- without installing anything.
+int self_update_check_(EventStream& stream) {
+    Config::set_force_global_scope(true);
+    (void)Config::set_active_subos_override("default");
+    const int rc = xim::cmd_update("", true, stream, /*indexOnly=*/true);
+    const auto newer = update_notice::pending();
+    const auto advisories = update_notice::advisories();
+    stream.emit(DataEvent{"update_available",
+                          nlohmann::json{{"version", newer.value_or(std::string{})},
+                                         {"current", std::string(Info::VERSION)},
+                                         {"advisories", [&] {
+                                              auto a = nlohmann::json::array();
+                                              for (const auto& x : advisories)
+                                                  a.push_back({{"id", x.id}, {"level", x.level}, {"summary", x.summary},
+                                                               {"fixed_in", x.fixed_in}});
+                                              return a;
+                                          }()}}.dump()});
+    if (newer)
+        log::println("{}", glyph::mark(glyph::arrow, std::format("xlings  {} is available (this is {})", *newer, Info::VERSION)));
+    else if (rc == 0)
+        log::println("{}", glyph::mark(glyph::done, std::format("xlings  {} is the latest", Info::VERSION)));
+    for (const auto& a : advisories)
+        log::println("{}", glyph::mark(glyph::warn, std::format("advisory {}{}", a.summary,
+                                                               a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));
+    if (newer || !advisories.empty()) log::println("  {} xlings self update", glyph::remedy);
+    return rc;
+}
+
 int dispatch_(int argc, char* argv[]) {
     // Tab completion. Handled before anything else so a Tab press does not pay
     // for the event stream, theme, i18n or the capability registry — its
@@ -806,6 +872,10 @@ int dispatch_(int argc, char* argv[]) {
             provider.serve(*channel);
             return 0;
         }
+        // The last step of `self update`, run by the version it switched to: the upgrade the new
+        // version's first command would run, said as the update's last line (design 2026-12-17
+        // D149). Plumbing: in no help, no completion.
+        if (token == "__upgrade-finish") return xself::upgrade::finish();
         // An index's CI holds an asset to the payload rules (design
         // 2026-11-27 §8.2, K2): plumbing, in no help, no completion.
         if (token == "__payload-check") {
@@ -1516,6 +1586,9 @@ int dispatch_(int argc, char* argv[]) {
             }
             if (isolation) return subos::sandbox::doctor_isolation(fix, yes, json, stream);
         }
+        if (cmd == "self" && fargc == 4 && std::string_view(fargv[2]) == "update"
+            && std::string_view(fargv[3]) == "--check")
+            return self_update_check_(stream);
         if (cmd == "self") return xself::run(fargc, fargv.data(), stream);
         if (cmd == "profile") return run_profile_(fargc, fargv.data(), stream);
         if (cmd == "script") {
@@ -1558,6 +1631,8 @@ int dispatch_(int argc, char* argv[]) {
             auto t = args.positional(i);
             if (!t.empty()) targets.emplace_back(t);
         }
+        bool xlingsOfHome = false;
+        if (const int rc = xlings_acts_on_home_(targets, "install", &xlingsOfHome); rc >= 0) return rc;
         // Friendly hint: `install` treats every positional as an
         // independent target (multi-package semantic). If the user
         // wrote two args where the first looks like a bare package
@@ -1620,7 +1695,8 @@ int dispatch_(int argc, char* argv[]) {
             }
         }
         const bool locked = args.is_flag_set("locked");
-        const bool noDeclare = args.is_flag_set("no-declare");
+        // xlings is never declared: it belongs to the home, not to a SubOS's content (D143).
+        const bool noDeclare = args.is_flag_set("no-declare") || xlingsOfHome;
         if (locked && !targets.empty())
             return usage_error_({.message = "--locked installs what xlings.lock says, so it takes no package: "
                                             "`xlings install --locked`, or `xlings install <package>` to add one",
@@ -1660,6 +1736,11 @@ int dispatch_(int argc, char* argv[]) {
         apply_global_opts_(args);
         if (args.is_flag_set("global")) {
             Config::set_force_global_scope(true);
+        }
+        if (args.positional_count() >= 1) {
+            if (const std::vector<std::string> named{std::string(args.positional(0))};
+                xlings_acts_on_home_(named, "remove") >= 0)
+                return 2;
         }
         // `remove <package> [version]` takes one package. A second word that
         // is an installed package and not a version of the first is a second
@@ -1804,6 +1885,9 @@ int dispatch_(int argc, char* argv[]) {
             log::error("missing target argument");
             return 1;
         }
+        if (const std::vector<std::string> named{std::string(args.positional(0))};
+            xlings_acts_on_home_(named, "use") >= 0)
+            return 2;
         if (n > 2) {
             log::error("too many positional arguments (expected 1 or 2, got {})", n);
             log::error("  hint: use `<name>@<version>` or `<name> <version>`");
@@ -1930,7 +2014,7 @@ void after_command(int argc, char* argv[]) {
     if (const char* v = std::getenv("XLINGS_AGENT_MODE"); v && std::string_view(v) == "1") agent = true;
     for (int i = 1; i < argc; ++i) if (std::string_view(argv[i]) == "--agent") agent = true;
     try {
-        show_update_notice_once_(agent);
+        show_update_notice_once_(agent, cmd == "update");
     } catch (...) {
     }
 }

@@ -114,6 +114,13 @@ xlings config --remove-xpkg hello
   active, within the range, and a `use` that leaves it is refused; a string is `bound`, the version
   it resolved to at install. A version that uses either states `min_client = "2026.12.14.1"` or later
   (the checker's `deps-min-client`).
+- **A build dependency is found by name in every hook** (xlings 2026.12.18.1): `pkginfo.build_dep("xim:patchelf")`
+  answers in `config()` as in `install()`, and never enters a product's search path. For an older client, which
+  answers it in `install()` only, ask with the declared version: `build_dep(name, version)`.
+- **A host driver is reached through the runtime's loader**, not through search paths written into ELF files. A
+  package that links a host driver's user space states its directories in `exports.runtime.host_libdirs` and
+  its `libdirs` as `{}`; the loader serves them, then the package's runtime closure, to every process by name
+  ([derived state](specs/derived-state.md) §7).
 - **`revision`** on a version: raise it when the payload or what `config()` does
   changes for a published version — it is the one signal an install of that version
   acts on, here and in every other scope.

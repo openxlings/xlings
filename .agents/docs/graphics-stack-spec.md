@@ -66,6 +66,11 @@ libglvnd 重装会 `os.tryrm(install_dir)` —— 若每个 vendor 自行注册,
 **GLX 的 vendor 目录是重建而非合并的**:`wire_glx_vendors` 每次清空重写。一个被删掉的
 vendor 若靠追加就会永远留在那里。
 
+**宿主驱动的按名字查找(xlings 2026.12.18.1 起)**:声明 `exports.runtime.host_libdirs` 的包,
+其目录与其运行时闭包由运行时加载器的缓存按名字提供给每个进程(`docs/specs/derived-state.md` §7)。
+索引的宿主链接包采用它之后(补充十 D168),上表 GLX 一行的 RPATH 与 NVIDIA 包装库不再需要,
+本节与 §5.4、§12 随之修订。
+
 ## 5. 加载器契约 —— 本栈最重要的一条规范
 
 ### 5.1 标签

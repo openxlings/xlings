@@ -5,15 +5,12 @@ import ftxui;
 
 import nlohmann.json;
 import mcpplibs.cmdline;
-import mcpplibs.capi.lua;
 import mcpplibs.xpkg.executor;
 import xlings.interface;
 import xlings.core.subos;
 import xlings.core.xself;
 import xlings.cli.spec;
 import xlings.runtime;
-
-namespace lua = mcpplibs::capi::lua;
 
 namespace xlings::cli {
 
@@ -85,7 +82,7 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
 // cli_render.cpp: data events to the terminal, questions, the notices told once.
 void dispatch_data_event(const DataEvent& e);
 void handle_prompt(EventStream& stream, const PromptEvent& p);
-void show_update_notice_once_(bool agent);
+void show_update_notice_once_(bool agent, bool asked);
 void show_upgrade_notice_once_();
 // cli_settings.cpp: global options, `config`, `profile`, the theme.
 void apply_global_opts_(const mcpplibs::cmdline::ParsedArgs& args);

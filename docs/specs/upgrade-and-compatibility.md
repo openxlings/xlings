@@ -1,9 +1,11 @@
 # Upgrade and compatibility
 
-> Status: in force since xlings 2026.10.12.2. Implemented in
-> `libxlings/src/core/xself/upgrade.cpp` (the upgrade steps), `libxlings/src/core/home_health.cpp`
-> (the home config's health), `src/main.cpp` (the home layout) and the
-> specifications each surface below links to.
+> Status: in force since xlings 2026.10.12.2; the upgrade engine (§2), the data classes (§1) and
+> the starting points (§6) since 2026.12.18.1. Implemented in
+> `libxlings/src/core/xself/upgrade.cpp` (the upgrade steps), `xlings.home.format` (the
+> engine), `libxlings/src/core/home_health.cpp` (the home config's health), `src/main.cpp` (the home
+> layout) and the specifications each surface below links to. How the client replaces itself is
+> [Self update](self-update.md).
 
 How a new xlings takes over a home an older one wrote, what an older xlings
 does with state a newer one wrote, and how a failure stays small. The rules
@@ -13,6 +15,14 @@ what they do not know, writers that declare the reader they need, failures
 confined to the part that failed, and a way back.
 
 ## 1. Failure domains
+
+The state of a home is of three classes, and an upgrade treats each in one way:
+
+| Class | What | An upgrade |
+|---|---|---|
+| derived | payloads, index snapshots, shims and shim records, placed files, `abi.gen/<n>`, content generations, caches, logs, the entry | rebuilds it; never deletes a payload (the store's collection alone does, by its roots) |
+| environment state | the home config, `data/versions.json`, each SubOS's `.xlings.json`, `xlings.toml` and `xlings.lock`, owner files, policies, `state/admin-steps.json` | keeps what a step rewrites before it rewrites it (§2) |
+| user data | a SubOS's home, a root system's `/etc`, `/home`, `/root`, `/var`, projects, a person's themes | never writes it |
 
 The state of a home is divided into domains. A domain that cannot be read or
 used fails on its own: the commands that do not need it run, and every command
@@ -49,12 +59,25 @@ becomes a pending item with its command and stops neither the next step nor
 the command the user ran.
 
 1. The home config's health (§1). When it is broken, the steps that read it are skipped.
-2. Derived state is rebuilt from the records: the command routes, a root's
-   generation. These are idempotent, so they are redone rather than migrated.
-   Under the home's lock; when another xlings holds it, nothing is recorded and
-   the next command runs the steps.
+2. The home's format steps (`xlings.home.format`), under the home's lock; when another xlings
+   holds it, nothing is recorded and the next command runs the steps. Each step declares the
+   environment-state files it may rewrite. Before the first step that is due, those files are
+   kept under `<home>/state/upgrade-backups/<from>-to-<to>-<time>/` with a `manifest.json` (path,
+   size and sha256 of each); the three newest are kept, and every one younger than thirty days.
+   A step that fails puts back the files it declared as they were before that step.
 3. A read-only check by the same detector `xlings self doctor` runs: each error
    or warning that has a repairing command becomes a pending item.
+4. After the upgrade is recorded, derived state is rebuilt from the records: the command routes
+   of every overlay SubOS (a root's generation is its presenter's). These are idempotent, so they
+   are redone rather than migrated; they follow the record because the home config is in every
+   shim record's basis.
+
+The upgrade runs from three places, with one result: the first command of a new version that
+changes the home; `xlings self update`'s last step (`xlings __upgrade-finish`, run by the
+version it switched to, [Self update](self-update.md) §4); and `xlings self migrate`, its explicit
+form (`--dry-run` names the steps due and the files they would rewrite). `xlings self doctor
+--fix` runs the same steps and rebuilds the same routes. The upgrade does not run in the steps
+`self update` takes before its last (`XLINGS_UPGRADE_DEFERRED`).
 
 The result is recorded as `upgrade: {from, to, at, pending: [{what, command}]}`
 in the home config and appended to `<home>/logs/upgrade.ndjson`. When nothing is
@@ -88,6 +111,9 @@ work.
 | administrator steps (2026.10.15) | `state/admin-steps.json` | ignored: the steps stay until a client that knows them runs `self doctor --fix` |
 | a SubOS's declaration (2026.12.15) | `xlings.toml` of a project or of `subos/<name>/`, a closed vocabulary of tables ([`xlings.toml`](xlings-toml.md)) | does not read it: a project's `.xlings.json` is read as before; a table this client does not know stops the commands that act on the SubOS and names the version that reads it (XT-23) |
 | a SubOS's lock (2026.12.15) | `xlings.lock` beside the declaration ([`xlings.lock`](xlings-lock.md)), `version = 1` | ignored; a lock of a version this client does not know is named and not read as empty |
+| xlings registered by an older client through the okb entry (2026.12.5) | the payload root registered as a native `bindir`, `xlings.okb` there; the selection in the SubOS that was active | the entry reads it as that okb; the home step `self-registration` brings it to `format = "ok"` (its `path` kept) and the selection to the default SubOS (`apps/entry/src/compat`, `libxlings/src/compat`, drop in 2027.6) |
+| a session an xlings before 2026.12 started | its supervisor at `exec.sock`, one JSON object a datagram | listed as "older xlings" and stopped (an image client asks its native door, `__session-compat`); never joined or started over (drop in 2027.4) |
+| what a person was told (2026.12.18) | `state/notices.json` | the older keys of the home config (`hintsSeen`, `updateNoticeSaid`) move there once (the home step `notice-state`); an older client keeps writing its keys, which a newer one no longer reads |
 
 Rules:
 
@@ -101,7 +127,7 @@ Rules:
   `COMPAT(<since> -> drop in <YYYY.M>)`, or `COMPAT(<since> -> permanent ...)` for
   what does not expire, kept at least six months after the release that made it
   unnecessary. The code of a shim is under a `compat/` directory (`libxlings/src/compat`,
-  `modules/<m>/src/compat`), in a namespace named for the version it dates from
+  `modules/<m>/src/compat`, `apps/<a>/src/compat`), in a namespace named for the version it dates from
   (`v2026_12`), so that removing it is deleting the namespace and following the
   build errors. What translates an upstream's interface for this client is a
   port, not compatibility, and is not there. `tools/lint_compat.sh` holds the
@@ -189,3 +215,26 @@ luban-os/luban `docs/specs/upgrade-and-compatibility.md` (`os/compat`).
 | the new version misbehaves | `xlings use xlings <previous>` |
 | `self update` cannot reach the index | `xlings config --mirror CN` or `GLOBAL`, then `xlings self update` |
 | `self update` cannot install | the install script, which installs over the home and keeps everything in it: `curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \| bash` (Windows: `irm …/quick_install.ps1 \| iex`) |
+
+## 6. Starting points and what each release delivers
+
+A release is upgraded to, in one `xlings self update`, from every version of the starting set: the
+versions released in the six months before it that are not below the index's client floor (the
+newest snapshot's `requires.xlings.min`). A client below the floor reads only older snapshots; its
+`self update` either works or changes nothing and names the install script, which installs over
+the home and keeps it. The release names its starting set as versions; raising the floor shrinks
+it, so the floor is raised together with the release gate's starting points
+([index version contract](index-version-contract.md) §3).
+
+The release gate upgrades from: the previous release, the earliest of the starting set, the latest
+formal release (`.0`) of the set when there is one, and, by the install script, one version below
+the set.
+
+A change of persisted state delivers, in the same release: a format step (`needed` reading only,
+`apply` idempotent, the files it rewrites declared); a row of §3; a requirement of
+`tests/ledgers/` and its old-home case from the gate's starting points; and, when an older client
+would misread the result, a raised layout or a `min_client`. A change of derived state delivers no
+step: rebuilding recognises an older record as stale. A change of a protocol between processes (a
+session, the broker, the door's plumbing) keeps a newer client able to see and stop the processes
+of the previous protocol. Compatibility code is removed once every version it serves has left the
+starting set and it is at least six months old.
