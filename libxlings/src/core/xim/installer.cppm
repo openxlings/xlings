@@ -39,6 +39,14 @@ import luban.runtime.cancellation;
 
 export namespace xlings::xim {
 
+// An install that leaves every selection as it is (mcpp design 2026-12-18 §5.13): the payload, its
+// version record and its configuration, and no version selected in the scope -- not even the first
+// of a program, so the scope routes no command to it. For `body`'s length; a consumer that uses
+// payloads by path asks it (libxlings::install::Options::keep_selection, the interface's
+// "keepSelection").
+int keeping_selection(const std::function<int()>& body);
+bool selection_kept();
+
 // A reference into nothing that a metadata transaction of this process
 // dropped from the scope it published (mcpp design 2026-10-17 X2): an active
 // version, or an installed[] entry, whose registration the version database

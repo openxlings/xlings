@@ -81,7 +81,7 @@ namespace xlings::interface {
 // `pin_runtime` (features `environment_info`, `runtime_pin`); `init_home` (`home_created`, feature
 // `home_create`); `add_repo` and `remove_repo` report `repo_added` and `repo_removed` (feature
 // `repo_records`).
-export constexpr const char* kProtocolVersion = "1.22";
+export constexpr const char* kProtocolVersion = "1.23";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
 // provides, each name at the highest level it has, and what it needs of the program that drives

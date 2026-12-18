@@ -72,6 +72,7 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     write_pkg(repo, "demo", {"1.0.0", "2.0.0"});
+    write_pkg(repo, "kept", {"1.0.0"});
     write_env_pkg(repo);
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
@@ -106,6 +107,7 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("index_repos"));
     static_assert(libxlings::has_feature("home_status"));
     static_assert(libxlings::has_feature("call_variables"));
+    static_assert(libxlings::has_feature("install_keep_selection"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -584,6 +586,18 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         auto child = tk::read_file(dir / "child.txt");
         while (!child.empty() && (child.back() == '\n' || child.back() == '\r' || child.back() == ' ')) child.pop_back();
         expect(eq(child, std::string("stated-by-the-call")));
+
+        // Installed with its selection kept (install_keep_selection): the payload and its record, and
+        // no version of the program selected, although it is the first; used by its path.
+        const std::vector<libxlings::PackageRef> kept{{.ns = "fixture", .name = "kept", .version = "1.0.0"}};
+        auto kept_plan = libxlings::install::plan(*scope, kept, {.keep_selection = true}, call);
+        expect(fatal(static_cast<bool>(kept_plan))) << (kept_plan ? "" : kept_plan.error().summary);
+        auto kept_applied = libxlings::install::apply(*scope, *kept_plan, call);
+        expect(fatal(static_cast<bool>(kept_applied))) << (kept_applied ? "" : kept_applied.error().summary);
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, kept.front()))));
+        auto kept_versions = libxlings::versions::list(*scope, "kept", call);
+        expect(fatal(static_cast<bool>(kept_versions))) << (kept_versions ? "" : kept_versions.error().summary);
+        for (const auto& v : kept_versions->versions) expect(!v.active) << "selected: " << v.version;
     }
 
     // A refusal is a problem with a code, not an exit.

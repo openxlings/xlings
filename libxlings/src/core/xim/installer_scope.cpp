@@ -611,6 +611,9 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     }
     auto metadata = apply_xpkg_xvm_metadata_batch(
         candidateDb, candidateWorkspace, candidateInstalled, xvmOps, removal, *registration);
+    // Asked to select nothing: the registration is recorded, and the scope's selections are the ones
+    // it had (a version used by its path needs none).
+    if (selection_kept()) candidateWorkspace = workspaceBefore;
     // Either failure stops the configuration: nothing was applied, and there
     // is no result to read on (a removal's failure was logged and the empty
     // result read on).
@@ -968,5 +971,22 @@ std::vector<std::string> unfulfilled_program_promises_(
 }
 
 }
+
+namespace {
+std::atomic<int>& kept_selection_() {
+    static std::atomic<int> depth{0};
+    return depth;
+}
+}  // namespace
+
+int keeping_selection(const std::function<int()>& body) {
+    struct Kept {
+        Kept() { kept_selection_().fetch_add(1); }
+        ~Kept() { kept_selection_().fetch_sub(1); }
+    } kept;
+    return body();
+}
+
+bool selection_kept() { return kept_selection_().load() > 0; }
 
 }  // namespace xlings::xim

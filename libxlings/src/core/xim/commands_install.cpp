@@ -844,7 +844,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // The declaration names this version: what is declared is what runs (design 2026-12-11
             // §5.4), so the selection follows it as a first install's does.
             const bool declaredHere = declared && xvm::version_key_matches(match.version, *declared);
-            if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut
+            if (selection_kept()) {
+                // Asked to select nothing (keepSelection): the payload is used by its path.
+            } else if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut
                 && xvm::has_version(db, match.name, key)) {
                 auto useRet = xvm::cmd_use(match.name, key, stream);
                 if (useRet != 0) {

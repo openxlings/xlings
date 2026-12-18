@@ -154,7 +154,7 @@ auto InstallPackages::spec() const -> CapabilitySpec {
     return {
         .name = "install_packages",
         .description = "Install one or more packages",
-        .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"global":{"type":"boolean","description":"Install to global scope"},"useAfterInstall":{"type":"boolean","description":"Activate the installed version even if another version is currently active"},"reconfig":{"type":"boolean","description":"Run the configuration step again, even for packages already configured in this scope"},"subos":{"type":"string","description":"Install into this subos; a Luban system installs where it lives"}},"required":["targets"]})",
+        .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"global":{"type":"boolean","description":"Install to global scope"},"useAfterInstall":{"type":"boolean","description":"Activate the installed version even if another version is currently active"},"keepSelection":{"type":"boolean","description":"Select no version in the scope, not even the first of a program: the payload is used by its path"},"reconfig":{"type":"boolean","description":"Run the configuration step again, even for packages already configured in this scope"},"subos":{"type":"string","description":"Install into this subos; a Luban system installs where it lives"}},"required":["targets"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -200,9 +200,15 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
         luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         (void)Config::set_active_subos_override(name);
     }
+    // `"keepSelection"` (1.23): the payload and its record, no version selected (a consumer that uses
+    // payloads by path, libxlings::install::Options::keep_selection).
+    const bool keepSelection = json.value("keepSelection", false);
     const auto install = [&] {
-        return xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global, cancel, /*dryRun=*/false, useAfter,
-                                /*allInStore=*/nullptr, reconfig);
+        const auto run = [&] {
+            return xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global, cancel, /*dryRun=*/false, useAfter,
+                                    /*allInStore=*/nullptr, reconfig);
+        };
+        return keepSelection ? xim::keeping_selection(run) : run();
     };
     // `"bundle"` (1.22): a directory `download_packages` wrote, for this call only
     // (libxlings::install::Options::bundle).

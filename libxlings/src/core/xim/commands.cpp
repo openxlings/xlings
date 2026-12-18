@@ -716,6 +716,9 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
             wants.push_back({.package = t.namespaceName.empty() ? t.name : t.namespaceName + ":" + t.name,
                              .version = t.version, .payload = t.payloadDir});
         }
+        // Asked to select nothing (keepSelection): in the store and registered is what holds; no program
+        // is to serve from it.
+        if (selection_kept()) askedFor.clear();
         for (const auto& [program, candidates] : askedFor) {
             auto chosen = useAfterInstall ? candidates.back() : candidates.front();
             if (!useAfterInstall)

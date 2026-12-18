@@ -9,6 +9,7 @@ import xlings.libapi.records;
 import xlings.runtime;
 import xlings.core.xim.commands;
 import xlings.core.xim.bundle;
+import xlings.core.xim.installer;
 
 namespace libxlings::install {
 
@@ -59,8 +60,12 @@ Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call) {
     const auto targets = texts_(plan.requested);
     auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return with_bundle_(s, plan.options.bundle, [&] {
-            return xlings::xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, s, /*forceGlobal=*/false, call.cancel,
-                                            /*dryRun=*/false, plan.options.activate, nullptr, plan.options.reconfigure);
+            const auto run = [&] {
+                return xlings::xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, s, /*forceGlobal=*/false,
+                                                call.cancel, /*dryRun=*/false, plan.options.activate, nullptr,
+                                                plan.options.reconfigure);
+            };
+            return plan.options.keep_selection ? xlings::xim::keeping_selection(run) : run();
         });
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the install"));
