@@ -41,11 +41,14 @@ namespace xpkg = mcpplibs::xpkg;
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 namespace {
-// A hook's commands in an image (libxpkg's HostPorts.spawn, design 2026-12-15):
-// the image runs upon any system its loader is on, and the system's shell and
-// process interface is chosen when it is loaded. One layer over mcpplibs.os for
-// every host; the program, its working directory and the child's environment
-// are the command's, with this process's live environment beneath its overrides.
+// A hook's commands through the process layer (libxpkg's HostPorts.spawn): in an
+// image (design 2026-12-15), which runs upon any system its loader is on, the
+// system's shell and process interface is chosen when it is loaded; in a library
+// inside another program (design 2026-12-18 D7), the environment the library
+// states for its programs is not that program's, and a command a hook runs
+// receives it. One layer over mcpplibs.os for every host; the program, its
+// working directory and the child's environment are the command's, with the
+// live environment and the library's statements beneath its overrides.
 using Sink = xpkg::shell::Sink;
 using Status = xpkg::shell::Status;
 using Run = xpkg::shell::Run;
@@ -56,7 +59,7 @@ struct Route {
     bool pipe = false;
     Gather gather = Gather::None;
 };
-xpkg::shell::HostSpawn image_spawn_port() {
+xpkg::shell::HostSpawn process_layer_spawn_port() {
     return [](const xpkg::shell::Command& command, const xpkg::shell::Streams& streams,
               const std::function<void(std::string_view)>& log) -> Run {
         Run result;
@@ -223,7 +226,10 @@ xpkg::shell::HostSpawn image_spawn_port() {
 // §9.7); `elf` is luban.okelf, the reader and writer `elfpatch` stamps a
 // payload with (design 2026-12-14, E13) -- in this process or in the worker,
 // which is this binary too; `spawn` is the process layer of the system the
-// image runs upon (design 2026-12-15).
+// image runs upon (design 2026-12-15). In a library inside another program,
+// `getenv` and `spawn` answer with the environment the library states for
+// the programs it starts (design 2026-12-18 D7): a hook reads the variables of
+// its call (libxlings' Call::variables), and the commands it runs receive them.
 xpkg::HostPorts host_ports() {
     xpkg::HostPorts ports{.extract = [](const fs::path& archive, const fs::path& dir, int strip) -> std::optional<std::string> {
         ExtractOptions options;
@@ -232,7 +238,9 @@ xpkg::HostPorts host_ports() {
         if (!extracted) return extracted.error().message;
         return std::nullopt;
     }, .elf = elf_port()};
-    if constexpr (mcpplibs::os::is_openkal) ports.spawn = image_spawn_port();
+    if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded()) ports.spawn = process_layer_spawn_port();
+    if (xlings::utils::environment_embedded())
+        ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
     return ports;
 }
 // What a recipe is read for: the install's platform and architecture, which

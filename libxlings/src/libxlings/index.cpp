@@ -21,7 +21,7 @@ bool SyncReport::ok() const {
 Result<std::vector<Package>> find(const Scope& scope, std::string_view keyword, std::string_view category, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string word(keyword), cat(category);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_search(word, s, cat);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the search"));
@@ -32,7 +32,7 @@ Result<Package> describe(const Scope& scope, const PackageRef& package, std::str
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const auto target = package.text();
     const std::string plat(platform);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_info(target, s, /*allVersions=*/false, plat);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "describing the package"));
@@ -43,7 +43,7 @@ Result<Package> describe(const Scope& scope, const PackageRef& package, std::str
 
 Result<SyncReport> sync(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_update("", /*yes=*/true, s);
     });
     const auto record = out.first("index_synced");
@@ -54,7 +54,7 @@ Result<SyncReport> sync(const Scope& scope, const Call& call) {
 Result<std::filesystem::path> stage(const Scope& scope, std::string_view name, const std::filesystem::path& dest, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string index_name(name);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_sync_index(index_name, dest, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "staging the index"));
@@ -71,7 +71,7 @@ nlohmann::json record_(const xlings::libapi::Outcome& out, std::string_view kind
 Result<Adopted> adopt(const Scope& scope, std::string_view name, const std::filesystem::path& snapshot, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string index_name(name);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::index_state::cmd_adopt(index_name, snapshot, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "taking the snapshot"));
@@ -82,7 +82,7 @@ Result<Adopted> adopt(const Scope& scope, std::string_view name, const std::file
 
 Result<std::string> mirror(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {
         return xlings::xim::index_state::cmd_mirror(s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the mirror"));
@@ -92,7 +92,7 @@ Result<std::string> mirror(const Scope& scope, const Call& call) {
 Result<bool> set_mirror(const Scope& scope, std::string_view mirror, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string value(mirror);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::index_state::cmd_set_mirror(value, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "setting the mirror"));
@@ -101,7 +101,7 @@ Result<bool> set_mirror(const Scope& scope, std::string_view mirror, const Call&
 
 Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::index_state::cmd_status(ttl, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the indexes"));
@@ -120,7 +120,7 @@ Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& 
 
 Result<std::vector<Repo>> repos(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {
         return xlings::xim::repo_ops::cmd_list(s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "listing the indexes"));
@@ -143,7 +143,7 @@ Result<std::vector<Repo>> repos(const Scope& scope, const Call& call) {
 Result<bool> add_repo(const Scope& scope, std::string_view name, std::string_view url, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string n(name), u(url);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::repo_ops::cmd_add(n, u, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "adding the index"));
@@ -153,7 +153,7 @@ Result<bool> add_repo(const Scope& scope, std::string_view name, std::string_vie
 Result<void> remove_repo(const Scope& scope, std::string_view name, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string n(name);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::repo_ops::cmd_remove(n, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "removing the index"));

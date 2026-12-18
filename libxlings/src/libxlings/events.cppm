@@ -39,10 +39,19 @@ using Observer = std::function<void(const Event&)>;
 // A request to stop, asked between steps; an operation that stops returns `libxlings.cancelled`.
 using Cancel = luban::runtime::CancellationToken;
 
-// What every operation takes last: who hears it and who may stop it. Both optional.
+// A variable a call states: a value sets it, none removes it.
+using Variable = std::pair<std::string, std::optional<std::string>>;
+
+// What every operation takes last: who hears it, who may stop it, and the variables of its
+// programs. All optional.
 struct Call {
     Observer observer;
     Cancel* cancel{nullptr};
+    // What the programs the operation starts, and its recipes' hooks (`os.getenv`), receive on top
+    // of what the library states for them, for this call (design 2026-12-18 D7): a program that
+    // links the library states here what it would give the xlings program it starts, and its own
+    // environment is not changed. A network probe starts no program and is given none.
+    std::vector<Variable> variables;
 };
 
 }  // namespace libxlings

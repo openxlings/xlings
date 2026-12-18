@@ -15,7 +15,7 @@ Result<std::vector<Payload>> payloads(const Scope& scope, std::span<const Packag
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     std::vector<std::string> targets;
     for (const auto& p : packages) targets.push_back(p.text());
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_payload_status(targets, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "resolving the packages"));

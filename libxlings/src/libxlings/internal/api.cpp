@@ -5,6 +5,7 @@ import xlings.core.utils;
 import luban.diag;
 import xlings.runtime;
 import libxlings.home;
+import libxlings.events;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
@@ -66,18 +67,43 @@ std::string Outcome::first(std::string_view kind) const {
 namespace {
 // `environment` none: a project scope, whose SubOS is the project's own (Config::use_project); no
 // environment of the home is put in force.
-Outcome run_(std::optional<std::string_view> environment, const std::function<void(const Event&)>& observer,
-             const Body& body);
+Outcome run_(std::optional<std::string_view> environment, const libxlings::Call& call, const Body& body);
+
+// A call's variables for its length: stated as the core states its own (to the programs it starts,
+// never into this program's environment once the library holds a home, D7), and each taken back
+// to what it was after the call.
+class Stated_ {
+public:
+    explicit Stated_(const std::vector<libxlings::Variable>& variables) {
+        for (const auto& [name, value] : variables) {
+            before_.emplace_back(name, utils::env_value(name));
+            if (value) utils::set_env(name, *value);
+            else utils::unset_env(name);
+        }
+    }
+    ~Stated_() {
+        for (auto it = before_.rbegin(); it != before_.rend(); ++it) {
+            if (it->second) utils::set_env(it->first, *it->second);
+            else utils::unset_env(it->first);
+        }
+    }
+    Stated_(const Stated_&) = delete;
+    Stated_& operator=(const Stated_&) = delete;
+
+private:
+    std::vector<libxlings::Variable> before_;
+};
 }  // namespace
 
-Outcome run(std::string_view environment, const std::function<void(const Event&)>& observer, const Body& body) {
-    return run_(environment, observer, body);
+Outcome run(std::string_view environment, const libxlings::Call& call, const Body& body) {
+    return run_(environment, call, body);
 }
 
 namespace {
-Outcome run_(std::optional<std::string_view> environment, const std::function<void(const Event&)>& observer,
-             const Body& body) {
+Outcome run_(std::optional<std::string_view> environment, const libxlings::Call& call, const Body& body) {
     std::lock_guard one(gOne_);
+    const auto& observer = call.observer;
+    const Stated_ stated(call.variables);
     Outcome out;
     std::recursive_mutex heard;   // events, lines and problems may come from the threads an operation starts; the observer is called one at a time
 
@@ -122,7 +148,8 @@ Outcome run_(std::optional<std::string_view> environment, const std::function<vo
 }
 }  // namespace
 
-Outcome run_apart(const std::function<void(const Event&)>& observer, const Body& body) {
+Outcome run_apart(const libxlings::Call& call, const Body& body) {
+    const auto& observer = call.observer;
     Outcome out;
     std::mutex heard;
     EventStream stream;
@@ -144,9 +171,9 @@ Outcome run_apart(const std::function<void(const Event&)>& observer, const Body&
     return out;
 }
 
-Outcome run(const libxlings::Scope& scope, const std::function<void(const Event&)>& observer, const Body& body) {
-    if (scope.project.empty()) return run_(scope.environment, observer, body);
-    return run_(std::nullopt, observer, [&](EventStream& s) {
+Outcome run(const libxlings::Scope& scope, const libxlings::Call& call, const Body& body) {
+    if (scope.project.empty()) return run_(scope.environment, call, body);
+    return run_(std::nullopt, call, [&](EventStream& s) {
         Config::use_project(scope.project, scope.state);
         const int rc = body(s);
         Config::stop_project();

@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 30> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 31> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -85,9 +85,11 @@ The words every operation of libxlings speaks in: how it answers, what it says w
 | `to_wire_string` | member | `using xlings::to_wire_string` | An error's code as the machine interface writes it (`E_NOT_FOUND`, ...): a program that reads both transports compares one spelling. |
 | `Observer` | alias | `using Observer = std::function<void(const Event&)>` | Called for each event as it happens, one at a time (an event of work on a thread of the operation's own is heard on that thread); an empty observer hears nothing. |
 | `Cancel` | alias | `using Cancel = luban::runtime::CancellationToken` | A request to stop, asked between steps; an operation that stops returns `libxlings.cancelled`. |
-| `Call` | struct | `struct Call` | What every operation takes last: who hears it and who may stop it. |
+| `Variable` | alias | `using Variable = std::pair<std::string, std::optional<std::string>>` | A variable a call states: a value sets it, none removes it. |
+| `Call` | struct | `struct Call` | What every operation takes last: who hears it, who may stop it, and the variables of its programs. |
 | `Call::observer` | member | `Observer observer` |  |
 | `Call::cancel` | member | `Cancel* cancel{nullptr}` |  |
+| `Call::variables` | member | `std::vector<Variable> variables` | What the programs the operation starts, and its recipes' hooks (`os.getenv`), receive on top of what the library states for them, for this call (design 2026-12-18 D7): a program that links the library states here what it would give the xlings program it starts, and its own environment is not changed. |
 
 ## `libxlings.home`
 

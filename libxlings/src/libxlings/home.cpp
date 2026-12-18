@@ -115,7 +115,7 @@ Result<Scope> Home::project(const std::filesystem::path& declaration, const std:
 
 Result<std::vector<Finding>> Home::status(const Scope& scope, const Call& call) const {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {
         return xlings::status_ops::cmd_system_status(s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the home's status"));

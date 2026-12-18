@@ -49,6 +49,11 @@ process's standard output and error across its whole flow and finds them empty.
 7. **Stopping is a parameter.** `Call::cancel` is asked between the steps of an operation that has
    steps (`install::plan` and `install::apply` today); one that stops returns `libxlings.cancelled`.
    An operation that is a single read ignores it.
+   **So is the environment of the programs.** `Call::variables` (feature `call_variables`) are what
+   the programs an operation starts and its recipes' hooks (`os.getenv`) receive, for that call, on
+   top of what the library states for them; after the call each is what it was. The calling
+   program's own environment is never changed (D7). A network probe starts no program and takes
+   none.
 8. **The contract is versioned.** The exported modules follow semantic versioning;
    `libxlings::api_level` rises only for a change an existing caller could notice, and a new
    capability is a word in `libxlings::features`, so a caller tests with `if constexpr`, not by

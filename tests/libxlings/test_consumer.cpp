@@ -43,10 +43,36 @@ void write_pkg(const fs::path& repo, std::string_view name, std::vector<std::str
     )LUA", name, keys));
 }
 
+// A package whose install hook reads a variable of its call (os.getenv) and runs a command that
+// writes what it received: the two readers Call::variables reaches.
+void write_env_pkg(const fs::path& repo) {
+    tk::write_file(repo / "pkgs" / "e" / "envprobe.lua", R"LUA(
+        package = {
+            spec = '1', name = 'envprobe', type = 'package', archs = {'x86_64', 'aarch64'},
+            description = 'reads the variables of its call', status = 'stable',
+            xpm = {linux = {['1.0.0'] = {}}, macosx = {['1.0.0'] = {}}, windows = {['1.0.0'] = {}}}
+        }
+        import('xim.libxpkg.pkginfo')
+        function install()
+            local dir = pkginfo.install_dir()
+            os.mkdir(dir)
+            io.writefile(path.join(dir, 'getenv.txt'), tostring(os.getenv('XLINGS_CONSUMER_STATED')))
+            local child = path.join(dir, 'child.txt')
+            if os.host() == 'windows' then
+                os.exec('cmd /d /c "echo %XLINGS_CONSUMER_STATED%>' .. child .. '"')
+            else
+                os.exec('echo "$XLINGS_CONSUMER_STATED" > \'' .. child .. '\'')
+            end
+            return true
+        end
+    )LUA");
+}
+
 fs::path seeded_home(std::string_view name, tk::Home& home) {
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     write_pkg(repo, "demo", {"1.0.0", "2.0.0"});
+    write_env_pkg(repo);
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -79,6 +105,7 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("scope_project"));
     static_assert(libxlings::has_feature("index_repos"));
     static_assert(libxlings::has_feature("home_status"));
+    static_assert(libxlings::has_feature("call_variables"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -341,6 +368,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(fatal(static_cast<bool>(again)));
     expect(again->empty());
 
+
     // A second version, and which one serves.
     auto second_plan = libxlings::install::plan(*scope, std::span(both).subspan(1), {}, call);
     expect(fatal(static_cast<bool>(second_plan)));
@@ -537,6 +565,25 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         }
         tk::capture_stdout();
         tk::capture_stderr();
+    }
+
+    // A call's variables (Call::variables): the recipe's hook reads them and the command it runs
+    // receives them; this program's environment does not, before or after. Last: the payload it
+    // places is held by nothing, and the flow above counts the demo's alone.
+    {
+        libxlings::Call stated = call;
+        stated.variables = {{"XLINGS_CONSUMER_STATED", "stated-by-the-call"}};
+        const std::vector<libxlings::PackageRef> probe{{.ns = "fixture", .name = "envprobe", .version = "1.0.0"}};
+        auto probe_plan = libxlings::install::plan(*scope, probe, {}, stated);
+        expect(fatal(static_cast<bool>(probe_plan))) << (probe_plan ? "" : probe_plan.error().summary);
+        auto placed = libxlings::install::apply(*scope, *probe_plan, stated);
+        expect(fatal(static_cast<bool>(placed))) << (placed ? "" : placed.error().summary);
+        expect(std::getenv("XLINGS_CONSUMER_STATED") == nullptr);
+        const auto dir = libxlings::layout::payload_dir(home->layout().store, probe.front());
+        expect(eq(tk::read_file(dir / "getenv.txt"), std::string("stated-by-the-call")));
+        auto child = tk::read_file(dir / "child.txt");
+        while (!child.empty() && (child.back() == '\n' || child.back() == '\r' || child.back() == ' ')) child.pop_back();
+        expect(eq(child, std::string("stated-by-the-call")));
     }
 
     // A refusal is a problem with a code, not an exit.

@@ -17,7 +17,7 @@ void set_trust_adopter(std::function<bool(const std::filesystem::path& bundle)> 
 
 Result<std::vector<Endpoint>> endpoints(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {
         return xlings::xim::network::cmd_endpoints(s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "listing the network endpoints"));
@@ -37,7 +37,7 @@ Result<Probe> probe(const Scope& scope, std::string_view url, std::chrono::milli
     const std::string target(url);
     const auto timeout = static_cast<int>(socket_timeout.count());
     // A probe reads nothing of the home: probes run together, as a check of several endpoints asks.
-    auto out = xlings::libapi::run_apart(call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run_apart(call, [&](xlings::EventStream& s) {
         return xlings::xim::network::cmd_probe(target, timeout, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the probe"));

@@ -19,7 +19,7 @@ nlohmann::json record_(const xlings::libapi::Outcome& out, std::string_view kind
 
 Result<Info> info(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::environment_ops::cmd_info(scope.environment, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "describing the environment"));
@@ -45,7 +45,7 @@ Result<Info> info(const Scope& scope, const Call& call) {
 Result<std::vector<Runtime>> pin_runtime(const Scope& scope, std::string_view runtime, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string value(runtime);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::environment_ops::cmd_pin_runtime(value, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "pinning the runtime"));

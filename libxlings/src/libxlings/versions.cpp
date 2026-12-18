@@ -14,7 +14,7 @@ namespace libxlings::versions {
 Result<List> list(const Scope& scope, std::string_view program, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string target(program);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xvm::cmd_list_versions(target, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "listing the versions"));
@@ -25,7 +25,7 @@ Result<Change> activate(const Scope& scope, std::string_view program, std::strin
                         const ActivateOptions& options, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string target(program), wanted(version);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xvm::cmd_use_in_scope(target, wanted, s, /*strict=*/false, options.force);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "activating the version"));

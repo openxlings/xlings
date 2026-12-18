@@ -38,7 +38,7 @@ std::vector<Upstream> upstreams_of_(const nlohmann::json& rows) {
 
 Result<Collection> collect(const Scope& scope, bool dry_run, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::store_ops::cmd_collect(dry_run, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the collection"));
@@ -54,7 +54,7 @@ Result<Collection> collect(const Scope& scope, bool dry_run, const Call& call) {
 
 Result<std::vector<Upstream>> upstreams(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {
         return xlings::xim::store_ops::cmd_upstreams(s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the upstreams"));
@@ -65,7 +65,7 @@ Result<bool> set_upstreams(const Scope& scope, std::span<const Upstream> upstrea
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     std::vector<xlings::Upstream> list;
     for (const auto& u : upstreams) list.push_back({u.home, u.store, u.namespaces});
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::store_ops::cmd_set_upstreams(list, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "setting the upstreams"));
@@ -74,7 +74,7 @@ Result<bool> set_upstreams(const Scope& scope, std::span<const Upstream> upstrea
 
 Result<std::vector<Duplicate>> duplicates(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {
         return xlings::xim::store_ops::cmd_duplicates(s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "finding the duplicates"));
@@ -89,7 +89,7 @@ Result<std::vector<Duplicate>> duplicates(const Scope& scope, const Call& call) 
 
 Result<void> link_to_upstream(const Scope& scope, const Duplicate& duplicate, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::store_ops::cmd_link_to_upstream(duplicate.local, duplicate.upstream, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "linking the copy to its upstream"));
@@ -103,7 +103,7 @@ Result<Bundle> download(const Scope& scope, std::span<const PackageRef> packages
         return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", "nothing was asked to download"));
     std::vector<std::string> targets;
     for (const auto& p : packages) targets.push_back(p.text());
-    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_download(targets, dir, /*withIndex=*/true, /*host=*/{}, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the download"));
