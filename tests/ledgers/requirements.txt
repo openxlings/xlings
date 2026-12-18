@@ -1256,6 +1256,10 @@ LIBXLINGS-HOME-CREATE
 # among its names, and a name only the xlings program can start is left out and said so
 LIBXLINGS-RUNNER-ENTRY
 
+# one vocabulary: each read the library offers is the machine interface's capability of the same name,
+# run on the same home it reports a record of the same kind with the same fields
+LIBXLINGS-ONE-VOCABULARY
+
 # ── release, install and upgrade (design 2026-12-16 supplement eight) ─────────────────────────────
 
 # a bundle's self install and the single-file first run register the same ok home: the image in the

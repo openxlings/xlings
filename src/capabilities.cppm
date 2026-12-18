@@ -128,7 +128,12 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
-// The store group (libxlings::store; xlings.core.xim.store_ops).
+// The store group (libxlings::store; xlings.core.xim.store_ops and the bundle).
+class DownloadPackages : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
 class CollectStore : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

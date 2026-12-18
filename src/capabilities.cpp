@@ -16,6 +16,7 @@ import xlings.core.xim.indexfetch;
 import xlings.core.xim.network;
 import xlings.core.xim.index_state;
 import xlings.core.xim.store_ops;
+import xlings.core.xim.bundle;
 import xlings.core.environment_ops;
 import xlings.core.xself.home_create;
 import xlings.core.xvm.commands;
@@ -62,6 +63,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<InitHome>());
     reg.register_capability(std::make_unique<EnvironmentInfo>());
     reg.register_capability(std::make_unique<PinRuntime>());
+    reg.register_capability(std::make_unique<DownloadPackages>());
     reg.register_capability(std::make_unique<CollectStore>());
     reg.register_capability(std::make_unique<StoreUpstreams>());
     reg.register_capability(std::make_unique<SetStoreUpstreams>());
@@ -201,9 +203,40 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
         luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         (void)Config::set_active_subos_override(name);
     }
-    return exit_result(xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global,
-                                         cancel, /*dryRun=*/false, useAfter,
-                                         /*allInStore=*/nullptr, reconfig));
+    const auto install = [&] {
+        return xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global, cancel, /*dryRun=*/false, useAfter,
+                                /*allInStore=*/nullptr, reconfig);
+    };
+    // `"bundle"` (1.22): a directory `download_packages` wrote, for this call only
+    // (libxlings::install::Options::bundle).
+    if (const auto bundle = json.value("bundle", std::string{}); !bundle.empty()) {
+        auto rc = xim::with_bundle(bundle, install);
+        if (!rc) {
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                   .hint = "a directory written by download_packages"});
+            return exit_result(2);
+        }
+        return exit_result(*rc);
+    }
+    return exit_result(install());
+}
+
+auto DownloadPackages::spec() const -> CapabilitySpec {
+    return {.name = "download_packages",
+            .description = "Write every archive the packages' closures download on this machine, the index snapshots that resolved them and the manifest into a directory, for an install where there is no network",
+            .inputSchema = R"JSON({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"}},"to":{"type":"string"}},"required":["targets","to"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"bundle_written"}};
+}
+
+auto DownloadPackages::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("targets") || !args["targets"].is_array() || !args.contains("to")
+        || !args["to"].is_string())
+        return exit_result(2);
+    std::vector<std::string> targets;
+    for (const auto& target : args["targets"])
+        if (target.is_string()) targets.push_back(target.get<std::string>());
+    return exit_result(xim::cmd_download(targets, args["to"].get<std::string>(), /*withIndex=*/true, {}, stream));
 }
 
 auto PlanInstall::spec() const -> CapabilitySpec {

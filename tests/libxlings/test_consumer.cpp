@@ -158,7 +158,7 @@ UTest Libxlings__TheWorkerAndTheDoorAreValues{"Libxlings.TheWorkerAndTheDoorAreV
     expect(eq(opened.error().code, std::string("libxlings.invalid_input")));
 }};
 
-E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInstallsListsSwitchesAndRemoves", tag{"area:libxlings"}, clause{"LIBXLINGS-FLOW"}, clause{"LIBXLINGS-HOME"}, cap::xlings_bin, [] {
+E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInstallsListsSwitchesAndRemoves", tag{"area:libxlings"}, clause{"LIBXLINGS-FLOW"}, clause{"LIBXLINGS-HOME"}, clause{"LIBXLINGS-ONE-VOCABULARY"}, cap::xlings_bin, [] {
     auto fixture = tk::Home::isolated("libxlings-flow");
     const auto root = seeded_home("libxlings-flow", fixture);
 
@@ -457,6 +457,52 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         expect(kept->removing.empty()) << "the project uses it, by the state it was given";
     }
 
+
+    // One vocabulary (design 2026-12-18 X9): each read the library offers is the machine interface's
+    // capability of the same record. Run both ways on this home; the records have the same kind and
+    // the same fields. Out of the capture: the interface's own process writes its NDJSON.
+    {
+        const auto printed_so_far = tk::captured_stdout(), complained_so_far = tk::captured_stderr();
+        expect(printed_so_far.empty()) << printed_so_far;
+        expect(complained_so_far.empty()) << complained_so_far;
+        struct Read {
+            std::string capability, args, kind;
+            std::function<void(const libxlings::Call&)> library;
+        };
+        const std::vector<Read> reads{
+            {"network_endpoints", "{}", "network_endpoints", [&](const libxlings::Call& c) { (void)libxlings::network::endpoints(*scope, c); }},
+            {"index_mirror", "{}", "index_mirror", [&](const libxlings::Call& c) { (void)libxlings::index::mirror(*scope, c); }},
+            {"index_status", R"({"ttl_seconds":3600})", "index_status", [&](const libxlings::Call& c) { (void)libxlings::index::status(*scope, std::chrono::hours(1), c); }},
+            {"store_upstreams", "{}", "store_upstreams", [&](const libxlings::Call& c) { (void)libxlings::store::upstreams(*scope, c); }},
+            {"store_duplicates", "{}", "store_duplicates", [&](const libxlings::Call& c) { (void)libxlings::store::duplicates(*scope, c); }},
+            {"environment_info", "{}", "environment_info", [&](const libxlings::Call& c) { (void)libxlings::environment::info(*scope, c); }},
+            {"payload_status", R"({"targets":["fixture:demo@1.0.0"]})", "payload_status", [&](const libxlings::Call& c) { (void)libxlings::resolve::payloads(*scope, std::span(both).first(1), c); }},
+        };
+        const auto keys = [](const std::string& text) {
+            std::set<std::string> out;
+            const auto j = nlohmann::json::parse(text, nullptr, false);
+            if (j.is_object()) for (auto it = j.begin(); it != j.end(); ++it) out.insert(it.key());
+            return out;
+        };
+        for (const auto& read : reads) {
+            std::string heard;
+            libxlings::Call c;
+            c.observer = [&](const libxlings::Event& e) {
+                if (const auto* d = std::get_if<libxlings::DataEvent>(&e); d && d->kind == read.kind && heard.empty()) heard = d->json;
+            };
+            read.library(c);
+            auto r = fixture.xlings({"interface", read.capability, "--args", read.args});
+            std::string said;
+            for (const auto& line : r.json_lines())
+                if (line.value("kind", "") == "data" && line.value("dataKind", "") == read.kind && said.empty())
+                    said = line.contains("payload") ? line["payload"].dump() : std::string{};
+            expect(!heard.empty()) << read.capability << ": the library reported no " << read.kind;
+            expect(!said.empty()) << read.capability << ": the interface reported no " << read.kind << "\n" << r.transcript();
+            expect(eq(keys(heard) == keys(said), true)) << read.capability << ": library " << heard << "\ninterface " << said;
+        }
+        tk::capture_stdout();
+        tk::capture_stderr();
+    }
 
     // A refusal is a problem with a code, not an exit.
     auto none = libxlings::install::plan(*scope, std::span<const libxlings::PackageRef>{}, {}, call);
