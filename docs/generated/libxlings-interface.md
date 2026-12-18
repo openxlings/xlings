@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 26> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 27> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -103,6 +103,8 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Scope` | struct | `struct Scope` | Where an operation acts: a home and one of its environments (a SubOS). |
 | `Scope::home` | member | `std::filesystem::path home` | the home's root, as `Home::open` returned it |
 | `Scope::environment` | member | `std::string environment` | the environment's name; empty: the one the home records as current |
+| `Scope::project` | member | `std::filesystem::path project` | A project scope (Home::project): the declaration (`xlings.toml`, or a variant `xlings.<name>.toml`) whose SubOS the scope is, and its state directory (empty: the canonical `.xlings` beside the declaration). |
+| `Scope::state` | member | `std::filesystem::path state` |  |
 | `Change` | struct | `struct Change` | What a write of a scope reports: for each package asked, whether it is in the store, whether the scope has it, and whether the scope as a whole is as asked. |
 | `Change::Target` | struct | `struct Target` |  |
 | `Change::Target::package` | member | `PackageRef package` |  |
@@ -131,6 +133,7 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Home::environments` | function | `[[nodiscard]] Result<std::vector<std::string>> environments() const` | The environments of this home, by name. |
 | `Home::current_environment` | function | `[[nodiscard]] std::string current_environment() const` | The one the home has current. |
 | `Home::scope` | function | `[[nodiscard]] Result<Scope> scope(std::string environment = {}) const` | A scope in this home. |
+| `Home::project` | function | `[[nodiscard]] Result<Scope> project(const std::filesystem::path& declaration, const std::filesystem::path& state = {}) const` | The scope of a project: the SubOS `declaration` declares, its state in `state` (empty: the canonical `.xlings` beside the declaration; a program that keeps it elsewhere names it). |
 
 ## `libxlings.index`
 

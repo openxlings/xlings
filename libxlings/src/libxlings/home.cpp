@@ -35,7 +35,7 @@ Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions
         if (!options.mirror.empty()) xlings::Config::note_home_mirror(options.mirror);
         xlings::Config::reload_state();
     }
-    auto out = xlings::libapi::run({}, {}, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(std::string_view{}, {}, [&](xlings::EventStream& s) {
         return xlings::xself::cmd_create_home({}, {}, !existed, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "making the home"));
@@ -87,6 +87,22 @@ Result<std::vector<std::string>> Home::environments() const {
 }
 
 std::string Home::current_environment() const { return current_; }
+
+Result<Scope> Home::project(const std::filesystem::path& declaration, const std::filesystem::path& state) const {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(declaration, ec))
+        return std::unexpected(xlings::libapi::make_problem(
+            "libxlings.invalid_input", "the project's declaration is no file", {},
+            {{"declaration", declaration.string()}}));
+    const auto file = declaration.filename().string();
+    if (file != "xlings.toml" && !(file.starts_with("xlings.") && file.ends_with(".toml")))
+        return std::unexpected(xlings::libapi::make_problem(
+            "libxlings.invalid_input", "a project's declaration is xlings.toml or xlings.<name>.toml", {},
+            {{"declaration", declaration.string()}}));
+    return Scope{.home = layout_.root, .environment = {},
+                 .project = std::filesystem::absolute(declaration, ec).lexically_normal(),
+                 .state = state.empty() ? std::filesystem::path{} : std::filesystem::absolute(state, ec).lexically_normal()};
+}
 
 Result<Scope> Home::scope(std::string environment) const {
     if (auto problem = xlings::libapi::check_environment(environment)) return std::unexpected(*problem);

@@ -231,7 +231,7 @@ void append_packages_(std::vector<Env>& out, const fs::path& subosDir) {
                        r.providers, r.unresolved, r.conflicted});
 }
 
-fs::path project_state_(const fs::path& projectRoot) { return view::ProjectPlace{projectRoot}.state_file(); }
+fs::path project_state_(const fs::path& projectRoot) { return Config::place_of(projectRoot).state_file(); }
 
 }  // namespace
 

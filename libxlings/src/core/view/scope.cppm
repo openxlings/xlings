@@ -13,11 +13,14 @@ export namespace xlings::view {
 // A project's places (§5.3). A project has no name: what commands write is <root>/.xlings/.
 struct ProjectPlace {
     std::filesystem::path root;
+    // Where the project's state is when a program gave it (a project scope of libxlings, design
+    // 2026-12-18 §5.1 item 8); empty: the canonical <root>/.xlings.
+    std::filesystem::path stateRoot{};
 
     std::filesystem::path declaration() const { return root / "xlings.toml"; }
     // The .xlings.json a person wrote for an older xlings (XT-26).
     std::filesystem::path legacy_declaration() const { return root / ".xlings.json"; }
-    std::filesystem::path state() const { return root / ".xlings"; }
+    std::filesystem::path state() const { return stateRoot.empty() ? root / ".xlings" : stateRoot; }
     // The project layer's selections and records (XT-13).
     std::filesystem::path state_file() const { return state() / ".xlings.json"; }
     std::filesystem::path environments() const { return state() / "subos"; }
@@ -39,6 +42,7 @@ struct FoundProject {
     Base base;
     std::string local { "_" };        // the local environment (a person's .xlings.json may name it)
     std::string variant;              // the project's SubOS selected beside its default (`xlings.<variant>.toml`, D123); empty: the default
+    std::filesystem::path state;      // where its state is when a program placed it; empty: <root>/.xlings
 };
 
 // What `resolve` reads.

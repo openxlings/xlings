@@ -76,6 +76,7 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("store_bundle"));
     static_assert(libxlings::has_feature("environment_info"));
     static_assert(libxlings::has_feature("runtime_pin"));
+    static_assert(libxlings::has_feature("scope_project"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -410,6 +411,48 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto collected = libxlings::store::collect(*scope, /*dry_run=*/false, call);
     expect(fatal(static_cast<bool>(collected))) << (collected ? "" : collected.error().summary);
     expect(eq(collected->dry_run, false));
+
+    // A project's scope with its state where the program keeps it: the install lands in the home's
+    // store, the project's records in the state named (never `.xlings` beside the declaration), and the
+    // home knows the project by that state -- a removal from the home's scope keeps what it uses.
+    {
+        const auto project_dir = root.parent_path() / "a-project";
+        const auto state_dir = root.parent_path() / "a-project-state";
+        tk::write_file(project_dir / "xlings.toml", "[dependencies]\n\"fixture:demo\" = \"1.0.0\"\n");
+        auto project = home->project(project_dir / "xlings.toml", state_dir);
+        expect(fatal(static_cast<bool>(project))) << (project ? "" : project.error().summary);
+        expect(!static_cast<bool>(home->project(project_dir / "absent.toml")));
+        auto in_project = libxlings::install::plan(*project, std::span(both).first(1), {}, call);
+        expect(fatal(static_cast<bool>(in_project))) << (in_project ? "" : in_project.error().summary);
+        auto placed = libxlings::install::apply(*project, *in_project, call);
+        unchanged("install::apply in a project");
+        expect(fatal(static_cast<bool>(placed))) << (placed ? "" : placed.error().summary);
+        const auto listing = [](const fs::path& dir) {
+            std::string out;
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+                out += " " + it->path().lexically_relative(dir).generic_string();
+            return out;
+        };
+        expect(static_cast<bool>(fs::exists(state_dir / ".xlings.json")))
+            << "the project's records are in its state; state:" << listing(state_dir) << " project:" << listing(project_dir)
+            << " events: " << placed->targets.size();
+        expect(!static_cast<bool>(fs::exists(project_dir / ".xlings"))) << "nothing beside the declaration:" << listing(project_dir) << " state:" << listing(state_dir);
+        // The home knows the project by the state it was given: what reads a known project's records
+        // (a removal's check, the routing rebuild) reads them there.
+        std::ifstream config(home->root() / ".xlings.json");
+        const auto known = nlohmann::json::parse(config, nullptr, false);
+        std::error_code ec;
+        const auto key = fs::weakly_canonical(project_dir, ec).string();
+        expect(fatal(static_cast<bool>(known.is_object() && known.contains("knownProjects")
+                                       && known["knownProjects"].contains(key))));
+        expect(eq(known["knownProjects"][key].value("state", std::string{}),
+                  fs::absolute(state_dir).lexically_normal().string()));
+        auto kept = libxlings::remove::plan(*scope, {.package = "fixture:demo"}, call);
+        expect(fatal(static_cast<bool>(kept))) << (kept ? "" : kept.error().summary);
+        expect(kept->removing.empty()) << "the project uses it, by the state it was given";
+    }
+
 
     // A refusal is a problem with a code, not an exit.
     auto none = libxlings::install::plan(*scope, std::span<const libxlings::PackageRef>{}, {}, call);

@@ -1181,7 +1181,7 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     // command stops before removing anything.
     std::vector<std::string> gone;
     for (const auto& root : Config::known_projects()) {
-        const auto statePath = view::ProjectPlace{root}.state_file();
+        const auto statePath = Config::place_of(root).state_file();
         std::error_code ec;
         if (!fs::exists(statePath, ec) && !ec) {
             gone.push_back(root.string());

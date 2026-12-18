@@ -1799,7 +1799,7 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
         if (!projectRoot.empty()) {
             push(Config::project_manifest_path());
             push(Config::project_state_path());
-            auto subosRoot = view::ProjectPlace{projectRoot}.environments();
+            auto subosRoot = Config::place_of(projectRoot).environments();
             std::error_code ec;
             if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
                 for (auto& entry : luban::platform::dir_entries(subosRoot)) {

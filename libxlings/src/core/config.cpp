@@ -554,11 +554,11 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 }
 
 [[nodiscard]] std::filesystem::path Config::project_data_dir_() const {
-    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.data();
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_, projectState_}.data();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_home_dir_() const {
-    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.state();
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_, projectState_}.state();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_state_path_() const {
@@ -570,13 +570,13 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 [[nodiscard]] std::filesystem::path Config::project_manifest_path_() const {
     // The declaration it was read from: xlings.toml, or the .xlings.json a person wrote.
     if (!projectDeclaration_.empty()) return projectDeclaration_;
-    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.legacy_declaration();
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_, projectState_}.legacy_declaration();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_subos_dir_() const {
     if (projectDir_.empty()) return {};
-    if (!projectSubosName_.empty()) return view::ProjectPlace{projectDir_}.environment(projectSubosName_);
-    if (projectSubosMode_ == ProjectSubosMode::Anonymous) return view::ProjectPlace{projectDir_}.environment("_");
+    if (!projectSubosName_.empty()) return view::ProjectPlace{projectDir_, projectState_}.environment(projectSubosName_);
+    if (projectSubosMode_ == ProjectSubosMode::Anonymous) return view::ProjectPlace{projectDir_, projectState_}.environment("_");
     return {};
 }
 

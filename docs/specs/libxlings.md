@@ -62,7 +62,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
 | `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
-| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`) -- Unreleased; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
+| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`) -- Unreleased; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
 | `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status` (features `index_adopt`, `index_mirror`, `index_status`; Unreleased) | `sync`, `stage`, `adopt`, `set_mirror` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply` | `apply` |
@@ -74,8 +74,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; Unreleased) | `pin_runtime` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; Unreleased) | the hook's |
 
-Not in `api_level` 1 and reserved by name: an environment's shims, project scopes, and the creation of
-an environment. They are not offered by a lesser form; an operation is
+Not in `api_level` 1 and reserved by name: an environment's shims and the creation of an environment. They are not offered by a lesser form; an operation is
 added when its plan/apply shape is designed.
 
 ## 4. A home and a scope
@@ -103,6 +102,14 @@ it is given, as `xlings self init` lays one out, and opens it; a home already th
 current format and keeps its packages and environments. The indexes given become the home's, in
 order; one named as the default index (`xim`) is the URL that name declares. They are written before
 the process reads the home, so the first operation reads them.
+
+**A project's scope (Unreleased).** `Home::project(declaration, state)` is the scope of the SubOS a
+project's `xlings.toml` (or a variant `xlings.<name>.toml`) declares. Its state is in `state` when the
+program gives one, else in the canonical `.xlings` beside the declaration; nothing of the project's
+is written beside the declaration then. The home records the project with that state, and everything
+that reads a known project's records (a removal's check, the routing rebuild) reads them there. The
+working directory never chooses a project scope, and an install into it does not activate a version
+unless `install::Options::activate` says so; the payload's path is `resolve::payloads`'s answer.
 
 **What opening a home does to the process.** `Home::open` names the home to the core and reads it
 once. It creates nothing: a path that holds no home is refused, `xlings self init` makes one. The

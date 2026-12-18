@@ -4,6 +4,7 @@ import std;
 import xlings.core.utils;
 import luban.diag;
 import xlings.runtime;
+import libxlings.home;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
@@ -62,7 +63,20 @@ std::string Outcome::first(std::string_view kind) const {
     return {};
 }
 
+namespace {
+// `environment` none: a project scope, whose SubOS is the project's own (Config::use_project); no
+// environment of the home is put in force.
+Outcome run_(std::optional<std::string_view> environment, const std::function<void(const Event&)>& observer,
+             const Body& body);
+}  // namespace
+
 Outcome run(std::string_view environment, const std::function<void(const Event&)>& observer, const Body& body) {
+    return run_(environment, observer, body);
+}
+
+namespace {
+Outcome run_(std::optional<std::string_view> environment, const std::function<void(const Event&)>& observer,
+             const Body& body) {
     std::lock_guard one(gOne_);
     Outcome out;
     std::recursive_mutex heard;   // events, lines and problems may come from the threads an operation starts; the observer is called one at a time
@@ -79,7 +93,9 @@ Outcome run(std::string_view environment, const std::function<void(const Event&)
 
     // The scope is the one asked: an environment named, else the home's own current one. Never the
     // process's environment variable or working directory (those are the command line's inference).
-    const auto previous = Config::set_active_subos_override(environment.empty() ? current_environment() : std::string(environment));
+    const auto previous = environment
+        ? Config::set_active_subos_override(environment->empty() ? current_environment() : std::string(*environment))
+        : Config::set_active_subos_override(std::string{});
 
     EventStream stream;
     stream.set_structured(true);
@@ -103,6 +119,17 @@ Outcome run(std::string_view environment, const std::function<void(const Event&)
     diag::set_observer({});
     log::set_sink({});
     return out;
+}
+}  // namespace
+
+Outcome run(const libxlings::Scope& scope, const std::function<void(const Event&)>& observer, const Body& body) {
+    if (scope.project.empty()) return run_(scope.environment, observer, body);
+    return run_(std::nullopt, observer, [&](EventStream& s) {
+        Config::use_project(scope.project, scope.state);
+        const int rc = body(s);
+        Config::stop_project();
+        return rc;
+    });
 }
 
 luban::diag::Diagnostic make_problem(std::string code, std::string summary,

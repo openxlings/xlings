@@ -623,7 +623,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
     for (const auto& root : Config::known_projects()) {
         xvm::ProjectContribution contribution{ .root = root };
 
-        auto statePath = view::ProjectPlace{root}.state_file();
+        auto statePath = Config::place_of(root).state_file();
         std::error_code ec;
         if (!fs::is_regular_file(statePath, ec)) {
             contribution.readable = false;
@@ -1481,7 +1481,7 @@ std::vector<fs::path> shim_bin_dirs_(const fs::path& home) {
                           == fs::weakly_canonical(Config::paths().homeDir, ec);
     if (thisHome) {
         for (const auto& project : Config::known_projects()) {
-            add_subos_root(view::ProjectPlace{project}.environments());
+            add_subos_root(Config::place_of(project).environments());
         }
     }
     return out;

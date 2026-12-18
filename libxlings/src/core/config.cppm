@@ -286,6 +286,7 @@ private:
         std::uintmax_t size {};
         std::filesystem::file_time_type mtime {};
         std::map<std::filesystem::path, std::string> lastSeen;   // key -> stamp
+        std::map<std::filesystem::path, std::filesystem::path> state;   // key -> its state, where a program placed it
     };
     KnownProjectsSnapshot_ knownProjects_;
     void remember_known_projects_(const nlohmann::json& json,
@@ -317,6 +318,10 @@ private:
     std::string activeSubosOverride_;
     bool forceGlobalScope_ = false;
     std::filesystem::path projectDir_;      // directory containing project .xlings.json
+    std::filesystem::path projectState_;    // the project's state when a program gave it; empty: <projectDir_>/.xlings
+    // A project scope a program named (use_project): its declaration and its state, instead of the walk.
+    std::filesystem::path explicitDeclaration_;
+    std::filesystem::path explicitState_;
     std::vector<IndexRepo> globalIndexRepos_;
     std::vector<Upstream> upstreams_;
     std::vector<std::filesystem::path> archives_;
@@ -710,6 +715,16 @@ public:
     // gone uses nothing, and its entry is derived state (#708). A home config
     // that cannot be read is left as it is.
     static void forget_known_project(const std::filesystem::path& dir);
+
+    // The place of a project root: the current project's, a known project's (with the state its
+    // registration names), else the canonical one.
+    [[nodiscard]] static view::ProjectPlace place_of(const std::filesystem::path& root);
+
+    // The project scope a program names (libxlings::Home::project): its declaration file
+    // (`xlings.toml` or a variant `xlings.<name>.toml`) and its state directory (empty: the canonical
+    // `.xlings` beside it). Read in place of the working directory's project until stop_project.
+    static void use_project(const std::filesystem::path& declaration, const std::filesystem::path& state);
+    static void stop_project();
 
     [[nodiscard]] static std::vector<std::string> resource_servers(std::string_view mirror = {});
     // Same list, extended with the other regions' servers as a last resort.

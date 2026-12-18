@@ -77,6 +77,7 @@ using detail_::configured_from_json_;
             .base = projectBase_,
             .local = projectSubosName_.empty() ? std::string("_") : projectSubosName_,
             .variant = projectVariant_,
+            .state = projectState_,
         };
     return ask;
 }
@@ -101,7 +102,14 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     const auto enteredProject = utils::get_env_or_default("XLINGS_PROJECT_DIR");
     const auto entered = !enteredProject.empty() && fs::path(enteredProject).lexically_normal() == dir.lexically_normal()
                              ? utils::get_env_or_default("XLINGS_PROJECT_SUBOS") : std::string{};
-    if (const auto wanted = !activeSubosOverride_.empty() ? activeSubosOverride_ : entered;
+    // A named declaration `xlings.<name>.toml` is that SubOS of the project.
+    std::string named;
+    if (!explicitDeclaration_.empty() && explicitDeclaration_.parent_path().lexically_normal() == dir.lexically_normal()) {
+        const auto file = explicitDeclaration_.filename().string();
+        if (file.starts_with("xlings.") && file.ends_with(".toml") && file != "xlings.toml")
+            named = file.substr(7, file.size() - 7 - 5);
+    }
+    if (const auto wanted = !named.empty() ? named : !activeSubosOverride_.empty() ? activeSubosOverride_ : entered;
         view::valid_variant_name(wanted) && fs::is_regular_file(view::declaration_file(dir, wanted), tec))
         variant = wanted;
     projectVariant_ = variant;
@@ -270,6 +278,14 @@ void Config::load_project_config_() {
     projectSubosAliases_.clear();
     projectIndexRepos_.clear();
     projectResourceServers_.clear();
+    projectState_.clear();
+
+    // A project scope a program named: its declaration and its state, never the walk below.
+    if (!explicitDeclaration_.empty()) {
+        projectState_ = explicitState_;
+        load_project_config_from_dir_(explicitDeclaration_.parent_path());
+        return;
+    }
 
     fs::path startDir = fs::current_path(ec);
     if (ec) return;
@@ -719,6 +735,8 @@ void Config::remember_known_projects_(const nlohmann::json& json,
                 if (auto ls = e->find("lastSeen"); ls != e->end() && ls->is_string()) {
                     stamp = ls->get<std::string>();
                 }
+                if (auto st = e->find("state"); st != e->end() && st->is_string() && !st->get<std::string>().empty())
+                    snap.state.emplace(e.key(), st->get<std::string>());
             }
             snap.lastSeen.emplace(e.key(), std::move(stamp));
         }
@@ -764,6 +782,35 @@ void Config::refresh_known_projects_() {
     for (const auto& [key, _] : self.knownProjects_.lastSeen) out.push_back(key);
     std::ranges::sort(out);
     return out;
+}
+
+view::ProjectPlace Config::place_of(const std::filesystem::path& root) {
+    auto& self = instance_();
+    const auto wanted = root.lexically_normal();
+    if (!self.projectDir_.empty() && self.projectDir_.lexically_normal() == wanted)
+        return {self.projectDir_, self.projectState_};
+    self.refresh_known_projects_();
+    if (const auto it = self.knownProjects_.state.find(wanted); it != self.knownProjects_.state.end())
+        return {root, it->second};
+    return {root};
+}
+
+void Config::use_project(const std::filesystem::path& declaration, const std::filesystem::path& state) {
+    auto& self = instance_();
+    std::error_code ec;
+    self.explicitDeclaration_ = std::filesystem::absolute(declaration, ec).lexically_normal();
+    self.explicitState_ = state.empty() ? std::filesystem::path{} : std::filesystem::absolute(state, ec).lexically_normal();
+    self.load_project_config_();
+    self.update_effective_paths_();
+}
+
+void Config::stop_project() {
+    auto& self = instance_();
+    if (self.explicitDeclaration_.empty()) return;
+    self.explicitDeclaration_.clear();
+    self.explicitState_.clear();
+    self.load_project_config_();
+    self.update_effective_paths_();
 }
 
 void Config::register_known_project(const std::filesystem::path& dir) {
@@ -816,7 +863,11 @@ void Config::register_known_project(const std::filesystem::path& dir) {
 
     auto& projects = json["knownProjects"];
     if (!projects.is_object()) projects = nlohmann::json::object();
-    projects[key.string()] = nlohmann::json{{"lastSeen", stamp}};
+    nlohmann::json entry{{"lastSeen", stamp}};
+    // A project whose state a program placed elsewhere names it: the rebuild reads its state there.
+    if (!self.projectState_.empty() && fs::weakly_canonical(self.projectDir_, ec) == key)
+        entry["state"] = fs::absolute(self.projectState_, ec).lexically_normal().string();
+    projects[key.string()] = std::move(entry);
 
     luban::platform::write_string_to_file(configPath.string(), json.dump(2));
     // This runs right after save_versions in a project-scope install; keep

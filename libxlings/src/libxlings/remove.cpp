@@ -16,7 +16,7 @@ Result<Plan> plan(const Scope& scope, const Selection& selection, const Call& ca
     if (selection.package.empty())
         return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", "no package was named to remove"));
     std::optional<xlings::xim::RemovalPlan> planned;
-    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
         auto p = xlings::xim::plan_removal(selection.package, selection.older_than, /*dryRun=*/true, s);
         if (!p) return p.error();
         planned = std::move(*p);
@@ -54,7 +54,7 @@ Result<void> apply(const Scope& scope, const Plan& plan, const Call& call) {
     for (const auto& g : plan.removing)
         internal.remove.push_back({.version = g.package.version, .dir = g.dir, .bytes = g.bytes, .files = g.files,
                                    .target = g.package.text(), .where = g.environments});
-    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
         return xlings::xim::apply_removal(internal, /*yes=*/true, s);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the removal"));
@@ -66,7 +66,7 @@ Result<Change> exact(const Scope& scope, const PackageRef& package, const ExactO
     if (package.name.empty() || package.version.empty())
         return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", "a removal of one version names the package and the version"));
     const auto target = package.text();
-    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call.observer, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_remove(target, /*yes=*/true, s, options.force, /*all=*/false, std::nullopt);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the removal"));

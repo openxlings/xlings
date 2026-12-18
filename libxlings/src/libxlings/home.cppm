@@ -27,6 +27,11 @@ struct Layout {
 struct Scope {
     std::filesystem::path home;           // the home's root, as `Home::open` returned it
     std::string environment;              // the environment's name; empty: the one the home records as current
+    // A project scope (Home::project): the declaration (`xlings.toml`, or a variant
+    // `xlings.<name>.toml`) whose SubOS the scope is, and its state directory (empty: the canonical
+    // `.xlings` beside the declaration). Empty `project`: a scope of the home's environments.
+    std::filesystem::path project;
+    std::filesystem::path state;
 };
 
 // What a write of a scope reports: for each package asked, whether it is in the store, whether
@@ -93,6 +98,13 @@ public:
     // A scope in this home. `environment` empty is the current one; a name the home has no
     // environment of is `libxlings.no_environment`.
     [[nodiscard]] Result<Scope> scope(std::string environment = {}) const;
+
+    // The scope of a project: the SubOS `declaration` declares, its state in `state` (empty: the
+    // canonical `.xlings` beside the declaration; a program that keeps it elsewhere names it). The
+    // working directory never chooses it. A declaration that is no file is
+    // `libxlings.invalid_input`. Feature `scope_project`.
+    [[nodiscard]] Result<Scope> project(const std::filesystem::path& declaration,
+                                        const std::filesystem::path& state = {}) const;
 
 private:
     Layout layout_;
