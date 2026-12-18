@@ -8,6 +8,8 @@ import xlings.libapi;
 import xlings.libapi.records;
 import xlings.runtime;
 import xlings.core.xim.commands;
+import xlings.core.xim.index_state;
+import nlohmann.json;
 
 namespace libxlings::index {
 
@@ -56,6 +58,63 @@ Result<std::filesystem::path> stage(const Scope& scope, std::string_view name, c
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "staging the index"));
     return xlings::libapi::records::staged_dir(out.first("index_synced"));
+}
+
+namespace {
+nlohmann::json record_(const xlings::libapi::Outcome& out, std::string_view kind) {
+    auto j = nlohmann::json::parse(out.first(kind), nullptr, false);
+    return j.is_object() ? j : nlohmann::json::object();
+}
+}  // namespace
+
+Result<Adopted> adopt(const Scope& scope, std::string_view name, const std::filesystem::path& snapshot, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    const std::string index_name(name);
+    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+        return xlings::xim::index_state::cmd_adopt(index_name, snapshot, s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "taking the snapshot"));
+    const auto r = record_(out, "index_adopted");
+    return Adopted{.name = r.value("name", std::string{}), .dir = r.value("dir", std::string{}),
+                   .placed = r.value("state", std::string{}) == "placed", .reason = r.value("reason", std::string{})};
+}
+
+Result<std::string> mirror(const Scope& scope, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    auto out = xlings::libapi::run(scope.environment, call.observer, [](xlings::EventStream& s) {
+        return xlings::xim::index_state::cmd_mirror(s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the mirror"));
+    return record_(out, "index_mirror").value("mirror", std::string{});
+}
+
+Result<bool> set_mirror(const Scope& scope, std::string_view mirror, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    const std::string value(mirror);
+    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+        return xlings::xim::index_state::cmd_set_mirror(value, s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "setting the mirror"));
+    return record_(out, "index_mirror").value("changed", false);
+}
+
+Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+        return xlings::xim::index_state::cmd_status(ttl, s);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "reading the indexes"));
+    const auto r = record_(out, "index_status");
+    Status status;
+    if (r.contains("indexes") && r["indexes"].is_array())
+        for (const auto& row : r["indexes"])
+            if (row.is_object())
+                status.indexes.push_back({row.value("name", std::string{}), row.value("dir", std::string{}),
+                                          row.value("present", false), row.value("revision", std::string{})});
+    if (r.contains("checked_seconds_ago") && r["checked_seconds_ago"].is_number_integer())
+        status.checked_seconds_ago = r["checked_seconds_ago"].get<std::int64_t>();
+    status.fresh = r.value("fresh", false);
+    return status;
 }
 
 }  // namespace libxlings::index

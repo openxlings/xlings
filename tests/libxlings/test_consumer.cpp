@@ -70,6 +70,7 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::api_level >= 1);
     static_assert(libxlings::has_feature("install_plan"));
     static_assert(libxlings::has_feature("network_trust"));
+    static_assert(libxlings::has_feature("network_check"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -229,6 +230,42 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto staged = libxlings::index::stage(*scope, "fixture", staged_to, call);
     expect(fatal(static_cast<bool>(staged))) << (staged ? "" : staged.error().summary);
     expect(static_cast<bool>(fs::exists(*staged / "pkgs" / "d" / "demo.lua"))) << staged->string();
+
+    // The connectivity check's two reads: a local index is reached at no endpoint; a closed port is a
+    // probe that says so; a socket timeout out of bounds asks nothing.
+    auto endpoints = libxlings::network::endpoints(*scope, call);
+    expect(fatal(static_cast<bool>(endpoints))) << (endpoints ? "" : endpoints.error().summary);
+    expect(endpoints->empty());
+    auto closed = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(500), call);
+    expect(fatal(static_cast<bool>(closed))) << (closed ? "" : closed.error().summary);
+    expect(!closed->reachable);
+    expect(!closed->status.empty());
+    auto bounds = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(0), call);
+    expect(fatal(!static_cast<bool>(bounds)));
+    expect(eq(bounds.error().code, std::string("libxlings.invalid_input")));
+
+    // The index group besides a sync: the freshness the sync left, the mirror read and set, and a
+    // snapshot taken as an index's copy -- kept where the copy is not one the home placed.
+    auto indexes = libxlings::index::status(*scope, std::chrono::hours(1), call);
+    expect(fatal(static_cast<bool>(indexes))) << (indexes ? "" : indexes.error().summary);
+    expect(fatal(!indexes->indexes.empty()));
+    expect(eq(indexes->indexes.front().present, true));
+    expect(fatal(indexes->checked_seconds_ago.has_value()));
+    expect(eq(indexes->fresh, true));
+    auto changed = libxlings::index::set_mirror(*scope, "CN", call);
+    expect(fatal(static_cast<bool>(changed))) << (changed ? "" : changed.error().summary);
+    expect(eq(*changed, true));
+    expect(eq(*libxlings::index::mirror(*scope, call), std::string("CN")));
+    expect(eq(*libxlings::index::set_mirror(*scope, "CN", call), false));
+    expect(eq(*libxlings::index::set_mirror(*scope, "GLOBAL", call), true));
+    auto absent = libxlings::index::adopt(*scope, "no-such-index", *staged, call);
+    expect(fatal(!static_cast<bool>(absent)));
+    expect(eq(absent.error().code, std::string("libxlings.not_found")));
+    auto adopted = libxlings::index::adopt(*scope, "fixture", *staged, call);
+    expect(fatal(static_cast<bool>(adopted))) << (adopted ? "" : adopted.error().summary);
+    expect(eq(adopted->name, std::string("fixture")));
+    expect(!adopted->placed) << "a local index is the person's directory, never replaced";
+    expect(!adopted->reason.empty());
 
     const libxlings::PackageRef first{.ns = "fixture", .name = "demo", .version = "1.0.0"};
     const libxlings::PackageRef second{.ns = "fixture", .name = "demo", .version = "2.0.0"};

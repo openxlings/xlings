@@ -59,4 +59,45 @@ struct SyncReport {
 [[nodiscard]] Result<std::filesystem::path> stage(const Scope& scope, std::string_view name,
                                                   const std::filesystem::path& dest, const Call& call = {});
 
+// What taking a snapshot as an index's copy did.
+struct Adopted {
+    std::string name;
+    std::filesystem::path dir;              // the copy's place
+    bool placed{false};                     // false: the copy in place was kept
+    std::string reason;                     // why it was kept: a git checkout, a copy the home did not place
+};
+
+// Takes `snapshot` (one index's files, as a staging or `xlings download --with-index` writes them)
+// as the home's copy of the configured index `name`, exchanged in one step. A copy the home did not
+// place (a git checkout, a directory a person keeps) is never replaced: the answer says it was
+// kept and why. An index the home does not configure is `libxlings.not_found`. Feature `index_adopt`.
+[[nodiscard]] Result<Adopted> adopt(const Scope& scope, std::string_view name,
+                                    const std::filesystem::path& snapshot, const Call& call = {});
+
+// The region the home downloads from ("GLOBAL", "CN", or a name its configuration gives).
+// Feature `index_mirror`.
+[[nodiscard]] Result<std::string> mirror(const Scope& scope, const Call& call = {});
+
+// Sets the home's mirror; returns whether the configuration changed. Feature `index_mirror`.
+[[nodiscard]] Result<bool> set_mirror(const Scope& scope, std::string_view mirror, const Call& call = {});
+
+// One configured index as it is on disk.
+struct Copy {
+    std::string name;
+    std::filesystem::path dir;
+    bool present{false};
+    std::string revision;                   // the published snapshot's version; empty for a git copy
+};
+
+// The indexes as they are and when the home last asked about them: one check asks every index.
+struct Status {
+    std::vector<Copy> indexes;
+    std::optional<std::int64_t> checked_seconds_ago;   // none: never checked
+    bool fresh{false};                                  // checked within the ttl asked
+};
+
+// The scope's indexes and their freshness against `ttl`. Reads the home; asks nothing.
+// Feature `index_status`.
+[[nodiscard]] Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call = {});
+
 }  // namespace libxlings::index

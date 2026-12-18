@@ -5,7 +5,6 @@ import xlings.core.view.envs;
 import xlings.core.view.transaction;
 import luban.platform;
 import luban.platform.stream;
-import luban.platform.loopback_http;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
@@ -14,7 +13,8 @@ import xlings.core.xim.commands;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
 import xlings.core.xim.indexfetch;
-import luban.http;
+import xlings.core.xim.network;
+import xlings.core.xim.index_state;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.inspect;
 import xlings.core.profile;
@@ -32,33 +32,6 @@ import luban.subos.home_view;
 import xlings.core.subos.ports;
 
 namespace xlings::capabilities {
-
-namespace {
-luban::http::ProbeResult probe_loopback(std::string_view url, int socketTimeoutMs) {
-    namespace http = luban::platform::loopback_http;
-    luban::http::ProbeResult result;
-    const auto start = std::chrono::steady_clock::now();
-    const auto deadline = start + std::chrono::milliseconds(std::clamp(socketTimeoutMs, 1, 3000));
-    std::error_code ec;
-    auto file = std::filesystem::temp_directory_path(ec);
-    if (ec) { result.status = "local"; return result; }
-    file /= std::format("xlings-network-{}-{}", start.time_since_epoch().count(), std::random_device{}());
-    bool limited = false;
-    const auto wire = http::download(url, file,
-        std::chrono::seconds(std::max(1, (socketTimeoutMs + 999) / 1000)),
-        [&](double total, double bytes) { limited = bytes >= 65536; },
-        [&] { return limited || std::chrono::steady_clock::now() >= deadline; });
-    std::filesystem::remove(file, ec);
-    result.httpStatus = wire.httpStatus;
-    result.elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    result.reachable = wire.success || (limited && wire.httpStatus == 200);
-    result.status = result.reachable ? "reachable"
-                  : std::chrono::steady_clock::now() >= deadline ? "timeout"
-                  : wire.failure == http::Failure::Source ? "http"
-                  : wire.failure == http::Failure::Local ? "local" : "connect";
-    return result;
-}
-}
 
 Result exit_result(int code) {
     return nlohmann::json({{"exitCode", code}}).dump();
@@ -79,6 +52,10 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<SyncIndex>());
     reg.register_capability(std::make_unique<NetworkEndpoints>());
     reg.register_capability(std::make_unique<ProbeUrl>());
+    reg.register_capability(std::make_unique<AdoptIndex>());
+    reg.register_capability(std::make_unique<IndexMirror>());
+    reg.register_capability(std::make_unique<SetIndexMirror>());
+    reg.register_capability(std::make_unique<IndexStatus>());
     reg.register_capability(std::make_unique<UseVersion>());
     reg.register_capability(std::make_unique<ScopeRestore>());
     reg.register_capability(std::make_unique<SystemStatus>());
@@ -379,25 +356,7 @@ auto NetworkEndpoints::spec() const -> CapabilitySpec {
 }
 
 auto NetworkEndpoints::execute(Params, EventStream& stream) -> Result {
-    auto rows = nlohmann::json::array();
-    std::set<std::string> seen;
-    for (const auto& repo : Config::index_repos()) {
-        if (Config::is_local_repo_source(repo, false)) continue;
-        if (repo.source != "git" && xim::artifact_is_declared_for(repo, false)) {
-            auto endpoints = xim::probe_endpoints(repo.artifactBases.empty() ? nullptr : &repo);
-            for (const auto& endpoint : endpoints)
-                if (seen.insert(endpoint.url).second)
-                    rows.push_back({{"resource", repo.name}, {"region", endpoint.region}, {"url", endpoint.url}});
-        } else if (repo.url.starts_with("https://")) {
-            auto url = repo.url;
-            while (url.ends_with('/')) url.pop_back();
-            url += "/info/refs?service=git-upload-pack";
-            if (seen.insert(url).second)
-                rows.push_back({{"resource", repo.name}, {"region", "configured"}, {"url", url}});
-        }
-    }
-    stream.emit(DataEvent{"network_endpoints", nlohmann::json{{"endpoints", std::move(rows)}}.dump()});
-    return exit_result(0);
+    return exit_result(xim::network::cmd_endpoints(stream));
 }
 
 auto ProbeUrl::spec() const -> CapabilitySpec {
@@ -412,15 +371,65 @@ auto ProbeUrl::execute(Params params, EventStream& stream) -> Result {
     if (!args.is_object() || !args.contains("url") || !args["url"].is_string()) return exit_result(2);
     int socketTimeout = 2000;
     if (args.contains("socket_timeout_ms")) {
-        const auto& timeout = args["socket_timeout_ms"];
-        if (!timeout.is_number_integer() || timeout < 1 || timeout > 3000) return exit_result(2);
-        socketTimeout = timeout.get<int>();
+        if (!args["socket_timeout_ms"].is_number_integer()) return exit_result(2);
+        socketTimeout = args["socket_timeout_ms"].get<int>();
     }
-    const auto result = luban::http::probe_url(args.value("url", ""), socketTimeout, probe_loopback);
-    stream.emit(DataEvent{"network_probe", nlohmann::json{
-        {"host", result.host}, {"status", result.status}, {"http_status", result.httpStatus},
-        {"elapsed_seconds", result.elapsedSeconds}, {"proxy", result.proxy}, {"reachable", result.reachable}}.dump()});
-    return exit_result(0);
+    return exit_result(xim::network::cmd_probe(args["url"].get<std::string>(), socketTimeout, stream));
+}
+
+auto AdoptIndex::spec() const -> CapabilitySpec {
+    return {.name = "adopt_index",
+            .description = "Take a directory of one index's files as the home's copy of a configured index, exchanged in one step; a copy the home did not place is kept",
+            .inputSchema = R"JSON({"type":"object","properties":{"name":{"type":"string"},"snapshot":{"type":"string"}},"required":["name","snapshot"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"index_adopted"}};
+}
+
+auto AdoptIndex::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("name") || !args["name"].is_string() || !args.contains("snapshot")
+        || !args["snapshot"].is_string())
+        return exit_result(2);
+    return exit_result(xim::index_state::cmd_adopt(args["name"].get<std::string>(),
+                                                   args["snapshot"].get<std::string>(), stream));
+}
+
+auto IndexMirror::spec() const -> CapabilitySpec {
+    return {.name = "index_mirror", .description = "The region the home downloads from",
+            .inputSchema = R"({"type":"object","properties":{}})",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"index_mirror"}};
+}
+
+auto IndexMirror::execute(Params, EventStream& stream) -> Result {
+    return exit_result(xim::index_state::cmd_mirror(stream));
+}
+
+auto SetIndexMirror::spec() const -> CapabilitySpec {
+    return {.name = "set_index_mirror", .description = "Set the region the home downloads from",
+            .inputSchema = R"JSON({"type":"object","properties":{"mirror":{"type":"string"}},"required":["mirror"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"index_mirror"}};
+}
+
+auto SetIndexMirror::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("mirror") || !args["mirror"].is_string()) return exit_result(2);
+    return exit_result(xim::index_state::cmd_set_mirror(args["mirror"].get<std::string>(), stream));
+}
+
+auto IndexStatus::spec() const -> CapabilitySpec {
+    return {.name = "index_status",
+            .description = "The configured indexes as they are on disk and how long ago the home last checked them",
+            .inputSchema = R"JSON({"type":"object","properties":{"ttl_seconds":{"type":"integer"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"index_status"}};
+}
+
+auto IndexStatus::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    std::int64_t ttl = Config::index_refresh_ttl();
+    if (args.is_object() && args.contains("ttl_seconds")) {
+        if (!args["ttl_seconds"].is_number_integer() || args["ttl_seconds"].get<std::int64_t>() < 0) return exit_result(2);
+        ttl = args["ttl_seconds"].get<std::int64_t>();
+    }
+    return exit_result(xim::index_state::cmd_status(std::chrono::seconds(ttl), stream));
 }
 
 auto ListVersions::spec() const -> CapabilitySpec {

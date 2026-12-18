@@ -63,18 +63,18 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
 | `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`; Unreleased), `Layout`, `Scope`, `Change` | claims the process |
-| `libxlings.index` | `find`, `describe`, `sync`, `stage` | `sync`, `stage` |
+| `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status` (features `index_adopt`, `index_mirror`, `index_status`; Unreleased) | `sync`, `stage`, `adopt`, `set_mirror` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply` | `apply` |
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
-| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`; Unreleased) | the adopter's choice |
+| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); Unreleased | the adopter's choice |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; Unreleased) | the hook's |
 
 Not in `api_level` 1 and reserved by name: `store` (collection, bundles, de-duplication),
-`environment` (variables, runtime information, shims), the connectivity check of `network`, project
-scopes, and the creation of an environment. They are not offered by a lesser form; an operation is
+`environment` (variables, runtime information, shims), project scopes, and the creation of an
+environment. They are not offered by a lesser form; an operation is
 added when its plan/apply shape is designed.
 
 ## 4. A home and a scope
@@ -167,6 +167,14 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   is gone. `remove::apply` removes what the plan names in every environment each version is installed
   in; `remove::exact` removes one named version under the same check, and `force` breaks it.
 - `layout` functions read no home: given a path or a name they answer from the store's layout.
+- `index::adopt` exchanges the copy in one step and never replaces a copy the home did not place (a
+  local index, a git checkout, a directory without the marker of a fetch or a snapshot): the answer
+  says it was kept and why. `index::set_mirror` writes the home's configuration; the value in force
+  is the one a declaration above it (the home's `xlings.toml`, a project) sets, if any.
+- `network::endpoints` reads configuration only; `network::probe` makes one small request and
+  reports an unreachable URL as its answer, not as a problem.
+- Each of these operations is the machine interface's capability of the same name with the same
+  record ([interface-ndjson-v1](interface-ndjson-v1.md) §7.8).
 
 ## 7. Compatibility
 

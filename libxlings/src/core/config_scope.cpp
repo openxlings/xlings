@@ -170,8 +170,10 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             // can find project workspace even when CWD changes.
             xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
             // Project-level mirror/lang override global
-            if (json.contains("mirror") && json["mirror"].is_string())
+            if (json.contains("mirror") && json["mirror"].is_string()) {
                 mirror_ = json["mirror"].get<std::string>();
+                mirrorDeclaredAbove_ = true;
+            }
             if (json.contains("lang") && json["lang"].is_string())
                 lang_ = json["lang"].get<std::string>();
             // Project overrides global, same as mirror/lang: a repo may ship

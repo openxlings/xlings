@@ -32,7 +32,8 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.18 | 2026.10.23.2 | added: `package_info`'s `package` carries `versions`, the platform's concrete versions newest first (feature `package_versions`, §7.6); `subos __domain-check <home>` (plumbing) tries whether this host builds a private domain at `<home>`, as making a system there starts: exit 0 or an error saying why (feature `domain_check`) |
 | 1.19 | 2026.11.23.1 | added: `self clean` keeps every payload a root under `<home>/data/roots/<owner>/` holds, and removes the dangling ones ([store roots](store-roots.md)); a program that registers roots requires this feature before it asks for a collection (feature `store_roots`) |
 | 1.20 | 2026.12.5.1 | added: a node a gate refuses (a recipe of a newer `spec`, a target with no artifact) is an `error` with `E_UNSUPPORTED`, `refused` in `install_targets` and `install_summary`, and fails the command (feature `step_outcomes`); `install_summary.findings` and the `install_notices` data event, what the packages' hooks said (feature `hook_notices`); `update_available` after `update_packages`' sync (feature `update_available`); `E_FOREIGN_MACHINE`, a payload of another machine (rule M; feature `machine_rule`); a plan refused for nodes with no artifact for this machine is one `E_UNSUPPORTED` per request and the `install_unsupported` data event (was one `E_INVALID_INPUT` per node); a package installed by an alias (`node@lts`) is updated along it, and `update_plan` carries the `alias`; the command line's remove, local-recipe and doctor verbs as `remove_package`'s `force`/`all`/`subos` and the `local_recipes` and `self_doctor` capabilities (#593); the `diagnostic` data event: every note, warning and refusal a capability says, as its whole record (feature `diagnostics`, §6.3.3) |
-| 1.21 | (next) | added: the handshake's `provides` and `needs` in opencaps' words (§3.1; `xlings-interface=2`, `presenter=1`), which a client compares instead of `protocol_version`; every read capability declares the records it emits as `x-records` in its `outputSchema`, and `reads` in the listing (§7); the records `installed_packages` (`list_packages`, which takes `all`), `package_info` (`package_info`), `installed_versions` (`list_installed_versions`), `resolutions` (`why`), `home_config` (`self config`) and `profile_generations` (`profile list`) (feature `capability_records`); `scope_change` after every write of a scope, whose exit code it decides; `scope_envs` (a scope's variables, read, and set or unset for a home SubOS) and `source` (`user` / `package`) on each of `subos_env`'s variables (design 2026-12-11 §5.7) |
+| 1.21 | 2026.12.17.1 | added: the handshake's `provides` and `needs` in opencaps' words (§3.1; `xlings-interface=2`, `presenter=1`), which a client compares instead of `protocol_version`; every read capability declares the records it emits as `x-records` in its `outputSchema`, and `reads` in the listing (§7); the records `installed_packages` (`list_packages`, which takes `all`), `package_info` (`package_info`), `installed_versions` (`list_installed_versions`), `resolutions` (`why`), `home_config` (`self config`) and `profile_generations` (`profile list`) (feature `capability_records`); `scope_change` after every write of a scope, whose exit code it decides; `scope_envs` (a scope's variables, read, and set or unset for a home SubOS) and `source` (`user` / `package`) on each of `subos_env`'s variables (design 2026-12-11 §5.7) |
+| 1.22 | (next) | added: each operation libxlings offers is a capability with the same record (design 2026-12-18 X9): `adopt_index` (`index_adopted`), `index_mirror` and `set_index_mirror` (`index_mirror`), `index_status` (`index_status`) (features `index_adopt`, `index_mirror`, `index_status`; §7.8) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -701,6 +702,26 @@ use. Two data events say when it is not simply that, each once per command:
 
 When the index cannot be read at all, nothing is chosen: an `error` names
 `xlings update`, or naming a version.
+
+### 7.8 The library's operations as capabilities (1.22, Unreleased)
+
+Each operation of libxlings is a capability that emits the record the library
+reads ([libxlings](libxlings.md) §3); the two are one function of the core.
+
+| Capability | Arguments | Record |
+|---|---|---|
+| `network_endpoints` | `{}` | `network_endpoints` `{"endpoints": [{"resource", "region", "url"}]}` |
+| `probe_url` | `url`, `socket_timeout_ms` (1 to 3000) | `network_probe` `{"host", "status", "http_status", "elapsed_seconds", "proxy", "reachable"}` |
+| `adopt_index` | `name`, `snapshot` | `index_adopted` `{"name", "dir", "state": "placed" \| "kept", "reason"}` |
+| `index_mirror` | `{}` | `index_mirror` `{"mirror"}` |
+| `set_index_mirror` | `mirror` | `index_mirror` `{"mirror", "changed"}` |
+| `index_status` | `ttl_seconds` (default `index.refresh_ttl`) | `index_status` `{"indexes": [{"name", "dir", "present", "revision"}], "checked_seconds_ago", "fresh"}` |
+
+`adopt_index` never replaces a copy the home did not place (a git checkout, or a
+directory with neither `.xlings-index-version` nor `.xlings-index-snapshot`): the
+record says `kept` and why. An index the home does not configure is
+`E_NOT_FOUND`. `index_status`'s `checked_seconds_ago` is absent when the home has
+never checked its indexes; one check asks every index.
 
 ### 7.1 Capabilities that need the user's confirmation (2026.9.26.1+)
 

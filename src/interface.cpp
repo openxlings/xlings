@@ -158,7 +158,8 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "package_extensions", "domain_relayed", "installed_only", "user_views", "needs_root", "subos_env", "install_into_subos",
                                                    "package_versions", "domain_check", "store_roots",
                                                    "step_outcomes", "hook_notices", "update_available",
-                                                   "machine_rule", "diagnostics", "capability_records", "scope_restore", "index_synced"}}}).dump()
+                                                   "machine_rule", "diagnostics", "capability_records", "scope_restore", "index_synced",
+                                                   "index_adopt", "index_mirror", "index_status"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }

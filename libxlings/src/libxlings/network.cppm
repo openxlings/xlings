@@ -1,10 +1,41 @@
-// What this process trusts on the network. The connectivity check of the network group is not
-// in this level; the trust roots are, because a transfer cannot verify a server without them.
+// The network as a home reaches it: what this process trusts, the endpoints the home's indexes are
+// reached at, and one small request to one of them. The policy of a check (which endpoints, in what
+// time, what counts as reachable) is the caller's; these are its two reads.
 export module libxlings.network;
 
 import std;
+import libxlings.events;
+import libxlings.home;
 
 export namespace libxlings::network {
+
+// One endpoint of a configured index (the record `network_endpoints`).
+struct Endpoint {
+    std::string resource;                   // the index it serves
+    std::string region;                     // "GLOBAL", "CN", or "configured" for a git index's own URL
+    std::string url;
+};
+
+// Where the scope's indexes are reached, one row per distinct URL. Reads configuration only: no
+// request is made. A local index has none. Feature `network_check`.
+[[nodiscard]] Result<std::vector<Endpoint>> endpoints(const Scope& scope, const Call& call = {});
+
+// What one small request found (the record `network_probe`).
+struct Probe {
+    std::string host;
+    std::string status;                     // "reachable", "timeout", "http", "connect" or "local"
+    int http_status{};
+    double elapsed_seconds{};
+    bool proxy{false};                      // the request went through a proxy
+    bool reachable{false};
+};
+
+// One small GET of `url` through the download transport, each socket wait bounded by
+// `socket_timeout` (1 ms to 3 s; outside is `libxlings.invalid_input`). An unreachable URL is a
+// probe that says so, not a problem. Feature `network_check`.
+[[nodiscard]] Result<Probe> probe(const Scope& scope, std::string_view url,
+                                  std::chrono::milliseconds socket_timeout = std::chrono::seconds(2),
+                                  const Call& call = {});
 
 // How this program takes the home's trust roots. A transfer over HTTPS that finds no trust roots
 // in this process (SSL_CERT_FILE unset, no CA bundle in the system: a minimal root) calls `adopt`

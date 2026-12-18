@@ -86,6 +86,29 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The index group besides a sync (design 2026-12-18 §5.1): libxlings::index's adopt, mirror,
+// set_mirror and status are the same functions (xlings.core.xim.index_state).
+class AdoptIndex : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class IndexMirror : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class SetIndexMirror : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class IndexStatus : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class ListVersions : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

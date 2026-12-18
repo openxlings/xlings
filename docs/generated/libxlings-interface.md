@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -16,7 +16,7 @@ The explanation of the interface, its rules and its errors is [libxlings](../spe
 | `libxlings.install` | Putting packages into a scope: what an install would do, and doing it. |
 | `libxlings.installed` | What a scope has opted into: the packages installed in it and the programs each provides. |
 | `libxlings.layout` | Where a package's payload is in a store, and whose payload a directory is: the store's layout as pure functions of paths and names. |
-| `libxlings.network` | What this process trusts on the network. |
+| `libxlings.network` | The network as a home reaches it: what this process trusts, the endpoints the home's indexes are reached at, and one small request to one of them. |
 | `libxlings.package` | What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`. |
 | `libxlings.remove` | Taking packages out of a scope. |
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
@@ -31,7 +31,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 15> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 19> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -121,6 +121,24 @@ What the indexes know: which packages exist, what each is, and bringing the home
 | `index::SyncReport::ok` | function | `[[nodiscard]] bool ok() const` | no index failed |
 | `index::sync` | function | `[[nodiscard]] Result<SyncReport> sync(const Scope& scope, const Call& call = {})` | Brings every configured index of the home up to date. |
 | `index::stage` | function | `[[nodiscard]] Result<std::filesystem::path> stage(const Scope& scope, std::string_view name, const std::filesystem::path& dest, const Call& call = {})` | Fetches one configured index into `dest` (a directory the caller owns; the home's own copy is not touched), so a caller can check it and put it in place itself. |
+| `index::Adopted` | struct | `struct Adopted` | What taking a snapshot as an index's copy did. |
+| `index::Adopted::name` | member | `std::string name` |  |
+| `index::Adopted::dir` | member | `std::filesystem::path dir` | the copy's place |
+| `index::Adopted::placed` | member | `bool placed{false}` | false: the copy in place was kept |
+| `index::Adopted::reason` | member | `std::string reason` | why it was kept: a git checkout, a copy the home did not place |
+| `index::adopt` | function | `[[nodiscard]] Result<Adopted> adopt(const Scope& scope, std::string_view name, const std::filesystem::path& snapshot, const Call& call = {})` | Takes `snapshot` (one index's files, as a staging or `xlings download --with-index` writes them) as the home's copy of the configured index `name`, exchanged in one step. |
+| `index::mirror` | function | `[[nodiscard]] Result<std::string> mirror(const Scope& scope, const Call& call = {})` | The region the home downloads from ("GLOBAL", "CN", or a name its configuration gives). |
+| `index::set_mirror` | function | `[[nodiscard]] Result<bool> set_mirror(const Scope& scope, std::string_view mirror, const Call& call = {})` | Sets the home's mirror; returns whether the configuration changed. |
+| `index::Copy` | struct | `struct Copy` | One configured index as it is on disk. |
+| `index::Copy::name` | member | `std::string name` |  |
+| `index::Copy::dir` | member | `std::filesystem::path dir` |  |
+| `index::Copy::present` | member | `bool present{false}` |  |
+| `index::Copy::revision` | member | `std::string revision` | the published snapshot's version; empty for a git copy |
+| `index::Status` | struct | `struct Status` | The indexes as they are and when the home last asked about them: one check asks every index. |
+| `index::Status::indexes` | member | `std::vector<Copy> indexes` |  |
+| `index::Status::checked_seconds_ago` | member | `std::optional<std::int64_t> checked_seconds_ago` | none: never checked |
+| `index::Status::fresh` | member | `bool fresh{false}` | checked within the ttl asked |
+| `index::status` | function | `[[nodiscard]] Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call = {})` | The scope's indexes and their freshness against `ttl`. |
 
 ## `libxlings.install`
 
@@ -177,10 +195,23 @@ Where a package's payload is in a store, and whose payload a directory is: the s
 
 ## `libxlings.network`
 
-What this process trusts on the network. The connectivity check of the network group is not in this level; the trust roots are, because a transfer cannot verify a server without them.
+The network as a home reaches it: what this process trusts, the endpoints the home's indexes are reached at, and one small request to one of them. The policy of a check (which endpoints, in what time, what counts as reachable) is the caller's; these are its two reads.
 
 | Name | Kind | Declaration | |
 |---|---|---|---|
+| `network::Endpoint` | struct | `struct Endpoint` | One endpoint of a configured index (the record `network_endpoints`). |
+| `network::Endpoint::resource` | member | `std::string resource` | the index it serves |
+| `network::Endpoint::region` | member | `std::string region` | "GLOBAL", "CN", or "configured" for a git index's own URL |
+| `network::Endpoint::url` | member | `std::string url` |  |
+| `network::endpoints` | function | `[[nodiscard]] Result<std::vector<Endpoint>> endpoints(const Scope& scope, const Call& call = {})` | Where the scope's indexes are reached, one row per distinct URL. |
+| `network::Probe` | struct | `struct Probe` | What one small request found (the record `network_probe`). |
+| `network::Probe::host` | member | `std::string host` |  |
+| `network::Probe::status` | member | `std::string status` | "reachable", "timeout", "http", "connect" or "local" |
+| `network::Probe::http_status` | member | `int http_status{}` |  |
+| `network::Probe::elapsed_seconds` | member | `double elapsed_seconds{}` |  |
+| `network::Probe::proxy` | member | `bool proxy{false}` | the request went through a proxy |
+| `network::Probe::reachable` | member | `bool reachable{false}` |  |
+| `network::probe` | function | `[[nodiscard]] Result<Probe> probe(const Scope& scope, std::string_view url, std::chrono::milliseconds socket_timeout = std::chrono::seconds(2), const Call& call = {})` | One small GET of `url` through the download transport, each socket wait bounded by `socket_timeout` (1 ms to 3 s; outside is `libxlings.invalid_input`). |
 | `network::set_trust_adopter` | function | `void set_trust_adopter(std::function<bool(const std::filesystem::path& bundle)> adopt)` | How this program takes the home's trust roots. |
 
 ## `libxlings.package`

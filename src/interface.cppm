@@ -73,7 +73,10 @@ namespace xlings::interface {
 // carries `versions`, the platform's concrete versions newest first (feature
 // `package_versions`); `subos __domain-check <home>` tries whether this host
 // builds a private domain there (feature `domain_check`, J47).
-export constexpr const char* kProtocolVersion = "1.21";
+// 1.22 (additive; design 2026-12-18 X4, X9): each operation libxlings offers is a capability with
+// the same record -- `adopt_index`, `index_mirror`, `set_index_mirror`, `index_status` (features
+// `index_adopt`, `index_mirror`, `index_status`).
+export constexpr const char* kProtocolVersion = "1.22";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
 // provides, each name at the highest level it has, and what it needs of the program that drives

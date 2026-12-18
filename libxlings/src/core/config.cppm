@@ -237,6 +237,7 @@ private:
 
     PathInfo paths_;
     std::string mirror_;
+    bool mirrorDeclaredAbove_ = false;   // a declaration above the home's .xlings.json sets it
     // xim.index-base override, as a preference chain (#598); empty = default
     // xlings-res. Two layers, read by index_bases(): the project's wins when
     // it sets one. Kept apart because they load at different times -- the
@@ -623,6 +624,9 @@ public:
 
     [[nodiscard]] static std::string display_path(const std::string& p);
     [[nodiscard]] static const std::string& mirror();
+    // The home's .xlings.json was given `mirror` by this process: the effective value follows unless a
+    // declaration above it (the home's xlings.toml, a project) sets it.
+    static void note_home_mirror(const std::string& value);
     [[nodiscard]] static const std::string& lang();
 
     // "cli" | "tui" | "" (auto). Empty means detect; see ui::resolve.

@@ -874,8 +874,10 @@ Config::Config() {
             if (auto d = view::read(toml, view::Declares::Home)) {
                 homeDeclared_ = std::move(d->settings);
                 homeDeclared_.erase("workspace");
-                if (const auto it = homeDeclared_.find("mirror"); it != homeDeclared_.end() && it->is_string())
+                if (const auto it = homeDeclared_.find("mirror"); it != homeDeclared_.end() && it->is_string()) {
                     mirror_ = it->get<std::string>();
+                    mirrorDeclaredAbove_ = true;
+                }
                 if (const auto it = homeDeclared_.find("lang"); it != homeDeclared_.end() && it->is_string())
                     lang_ = it->get<std::string>();
                 load_ui_prefs_from_json_(homeDeclared_);
@@ -1126,6 +1128,10 @@ void Config::reload_state() { instance_().reload_state_(); }
 }
 
 [[nodiscard]] const std::string& Config::mirror() { return instance_().mirror_; }
+
+void Config::note_home_mirror(const std::string& value) {
+    if (!instance_().mirrorDeclaredAbove_) instance_().mirror_ = value;
+}
 
 void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     if (json.contains("uiMode") && json["uiMode"].is_string())
