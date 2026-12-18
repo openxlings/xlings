@@ -163,6 +163,9 @@ clauses = ["HOOK-BUILD-RECORDS"]
 [cases."tests/e2e/hook_process_layer_test.sh"]
 clauses = ["HOOK-PROCESS-LAYER"]
 
+[cases."tests/e2e/remove_self_guard_test.sh"]
+clauses = ["SELF-REMOVE-GUARD"]
+
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]
 

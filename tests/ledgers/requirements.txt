@@ -16,6 +16,12 @@ ENTRY-RESOLVE
 # the entry moves only forward: a door replaces it only when the release its marker names is later; a
 # switch to an older version keeps the newer door (design 2026-12-17 D150)
 ENTRY-FORWARD
+# a payload's door, placed now or found in place, is executable: owner rwx, group and others r-x
+# (xlings#780)
+ENTRY-DOOR-MODE
+# `remove` refuses the version that backs the running image -- this process's release, or the version
+# the home's entry starts -- whatever else is installed and whether or not it has a record (xlings#780)
+SELF-REMOVE-GUARD
 # an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
 # (three kept, and all younger than thirty days) (design 2026-12-17 D146)
 UPGRADE-BACKUP

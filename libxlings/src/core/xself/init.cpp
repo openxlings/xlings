@@ -852,11 +852,21 @@ bool entry_supports_loader(const fs::path& entry) {
 
 std::string door_build_of(const fs::path& file) { return xlings::entry::resolve::door_build_of(file); }
 
+// The bits of a placed door. A door placed without them (a copy made before 2026.12.18.1 kept
+// the archive member's 0644) is a payload file no shim can start, so a door found in place is
+// given them too, not only one placed now (xlings#780).
+constexpr auto door_perms_ = fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                             | fs::perms::others_read | fs::perms::others_exec;
+
 fs::path payload_door(const fs::path& payload) {
     std::error_code ec;
     const auto exe = std::string("xlings") + std::string(luban::platform::exe_suffix());
     const auto placed = payload / "bin" / exe;
-    if (fs::is_regular_file(placed, ec)) return placed;
+    if (fs::is_regular_file(placed, ec)) {
+        if ((fs::status(placed, ec).permissions() & fs::perms::owner_exec) == fs::perms::none)
+            fs::permissions(placed, door_perms_, ec);
+        return placed;
+    }
     const auto okb = payload / "xlings.okb";
     if (!fs::is_regular_file(okb, ec)) return {};
     std::string os = luban::platform::on_windows() ? "windows" : luban::platform::on_macos() ? "macos" : "linux";
@@ -875,8 +885,7 @@ fs::path payload_door(const fs::path& payload) {
         const auto staged = fs::path(placed.string() + ".tmp");
         fs::copy_file(unpack / member, staged, fs::copy_options::overwrite_existing, ec);
         if (!ec) {
-            fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                                        | fs::perms::others_read | fs::perms::others_exec, ec);
+            fs::permissions(staged, door_perms_, ec);
             fs::rename(staged, placed, ec);
             if (!ec) found = placed;
         }
