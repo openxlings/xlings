@@ -112,9 +112,12 @@ Outcome run_(std::optional<std::string_view> environment, const libxlings::Call&
         std::lock_guard lock(heard);
         if (observer) observer(Event{LogEvent{level_of_(level), std::string(text)}});
     });
+    // A diagnostic is also the observer's, as the machine interface's `diagnostic` record (§6.3.3):
+    // a program reading either transport hears the same notes, warnings and refusals.
     diag::set_observer([&](const diag::Diagnostic& d) {
         std::lock_guard lock(heard);
         out.problems.push_back(d);
+        if (observer) observer(Event{DataEvent{"diagnostic", diag::to_json(d).dump()}});
     });
 
     // The scope is the one asked: an environment named, else the home's own current one. Never the

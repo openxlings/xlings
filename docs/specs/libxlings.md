@@ -145,7 +145,10 @@ refactor and changes nothing here.
 **The observer** is called one at a time, in the order the events happen; an event of work an
 operation runs on a thread of its own is heard on that thread. It hears `ProgressEvent`,
 `LogEvent`, `DataEvent` (a record of the machine interface, as JSON text, by kind),
-`ErrorEvent` and `CompletedEvent`. It never hears a `PromptEvent` that expects an answer.
+`ErrorEvent` and `CompletedEvent`. It never hears a `PromptEvent` that expects an answer. Every
+note, warning and refusal of the core is heard as the interface writes it, the `diagnostic` record
+([interface §6.3.3](interface-ndjson-v1.md)), also when it becomes the operation's `Problem`
+(Unreleased).
 
 ## 5. Errors
 

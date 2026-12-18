@@ -369,6 +369,20 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto again = libxlings::install::plan(*scope, std::span(both).first(1), {}, call);
     expect(fatal(static_cast<bool>(again)));
     expect(again->empty());
+    // A version the index does not have is the core's refusal, its code the problem's, and the
+    // observer hears its record as the machine interface writes it (`diagnostic`, §6.3.3).
+    {
+        std::vector<std::string> records;
+        const libxlings::Call listening{.observer = [&](const libxlings::Event& e) {
+            if (const auto* d = std::get_if<libxlings::DataEvent>(&e); d && d->kind == "diagnostic") records.push_back(d->json);
+        }};
+        const libxlings::PackageRef later{.ns = "fixture", .name = "demo", .version = "9.0.0"};
+        auto refused = libxlings::install::plan(*scope, std::span(&later, 1), {}, listening);
+        expect(fatal(!static_cast<bool>(refused)));
+        expect(eq(refused.error().code, std::string("xvm.constraint_unsatisfied"))) << refused.error().summary;
+        expect(fatal(!records.empty())) << "the observer heard no diagnostic record";
+        expect(records.back().contains(R"("code":"xvm.constraint_unsatisfied")")) << records.back();
+    }
 
 
     // A second version, and which one serves.
