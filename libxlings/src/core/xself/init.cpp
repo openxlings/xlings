@@ -704,8 +704,13 @@ xvm::TableDiff plan_shim_table(
     auto entry = shim_entry_();
 
     auto desired = xvm::compute_desired(db, active, projects);
-    auto actual = xvm::scan_actual(subos_dir / "bin", entry);
-    return xvm::plan_table(desired, actual, reserved_shim_names_());
+    // A home whose entry became a runner (design 2026-12-18 X7): the links its xlings program had
+    // are pointed at the runner, and the program's own names are no longer kept.
+    const bool runnerHome = !Config::runner_entry().empty();
+    const auto former = runnerHome ? Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()))
+                                   : fs::path{};
+    auto actual = xvm::scan_actual(subos_dir / "bin", entry, former);
+    return xvm::plan_table(desired, actual, runnerHome ? std::vector<std::string>{} : reserved_shim_names_());
 }
 
 

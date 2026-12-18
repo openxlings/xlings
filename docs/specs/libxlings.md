@@ -116,7 +116,8 @@ hears that, may stop it and states its variables, an unreachable network among t
 entry is that runner (an okrun of openkal-image 0.8.1 or later): each program an environment provides
 is a link to it with a launch record beside it, exported from the program's shim record whenever the
 routing is written, and the home has no xlings program among its names ([.xlings.json](xlings-json.md)
-`runner_entry`; feature `home_runner_entry`).
+`runner_entry`; feature `home_runner_entry`). A home whose entry was its xlings program takes the runner the
+same way: the links to `bin/xlings` are links to the runner afterwards, and the program's own names go.
 
 **A project's scope (Unreleased).** `Home::project(declaration, state)` is the scope of the SubOS a
 project's `xlings.toml` (or a variant `xlings.<name>.toml`) declares. Its state is in `state` when the

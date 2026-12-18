@@ -57,8 +57,9 @@ std::set<std::string> compute_desired(
 }
 
 ActualScan scan_actual(const std::filesystem::path& binDir,
-                       const std::filesystem::path& entryBinary) {
-    ShimClassifier classifier(entryBinary);
+                       const std::filesystem::path& entryBinary,
+                       const std::filesystem::path& formerEntry) {
+    ShimClassifier classifier(entryBinary, formerEntry);
     return scan_actual(binDir, classifier);
 }
 
