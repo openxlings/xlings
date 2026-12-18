@@ -26,7 +26,7 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "8e570a11717dabf905fcf020d4d44c7983c7b80f" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "de84e361527fab5ff374b0f3e842dab4ca074294" }
 xlings.i18n     = { path = "../i18n" }
 xlings.runtime  = { path = "../runtime" }   # the events the agent rendering reads
 compat.ftxui = { version = "7.0.3", features = ["modules"] }   # upstream's own named modules (D25)
