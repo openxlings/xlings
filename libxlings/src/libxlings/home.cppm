@@ -76,6 +76,11 @@ struct CreateOptions {
     // name only the xlings program can start (an alias, an environment with a policy) is left
     // out and said so. Empty: the xlings program is the entry. Feature `home_runner_entry`.
     std::filesystem::path runner;
+    // A directory `store::download` wrote: the home is made from its index snapshots and archives,
+    // as an install given it is (Options::bundle). What the creation asks of an index -- the
+    // runtime the default environment binds to -- is answered by the snapshot that will be adopted,
+    // not guessed when there is no network. Empty: none. Feature `home_create_bundle`.
+    std::filesystem::path bundle;
 };
 
 // A finding of the binding state `xlings self doctor` inspects.

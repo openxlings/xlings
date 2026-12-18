@@ -162,7 +162,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "index_adopt", "index_mirror", "index_status",
                                                    "store_collect", "store_upstreams", "store_bundle",
                                                    "environment_info", "runtime_pin", "home_create", "repo_records",
-                                                   "install_keep_selection"}}}).dump()
+                                                   "install_keep_selection", "install_declared", "home_create_bundle"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }

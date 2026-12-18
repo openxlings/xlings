@@ -449,6 +449,17 @@ E2E ArchiveSources__ABundleInstallsWhereThereIsNoNetwork{"ArchiveSources.ABundle
     expect(eq(payload_(offline, "alpha"), f.files[host_file_("alpha")]));
     expect(eq(payload_(offline, "beta"), f.files[host_file_("beta")]));
     expect(eq(payload_(offline, "gamma"), f.files[host_file_("gamma")]));
+
+    // A home made from the bundle (init_home's `bundle`, libxlings::CreateOptions::bundle): what the
+    // creation asks of an index is the snapshots' to answer where there is no network; a directory
+    // no download wrote is refused.
+    auto fresh = tk::Home::isolated("archives-bundle-create");
+    const std::map<std::string, std::string> no_network{{"XLINGS_NET_UNREACHABLE", std::string(kOffline)}};
+    auto made = fresh.xlings({"interface", "init_home", "--args", nlohmann::json{{"bundle", bundle.string()}}.dump()}, no_network);
+    expect(ne(made.transcript().find(R"("exitCode":0)"), std::string::npos)) << made.transcript();
+    auto not_a_bundle = fresh.xlings({"interface", "init_home", "--args",
+                                      nlohmann::json{{"bundle", (fresh.root() / "nothing").string()}}.dump()}, no_network);
+    expect(ne(not_a_bundle.transcript().find("download_packages"), std::string::npos)) << not_a_bundle.transcript();
 }};
 
 // The archives of another host's closure.

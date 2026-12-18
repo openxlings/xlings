@@ -43,6 +43,7 @@ capability::Registry build_registry() {
     // xlings core capabilities
     reg.register_capability(std::make_unique<SearchPackages>());
     reg.register_capability(std::make_unique<InstallPackages>());
+    reg.register_capability(std::make_unique<InstallDeclared>());
     reg.register_capability(std::make_unique<PlanInstall>());
     reg.register_capability(std::make_unique<RemovePackage>());
     reg.register_capability(std::make_unique<UpdatePackages>());
@@ -213,6 +214,36 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
     // `"bundle"` (1.22): a directory `download_packages` wrote, for this call only
     // (libxlings::install::Options::bundle).
     if (const auto bundle = json.value("bundle", std::string{}); !bundle.empty()) {
+        auto rc = xim::with_bundle(bundle, install);
+        if (!rc) {
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                   .hint = "a directory written by download_packages"});
+            return exit_result(2);
+        }
+        return exit_result(*rc);
+    }
+    return exit_result(install());
+}
+
+auto InstallDeclared::spec() const -> CapabilitySpec {
+    return {
+        .name = "install_declared",
+        .description = "Make the project's SubOS what its xlings.toml (and what it is built on) declares, with the versions their locks keep; writes neither the declaration nor the lock",
+        .inputSchema = R"({"type":"object","properties":{"reconfig":{"type":"boolean","description":"Run the configuration step again"},"bundle":{"type":"string","description":"A directory download_packages wrote, taken first for this call"}}})",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true,
+    };
+}
+
+auto InstallDeclared::execute(Params params, EventStream& stream) -> Result {
+    return execute(std::move(params), stream, nullptr);
+}
+
+auto InstallDeclared::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    const bool reconfig = json.is_object() && json.value("reconfig", false);
+    const auto install = [&] { return xim::cmd_install_declared(stream, cancel, reconfig); };
+    if (const auto bundle = json.is_object() ? json.value("bundle", std::string{}) : std::string{}; !bundle.empty()) {
         auto rc = xim::with_bundle(bundle, install);
         if (!rc) {
             stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
@@ -482,7 +513,7 @@ auto IndexStatus::execute(Params params, EventStream& stream) -> Result {
 auto InitHome::spec() const -> CapabilitySpec {
     return {.name = "init_home",
             .description = "Lay out this home as `self init` does, or bring it to the current format, and state the indexes and the mirror it reads",
-            .inputSchema = R"JSON({"type":"object","properties":{"indexes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"dir":{"type":"string"},"store":{"type":"string"}},"required":["name","url"]}},"mirror":{"type":"string"}}})JSON",
+            .inputSchema = R"JSON({"type":"object","properties":{"indexes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"dir":{"type":"string"},"store":{"type":"string"}},"required":["name","url"]}},"mirror":{"type":"string"},"bundle":{"type":"string"}}})JSON",
             .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"home_created"}};
 }
 
@@ -505,7 +536,18 @@ auto InitHome::execute(Params params, EventStream& stream) -> Result {
     }
     std::error_code ec;
     const bool created = !std::filesystem::exists(Config::paths().homeDir / ".xlings.json", ec);
-    return exit_result(xself::cmd_create_home(seeds, args.value("mirror", std::string{}), created, stream));
+    const auto create = [&] { return xself::cmd_create_home(seeds, args.value("mirror", std::string{}), created, stream); };
+    // `bundle` (1.24): made from a bundle's index snapshots, as libxlings::CreateOptions::bundle.
+    if (const auto bundle = args.value("bundle", std::string{}); !bundle.empty()) {
+        auto rc = xim::with_bundle(bundle, create);
+        if (!rc) {
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                   .hint = "a directory written by download_packages"});
+            return exit_result(2);
+        }
+        return exit_result(*rc);
+    }
+    return exit_result(create());
 }
 
 auto EnvironmentInfo::spec() const -> CapabilitySpec {

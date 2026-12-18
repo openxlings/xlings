@@ -8,6 +8,7 @@ import luban.subos.home_view;
 import luban.subos.door;
 import xlings.runtime;
 import xlings.core.xself.home_create;
+import xlings.core.xim.bundle;
 import xlings.core.status_ops;
 import nlohmann.json;
 
@@ -45,7 +46,12 @@ Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions
         xlings::Config::reload_state();
     }
     auto out = xlings::libapi::run(std::string_view{}, call, [&](xlings::EventStream& s) {
-        return xlings::xself::cmd_create_home({}, {}, !existed, s);
+        if (options.bundle.empty()) return xlings::xself::cmd_create_home({}, {}, !existed, s);
+        auto rc = xlings::xim::with_bundle(options.bundle, [&] { return xlings::xself::cmd_create_home({}, {}, !existed, s); });
+        if (rc) return *rc;
+        s.emit(xlings::ErrorEvent{.code = xlings::ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                  .hint = "a directory written by libxlings::store::download"});
+        return 2;
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "making the home"));
     return open(root, OpenOptions{.door = options.door});
