@@ -255,6 +255,50 @@ UTest XvmDbTest__FuzzyVersionMatch{"XvmDbTest.FuzzyVersionMatch", [] {
     expect(eq(xlings::xvm::match_version(db, "nonexistent", "1"), ""));
 }};
 
+// Program versions and flavors (xpkg §7.2, libxpkg 0.0.79): several distributions register `gcc`
+// and `java`. A request with no flavor selects among the unflavored versions, and among the
+// flavored ones only when none matches -- the one flavor that does, or nothing, naming them; a
+// request ending in a flavor selects within it. Before, `16.1` matched `16.1.0` and `16.1.0-musl`
+// alike and their order was where they stood.
+UTest XvmDbTest__AFlavorIsSelectedWhenNamedOrWhenItIsTheOnlyAnswer{"XvmDbTest.AFlavorIsSelectedWhenNamedOrWhenItIsTheOnlyAnswer", [] {
+    namespace xvm = xlings::xvm;
+    xvm::VersionDB db;
+    auto flavored = [&](const char* target, std::string base, std::string flavor) {
+        xvm::add_version(db, target, base + "-" + flavor, "/x");
+        db[target].versions[base + "-" + flavor].flavor = flavor;
+    };
+    xvm::add_version(db, "gcc", "16.1.0", "/x");
+    xvm::add_version(db, "gcc", "16.2.0", "/x");
+    flavored("gcc", "16.1.0", "musl");
+    flavored("gcc", "16.1.0", "aarch64-musl");
+    expect(eq(xvm::match_version(db, "gcc", "16.1"), "16.1.0"));
+    expect(eq(xvm::match_version(db, "gcc", "16"), "16.2.0"));
+    expect(eq(xvm::match_version(db, "gcc", "16.1-musl"), "16.1.0-musl"));
+    expect(eq(xvm::match_version(db, "gcc", "16-aarch64-musl"), "16.1.0-aarch64-musl"));
+    expect(eq(xvm::match_version(db, "gcc", "16.1.0-musl"), "16.1.0-musl"));
+    expect(eq(xvm::pick_highest_version(db.at("gcc").versions), "16.2.0"));
+    expect(static_cast<bool>(xvm::flavors_matching(db, "gcc", "16.1").empty()));
+
+    // No unflavored line: one flavor is taken, several are named and none is taken.
+    flavored("java", "25.0.4", "zulu");
+    expect(eq(xvm::match_version(db, "java", "25"), "25.0.4-zulu"));
+    expect(eq(xvm::pick_highest_version(db.at("java").versions), "25.0.4-zulu"));
+    flavored("java", "25.0.4", "temurin");
+    flavored("java", "21.0.9", "temurin");
+    expect(eq(xvm::match_version(db, "java", "25"), ""));
+    expect(eq(xvm::flavors_matching(db, "java", "25"), std::vector<std::string>{"25.0.4-temurin", "25.0.4-zulu"}));
+    expect(eq(xvm::match_version(db, "java", "21"), "21.0.9-temurin"));
+    expect(eq(xvm::match_version(db, "java", "25-zulu"), "25.0.4-zulu"));
+    expect(eq(xvm::pick_highest_version(db.at("java").versions), ""));
+    expect(eq(xvm::flavors_matching(db, "java", "latest").size(), 2u));
+
+    // A key an older xlings registered, its flavor spelled into it, is a version with none: the
+    // release is told from it by its spelling, every time.
+    xvm::add_version(db, "cc", "16.1.0-musl", "/x");
+    xvm::add_version(db, "cc", "16.1.0", "/x");
+    expect(eq(xvm::match_version(db, "cc", "16.1"), "16.1.0"));
+}};
+
 UTest XvmDbTest__GetActiveVersion{"XvmDbTest.GetActiveVersion", [] {
     xlings::xvm::Workspace ws;
     ws["gcc"] = "15.1.0";

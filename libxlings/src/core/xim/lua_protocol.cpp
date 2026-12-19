@@ -323,6 +323,7 @@ Json pack(const xpkg::XvmOp& v) {
     j["file"] = v.file;
     j["format"] = v.format;
     j["runner"] = v.runner;
+    j["flavor"] = v.flavor;
     return j;
 }
 xpkg::XvmOp unpack_XvmOp(const Json& j) {
@@ -351,6 +352,8 @@ xpkg::XvmOp unpack_XvmOp(const Json& j) {
     v.file = j.value("file", std::string{});
     v.format = j.value("format", std::string{});
     v.runner = j.value("runner", std::string{});
+    // The flavor a release registers a name under (libxpkg 0.0.79): absent from an op that has none.
+    v.flavor = j.value("flavor", std::string{});
     return v;
 }
 Json pack(const xpkg::InstallRequest& v) {

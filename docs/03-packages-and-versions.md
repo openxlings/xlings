@@ -118,6 +118,30 @@ version argument of `use` is written as the version database stores it:
 xlings use freetype fromsource:2.13.2
 ```
 
+### Several distributions of one program: flavors (2026.12.20.1+)
+
+Several packages register one program: `gcc` by GCC, by `musl-gcc` and by
+the cross compilers to musl; `java` by each JDK. A package that registers a
+program beside another distribution's line of it registers it under a
+**flavor**, a word after the version (`16.1.0-musl`, `25.0.4-zulu`); the
+version is the package's and the flavor is recorded with it
+([xpkg §7.2](specs/xpkg.md)). A cross compiler's own names
+(`x86_64-w64-mingw32-gcc`, `aarch64-linux-musl-gcc`) are programs of their
+own, switched by those names.
+
+```bash
+xlings use gcc 16.1              # 16.1.0: a version with no flavor is the unflavored line's
+xlings use gcc 16.1.0-musl       # the musl flavor; gcc, g++, cpp, gcc-ar and gcov switch together
+xlings use gcc 16.1-musl         # the same: a prefix within the flavor
+xlings use x86_64-w64-mingw32-gcc 16.2.0   # a cross compiler, by its own name
+xlings use java 25               # the one JDK flavor of 25 installed, or, with several, a list:
+#   [error] 'java' 25 is registered by several flavors: 25.0.4-temurin, 25.0.4-zulu
+#   [error]   name one: xlings use java 25.0.4-temurin
+```
+
+A version with no flavor selects among the versions registered with none,
+and among the flavored ones only when none matches; `latest` does the same.
+
 ### What is installed
 
 ```bash

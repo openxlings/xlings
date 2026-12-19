@@ -99,6 +99,25 @@ xlings install fromsource:freetype@2.13.2
 xlings use freetype fromsource:2.13.2
 ```
 
+### 同一程序的多个发行：flavor（2026.12.20.1+）
+
+一个程序可以由多个包注册：`gcc` 由 GCC、`musl-gcc` 以及到 musl 的交叉编译器注册；`java` 由每个 JDK 注册。
+在另一发行的同名程序之外再注册它的包，以 **flavor** 注册：版本号之后的一个词（`16.1.0-musl`、`25.0.4-zulu`），
+版本是包自己的，flavor 随注册一起记录（[xpkg §7.2](../specs/xpkg.md)）。交叉编译器自己的名字
+（`x86_64-w64-mingw32-gcc`、`aarch64-linux-musl-gcc`）是独立的程序，按这些名字切换。
+
+```bash
+xlings use gcc 16.1              # 16.1.0：不带 flavor 的版本选不带 flavor 的那一线
+xlings use gcc 16.1.0-musl       # musl flavor；gcc、g++、cpp、gcc-ar、gcov 一起切换
+xlings use gcc 16.1-musl         # 同上：flavor 内的前缀
+xlings use x86_64-w64-mingw32-gcc 16.2.0   # 交叉编译器，按它自己的名字
+xlings use java 25               # 装了一个 25 的 JDK flavor 就选它；有多个时列出：
+#   [error] 'java' 25 is registered by several flavors: 25.0.4-temurin, 25.0.4-zulu
+#   [error]   name one: xlings use java 25.0.4-temurin
+```
+
+不带 flavor 的版本在不带 flavor 注册的版本中选择，只有一个都不匹配时才在带 flavor 的版本中选择；`latest` 同理。
+
 ### 查看已安装的包
 
 ```bash

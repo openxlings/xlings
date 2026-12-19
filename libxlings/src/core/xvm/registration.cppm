@@ -30,6 +30,8 @@ struct RegistrationNode {
     std::string format;
     std::string runner;
     std::map<std::string, RunsCommand> runs;
+    // The flavor the version is registered under (VData).
+    std::string flavor;
     std::optional<RegistrationBinding> binding;
     // Is there actually a command behind this name?
     //

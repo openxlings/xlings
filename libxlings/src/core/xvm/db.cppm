@@ -193,11 +193,20 @@ std::string pick_highest_version(const std::map<std::string, VData>& versions);
 // Fuzzy version match: "15" -> "15.1.0", "ns:14.2" -> "ns:14.2.0"
 // Matching priority:
 //   1. Exact match
-//   2. If namespace specified: prefix-match only within that namespace
-//   3. If no namespace: prefer bare (unqualified) versions, then fallback to any namespace
+//   2. By flavor (xpkg §7.2): a request ending in a recorded flavor (`16.1-musl`) among that
+//      flavor's versions; one with none among the unflavored versions, then among the flavored
+//      ones when exactly one flavor matches (several: empty; flavors_matching names them)
+//   3. If namespace specified: prefix-match only within that namespace
+//   4. If no namespace: prefer bare (unqualified) versions, then fallback to any namespace
+// pick_highest_version answers `latest` by the same flavor rule.
 std::string match_version(const VersionDB& db,
                           const std::string& target,
                           const std::string& prefix);
+
+// The versions of every flavor a request with no flavor matches when it matches no unflavored
+// version and more than one flavor: what `use` names instead of choosing. Empty otherwise.
+std::vector<std::string> flavors_matching(const VersionDB& db, const std::string& target,
+                                          const std::string& request);
 
 // A declaration's value that is a version the index keys by name (`lts`, `latest`), not a version or a constraint:
 // it moves with the index and selects nothing by itself (design 2026-12-15 D115). `fixture:lts` names it as well.
