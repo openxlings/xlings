@@ -169,6 +169,14 @@ Target unregistered(const fs::path& home, std::string_view arch, const std::vect
     return {};
 }
 
+fs::path package_of(const fs::path& door) {
+    const auto dir = door.parent_path();
+    const auto loaders = dir.parent_path();
+    if (loaders.filename() == "xlings" && loaders.parent_path().filename() == "libexec")
+        return loaders.parent_path().parent_path();
+    return dir.parent_path();
+}
+
 int compare_versions(std::string_view a, std::string_view b) {
     const auto next = [](std::string_view& s) {
         const auto dot = s.find('.');

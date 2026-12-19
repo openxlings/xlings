@@ -206,3 +206,16 @@ UTest PayloadDoor__TheMachinesDoorOnWindows{"PayloadDoor.TheMachinesDoorOnWindow
     tk::write_file(own, door_bytes("2026.12.20.1"));
     expect(eq(xlings::xself::payload_door(payload), own)) << "the machine's door is not the payload's door";
 }};
+
+UTest EntryResolve__ADoorOfAnotherArchitectureReadsItsPackage{"EntryResolve.ADoorOfAnotherArchitectureReadsItsPackage",
+    clause{"WINDOWS-MACHINE-DOOR"}, [] {
+    // The launcher (bin/) and a door the package carries for another architecture
+    // (libexec/xlings/<system>/, Windows on ARM64) name one package; another door names its own
+    // directory's parent, as before.
+    const fs::path root = fs::path("pkg") / "xlings-2026.12.20.1-openkal-bundle";
+    expect(eq(rs::package_of(root / "bin" / "xlings.exe"), root));
+    expect(eq(rs::package_of(root / "libexec" / "xlings" / "windows-aarch64" / "xlings-door.exe"), root));
+    const fs::path home = fs::path("home") / ".xlings";
+    expect(eq(rs::package_of(home / "bin" / "xlings"), home));
+    expect(eq(rs::package_of(fs::path("other") / "libexec" / "tools" / "door"), fs::path("other") / "libexec"));
+}};

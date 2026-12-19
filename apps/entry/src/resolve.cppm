@@ -35,6 +35,11 @@ Target registered(const fs::path& home, const fs::path& scope_dir, std::string_v
 // the candidates beside the entry, in order.
 Target unregistered(const fs::path& home, std::string_view arch, const std::vector<fs::path>& beside_entry);
 
+// The package a door belongs to, from the door's path: the parent of bin/ for the package's
+// launcher; for a door of another architecture the package carries under libexec/xlings/<system>/
+// (the one the launcher hands its calls to on Windows on ARM64), the directory three levels up.
+fs::path package_of(const fs::path& door);
+
 // The release a door was built for, from its marker `XLINGS_DOOR_BUILD=<version>` read from the file
 // without running it (design 2026-12-17 D150); empty for a file that is not a door (a client carries
 // the marker's name, never a version after it).

@@ -208,8 +208,9 @@ fs::path home_dir_of() {
             if (dir.parent_path() == dir) break;
         }
         // A release package's own root (`bin/xlings` beside `.xlings.json`) is a self-contained
-        // home, as xlings' Config resolves it; a standalone single file uses the default home.
-        const auto candidate = exe.parent_path().parent_path();
+        // home, as xlings' Config resolves it, also for a door it carries under libexec; a
+        // standalone single file uses the default home.
+        const auto candidate = resolve::package_of(exe);
         const auto cfg = candidate / ".xlings.json";
         const auto bin = candidate / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
         if (fs::exists(cfg, ec) && fs::exists(bin, ec)) {
@@ -283,12 +284,14 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
     const auto arch = arch_name();
     if (auto target = resolve::registered(home, scope, arch); target.kind != resolve::Target::Kind::None)
         return target;
-    const auto dir = luban::platform::get_executable_path().parent_path();
+    // The package's image beside its launcher; a door the launcher handed its call to (Windows on
+    // ARM64) reads the same package from libexec/xlings/<system>/.
+    const auto package = resolve::package_of(luban::platform::get_executable_path());
     const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings" / "data" / "xpkgs" / "xim-x-xlings"
                      / door_release();
     return resolve::unregistered(home, arch, {
-        dir.parent_path() / "lib" / arch / "xlings.oke",
-        dir.parent_path() / "lib" / "xlings" / arch / "xlings.oke",
+        package / "lib" / arch / "xlings.oke",
+        package / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / arch / "xlings.oke",
         home / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / "xlings" / "current" / arch / "xlings.oke",
