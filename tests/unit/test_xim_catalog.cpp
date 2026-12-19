@@ -1273,15 +1273,64 @@ UTest XimSelectVersionMinClient__NoHintPassesOverAVersionThisClientCannotUse{"Xi
     pkg.xpm.entries["linux"]["2026.10.11.1"] = older;
     pkg.xpm.entries["linux"]["2026.10.16.1"] = newest;
     std::string why;
-    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.15.4", &why), "2026.10.11.1"));
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", {}, "2026.10.15.4", &why), "2026.10.11.1"));
     expect(ne(why.find("needs xlings >= 2026.10.16.1"), std::string::npos)) << why;
     expect(ne(why.find("xlings self update"), std::string::npos)) << why;
     why.clear();
-    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.16.2", &why), "2026.10.16.1"));
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", {}, "2026.10.16.2", &why), "2026.10.16.1"));
     expect(static_cast<bool>(why.empty())) << why;
     // A version named is that version: the install refuses it, saying why.
-    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "2026.10.16.1", "2026.10.15.4"), "2026.10.16.1"));
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "2026.10.16.1", {}, "2026.10.15.4"), "2026.10.16.1"));
     // Nothing this client can use: the newest stays, for the refusal to name.
     pkg.xpm.entries["linux"]["2026.10.11.1"].min_client = "2026.10.16.1";
-    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", "2026.10.15.4"), "2026.10.16.1"));
+    expect(eq(xlings::xim::detail_::select_version_(pkg, "linux", "", {}, "2026.10.15.4"), "2026.10.16.1"));
+}};
+
+// A platform's table holds every architecture's versions (xpkg §4.9): gcc on
+// Windows is MinGW-w64 15.1.0 for x86_64 and Arm's 17.0.0-20261219 for
+// aarch64. The selection takes among the versions that serve the architecture;
+// `latest` naming one it does not have takes the newest it has, and says so; a
+// version named outright stays that version, for the install to refuse.
+UTest XimSelectVersionArch__TheArchitecturesVersionsAreTheCandidates{"XimSelectVersionArch.TheArchitecturesVersionsAreTheCandidates", [] {
+    mcpplibs::xpkg::Package pkg;
+    pkg.name = "gcc";
+    pkg.spec = "1";
+    mcpplibs::xpkg::PlatformResource latest, x86, arm, both;
+    latest.ref = "15.1.0";
+    x86.archs["x86_64"] = {};
+    arm.archs["aarch64"] = {};
+    pkg.xpm.entries["windows"]["latest"] = latest;
+    pkg.xpm.entries["windows"]["15.1.0"] = x86;
+    pkg.xpm.entries["windows"]["17.0.0-20261219"] = arm;
+    namespace d = xlings::xim::detail_;
+    std::string why;
+    expect(eq(d::select_version_(pkg, "windows", "", "x86_64", {}, &why), "15.1.0"));
+    expect(static_cast<bool>(why.empty())) << why;
+    expect(eq(d::select_version_(pkg, "windows", "", "aarch64", {}, &why), "17.0.0-20261219"));
+    expect(ne(why.find("gcc@latest is 15.1.0, which has no build for windows-aarch64"), std::string::npos)) << why;
+    expect(eq(d::select_version_(pkg, "windows", "latest", "arm64"), "17.0.0-20261219"));
+    // A range: among the architecture's versions, else among all, for the
+    // refusal. Arm's snapshot is a prerelease of GCC 17: below 17.0.0, so the
+    // prefix `17` does not reach it, while `>=15` does.
+    expect(eq(d::select_version_(pkg, "windows", ">=15", "x86_64"), "15.1.0"));
+    expect(eq(d::select_version_(pkg, "windows", ">=15", "aarch64"), "17.0.0-20261219"));
+    expect(eq(d::select_version_(pkg, "windows", "^15", "aarch64"), "15.1.0"));
+    expect(static_cast<bool>(d::select_version_(pkg, "windows", "17", "aarch64").empty()));
+    // Named outright: that version.
+    expect(eq(d::select_version_(pkg, "windows", "15.1.0", "aarch64"), "15.1.0"));
+    // No architecture: every version, as before.
+    expect(eq(d::select_version_(pkg, "windows", ""), "15.1.0"));
+    // An entry that names no architecture serves every one; a range takes the
+    // architecture's versions before the others.
+    pkg.xpm.entries["windows"]["18.0.0"] = both;
+    pkg.xpm.entries["windows"]["19.1.0"] = x86;
+    expect(eq(d::select_version_(pkg, "windows", ">=15", "aarch64"), "18.0.0"));
+    expect(eq(d::select_version_(pkg, "windows", ">=15", "x86_64"), "19.1.0"));
+    pkg.xpm.entries["windows"].erase("19.1.0");
+    // No version serves the architecture: the selection is the one before it.
+    pkg.xpm.entries["windows"].erase("18.0.0");
+    pkg.xpm.entries["windows"].erase("17.0.0-20261219");
+    why.clear();
+    expect(eq(d::select_version_(pkg, "windows", "", "aarch64", {}, &why), "15.1.0"));
+    expect(static_cast<bool>(why.empty())) << why;
 }};

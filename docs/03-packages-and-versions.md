@@ -22,6 +22,13 @@ An install declares what it is given in the SubOS it acts on (`xlings.toml` and 
 [Projects](04-projects.md)): after the two commands above, the SubOS declares `gcc = "16.1.0"`, and that is the
 version that runs. Installing a version only to have it beside the others is `xlings install gcc@14.2.0 --no-declare`.
 
+**A version for this machine's architecture (2026.12.20.1+).** A request with no version, with a range
+(`gcc@>=15`) or with `latest` is answered among the versions the recipe ships for this machine's architecture.
+Where `latest` names a version this architecture has no build of, the newest version it has is installed, and
+the install says so: on Windows on ARM64, `xlings install gcc` installs Arm's GCC, whose versions are not the
+x86_64 ones. A version named outright (`gcc@15.1.0`) is that version, and an architecture it has no build for
+is refused, naming the ones it has.
+
 ## Switch the active version
 
 ```bash

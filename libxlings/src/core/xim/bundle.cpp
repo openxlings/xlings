@@ -191,7 +191,7 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
     // is the home the bundle is carried to.
     std::vector<std::string> targetVec;
     for (const auto& target : targets) {
-        auto match = catalog->resolve_target(target, platform);
+        auto match = catalog->resolve_target(target, platform, arch);
         if (!match) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::NotFound,

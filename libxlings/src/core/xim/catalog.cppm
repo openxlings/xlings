@@ -168,13 +168,17 @@ ParsedPackageTarget parse_package_target(std::string target);
 
 namespace detail_ {
 
-// The version a target resolves to. With none named: what "latest" names,
-// or -- when this client (`client`, empty: this xlings) is older than that
-// version's min_client -- the newest version up to it that the client can
-// use; `passedOver` then says which was passed over and why.
+// The version a target resolves to, among the versions that serve `arch`
+// (empty: every architecture; with none serving it, among all). With none
+// named: what "latest" names -- or the newest version `arch` has, when it
+// does not have that one -- or, when this client (`client`, empty: this
+// xlings) is older than that version's min_client, the newest version up to
+// it that the client can use; `passedOver` then says which was passed over
+// and why. A version named outright is that version.
 std::string select_version_(const xpkg::Package& pkg,
                             const std::string& platform,
                             const std::string& versionHint,
+                            std::string_view arch = {},
                             std::string_view client = {},
                             std::string* passedOver = nullptr);
 
@@ -331,11 +335,13 @@ private:
     build_matches_(const RepoState& state,
                    const detail_::ParsedTarget_& parsed,
                    const std::string& platform,
+                   std::string_view arch,
                    bool forSearch = false,
                    std::vector<Unreadable>* unreadable = nullptr);
 
     std::vector<PackageMatch> collect_matches_(const std::string& target,
-                                               const std::string& platform) const;
+                                               const std::string& platform,
+                                               std::string_view arch) const;
 
     // Which platforms DO have a build of this target, for the case where
     // this one has none. Empty when the target is genuinely absent.
@@ -388,9 +394,12 @@ public:
     void announce_demotion_(const std::string& target,
                             const PackageMatch& chosen) const;
 
+    // `arch`: the architecture the version is taken for (select_version_);
+    // empty is this process's, host_architecture().
     std::expected<PackageMatch, std::string>
     resolve_target(const std::string& target,
-                   const std::string& platform) const;
+                   const std::string& platform,
+                   std::string_view arch = {}) const;
 
     // Resolve a dependency declared by a recipe from `declarer`.
     //
@@ -403,7 +412,8 @@ public:
     std::expected<PackageMatch, std::string>
     resolve_dependency(const std::string& spec,
                        const DeclaringRepo& declarer,
-                       const std::string& platform) const;
+                       const std::string& platform,
+                       std::string_view arch = {}) const;
 
     // Resolve an already-indexed package identity without evaluating its Lua
     // recipe, selecting a version, syncing a repository, or touching payload

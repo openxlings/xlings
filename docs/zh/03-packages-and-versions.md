@@ -17,6 +17,11 @@ xlings install gcc@16.1.0
 安装会把给出的包声明到它作用的 SubOS 里（`xlings.toml` 与 `xlings.lock`，见[项目](04-projects.md)）：上面两条命令之后，
 SubOS 声明 `gcc = "16.1.0"`，运行的就是这个版本。只想让一个版本与其他版本并存而不声明，用 `xlings install gcc@14.2.0 --no-declare`。
 
+**按本机架构选版本（2026.12.20.1+）。** 不写版本、写范围（`gcc@>=15`）或写 `latest` 的请求，在配方为本机架构提供的版本中
+回答。`latest` 所指的版本没有本机架构的构建时，安装本架构已有的最新版本，并说明这一点：在 Windows on ARM64 上，
+`xlings install gcc` 安装 Arm 的 GCC，其版本与 x86_64 的不同。写明的版本（`gcc@15.1.0`）就是该版本，没有本机架构的
+构建时被拒绝，并列出它所支持的架构。
+
 ## 切换活跃版本
 
 ```bash
