@@ -49,11 +49,12 @@ else { Write-Host $banner }
 # --------------- detect architecture ---------------
 
 $arch = if ([System.Environment]::Is64BitOperatingSystem) { "x86_64" } else { "x86" }
-# ARM64 detection (Windows 11+)
+# Windows on ARM64: the release bundle carries a door for it (2026.12.20.1), and the package's
+# x86_64 bin\xlings.exe hands every call to that door.
 if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") {
-    $arch = "arm64"
+    $arch = "aarch64"
 }
-if ($arch -ne "x86_64") {
+if ($arch -ne "x86_64" -and $arch -ne "aarch64") {
     throw "Unsupported release target: windows-$arch"
 }
 

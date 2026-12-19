@@ -191,3 +191,18 @@ UTest PayloadDoor__ADoorIsExecutable{"PayloadDoor.ADoorIsExecutable", clause{"EN
     expect(eq(static_cast<int>(fs::status(placed).permissions() & fs::perms::mask), static_cast<int>(want)))
         << "a door found in place without the bits";
 }};
+
+UTest PayloadDoor__TheMachinesDoorOnWindows{"PayloadDoor.TheMachinesDoorOnWindows", clause{"WINDOWS-MACHINE-DOOR"},
+    only{mcpplibs::mtest::platform::windows}, [] {
+    // A Windows package has one `bin/xlings.exe`, the x86_64 door; the door of the machine's
+    // architecture, beside it under libexec, is the one a home's entry is (mcpp design 2026-12-18
+    // §11.1, W4). The machine's architecture is the system's answer, as the payload's is.
+    auto h = tk::Home::isolated("door-machine");
+    const auto payload = h.dir() / "data/xpkgs/xim-x-xlings/2026.12.20.1";
+    tk::write_file(payload / "bin" / "xlings.exe", door_bytes("2026.12.20.1"));
+    expect(fatal(eq(xlings::xself::payload_door(payload), payload / "bin" / "xlings.exe")))
+        << "a package without the machine's door keeps its launcher";
+    const auto own = payload / "libexec" / "xlings" / xlings::xvm::runner::host_format() / "xlings-door.exe";
+    tk::write_file(own, door_bytes("2026.12.20.1"));
+    expect(eq(xlings::xself::payload_door(payload), own)) << "the machine's door is not the payload's door";
+}};

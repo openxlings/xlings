@@ -10,6 +10,7 @@
 | Linux aarch64 | 静态（musl） | 是 | bwrap、landlock、proot | 是；镜像在 UEFI 上启动 |
 | macOS 14+ arm64 | 是 | 是 | 重定向 home（advisory） | 在 Luban 宿主机里（`vz`，Apple 芯片） |
 | Windows x86_64 | 是 | 是 | 重定向 `%USERPROFILE%`（advisory） | 经 `wsl2` 承载 |
+| Windows aarch64 | 是（2026.12.20.1+） | 条目列出 aarch64 的包 | 重定向 `%USERPROFILE%`（advisory） | — |
 
 aarch64 镜像在虚拟机（`virt`）上启动；在 aarch64 真机上启动需要为它准备的内核，索引里暂时还没有。
 
@@ -20,6 +21,7 @@ aarch64 镜像在虚拟机（`virt`）上启动；在 aarch64 真机上启动需
 | 一级 | Linux x86_64 | 客户端、Luban 与索引的全部包；每个 PR 的 CI |
 | 二级 | Linux aarch64 | 客户端、Luban（桌面除外）、工具链；原生 CI；索引的包以覆盖表为准 |
 | 单一 | macOS arm64、Windows x86_64 | 各一种架构 |
+| 新增 | Windows aarch64（2026.12.20.1+） | 客户端与条目列出 aarch64 的包；发布前在 Windows 11 Arm 机器上跑候选。发布只有一个 `bin\xlings.exe`，即 x86_64 的 door；在 ARM64 机器上它把每次调用交给包里的 ARM64 door，home 的入口与 shim 随后都是它 |
 | 目标 | riscv64、loongarch64、裸机 arm 等 | 只作为交叉编译的目标，没有原生客户端 |
 
 一个 home 只有一种机器：它所运行的 xlings 二进制的架构。在 aarch64 的机器上仿真运行 x86_64 的 xlings，

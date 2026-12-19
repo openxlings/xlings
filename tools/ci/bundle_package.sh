@@ -5,11 +5,11 @@
 #
 # <images-dir> holds the expanded ok package (`xlings-okb/`: both architectures' images, the
 # package metadata and the POSIX launcher) and the raw `xlings-<version>.okb` from the image build.
-# <doors-dir> holds the four systems' `xlings/<os>-<arch>/xlings-door[.exe]` trees from the platform
+# <doors-dir> holds the five systems' `xlings/<os>-<arch>/xlings-door[.exe]` trees from the platform
 # builds. The output is:
 #   <out-dir>/xlings-<version>-openkal-bundle.tar.gz   universal cold-start/install-script bundle
 #   <out-dir>/xlings-<version>.okb             raw ok package for package-manager installs and updates;
-#                                              carries the four host doors under libexec/xlings/ so
+#                                              carries the five host doors under libexec/xlings/ so
 #                                              an older client's recipe installs the host door as its
 #                                              native `xlings[.exe]` launcher
 set -euo pipefail
@@ -41,9 +41,9 @@ bundle="$work/xlings-$VER-openkal-bundle"
 cp -a "$source_tree" "$bundle"
 mkdir -p "$bundle/libexec"
 cp -a "$DOORS/." "$bundle/libexec/"
-# BUNDLE_SYSTEMS: the systems this bundle carries doors for (all four for a release; a CI lane's
+# BUNDLE_SYSTEMS: the systems this bundle carries doors for (all five for a release; a CI lane's
 # Linux bundle carries Linux's).
-for system in ${BUNDLE_SYSTEMS:-linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64}; do
+for system in ${BUNDLE_SYSTEMS:-linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64 windows-aarch64}; do
   door="$bundle/libexec/xlings/$system/xlings-door"
   [[ "$system" == windows-* ]] && door="$door.exe"
   [[ -f "$door" ]] || fail "no host door for $system under $DOORS"

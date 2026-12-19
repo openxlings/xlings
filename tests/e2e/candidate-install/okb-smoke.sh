@@ -39,7 +39,8 @@ for arch in ("x86_64", "aarch64"):
     if f"{arch}/xlings.oke" not in names:
         raise SystemExit(f"the {arch} image is missing from the archive")
 for system, door in (("linux-x86_64", "xlings-door"), ("linux-aarch64", "xlings-door"),
-                     ("macos-aarch64", "xlings-door"), ("windows-x86_64", "xlings-door.exe")):
+                     ("macos-aarch64", "xlings-door"), ("windows-x86_64", "xlings-door.exe"),
+                     ("windows-aarch64", "xlings-door.exe")):
     if f"libexec/xlings/{system}/{door}" not in names:
         raise SystemExit(f"the host door of {system} is missing from the archive")
 PY

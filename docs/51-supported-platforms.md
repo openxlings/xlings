@@ -10,6 +10,7 @@
 | Linux aarch64 | static (musl) | yes | bwrap, landlock, proot | yes; images boot on UEFI |
 | macOS 14+ arm64 | yes | yes | the home redirected (advisory) | in the Luban host machine (`vz`, Apple silicon) |
 | Windows x86_64 | yes | yes | `%USERPROFILE%` redirected (advisory) | through the `wsl2` carrier |
+| Windows aarch64 | yes (2026.12.20.1+) | those whose entry lists aarch64 | `%USERPROFILE%` redirected (advisory) | — |
 
 An aarch64 image boots on a virtual machine (`virt`); booting aarch64 hardware
 needs a kernel for it, which is not in the index yet.
@@ -21,6 +22,7 @@ needs a kernel for it, which is not in the index yet.
 | first | Linux x86_64 | the client, Luban and every package of the index; CI on every pull request |
 | second | Linux aarch64 | the client, Luban (without the desktop), the toolchains; native CI; the index's packages as its coverage table shows |
 | single | macOS arm64, Windows x86_64 | one architecture each |
+| added | Windows aarch64 (2026.12.20.1+) | the client and the packages whose entry lists aarch64; a release candidate on a Windows 11 Arm machine. A release has one `bin\xlings.exe`, the x86_64 door; on an ARM64 machine it hands every call to the package's ARM64 door, which the home's entry and its shims then are |
 | target | riscv64, loongarch64, bare-metal arm and others | only as a cross-compilation target: no native client |
 
 A home has one machine: the architecture of the xlings binary it runs. An
