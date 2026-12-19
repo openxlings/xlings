@@ -27,7 +27,7 @@ What is **not** in libxlings: a command line, a renderer, the framing of the mac
 prompt. The package `libxlings/` imports none of them, and the build refuses a library that imports its
 consumer (`tools/lint_layer_deps.sh`). Its manifest names the terminal's leaves (`modules/terminal`:
 palette, glyphs, console, theme), which the core's log uses when no observer takes its lines, and no
-renderer: `modules/ui` and ftxui are the binary's (Unreleased). The consumer test captures the
+renderer: `modules/ui` and ftxui are the binary's (2026.12.19.1). The consumer test captures the
 process's standard output and error across its whole flow and finds them empty.
 
 ## 2. Rules of the interface
@@ -70,17 +70,17 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
 | `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
-| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`), `Home::status` (the binding state `self doctor` inspects; feature `home_status`) -- Unreleased; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
-| `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status`, `repos`, `add_repo`, `remove_repo` (features `index_adopt`, `index_mirror`, `index_status`, `index_repos`; Unreleased) | `sync`, `stage`, `adopt`, `set_mirror`, `add_repo`, `remove_repo` |
+| `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`), `Home::status` (the binding state `self doctor` inspects; feature `home_status`) -- 2026.12.19.1; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
+| `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status`, `repos`, `add_repo`, `remove_repo` (features `index_adopt`, `index_mirror`, `index_status`, `index_repos`; 2026.12.19.1) | `sync`, `stage`, `adopt`, `set_mirror`, `add_repo`, `remove_repo` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply` | `apply` |
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
-| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); Unreleased | the adopter's choice |
-| `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; Unreleased) | `collect`, `set_upstreams`, `link_to_upstream`, `download` |
-| `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; Unreleased) | `pin_runtime` |
-| `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; Unreleased) | the hook's |
+| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
+| `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; 2026.12.19.1) | `collect`, `set_upstreams`, `link_to_upstream`, `download` |
+| `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; 2026.12.19.1) | `pin_runtime` |
+| `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; 2026.12.19.1) | the hook's |
 
 Not in `api_level` 1 and reserved by name: an environment's shims and the creation of an environment. They are not offered by a lesser form; an operation is
 added when its plan/apply shape is designed.
@@ -105,7 +105,7 @@ if (plan && !plan->empty())
 never a silent mix. A path that is no home is `libxlings.no_home`, with the action that makes one
 (`xlings self init --home <path>`).
 
-**Making a home (Unreleased).** `Home::create` makes a home at a path with the indexes and the mirror
+**Making a home (2026.12.19.1).** `Home::create` makes a home at a path with the indexes and the mirror
 it is given, as `xlings self init` lays one out, and opens it; a home already there is brought to the
 current format and keeps its packages and environments. The indexes given become the home's, in
 order; one named as the default index (`xim`) is the URL that name declares. They are written before
@@ -119,7 +119,7 @@ routing is written, and the home has no xlings program among its names ([.xlings
 `runner_entry`; feature `home_runner_entry`). A home whose entry was its xlings program takes the runner the
 same way: the links to `bin/xlings` are links to the runner afterwards, and the program's own names go.
 
-**A project's scope (Unreleased).** `Home::project(declaration, state)` is the scope of the SubOS a
+**A project's scope (2026.12.19.1).** `Home::project(declaration, state)` is the scope of the SubOS a
 project's `xlings.toml` (or a variant `xlings.<name>.toml`) declares. Its state is in `state` when the
 program gives one, else in the canonical `.xlings` beside the declaration; nothing of the project's
 is written beside the declaration then. The home records the project with that state, and everything
@@ -129,12 +129,12 @@ unless `install::Options::activate` says so; the payload's path is `resolve::pay
 
 **What opening a home does to the process.** `Home::open` names the home to the core and reads it
 once. It creates nothing: a path that holds no home is refused, `xlings self init` makes one. The
-program's environment stays as it is, through `Home::open` and every operation (Unreleased): what the
+program's environment stays as it is, through `Home::open` and every operation (2026.12.19.1): what the
 core states — `XLINGS_HOME`, `XLINGS_ACTIVE_SUBOS`, `PATH` and the rest — reaches the programs the
 library starts as their environment (luban.platform's children's overlay), and is not written into
 the program's own. The programs that program starts itself inherit its environment unchanged.
 
-**The worker and the door (Unreleased).** A hook that runs fenced (an environment's policy, a borrowed
+**The worker and the door (2026.12.19.1).** A hook that runs fenced (an environment's policy, a borrowed
 payload, a root without the runtime its loader names) runs in a worker: the program that links the
 library, started again with the worker's word, which `main` hands to `libxlings::worker::run` before it
 reads anything of its own. A program that runs as an image has no fence of its own; its host door, the
@@ -152,7 +152,7 @@ operation runs on a thread of its own is heard on that thread. It hears `Progres
 `ErrorEvent` and `CompletedEvent`. It never hears a `PromptEvent` that expects an answer. Every
 note, warning and refusal of the core is heard as the interface writes it, the `diagnostic` record
 ([interface §6.3.3](interface-ndjson-v1.md)), also when it becomes the operation's `Problem`
-(Unreleased).
+(2026.12.19.1).
 
 ## 5. Errors
 

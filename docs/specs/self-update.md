@@ -71,7 +71,7 @@ and is repaired by `xlings self doctor --fix`.
   environment); the version switched to does it once.
 - Postcondition of the xlings step: the entry, run with `--version`, reports the version selected.
   An entry that reports another version, or does not answer, fails the command with the install
-  script, which places the door over the home and keeps everything in it (Unreleased; xlings#780).
+  script, which places the door over the home and keeps everything in it (2026.12.19.1; xlings#780).
   `xlings self doctor` names the same script for an entry behind a selection whose payload holds a
   door, instead of `xlings use xlings`, which already ran.
 - Inside a SubOS session the command is refused: the home is the owner's and read-only there.

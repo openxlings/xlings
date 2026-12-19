@@ -47,7 +47,7 @@ FILE_SHARE_DELETE` and close it promptly.
 | `upstreams` | `array` | (2026.10.16.1+) read-only homes this one installs from by link; see below |
 | `archives` | `array` | (2026.11.21.1+) directories whose files are taken by content before the network; see below |
 | `xim` | `object` | where the default index itself comes from; see below |
-| `runner_entry` | `string` | (Unreleased) the runner the home's programs start through: each name in an environment's `bin` is a link to it, and `<name>.okrun` beside it is the launch record exported from the name's shim record (`image` or `program`, `prepend PATH=` for each directory, `set` / `prepend`); the home then has no `xlings` among its names, and a name only the xlings program can start is left out with a warning. Written by a program that makes the home with libxlings (`CreateOptions::runner`) |
+| `runner_entry` | `string` | (2026.12.19.1) the runner the home's programs start through: each name in an environment's `bin` is a link to it, and `<name>.okrun` beside it is the launch record exported from the name's shim record (`image` or `program`, `prepend PATH=` for each directory, `set` / `prepend`); the home then has no `xlings` among its names, and a name only the xlings program can start is left out with a warning. Written by a program that makes the home with libxlings (`CreateOptions::runner`) |
 | `XLINGS_RES` | `object \| string \| array` | resource servers; see below |
 
 ### `versions` entries
@@ -327,7 +327,7 @@ from:
 | `index-repo` | the default index's (`name: "xim"`) git URL; **in effect since 2026.8.30.1** (before, it was written and never read) |
 | `mirrors.index-repo` | the same per region; read before the flat `index-repo`, so changing `mirror` after installing follows. A region object here takes **the first only**: it names a git remote, and a clone has one origin |
 | `index-base` | the base for pointers and release assets (self-hosting); `XLINGS_INDEX_BASE_URL` wins. A string or a region object — **an ordered chain** tried in turn, never falling back to the official servers once exhausted: an override is an override |
-| `index-repo-stated` | `true` when a program's statement of the home's indexes wrote `index-repo` (libxlings `Home::create`, the interface's `init_home`; *Unreleased*). A later statement that names no default index removes both keys, and the home reads its default again; an `index-repo` without it, written by a person or the installer, is never removed |
+| `index-repo-stated` | `true` when a program's statement of the home's indexes wrote `index-repo` (libxlings `Home::create`, the interface's `init_home`; *2026.12.19.1*). A later statement that names no default index removes both keys, and the home reads its default again; an `index-repo` without it, written by a person or the installer, is never removed |
 
 `index-repo` is also the default index's **declared source**: the `index_repos`
 entry named `xim` receives official artefacts only when its `url` equals it. Point

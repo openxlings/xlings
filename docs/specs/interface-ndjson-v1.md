@@ -706,7 +706,7 @@ use. Two data events say when it is not simply that, each once per command:
 When the index cannot be read at all, nothing is chosen: an `error` names
 `xlings update`, or naming a version.
 
-### 7.8 The library's operations as capabilities (1.22, Unreleased)
+### 7.8 The library's operations as capabilities (1.22, 2026.12.19.1)
 
 Each operation of libxlings is a capability that emits the record the library
 reads ([libxlings](libxlings.md) §3); the two are one function of the core.
