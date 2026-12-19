@@ -13,10 +13,11 @@
 # nothing. The two records agreed -- on an answer the model forbids. That is
 # why "they agree" is never on its own evidence of anything here.
 #
-# The fix is NOT that a second install unbinds the first. `install` adds to the
-# store and `use` selects; making install a second selector would be another
-# answerer to a question that already has one. The fix is that activation reads
-# xvm's answer, which lives in the same file as the declarations.
+# The fix is NOT that a second install unbinds the first. Activation reads
+# xvm's answer, which lives in the same file as the declarations. Since an
+# install declares what it is given in the SubOS (docs/03), the versions here
+# are installed beside each other with --no-declare: no declaration names the
+# package, and `use` is what selects.
 #
 # What has to hold:
 #   1. installing a second version KEEPS both provider sections -- the dormant
@@ -147,12 +148,12 @@ exported() {
 }
 
 # ── 1/2. a second version is recorded but dormant ─────────────────────
-OUT="$(x install onlyonefixture@1.0.0 -y 2>&1)" \
+OUT="$(x install onlyonefixture@1.0.0 --no-declare -y 2>&1)" \
   || { echo "$OUT" >&2; fail "install of 1.0.0 failed"; }
 [[ "$(providers)" == "onlyonefixture@1.0.0" ]] \
   || fail "after installing 1.0.0 the subos should record it, records: $(providers)"
 
-OUT="$(x install onlyonefixture@2.0.0 -y 2>&1)" \
+OUT="$(x install onlyonefixture@2.0.0 --no-declare -y 2>&1)" \
   || { echo "$OUT" >&2; fail "install of 2.0.0 failed"; }
 
 GOT="$(providers)"
