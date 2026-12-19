@@ -88,7 +88,7 @@ inline void prepend_current_bin_dir_() {
         auto nextPath = path.empty()
             ? binDir
             : binDir + luban::platform::path_separator() + path;
-        luban::platform::set_env_variable("PATH", nextPath);
+        xlings::utils::set_env("PATH", nextPath);
     }
 }
 
@@ -104,7 +104,7 @@ inline void ensure_ca_env_() {
         return std::filesystem::exists(p, ec);
     });
     if (!bundle.empty()) {
-        luban::platform::set_env_variable("GIT_SSL_CAINFO", bundle);
+        xlings::utils::set_env("GIT_SSL_CAINFO", bundle);
         log::debug("compat::git: GIT_SSL_CAINFO={} (/etc/ssl/cert.pem absent)", bundle);
     }
 }
@@ -132,7 +132,7 @@ inline void ensure_network_bounds_() {
     // unbounded wait: git blocks on the terminal forever. Index sync is never
     // authenticated, so refusing the prompt turns a hang into an error.
     if (env_or_empty_("GIT_TERMINAL_PROMPT").empty())
-        luban::platform::set_env_variable("GIT_TERMINAL_PROMPT", "0");
+        xlings::utils::set_env("GIT_TERMINAL_PROMPT", "0");
 
     auto knob = utils::trim_string(env_or_empty_("XLINGS_GIT_NETWORK_TIMEOUT"));
     if (knob == "off" || knob == "0") return;
@@ -144,9 +144,9 @@ inline void ensure_network_bounds_() {
         } catch (...) { /* unparsable: keep the default rather than fail a sync */ }
     }
     if (env_or_empty_("GIT_HTTP_LOW_SPEED_LIMIT").empty())
-        luban::platform::set_env_variable("GIT_HTTP_LOW_SPEED_LIMIT", "1000");
+        xlings::utils::set_env("GIT_HTTP_LOW_SPEED_LIMIT", "1000");
     if (env_or_empty_("GIT_HTTP_LOW_SPEED_TIME").empty())
-        luban::platform::set_env_variable("GIT_HTTP_LOW_SPEED_TIME", std::to_string(seconds));
+        xlings::utils::set_env("GIT_HTTP_LOW_SPEED_TIME", std::to_string(seconds));
 }
 
 inline bool target_is_git_bootstrap_() {
@@ -176,16 +176,16 @@ inline bool bootstrap_git_() {
 
     auto oldBootstrap = env_or_empty_("XLINGS_COMPACT_GIT_BOOTSTRAP");
     auto oldTarget = env_or_empty_("XLINGS_COMPACT_INSTALL_TARGET");
-    luban::platform::set_env_variable("XLINGS_COMPACT_GIT_BOOTSTRAP", "1");
-    luban::platform::set_env_variable("XLINGS_COMPACT_INSTALL_TARGET", "xim:git");
+    xlings::utils::set_env("XLINGS_COMPACT_GIT_BOOTSTRAP", "1");
+    xlings::utils::set_env("XLINGS_COMPACT_INSTALL_TARGET", "xim:git");
 
     auto cmd = std::format("{} install xim:git -y",
                            luban::platform::shell_quote(exe.string()));
     log::warn("git is not available; trying to install xim:git automatically");
     auto rc = luban::platform::exec(cmd);
 
-    luban::platform::set_env_variable("XLINGS_COMPACT_GIT_BOOTSTRAP", oldBootstrap);
-    luban::platform::set_env_variable("XLINGS_COMPACT_INSTALL_TARGET", oldTarget);
+    xlings::utils::set_env("XLINGS_COMPACT_GIT_BOOTSTRAP", oldBootstrap);
+    xlings::utils::set_env("XLINGS_COMPACT_INSTALL_TARGET", oldTarget);
 
     if (rc != 0) {
         log::error("failed to install xim:git automatically (exit code {}). "

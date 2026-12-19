@@ -59,7 +59,8 @@ reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through o
 # The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
 [sets.cxx]
-programs = ["tests/unit", "tests/e2e", "tests/libxlings"]
+programs = ["tests/unit", "tests/e2e", "tests/libxlings", "tests/libxlings_home", "tests/libxlings_runner",
+            "tests/libxlings_entry_change"]
 
 [sets.unit]
 kinds = ["unit"]
@@ -162,6 +163,15 @@ clauses = ["HOOK-BUILD-RECORDS"]
 
 [cases."tests/e2e/hook_process_layer_test.sh"]
 clauses = ["HOOK-PROCESS-LAYER"]
+
+[cases."tests/e2e/remove_self_guard_test.sh"]
+clauses = ["SELF-REMOVE-GUARD"]
+
+[cases."tests/e2e/self_update_entry_postcondition_test.sh"]
+clauses = ["SELF-UPDATE-ENTRY"]
+
+[cases."tests/e2e/trust_roots_bare_root_test.sh"]
+clauses = ["TRUST-ROOTS"]
 
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]

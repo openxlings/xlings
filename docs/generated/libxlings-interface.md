@@ -3,23 +3,27 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`, `install_declared`, `home_create_bundle`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
 | Module | What it is for |
 |---|---|
 | `libxlings.version` | What a program using libxlings asks before it relies on anything else: which contract it is linked against and what that contract has. |
+| `libxlings.environment` | What one environment of a home is for the programs run in it, and the runtime the home pins. |
 | `libxlings.events` | The words every operation of libxlings speaks in: how it answers, what it says while it runs, how it is asked to stop. |
 | `libxlings.home` | The place xlings keeps its state: a home, the environments in it, and the scope an operation acts on. |
 | `libxlings.index` | What the indexes know: which packages exist, what each is, and bringing the home's copy of the indexes up to date. |
 | `libxlings.install` | Putting packages into a scope: what an install would do, and doing it. |
 | `libxlings.installed` | What a scope has opted into: the packages installed in it and the programs each provides. |
 | `libxlings.layout` | Where a package's payload is in a store, and whose payload a directory is: the store's layout as pure functions of paths and names. |
+| `libxlings.network` | The network as a home reaches it: what this process trusts, the endpoints the home's indexes are reached at, and one small request to one of them. |
 | `libxlings.package` | What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`. |
 | `libxlings.remove` | Taking packages out of a scope. |
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
+| `libxlings.store` | The home's store as a whole: collecting what nothing holds, the upstream homes it borrows payloads from and the copies it holds of theirs, and a directory that carries what an install needs to a machine without a network. |
 | `libxlings.versions` | The versions of one program installed in a scope, and which of them serves. |
+| `libxlings.worker` | The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). |
 | `libxlings` | the whole surface: re-exports every module above |
 
 ## `libxlings.version`
@@ -29,9 +33,37 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 12> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 34> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", "install_declared", "home_create_bundle", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
+
+## `libxlings.environment`
+
+What one environment of a home is for the programs run in it, and the runtime the home pins. A program that starts tools of an environment composes their environment from this; it never reads the environment's state files.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `environment::Declaration` | struct | `struct Declaration` | One variable a package declares for the programs run in the environment. |
+| `environment::Declaration::variable` | member | `std::string variable` |  |
+| `environment::Declaration::op` | member | `std::string op` | "set" or "prepend" |
+| `environment::Declaration::value` | member | `std::string value` | may name the environment's own directory |
+| `environment::Declarer` | struct | `struct Declarer` | The declarations of one installed package, by its binding (`name@version`). |
+| `environment::Declarer::binding` | member | `std::string binding` |  |
+| `environment::Declarer::declarations` | member | `std::vector<Declaration> declarations` |  |
+| `environment::Info` | struct | `struct Info` |  |
+| `environment::Info::environment` | member | `std::string environment` | its name |
+| `environment::Info::dir` | member | `std::filesystem::path dir` | its root: what a build targets as its sysroot |
+| `environment::Info::bin` | member | `std::filesystem::path bin` | the programs it provides |
+| `environment::Info::runtime` | member | `std::string runtime` | the libc it is bound to ("glibc@2.44.3"); empty: none stated |
+| `environment::Info::variables` | member | `std::vector<Declarer> variables` |  |
+| `environment::Info::description` | member | `std::string description` | the environment's whole description (the record's `description`, JSON text) |
+| `environment::Info::note` | member | `std::string note` | why it does not describe itself; empty when it does |
+| `environment::info` | function | `[[nodiscard]] Result<Info> info(const Scope& scope, const Call& call = {})` | The scope's environment as the programs run in it see it. |
+| `environment::Runtime` | struct | `struct Runtime` | One family's runtime in force after a pin. |
+| `environment::Runtime::tag` | member | `std::string tag` | linux-x86_64-glibc |
+| `environment::Runtime::package` | member | `std::string package` |  |
+| `environment::Runtime::version` | member | `std::string version` |  |
+| `environment::pin_runtime` | function | `[[nodiscard]] Result<std::vector<Runtime>> pin_runtime(const Scope& scope, std::string_view runtime, const Call& call = {})` | Pins the home's runtime of a family (`glibc@2.44.3`; `glibc@latest`: the newest installed); the version must be installed (`libxlings.invalid_input` says how to install it). |
 
 ## `libxlings.events`
 
@@ -49,11 +81,15 @@ The words every operation of libxlings speaks in: how it answers, what it says w
 | `ErrorEvent` | alias | `using ErrorEvent = xlings::ErrorEvent` | the error that ended the operation, as the interface carries it |
 | `PromptEvent` | alias | `using PromptEvent = xlings::PromptEvent` | a question; never asked here: an operation takes the answer it needs as a parameter |
 | `CompletedEvent` | alias | `using CompletedEvent = xlings::CompletedEvent` |  |
+| `ErrorCode` | alias | `using ErrorCode = xlings::ErrorCode` |  |
+| `to_wire_string` | member | `using xlings::to_wire_string` | An error's code as the machine interface writes it (`E_NOT_FOUND`, ...): a program that reads both transports compares one spelling. |
 | `Observer` | alias | `using Observer = std::function<void(const Event&)>` | Called for each event as it happens, one at a time (an event of work on a thread of the operation's own is heard on that thread); an empty observer hears nothing. |
 | `Cancel` | alias | `using Cancel = luban::runtime::CancellationToken` | A request to stop, asked between steps; an operation that stops returns `libxlings.cancelled`. |
-| `Call` | struct | `struct Call` | What every operation takes last: who hears it and who may stop it. |
+| `Variable` | alias | `using Variable = std::pair<std::string, std::optional<std::string>>` | A variable a call states: a value sets it, none removes it. |
+| `Call` | struct | `struct Call` | What every operation takes last: who hears it, who may stop it, and the variables of its programs. |
 | `Call::observer` | member | `Observer observer` |  |
 | `Call::cancel` | member | `Cancel* cancel{nullptr}` |  |
+| `Call::variables` | member | `std::vector<Variable> variables` | What the programs the operation starts, and its recipes' hooks (`os.getenv`), receive on top of what the library states for them, for this call (design 2026-12-18 D7): a program that links the library states here what it would give the xlings program it starts, and its own environment is not changed. |
 
 ## `libxlings.home`
 
@@ -71,6 +107,8 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Scope` | struct | `struct Scope` | Where an operation acts: a home and one of its environments (a SubOS). |
 | `Scope::home` | member | `std::filesystem::path home` | the home's root, as `Home::open` returned it |
 | `Scope::environment` | member | `std::string environment` | the environment's name; empty: the one the home records as current |
+| `Scope::project` | member | `std::filesystem::path project` | A project scope (Home::project): the declaration (`xlings.toml`, or a variant `xlings.<name>.toml`) whose SubOS the scope is, and its state directory (empty: the canonical `.xlings` beside the declaration). |
+| `Scope::state` | member | `std::filesystem::path state` |  |
 | `Change` | struct | `struct Change` | What a write of a scope reports: for each package asked, whether it is in the store, whether the scope has it, and whether the scope as a whole is as asked. |
 | `Change::Target` | struct | `struct Target` |  |
 | `Change::Target::package` | member | `PackageRef package` |  |
@@ -78,13 +116,39 @@ The place xlings keeps its state: a home, the environments in it, and the scope 
 | `Change::Target::registered` | member | `std::optional<bool> registered` |  |
 | `Change::satisfied` | member | `bool satisfied{false}` |  |
 | `Change::targets` | member | `std::vector<Target> targets` |  |
+| `OpenOptions` | struct | `struct OpenOptions` | What opening a home is told, as values: the library reads nothing of the process to fill them. |
+| `OpenOptions::door` | member | `std::optional<std::filesystem::path> door` | The host door of a program that runs as an image: the native program that answers the host's questions and starts a fenced hook's worker (libxlings.worker) inside its fence. |
+| `IndexSource` | struct | `struct IndexSource` | One index a home reads: its name, its URL (a git URL, an artifact base, or a directory), and where its data and the payloads it serves live (empty: the home's own). |
+| `IndexSource::name` | member | `std::string name` |  |
+| `IndexSource::url` | member | `std::string url` |  |
+| `IndexSource::dir` | member | `std::filesystem::path dir` |  |
+| `IndexSource::store` | member | `std::filesystem::path store` |  |
+| `IndexSource::source` | member | `std::string source` | "", "auto", "artifact" or "git" |
+| `IndexSource::artifact` | member | `std::vector<std::pair<std::string, std::string>> artifact` | region ("GLOBAL", "CN") -> the published index's base |
+| `CreateOptions` | struct | `struct CreateOptions` | What a home is made with, as values. |
+| `CreateOptions::indexes` | member | `std::vector<IndexSource> indexes` | the indexes the home reads, in order; empty: its own default |
+| `CreateOptions::mirror` | member | `std::string mirror` | the region it downloads from; empty: its default |
+| `CreateOptions::door` | member | `std::optional<std::filesystem::path> door` | as OpenOptions::door |
+| `CreateOptions::runner` | member | `std::filesystem::path runner` | The home's entry is this runner (an okrun): each program an environment provides is a link to it with a launch record beside it, and the home has no xlings program among its names. |
+| `CreateOptions::bundle` | member | `std::filesystem::path bundle` | A directory `store::download` wrote: the home is made from its index snapshots and archives, as an install given it is (Options::bundle). |
+| `Finding` | struct | `struct Finding` | A finding of the binding state `xlings self doctor` inspects. |
+| `Finding::code` | member | `std::string code` |  |
+| `Finding::broken` | member | `bool broken{false}` | false: a notice |
+| `Finding::environment` | member | `std::string environment` |  |
+| `Finding::target` | member | `std::string target` |  |
+| `Finding::version` | member | `std::string version` |  |
+| `Finding::summary` | member | `std::string summary` |  |
+| `Finding::hint` | member | `std::string hint` | the command that repairs it, when there is one |
 | `Home` | class | `class Home` | An opened home: its facts and the scopes in it. |
-| `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root)` | Opens the home at `root` (the raw home: its locator is followed). |
+| `Home::open` | function | `[[nodiscard]] static Result<Home> open(const std::filesystem::path& root, const OpenOptions& options = {})` | Opens the home at `root` (the raw home: its locator is followed). |
+| `Home::create` | function | `[[nodiscard]] static Result<Home> create(const std::filesystem::path& root, const CreateOptions& options = {}, const Call& call = {})` | Makes a home at `root` and opens it; a home that is there already is brought to the current format (what `xlings self init` does to an older one) and keeps its packages. |
 | `Home::layout` | function | `[[nodiscard]] const Layout& layout() const` |  |
 | `Home::root` | function | `[[nodiscard]] const std::filesystem::path& root() const` |  |
 | `Home::environments` | function | `[[nodiscard]] Result<std::vector<std::string>> environments() const` | The environments of this home, by name. |
 | `Home::current_environment` | function | `[[nodiscard]] std::string current_environment() const` | The one the home has current. |
 | `Home::scope` | function | `[[nodiscard]] Result<Scope> scope(std::string environment = {}) const` | A scope in this home. |
+| `Home::project` | function | `[[nodiscard]] Result<Scope> project(const std::filesystem::path& declaration, const std::filesystem::path& state = {}) const` | The scope of a project: the SubOS `declaration` declares, its state in `state` (empty: the canonical `.xlings` beside the declaration; a program that keeps it elsewhere names it). |
+| `Home::status` | function | `[[nodiscard]] Result<std::vector<Finding>> status(const Scope& scope, const Call& call = {}) const` | The binding state of the scope's environment and of the home's other environments, as `xlings self doctor` inspects it: read-only. |
 
 ## `libxlings.index`
 
@@ -117,6 +181,32 @@ What the indexes know: which packages exist, what each is, and bringing the home
 | `index::SyncReport::ok` | function | `[[nodiscard]] bool ok() const` | no index failed |
 | `index::sync` | function | `[[nodiscard]] Result<SyncReport> sync(const Scope& scope, const Call& call = {})` | Brings every configured index of the home up to date. |
 | `index::stage` | function | `[[nodiscard]] Result<std::filesystem::path> stage(const Scope& scope, std::string_view name, const std::filesystem::path& dest, const Call& call = {})` | Fetches one configured index into `dest` (a directory the caller owns; the home's own copy is not touched), so a caller can check it and put it in place itself. |
+| `index::Adopted` | struct | `struct Adopted` | What taking a snapshot as an index's copy did. |
+| `index::Adopted::name` | member | `std::string name` |  |
+| `index::Adopted::dir` | member | `std::filesystem::path dir` | the copy's place |
+| `index::Adopted::placed` | member | `bool placed{false}` | false: the copy in place was kept |
+| `index::Adopted::reason` | member | `std::string reason` | why it was kept: a git checkout, a copy the home did not place |
+| `index::adopt` | function | `[[nodiscard]] Result<Adopted> adopt(const Scope& scope, std::string_view name, const std::filesystem::path& snapshot, const Call& call = {})` | Takes `snapshot` (one index's files, as a staging or `xlings download --with-index` writes them) as the home's copy of the configured index `name`, exchanged in one step. |
+| `index::mirror` | function | `[[nodiscard]] Result<std::string> mirror(const Scope& scope, const Call& call = {})` | The region the home downloads from ("GLOBAL", "CN", or a name its configuration gives). |
+| `index::set_mirror` | function | `[[nodiscard]] Result<bool> set_mirror(const Scope& scope, std::string_view mirror, const Call& call = {})` | Sets the home's mirror; returns whether the configuration changed. |
+| `index::Copy` | struct | `struct Copy` | One configured index as it is on disk. |
+| `index::Copy::name` | member | `std::string name` |  |
+| `index::Copy::dir` | member | `std::filesystem::path dir` |  |
+| `index::Copy::present` | member | `bool present{false}` |  |
+| `index::Copy::revision` | member | `std::string revision` | the published snapshot's version; empty for a git copy |
+| `index::Status` | struct | `struct Status` | The indexes as they are and when the home last asked about them: one check asks every index. |
+| `index::Status::indexes` | member | `std::vector<Copy> indexes` |  |
+| `index::Status::checked_seconds_ago` | member | `std::optional<std::int64_t> checked_seconds_ago` | none: never checked |
+| `index::Status::fresh` | member | `bool fresh{false}` | checked within the ttl asked |
+| `index::status` | function | `[[nodiscard]] Result<Status> status(const Scope& scope, std::chrono::seconds ttl, const Call& call = {})` | The scope's indexes and their freshness against `ttl`. |
+| `index::Repo` | struct | `struct Repo` | One configured index as the home's configuration states it. |
+| `index::Repo::name` | member | `std::string name` |  |
+| `index::Repo::url` | member | `std::string url` |  |
+| `index::Repo::scope` | member | `std::string scope` | "global" or "project" |
+| `index::Repo::artifact` | member | `std::vector<std::pair<std::string, std::string>> artifact` | region -> base, in the order tried |
+| `index::repos` | function | `[[nodiscard]] Result<std::vector<Repo>> repos(const Scope& scope, const Call& call = {})` | The indexes the scope reads: the home's, and a project's own when the scope is a project's. |
+| `index::add_repo` | function | `[[nodiscard]] Result<bool> add_repo(const Scope& scope, std::string_view name, std::string_view url, const Call& call = {})` | Adds the index `name` at `url` to the home's configuration, or gives an existing one that URL; returns whether it existed. |
+| `index::remove_repo` | function | `[[nodiscard]] Result<void> remove_repo(const Scope& scope, std::string_view name, const Call& call = {})` | Removes the index `name` from the home's configuration; one it does not have is `libxlings.not_found`. |
 
 ## `libxlings.install`
 
@@ -127,6 +217,8 @@ Putting packages into a scope: what an install would do, and doing it. The plan 
 | `install::Options` | struct | `struct Options` | What an install may be asked beyond the packages. |
 | `install::Options::activate` | member | `bool activate{false}` | make an installed version the active one even when another is |
 | `install::Options::reconfigure` | member | `bool reconfigure{false}` | run each package's configuration again, even where it is current |
+| `install::Options::keep_selection` | member | `bool keep_selection{false}` | Select no version in the scope, not even the first of a program: the payload, its version record and its configuration only, used by its path (feature `install_keep_selection`; mcpp's scope). |
+| `install::Options::bundle` | member | `std::filesystem::path bundle` | A directory `store::download` wrote: its archives are taken before any other source and its index snapshots resolve the request, for this call only (feature `store_bundle`). |
 | `install::Step` | struct | `struct Step` | One package the install would put in place, dependencies included. |
 | `install::Step::package` | member | `PackageRef package` | namespace, name and version, all stated |
 | `install::Step::note` | member | `std::string note` | why it is done again, when it is ("reinstall: recipe revision 1, installed revision 0"); else empty |
@@ -138,6 +230,7 @@ Putting packages into a scope: what an install would do, and doing it. The plan 
 | `install::Plan::empty` | function | `[[nodiscard]] bool empty() const` |  |
 | `install::plan` | function | `[[nodiscard]] Result<Plan> plan(const Scope& scope, std::span<const PackageRef> packages, const Options& options = {}, const Call& call = {})` | What installing `packages` into `scope` would do. |
 | `install::apply` | function | `[[nodiscard]] Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call = {})` | Does what the plan names. |
+| `install::declared` | function | `[[nodiscard]] Result<Change> declared(const Scope& scope, const Options& options = {}, const Call& call = {})` | Makes a project scope (Home::project) what its declaration asks on this machine, as `xlings install` with no package does: the packages it and the files it is built on declare, resolved with the versions their locks keep first; its [envs] and [policy] taken into the scope's state. |
 
 ## `libxlings.installed`
 
@@ -170,6 +263,27 @@ Where a package's payload is in a store, and whose payload a directory is: the s
 | `layout::Entry::package` | member | `PackageRef package` |  |
 | `layout::Entry::dir` | member | `std::filesystem::path dir` |  |
 | `layout::entries` | function | `[[nodiscard]] std::expected<std::vector<Entry>, std::string> entries(const std::filesystem::path& store)` | Every payload directory of `store` (a directory that is empty is not one), by name then version. |
+
+## `libxlings.network`
+
+The network as a home reaches it: what this process trusts, the endpoints the home's indexes are reached at, and one small request to one of them. The policy of a check (which endpoints, in what time, what counts as reachable) is the caller's; these are its two reads.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `network::Endpoint` | struct | `struct Endpoint` | One endpoint of a configured index (the record `network_endpoints`). |
+| `network::Endpoint::resource` | member | `std::string resource` | the index it serves |
+| `network::Endpoint::region` | member | `std::string region` | "GLOBAL", "CN", or "configured" for a git index's own URL |
+| `network::Endpoint::url` | member | `std::string url` |  |
+| `network::endpoints` | function | `[[nodiscard]] Result<std::vector<Endpoint>> endpoints(const Scope& scope, const Call& call = {})` | Where the scope's indexes are reached, one row per distinct URL. |
+| `network::Probe` | struct | `struct Probe` | What one small request found (the record `network_probe`). |
+| `network::Probe::host` | member | `std::string host` |  |
+| `network::Probe::status` | member | `std::string status` | "reachable", "timeout", "http", "connect" or "local" |
+| `network::Probe::http_status` | member | `int http_status{}` |  |
+| `network::Probe::elapsed_seconds` | member | `double elapsed_seconds{}` |  |
+| `network::Probe::proxy` | member | `bool proxy{false}` | the request went through a proxy |
+| `network::Probe::reachable` | member | `bool reachable{false}` |  |
+| `network::probe` | function | `[[nodiscard]] Result<Probe> probe(const Scope& scope, std::string_view url, std::chrono::milliseconds socket_timeout = std::chrono::seconds(2), const Call& call = {})` | One small GET of `url` through the download transport, each socket wait bounded by `socket_timeout` (1 ms to 3 s; outside is `libxlings.invalid_input`). |
+| `network::set_trust_adopter` | function | `void set_trust_adopter(std::function<bool(const std::filesystem::path& bundle)> adopt)` | How this program takes the home's trust roots. |
 
 ## `libxlings.package`
 
@@ -239,6 +353,40 @@ What a package reference means on this machine, without installing anything: whi
 | `resolve::Payload::current` | member | `bool current{false}` | the installed revision is the recipe's: no reinstall is due |
 | `resolve::payloads` | function | `[[nodiscard]] Result<std::vector<Payload>> payloads(const Scope& scope, std::span<const PackageRef> packages, const Call& call = {})` | One answer per reference, in the order given. |
 
+## `libxlings.store`
+
+The home's store as a whole: collecting what nothing holds, the upstream homes it borrows payloads from and the copies it holds of theirs, and a directory that carries what an install needs to a machine without a network. A payload's own place is libxlings.layout's.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `store::Collected` | struct | `struct Collected` | One payload a collection removed, or would remove. |
+| `store::Collected::name` | member | `std::string name` | the store directory's name (`xim-x-gcc`) |
+| `store::Collected::version` | member | `std::string version` |  |
+| `store::Collected::path` | member | `std::filesystem::path path` |  |
+| `store::Collected::bytes` | member | `std::uintmax_t bytes{}` |  |
+| `store::Collection` | struct | `struct Collection` |  |
+| `store::Collection::dry_run` | member | `bool dry_run{false}` |  |
+| `store::Collection::removed` | member | `std::vector<Collected> removed` |  |
+| `store::Collection::bytes` | member | `std::uintmax_t bytes{}` |  |
+| `store::collect` | function | `[[nodiscard]] Result<Collection> collect(const Scope& scope, bool dry_run = false, const Call& call = {})` | Removes the payloads of the home's own store that no environment, no project and no root holds, as `xlings self clean` does; `dry_run` removes nothing and returns what would go (the plan). |
+| `store::Upstream` | struct | `struct Upstream` | A home this one borrows payloads from: its store is read after this home's own. |
+| `store::Upstream::home` | member | `std::filesystem::path home` |  |
+| `store::Upstream::store` | member | `std::filesystem::path store` | empty: <home>/data/xpkgs |
+| `store::Upstream::namespaces` | member | `std::vector<std::string> namespaces` | empty: every namespace |
+| `store::upstreams` | function | `[[nodiscard]] Result<std::vector<Upstream>> upstreams(const Scope& scope, const Call& call = {})` | The home's upstreams, as its configuration states them. |
+| `store::set_upstreams` | function | `[[nodiscard]] Result<bool> set_upstreams(const Scope& scope, std::span<const Upstream> upstreams, const Call& call = {})` | Replaces the home's upstreams (an empty list: none); returns whether the configuration changed. |
+| `store::Duplicate` | struct | `struct Duplicate` | A payload this home holds that an upstream holds too: the same name, version and packaging revision. |
+| `store::Duplicate::local` | member | `std::filesystem::path local` |  |
+| `store::Duplicate::upstream` | member | `std::filesystem::path upstream` |  |
+| `store::duplicates` | function | `[[nodiscard]] Result<std::vector<Duplicate>> duplicates(const Scope& scope, const Call& call = {})` | The home's copies of what its upstreams hold, the first upstream that has each. |
+| `store::link_to_upstream` | function | `[[nodiscard]] Result<void> link_to_upstream(const Scope& scope, const Duplicate& duplicate, const Call& call = {})` | Puts a link to the upstream's payload in the place of the copy, in one step, and removes the copy. |
+| `store::Bundle` | struct | `struct Bundle` | What a bundle holds after `download`. |
+| `store::Bundle::dir` | member | `std::filesystem::path dir` |  |
+| `store::Bundle::archives` | member | `std::size_t archives{}` |  |
+| `store::Bundle::bytes` | member | `std::uintmax_t bytes{}` |  |
+| `store::Bundle::index_snapshots` | member | `std::size_t index_snapshots{}` |  |
+| `store::download` | function | `[[nodiscard]] Result<Bundle> download(const Scope& scope, std::span<const PackageRef> packages, const std::filesystem::path& dir, const Call& call = {})` | Writes into `dir` every archive the packages' closures download on this machine, named by content, the snapshots of the indexes that resolved them and the bundle's manifest, as `xlings download --with-index` does. |
+
 ## `libxlings.versions`
 
 The versions of one program installed in a scope, and which of them serves. Listing reads; activating writes the scope.
@@ -259,6 +407,15 @@ The versions of one program installed in a scope, and which of them serves. List
 | `versions::ActivateOptions` | struct | `struct ActivateOptions` |  |
 | `versions::ActivateOptions::force` | member | `bool force{false}` | switch although a dependent that follows the program does not allow that version |
 | `versions::activate` | function | `[[nodiscard]] Result<Change> activate(const Scope& scope, std::string_view program, std::string_view version, const ActivateOptions& options = {}, const Call& call = {})` | Makes `version` the one `program` runs in this scope, and reports the scope after it. |
+
+## `libxlings.worker`
+
+The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). The library starts this program again with the worker's arguments; the first line of `main` hands such a start to `run` when `claims` says so.
+
+| Name | Kind | Declaration | |
+|---|---|---|---|
+| `worker::claims` | function | `[[nodiscard]] bool claims(int argc, char* argv[])` | Whether this start is the worker's: its first argument is the worker's word, which no command line of a program begins with. |
+| `worker::run` | function | `int run(int argc, char* argv[])` | Runs the hook this start was made for and returns the status `main` returns. |
 
 ## Problem codes
 

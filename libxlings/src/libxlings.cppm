@@ -17,3 +17,7 @@ export import libxlings.install;
 export import libxlings.versions;
 export import libxlings.installed;
 export import libxlings.remove;
+export import libxlings.network;
+export import libxlings.worker;
+export import libxlings.store;
+export import libxlings.environment;

@@ -73,7 +73,18 @@ namespace xlings::interface {
 // carries `versions`, the platform's concrete versions newest first (feature
 // `package_versions`); `subos __domain-check <home>` tries whether this host
 // builds a private domain there (feature `domain_check`, J47).
-export constexpr const char* kProtocolVersion = "1.21";
+// 1.22 (additive; design 2026-12-18 X4, X9): each operation libxlings offers is a capability with
+// the same record -- `adopt_index`, `index_mirror`, `set_index_mirror`, `index_status` (features
+// `index_adopt`, `index_mirror`, `index_status`); `collect_store`, `store_upstreams`,
+// `set_store_upstreams`, `store_duplicates`, `link_to_upstream`, `download_packages`
+// (`bundle_written`) and `install_packages`' `bundle` (features `store_collect`, `store_upstreams`, `store_bundle`); `environment_info` and
+// `pin_runtime` (features `environment_info`, `runtime_pin`); `init_home` (`home_created`, feature
+// `home_create`); `add_repo` and `remove_repo` report `repo_added` and `repo_removed` (feature
+// `repo_records`).
+// 1.24 (additive; design 2026-12-18 §5.7): `install_declared` makes a project's SubOS what its files
+// declare and writes neither file (feature `install_declared`); `init_home` takes `bundle` (feature
+// `home_create_bundle`).
+export constexpr const char* kProtocolVersion = "1.24";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
 // provides, each name at the highest level it has, and what it needs of the program that drives

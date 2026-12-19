@@ -1,8 +1,11 @@
 module xlings.libapi;
 
 import std;
+import xlings.core.utils;
 import luban.diag;
 import xlings.runtime;
+import libxlings.home;
+import libxlings.events;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
@@ -61,8 +64,46 @@ std::string Outcome::first(std::string_view kind) const {
     return {};
 }
 
-Outcome run(std::string_view environment, const std::function<void(const Event&)>& observer, const Body& body) {
+namespace {
+// `environment` none: a project scope, whose SubOS is the project's own (Config::use_project); no
+// environment of the home is put in force.
+Outcome run_(std::optional<std::string_view> environment, const libxlings::Call& call, const Body& body);
+
+// A call's variables for its length: stated as the core states its own (to the programs it starts,
+// never into this program's environment once the library holds a home, D7), and each taken back
+// to what it was after the call.
+class Stated_ {
+public:
+    explicit Stated_(const std::vector<libxlings::Variable>& variables) {
+        for (const auto& [name, value] : variables) {
+            before_.emplace_back(name, utils::env_value(name));
+            if (value) utils::set_env(name, *value);
+            else utils::unset_env(name);
+        }
+    }
+    ~Stated_() {
+        for (auto it = before_.rbegin(); it != before_.rend(); ++it) {
+            if (it->second) utils::set_env(it->first, *it->second);
+            else utils::unset_env(it->first);
+        }
+    }
+    Stated_(const Stated_&) = delete;
+    Stated_& operator=(const Stated_&) = delete;
+
+private:
+    std::vector<libxlings::Variable> before_;
+};
+}  // namespace
+
+Outcome run(std::string_view environment, const libxlings::Call& call, const Body& body) {
+    return run_(environment, call, body);
+}
+
+namespace {
+Outcome run_(std::optional<std::string_view> environment, const libxlings::Call& call, const Body& body) {
     std::lock_guard one(gOne_);
+    const auto& observer = call.observer;
+    const Stated_ stated(call.variables);
     Outcome out;
     std::recursive_mutex heard;   // events, lines and problems may come from the threads an operation starts; the observer is called one at a time
 
@@ -71,14 +112,19 @@ Outcome run(std::string_view environment, const std::function<void(const Event&)
         std::lock_guard lock(heard);
         if (observer) observer(Event{LogEvent{level_of_(level), std::string(text)}});
     });
+    // A diagnostic is also the observer's, as the machine interface's `diagnostic` record (§6.3.3):
+    // a program reading either transport hears the same notes, warnings and refusals.
     diag::set_observer([&](const diag::Diagnostic& d) {
         std::lock_guard lock(heard);
         out.problems.push_back(d);
+        if (observer) observer(Event{DataEvent{"diagnostic", diag::to_json(d).dump()}});
     });
 
     // The scope is the one asked: an environment named, else the home's own current one. Never the
     // process's environment variable or working directory (those are the command line's inference).
-    const auto previous = Config::set_active_subos_override(environment.empty() ? current_environment() : std::string(environment));
+    const auto previous = environment
+        ? Config::set_active_subos_override(environment->empty() ? current_environment() : std::string(*environment))
+        : Config::set_active_subos_override(std::string{});
 
     EventStream stream;
     stream.set_structured(true);
@@ -103,6 +149,40 @@ Outcome run(std::string_view environment, const std::function<void(const Event&)
     log::set_sink({});
     return out;
 }
+}  // namespace
+
+Outcome run_apart(const libxlings::Call& call, const Body& body) {
+    const auto& observer = call.observer;
+    Outcome out;
+    std::mutex heard;
+    EventStream stream;
+    stream.set_structured(true);
+    stream.set_interactive(false);
+    stream.set_can_confirm(false);
+    stream.on_event([&](const Event& event) {
+        std::lock_guard lock(heard);
+        if (const auto* data = std::get_if<DataEvent>(&event)) out.data.push_back(*data);
+        else if (const auto* error = std::get_if<ErrorEvent>(&event)) out.error = *error;
+        if (observer) observer(event);
+    });
+    try {
+        out.exit = body(stream);
+    } catch (const std::exception& e) {
+        out.exit = 1;
+        out.error = ErrorEvent{.code = ErrorCode::Internal, .message = e.what()};
+    }
+    return out;
+}
+
+Outcome run(const libxlings::Scope& scope, const libxlings::Call& call, const Body& body) {
+    if (scope.project.empty()) return run_(scope.environment, call, body);
+    return run_(std::nullopt, call, [&](EventStream& s) {
+        Config::use_project(scope.project, scope.state);
+        const int rc = body(s);
+        Config::stop_project();
+        return rc;
+    });
+}
 
 luban::diag::Diagnostic make_problem(std::string code, std::string summary,
                                      std::vector<luban::diag::Action> actions,
@@ -116,15 +196,26 @@ luban::diag::Diagnostic make_problem(std::string code, std::string summary,
     return d;
 }
 
-std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root) {
+bool holds_home(const std::filesystem::path& root) {
+    const auto wanted = normal_(root);
+    std::error_code ec;
+    return std::filesystem::is_directory(wanted, ec)
+        && (std::filesystem::exists(wanted / ".xlings.json", ec) || std::filesystem::exists(wanted / "home.json", ec)
+            || std::filesystem::is_directory(luban::subos::HomeView{wanted}.subos_root(), ec) || std::filesystem::is_directory(wanted / "data", ec));
+}
+
+std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root, bool create) {
     std::lock_guard lock(gClaim_);
     const auto wanted = normal_(root);
 
     std::error_code ec;
-    const bool looks_like_home = std::filesystem::is_directory(wanted, ec)
-        && (std::filesystem::exists(wanted / ".xlings.json", ec) || std::filesystem::exists(wanted / "home.json", ec)
-            || std::filesystem::is_directory(luban::subos::HomeView{wanted}.subos_root(), ec) || std::filesystem::is_directory(wanted / "data", ec));
-    if (!looks_like_home)
+    if (create && !gHome_) {
+        std::filesystem::create_directories(wanted, ec);
+        if (ec)
+            return std::unexpected(make_problem("libxlings.permission", "the home's directory cannot be made", {},
+                                                {{"path", wanted.string()}, {"why", ec.message()}}));
+    }
+    if (!create && !holds_home(wanted))
         return std::unexpected(make_problem(
             "libxlings.no_home", "there is no xlings home at that path",
             {{.label = "make one", .command = std::format("xlings self init --home {}", wanted.string())}},
@@ -138,7 +229,10 @@ std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const s
     }
 
     // The core reads its home once, from the start of the process: say which, then let it resolve.
-    luban::platform::set_env_variable("XLINGS_HOME", wanted.string());
+    // Said to the core and to the programs it starts, never into this program's environment
+    // (design 2026-12-18 D7): from here on what the core states for itself is the children's.
+    xlings::utils::embed_environment();
+    xlings::utils::set_env("XLINGS_HOME", wanted.string());
     const auto& paths = Config::paths();
     if (!paths.locatorError.empty())
         return std::unexpected(make_problem("libxlings.home_locator", paths.locatorError, {},

@@ -16,7 +16,7 @@ import std;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
-import xlings.ui.glyph;
+import xlings.terminal.glyph;
 import xlings.core.owner_commands;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
@@ -235,7 +235,7 @@ PackageCatalog& get_catalog(CatalogAccess access) {
                 result = mgr.rebuild(true);
             }
             // Without a network the caller says it once, with where to look.
-            const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+            const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
             if (result.has_value() && !result->has_value() && !(down && *down)) {
                 log::error("failed to build catalog: {}", result->error());
                 log::info("try running: xlings update");
@@ -257,7 +257,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
     auto& catalog = need == CatalogNeed::Synced ? get_catalog(CatalogAccess::InstallReady) : get_catalog();
     if (catalog.is_loaded()) return &catalog;
     std::string why;
-    const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+    const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
     const bool offline = down && *down;
     // A view's index is the system's: root fetches it (design 2026-10-20 §4.13 V1).
     if (!Config::paths().systemLayer.empty()) {
@@ -280,7 +280,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
     // No network, said once, with where to look (design 2026-10-19 §27.4): in
     // a Luban machine its network is the host's to check.
     if (offline) {
-        const char* system = std::getenv("XLINGS_ROOT_INSTANCE");
+        const char* system = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
         stream.emit(ErrorEvent{
             .code = ErrorCode::NotFound,
             .message = std::format("the package index could not be fetched: no network ({})", down),
@@ -578,13 +578,13 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
     const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
     std::string prevOverride;
     if (scoped) {
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", std::string(subos));
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", std::string(subos));
         prevOverride = Config::set_active_subos_override(std::string(subos));
     }
     const int rc = cmd_install(targets, /*yes=*/true, /*noDeps=*/false, step);
     if (scoped) {
         (void)Config::set_active_subos_override(prevOverride);
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
     }
     return rc;
 }
@@ -701,12 +701,18 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
         // served it before -- by one of the versions this command asked for, whichever the install
         // made active.
         // A binding group is activated as one: a program of a group another of whose members already
-        // served is not asked for.
+        // served is not asked for. The members are recorded on the group's root; a member names only
+        // its root (measured: mingw-gcc 16.2.0's pccritic.exe, which 16.1.0 does not ship, was asked
+        // for while 16.1.0 served the group, and the install of 16.2.0 failed).
         std::map<std::string, std::vector<std::pair<std::size_t, std::string>>> askedFor;
         const auto db = Config::versions();
         const auto group_was_served = [&](const std::string& program, const std::string& version) {
             if (before.contains(program)) return true;
             const auto* vd = xvm::get_vdata(db, program, version);
+            if (vd && vd->bindingGroup) {
+                if (before.contains(vd->bindingGroup->rootTarget)) return true;
+                vd = xvm::get_vdata(db, vd->bindingGroup->rootTarget, vd->bindingGroup->rootVersion);
+            }
             return vd && std::ranges::any_of(vd->bindingMembers, [&](const auto& m) { return before.contains(m.first); });
         };
         for (const auto& t : report) {
@@ -716,6 +722,9 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
             wants.push_back({.package = t.namespaceName.empty() ? t.name : t.namespaceName + ":" + t.name,
                              .version = t.version, .payload = t.payloadDir});
         }
+        // Asked to select nothing (keepSelection): in the store and registered is what holds; no program
+        // is to serve from it.
+        if (selection_kept()) askedFor.clear();
         for (const auto& [program, candidates] : askedFor) {
             auto chosen = useAfterInstall ? candidates.back() : candidates.front();
             if (!useAfterInstall)

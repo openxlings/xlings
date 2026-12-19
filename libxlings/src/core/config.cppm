@@ -13,7 +13,7 @@ import xlings.core.view.scope;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.18.1";
+    static constexpr std::string_view VERSION = "2026.12.19.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -237,6 +237,8 @@ private:
 
     PathInfo paths_;
     std::string mirror_;
+    bool mirrorDeclaredAbove_ = false;   // a declaration above the home's .xlings.json sets it
+    std::filesystem::path runnerEntry_;   // the runner the home's names start through; empty: the xlings program
     // xim.index-base override, as a preference chain (#598); empty = default
     // xlings-res. Two layers, read by index_bases(): the project's wins when
     // it sets one. Kept apart because they load at different times -- the
@@ -285,6 +287,7 @@ private:
         std::uintmax_t size {};
         std::filesystem::file_time_type mtime {};
         std::map<std::filesystem::path, std::string> lastSeen;   // key -> stamp
+        std::map<std::filesystem::path, std::filesystem::path> state;   // key -> its state, where a program placed it
     };
     KnownProjectsSnapshot_ knownProjects_;
     void remember_known_projects_(const nlohmann::json& json,
@@ -316,6 +319,10 @@ private:
     std::string activeSubosOverride_;
     bool forceGlobalScope_ = false;
     std::filesystem::path projectDir_;      // directory containing project .xlings.json
+    std::filesystem::path projectState_;    // the project's state when a program gave it; empty: <projectDir_>/.xlings
+    // A project scope a program named (use_project): its declaration and its state, instead of the walk.
+    std::filesystem::path explicitDeclaration_;
+    std::filesystem::path explicitState_;
     std::vector<IndexRepo> globalIndexRepos_;
     std::vector<Upstream> upstreams_;
     std::vector<std::filesystem::path> archives_;
@@ -506,6 +513,7 @@ private:
     [[nodiscard]] bool acts_on_project_() const;
 
     void update_effective_paths_();
+    void read_runner_entry_(const nlohmann::json& json);
 
     Config();
 
@@ -623,6 +631,14 @@ public:
 
     [[nodiscard]] static std::string display_path(const std::string& p);
     [[nodiscard]] static const std::string& mirror();
+    // The home's .xlings.json was given `mirror` by this process: the effective value follows unless a
+    // declaration above it (the home's xlings.toml, a project) sets it.
+    static void note_home_mirror(const std::string& value);
+
+    // The runner a home's programs start through (design 2026-12-18 X7, `.xlings.json`
+    // `runner_entry`): each name in an environment's `bin` is a link to it and a launch record
+    // beside it says what the name starts. Empty: the xlings program is the entry (its shims).
+    [[nodiscard]] static const std::filesystem::path& runner_entry();
     [[nodiscard]] static const std::string& lang();
 
     // "cli" | "tui" | "" (auto). Empty means detect; see ui::resolve.
@@ -706,6 +722,16 @@ public:
     // gone uses nothing, and its entry is derived state (#708). A home config
     // that cannot be read is left as it is.
     static void forget_known_project(const std::filesystem::path& dir);
+
+    // The place of a project root: the current project's, a known project's (with the state its
+    // registration names), else the canonical one.
+    [[nodiscard]] static view::ProjectPlace place_of(const std::filesystem::path& root);
+
+    // The project scope a program names (libxlings::Home::project): its declaration file
+    // (`xlings.toml` or a variant `xlings.<name>.toml`) and its state directory (empty: the canonical
+    // `.xlings` beside it). Read in place of the working directory's project until stop_project.
+    static void use_project(const std::filesystem::path& declaration, const std::filesystem::path& state);
+    static void stop_project();
 
     [[nodiscard]] static std::vector<std::string> resource_servers(std::string_view mirror = {});
     // Same list, extended with the other regions' servers as a last resort.
@@ -808,6 +834,8 @@ public:
     // read, and nothing is fetched: the resolution is the bundle's, whatever
     // the home holds. Survives reload_state().
     static void use_index_snapshots(std::vector<IndexRepo> snapshots);
+    // The configured indexes again, after a library call that resolved from a bundle's snapshots.
+    static void stop_index_snapshots();
     [[nodiscard]] static bool index_snapshots_in_use();
 
     [[nodiscard]] static std::filesystem::path resolve_repo_source(const IndexRepo& repo,
@@ -824,6 +852,13 @@ public:
 
     // Get effective workspace: project overrides subos
     [[nodiscard]] static xvm::Workspace effective_workspace();
+
+    // What runs in the scope this command acts on: the selections the shim records are derived
+    // from. In a project the declaration is the selection; in an environment the declaration is
+    // laid over the selections by `effective_workspace()` and is not what runs until a switch
+    // moves them, so asking the effective view whether a version is current answered yes while the
+    // shim stayed on the previous version (#776).
+    [[nodiscard]] static xvm::Workspace selected_workspace();
 
     // WHO ASKED FOR THIS VERSION.
     //

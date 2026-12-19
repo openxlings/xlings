@@ -551,7 +551,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 })) {
                 // Inside a root the runtime is its generation's, mounted at
                 // <home>/abi: bound through it, never switched from here.
-                const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+                const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
                 if (std::error_code iec; rootInstance && *rootInstance
                                          && std::filesystem::exists(Config::paths().homeDir / "abi", iec)) {
                     scopeBinding = true;
@@ -1227,7 +1227,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                         : '_';
                 }
                 auto envKey = "XLINGS_BUILDDEP_" + upper + "_PATH";
-                luban::platform::set_env_variable(envKey, bdDir.string());
+                xlings::utils::set_env(envKey, bdDir.string());
                 setEnvKeys.push_back(envKey);
                 auto bdBin = (bdDir / "bin").string();
                 if (std::filesystem::exists(bdDir / "bin")) {
@@ -1237,7 +1237,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                            node.name, bd, bdDir.string(), envKey);
             }
             if (!setEnvKeys.empty()) {
-                luban::platform::set_env_variable("PATH", newPath);
+                xlings::utils::set_env("PATH", newPath);
             }
 
             // The commands the hook runs write to a log, not to the
@@ -1258,9 +1258,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
 
             // Restore env regardless of hook outcome
             if (!setEnvKeys.empty()) {
-                luban::platform::set_env_variable("PATH", oldPath);
+                xlings::utils::set_env("PATH", oldPath);
                 for (auto& k : setEnvKeys) {
-                    luban::platform::set_env_variable(k, "");
+                    xlings::utils::set_env(k, "");
                 }
             }
 
@@ -1462,7 +1462,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             auto binDir = ctx.bin_dir.string();
             auto curPath = utils::get_env_or_default("PATH");
             if (!binDir.empty() && curPath.find(binDir) == std::string::npos) {
-                luban::platform::set_env_variable("PATH",
+                xlings::utils::set_env("PATH",
                     binDir + std::string(1, luban::platform::path_separator()) + curPath);
                 curPath = binDir + std::string(1, luban::platform::path_separator()) + curPath;
             }
@@ -1768,7 +1768,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // installed after it had a runtime dep. Inside a root they are its
         // generation's, never switched from here.
         if (luban::platform::on_linux()) {
-            const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+            const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
             if (abi::is_runtime(node.name) && !(rootInstance && *rootInstance))
                 if (auto refreshed = abi::refresh(Config::paths().homeDir, std::format("install {}", node.name)))
                     for (const auto& w : refreshed->what) log::info("runtime {}", w);
@@ -1797,7 +1797,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     // or configured, or a runtime payload installed. Unchanged declarations
     // write nothing. Inside a root the runtime is its generation's.
     if (luban::platform::on_linux()) {
-        const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+        const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
         const bool declares = std::ranges::any_of(plan.nodes, [](const PlanNode& n) {
             return !n.exports.host_libdirs.empty() || (abi::is_runtime(n.name) && !n.alreadyInstalled);
         });

@@ -7,8 +7,14 @@ namespace xlings::utils {
 
 namespace {
 
+std::atomic<bool>& embedded_() {
+    static std::atomic<bool> embedded{false};
+    return embedded;
+}
+
 std::optional<std::string> env_lookup_(std::string_view name) {
     const std::string key(name);
+    if (embedded_().load()) return luban::platform::child_environment(key);
     if (const char* value = std::getenv(key.c_str()); value != nullptr) return std::string(value);
     if (!luban::platform::on_windows()) return std::nullopt;
     for (const auto& [candidate, value] : luban::platform::environment()) {
@@ -26,6 +32,33 @@ std::optional<std::string> env_lookup_(std::string_view name) {
 }
 
 }  // namespace
+
+void set_env(const std::string& name, const std::string& value) {
+    if (embedded_().load()) luban::platform::set_child_environment(name, value);
+    else luban::platform::set_env_variable(name, value);
+}
+
+void unset_env(const std::string& name) {
+    if (embedded_().load()) luban::platform::set_child_environment(name, std::nullopt);
+    else luban::platform::unset_env_variable(name);
+}
+
+void embed_environment() { embedded_().store(true); }
+
+const char* env_cstr(std::string_view name) {
+    if (!embedded_().load()) return std::getenv(std::string(name).c_str());
+    auto value = env_lookup_(name);
+    if (!value) return nullptr;
+    // Every value handed out is kept: a caller holds the pointer as it would getenv's.
+    static std::mutex lock;
+    static std::map<std::string, std::deque<std::string>, std::less<>> seen;
+    std::lock_guard guard(lock);
+    auto& values = seen[std::string(name)];
+    if (values.empty() || values.back() != *value) values.push_back(std::move(*value));
+    return values.back().c_str();
+}
+
+bool environment_embedded() { return embedded_().load(); }
 
 [[nodiscard]] std::string get_env_or_default(std::string_view name, std::string_view defaultValue) {
     if (auto value = env_lookup_(name)) return *value;

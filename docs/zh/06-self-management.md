@@ -29,6 +29,9 @@ xlings 的版本属于 home：`self update`、`install xlings` 与 `use xlings` 
 xlings use xlings 2026.12.17.1
 ```
 
+`xlings remove xim:xlings@<版本>` 删除的版本既不能是运行这条命令的版本，也不能是 home 的入口启动的版本；这两者被拒绝
+（退出码 2），并写出出路：先选择另一个版本，或以 `xlings self uninstall` 删除 xlings 本身。
+
 `--check` 说出有没有更新的版本、本版本有没有公告，不安装任何东西：
 
 ```bash
@@ -39,7 +42,7 @@ xlings self update --check
 （`xlings config --update-notice false` 关闭）。索引为本版本列出的缺陷每天说一次，直到升级。不会为了查看而单独联网。
 
 `self update` 无法完成时，它会说该试什么：另一个镜像（`xlings config --mirror CN`），或者安装脚本——它覆盖安装，保留 home
-里的一切。在 SubOS 会话里它被拒绝：home 属于会话的所有者。旧版本启动的会话在 `xlings subos ps` 里标为 "older xlings"；
+里的一切。结束时入口启动的不是它选中的版本，它同样失败，并写出安装脚本。在 SubOS 会话里它被拒绝：home 属于会话的所有者。旧版本启动的会话在 `xlings subos ps` 里标为 "older xlings"；
 `xlings subos stop <name>` 结束它，下一次 `subos use` 由本版本启动新会话。规则见[自我更新](../specs/self-update.md)与
 [升级与兼容](../specs/upgrade-and-compatibility.md)。
 

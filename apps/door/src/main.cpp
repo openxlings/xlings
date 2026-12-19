@@ -264,7 +264,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.18.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.19.1";
 
 std::string door_release() {
     const std::string_view marker(kDoorBuild);
@@ -551,19 +551,27 @@ int exec_loader(const std::string& self, const fs::path& home, const std::string
 // scans an entry binary for it before probing a candidate through the hidden loader, and keeps the
 // contentless door in place across native/ok switches.
 const char* volatile kLoaderProtocolMarker = "XLINGS_DOOR_LOADER_V1";
+// The second marker: the hidden loader starts a program's image other than xlings' with its own
+// name and arguments. xlings writes an `@loader` record for such a program only where the entry
+// carries it; an entry with V1 alone gave those images xlings' start words.
+const char* volatile kProgramLoaderMarker = "XLINGS_DOOR_LOADER_V2";
 
-// The okrun role for an ok record: the program's start arguments carry the home, and the
-// environment is this process's (apply_env ran before the start).
+// The okrun role for an ok record: xlings' image is given the home and the door before its
+// arguments, any other program's image its own name and arguments; the environment is this
+// process's (apply_env ran before the start).
 int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
     (void)kLoaderProtocolMarker;
+    (void)kProgramLoaderMarker;
     (void)kDoorBuild;
     const auto self = luban::platform::get_executable_path().string();
     std::vector<const char*> storage;
     storage.push_back(argv0);
-    storage.push_back("__entry-home");
-    storage.push_back(home);
-    storage.push_back("__door-program");
-    storage.push_back(self.c_str());
+    if (rec::takes_entry_words(argv0)) {
+        storage.push_back("__entry-home");
+        storage.push_back(home);
+        storage.push_back("__door-program");
+        storage.push_back(self.c_str());
+    }
     for (int i = 0; i < nargs; ++i) storage.push_back(args[i]);
     okrun_options options{};
     options.loader = self.c_str();

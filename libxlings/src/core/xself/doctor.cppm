@@ -7,7 +7,7 @@ import xlings.core.xself.init;   // create_shim, LinkResult
 import xlings.compat.xself;
 
 import xlings.core.config;
-import xlings.ui.glyph;
+import xlings.terminal.glyph;
 import xlings.runtime;
 import xlings.core.elf_same_source;
 import xlings.core.entry_binary;
@@ -185,6 +185,10 @@ enum class FindingKind {
     // active at a version outside the range it requires (design 2026-12-14, E5): a `use --force`,
     // or a removal, left it. Reported with the use that answers it; the version itself is not repaired.
     FollowOutsideRange,
+    // An environment's declaration names an installed version its selection does not run (#776):
+    // the shim records follow the selection, so the declared version is installed and unreachable.
+    // Reported with the `use` that answers it.
+    DeclarationNotSelected,
     BindingState,
     OtherSubos,
     // The subos does not describe itself: no `subos_info` block, or one that

@@ -14,7 +14,7 @@ namespace libxlings::installed {
 Result<Listing> list(const Scope& scope, std::string_view filter, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     const std::string word(filter);
-    auto out = xlings::libapi::run(scope.environment, call.observer, [&](xlings::EventStream& s) {
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
         return xlings::xim::cmd_list(word, s, /*all=*/false);
     });
     if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "listing the packages"));

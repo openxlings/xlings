@@ -30,8 +30,10 @@ xlings use gcc@14.2.0     # the same
 ```
 
 Where a SubOS declares the package, `use` of another version is refused (`xvm.pinned_by_declaration`) and
-names the command that changes it: `xlings install gcc@14.2.0` writes the new version into the declaration. Packages
-no declaration names switch with `use` as always.
+names the command that changes it: `xlings install gcc@14.2.0` writes the new version into the declaration, and
+the version it declares runs, whether it was installed now or before. A prefix of the declared version selects it
+(`xlings use gcc 16.1` under a declared `16.1.0`). Packages no declaration names switch with `use` as always.
+`xlings self doctor` names a declared version the SubOS does not run, with the `use` that runs it.
 
 After the switch, `gcc` in this SubOS is 14.2.0. A package that belongs to
 a release group (gcc provides `gcc`, `g++`, `cpp`, …) switches as a group.

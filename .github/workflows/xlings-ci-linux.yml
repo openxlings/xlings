@@ -36,9 +36,9 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.12.5.3
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.18.1
   # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
-  XIM_PKGINDEX_REF: 88b943260194f76b8ab41a00f68bd2fcbc7b00bf
+  XIM_PKGINDEX_REF: d3a11a2b75e5de13afa04627b34fec2ecef9d271
   # The tests' machines (mtest.toml sets, `mtest run --shard i/n`): the C++
   # programs over UNIT_SHARDS machines, instrumented over ASAN_SHARDS (a root's scenarios are
   # Luban's, in luban-os/luban). A shard takes the round's build and
@@ -498,6 +498,11 @@ jobs:
           test -x "$candidate"
           echo "XLINGS_BIN=$candidate" >> "$GITHUB_ENV"
 
+      # A process that ends by a signal leaves its core and its threads' stacks in the report
+      # (xlings#780: a performance case ended with 139 once, and nothing of it was kept).
+      - name: Keep the cores of the steps below
+        run: bash tools/ci/core_capture.sh arm "$RUNNER_TEMP/cores"
+
       - name: Static domain lifecycle, checked system source and exported system home
         id: static_domain
         continue-on-error: true
@@ -548,6 +553,10 @@ jobs:
           python3 tools/ci/tests.py run --out target/mtest/linux-nat-root \
             --caps linux,posix,xlings-bin,static-xlings,userns,bwrap,sandbox,pasta,sudo,network \
             -- --program tests/e2e --case 'SubosNetworkE2E.*'
+
+      - name: The stacks of a process that ended by a signal
+        if: always()
+        run: bash tools/ci/core_capture.sh stacks "$RUNNER_TEMP/cores" target/mtest/cores
 
       - name: Attach the runs
         uses: actions/upload-artifact@v4
@@ -682,6 +691,16 @@ jobs:
         run: |
           python3 tools/ci/tests.py run --no-host --out target/mtest/linux-isolation-fix --count 3 \
             -- --tag suite:isolation-fix --jobs 1
+
+      # A root without the system's trust roots is made with bwrap, which the repair above placed
+      # (/usr/lib/xlings/bwrap): the e2e job's runner has none that can mount.
+      - name: A root without trust roots, through the repaired bwrap
+        run: |
+          bash tests/e2e/prepare_fixture_index.sh
+          python3 tools/ci/tests.py run --out target/mtest/linux-trust-roots \
+            --caps linux,xlings-bin \
+            --pass tests/e2e/trust_roots_bare_root_test.sh \
+            -- --program tests/e2e/trust_roots_bare_root_test.sh
 
       - name: Attach the run
         uses: actions/upload-artifact@v4

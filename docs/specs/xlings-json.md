@@ -47,6 +47,7 @@ FILE_SHARE_DELETE` and close it promptly.
 | `upstreams` | `array` | (2026.10.16.1+) read-only homes this one installs from by link; see below |
 | `archives` | `array` | (2026.11.21.1+) directories whose files are taken by content before the network; see below |
 | `xim` | `object` | where the default index itself comes from; see below |
+| `runner_entry` | `string` | (2026.12.19.1) the runner the home's programs start through: each name in an environment's `bin` is a link to it, and `<name>.okrun` beside it is the launch record exported from the name's shim record (`image` or `program`, `prepend PATH=` for each directory, `set` / `prepend`); the home then has no `xlings` among its names, and a name only the xlings program can start is left out with a warning. Written by a program that makes the home with libxlings (`CreateOptions::runner`) |
 | `XLINGS_RES` | `object \| string \| array` | resource servers; see below |
 
 ### `versions` entries
@@ -151,7 +152,7 @@ it declared are reclaimed. The four paths share one rule:
 | no surviving declaration | deleted, with empty directories that existed only for it (two-level paths such as `usr/include` stay) |
 | a surviving declaration that is **active in this SubOS** | **re-pointed** at that release's payload |
 | a surviving declaration not active in this SubOS | deleted |
-| a link pointing outside the payload store (someone replaced it) | kept, with a warning: that is `xvm-sysroot-drift`, not for removal to decide (POSIX only; on Windows files are hard links or copies and only the declaration decides) |
+| a link pointing outside the payload store (someone replaced it) | kept, with a warning: that is `xvm-sysroot-drift`, not for removal to decide (POSIX only; on Windows files are hard links or copies and only the declaration decides). The link's own target decides, one hop, with its directory part canonical: a payload file that is itself a link out of the payload does not make the placed link drift |
 
 So a recipe **never** hand-writes an `rm` in `uninstall()` mirroring its
 declarations.
@@ -326,6 +327,7 @@ from:
 | `index-repo` | the default index's (`name: "xim"`) git URL; **in effect since 2026.8.30.1** (before, it was written and never read) |
 | `mirrors.index-repo` | the same per region; read before the flat `index-repo`, so changing `mirror` after installing follows. A region object here takes **the first only**: it names a git remote, and a clone has one origin |
 | `index-base` | the base for pointers and release assets (self-hosting); `XLINGS_INDEX_BASE_URL` wins. A string or a region object — **an ordered chain** tried in turn, never falling back to the official servers once exhausted: an override is an override |
+| `index-repo-stated` | `true` when a program's statement of the home's indexes wrote `index-repo` (libxlings `Home::create`, the interface's `init_home`; *2026.12.19.1*). A later statement that names no default index removes both keys, and the home reads its default again; an `index-repo` without it, written by a person or the installer, is never removed |
 
 `index-repo` is also the default index's **declared source**: the `index_repos`
 entry named `xim` receives official artefacts only when its `url` equals it. Point
@@ -361,7 +363,7 @@ writes to the same disk), demote nobody, `E_DISK_FULL` with the free space.
 | Variable | Effect |
 |---|---|
 | `XLINGS_ARCHIVES` | archive directories for this process, separated as `PATH` is (`:`, `;` on Windows); asked after `install --from` and before `archives` |
-| `XLINGS_NET_UNREACHABLE` | a reason, non-empty: the network is not used. Downloads take archives from the cache and the directories only, a recipe without a sha256 is served from a transaction-committed cache entry without a probe, and no resource server is probed. xlings sets it (and passes it to the processes it starts) when the index pointer finds no network; a caller sets it to say so beforehand |
+| `XLINGS_NET_UNREACHABLE` | a reason, non-empty: the network is not used. Downloads take archives from the cache and the directories only, a recipe without a sha256 is served from a transaction-committed cache entry without a probe, no resource server is probed, and an index's pointer and artifact are not fetched, as no index is cloned. xlings sets it (and passes it to the processes it starts) when the index pointer finds no network; a caller sets it to say so beforehand |
 
 Offline, the archives of one install that no source has are reported together
 in one diagnostic (`xim.archives_unavailable`): each package, version, sha256

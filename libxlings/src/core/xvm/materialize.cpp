@@ -433,6 +433,19 @@ bool placed_from(const fs::path& subosRoot, const fs::path& destination, const f
     return !source.empty() && refers_(destination, source, normal_(destination), read_copies_(subosRoot));
 }
 
+fs::path placed_target(const fs::path& destination, const fs::path& source) {
+    std::error_code ec;
+    fs::path target = source;
+    if (fs::is_symlink(destination, ec)) {
+        target = fs::read_symlink(destination, ec);
+        if (ec) return {};
+        if (target.is_relative()) target = destination.parent_path() / target;
+    }
+    if (target.empty()) return {};
+    const auto dir = fs::weakly_canonical(target.parent_path(), ec);
+    return ec ? target : dir / target.filename();
+}
+
 std::expected<std::vector<AssetChange>, std::string> obsolete_assets(
     std::span<const AssetClaim> claims, std::span<const AssetClaim> desired, const fs::path& root) {
     return obsolete_(claims, desired, root.empty() ? Copies{} : read_copies_(root));

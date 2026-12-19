@@ -5,21 +5,22 @@ import xlings.core.view.envs;
 import xlings.core.view.transaction;
 import luban.platform;
 import luban.platform.stream;
-import luban.platform.loopback_http;
 import xlings.runtime.event;
 import xlings.runtime.event_stream;
 import xlings.runtime.capability;
 import nlohmann.json;
 import xlings.core.xim.commands;
 import xlings.core.xim.index_cmd;
-import xlings.core.xim.repo;
-import xlings.core.xim.indexfetch;
-import luban.http;
+import xlings.core.xim.network;
+import xlings.core.xim.index_state;
+import xlings.core.xim.store_ops;
+import xlings.core.xim.bundle;
+import xlings.core.environment_ops;
+import xlings.core.xself.home_create;
+import xlings.core.xim.repo_ops;
+import xlings.core.status_ops;
 import xlings.core.xvm.commands;
-import xlings.core.xvm.inspect;
-import xlings.core.profile;
 import xlings.core.config;
-import xlings.core.home_config;
 import xlings.core.home.domain_producer;
 import xlings.core.subos;
 import xlings.core.subos.sandbox;
@@ -33,33 +34,6 @@ import xlings.core.subos.ports;
 
 namespace xlings::capabilities {
 
-namespace {
-luban::http::ProbeResult probe_loopback(std::string_view url, int socketTimeoutMs) {
-    namespace http = luban::platform::loopback_http;
-    luban::http::ProbeResult result;
-    const auto start = std::chrono::steady_clock::now();
-    const auto deadline = start + std::chrono::milliseconds(std::clamp(socketTimeoutMs, 1, 3000));
-    std::error_code ec;
-    auto file = std::filesystem::temp_directory_path(ec);
-    if (ec) { result.status = "local"; return result; }
-    file /= std::format("xlings-network-{}-{}", start.time_since_epoch().count(), std::random_device{}());
-    bool limited = false;
-    const auto wire = http::download(url, file,
-        std::chrono::seconds(std::max(1, (socketTimeoutMs + 999) / 1000)),
-        [&](double total, double bytes) { limited = bytes >= 65536; },
-        [&] { return limited || std::chrono::steady_clock::now() >= deadline; });
-    std::filesystem::remove(file, ec);
-    result.httpStatus = wire.httpStatus;
-    result.elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    result.reachable = wire.success || (limited && wire.httpStatus == 200);
-    result.status = result.reachable ? "reachable"
-                  : std::chrono::steady_clock::now() >= deadline ? "timeout"
-                  : wire.failure == http::Failure::Source ? "http"
-                  : wire.failure == http::Failure::Local ? "local" : "connect";
-    return result;
-}
-}
-
 Result exit_result(int code) {
     return nlohmann::json({{"exitCode", code}}).dump();
 }
@@ -69,6 +43,7 @@ capability::Registry build_registry() {
     // xlings core capabilities
     reg.register_capability(std::make_unique<SearchPackages>());
     reg.register_capability(std::make_unique<InstallPackages>());
+    reg.register_capability(std::make_unique<InstallDeclared>());
     reg.register_capability(std::make_unique<PlanInstall>());
     reg.register_capability(std::make_unique<RemovePackage>());
     reg.register_capability(std::make_unique<UpdatePackages>());
@@ -79,6 +54,19 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<SyncIndex>());
     reg.register_capability(std::make_unique<NetworkEndpoints>());
     reg.register_capability(std::make_unique<ProbeUrl>());
+    reg.register_capability(std::make_unique<AdoptIndex>());
+    reg.register_capability(std::make_unique<IndexMirror>());
+    reg.register_capability(std::make_unique<SetIndexMirror>());
+    reg.register_capability(std::make_unique<IndexStatus>());
+    reg.register_capability(std::make_unique<InitHome>());
+    reg.register_capability(std::make_unique<EnvironmentInfo>());
+    reg.register_capability(std::make_unique<PinRuntime>());
+    reg.register_capability(std::make_unique<DownloadPackages>());
+    reg.register_capability(std::make_unique<CollectStore>());
+    reg.register_capability(std::make_unique<StoreUpstreams>());
+    reg.register_capability(std::make_unique<SetStoreUpstreams>());
+    reg.register_capability(std::make_unique<StoreDuplicates>());
+    reg.register_capability(std::make_unique<LinkToUpstream>());
     reg.register_capability(std::make_unique<UseVersion>());
     reg.register_capability(std::make_unique<ScopeRestore>());
     reg.register_capability(std::make_unique<SystemStatus>());
@@ -167,7 +155,7 @@ auto InstallPackages::spec() const -> CapabilitySpec {
     return {
         .name = "install_packages",
         .description = "Install one or more packages",
-        .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"global":{"type":"boolean","description":"Install to global scope"},"useAfterInstall":{"type":"boolean","description":"Activate the installed version even if another version is currently active"},"reconfig":{"type":"boolean","description":"Run the configuration step again, even for packages already configured in this scope"},"subos":{"type":"string","description":"Install into this subos; a Luban system installs where it lives"}},"required":["targets"]})",
+        .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"global":{"type":"boolean","description":"Install to global scope"},"useAfterInstall":{"type":"boolean","description":"Activate the installed version even if another version is currently active"},"keepSelection":{"type":"boolean","description":"Select no version in the scope, not even the first of a program: the payload is used by its path"},"reconfig":{"type":"boolean","description":"Run the configuration step again, even for packages already configured in this scope"},"subos":{"type":"string","description":"Install into this subos; a Luban system installs where it lives"}},"required":["targets"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -213,9 +201,76 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
         luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
         (void)Config::set_active_subos_override(name);
     }
-    return exit_result(xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global,
-                                         cancel, /*dryRun=*/false, useAfter,
-                                         /*allInStore=*/nullptr, reconfig));
+    // `"keepSelection"` (1.23): the payload and its record, no version selected (a consumer that uses
+    // payloads by path, libxlings::install::Options::keep_selection).
+    const bool keepSelection = json.value("keepSelection", false);
+    const auto install = [&] {
+        const auto run = [&] {
+            return xim::cmd_install(targets, yes, /*noDeps=*/false, stream, global, cancel, /*dryRun=*/false, useAfter,
+                                    /*allInStore=*/nullptr, reconfig);
+        };
+        return keepSelection ? xim::keeping_selection(run) : run();
+    };
+    // `"bundle"` (1.22): a directory `download_packages` wrote, for this call only
+    // (libxlings::install::Options::bundle).
+    if (const auto bundle = json.value("bundle", std::string{}); !bundle.empty()) {
+        auto rc = xim::with_bundle(bundle, install);
+        if (!rc) {
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                   .hint = "a directory written by download_packages"});
+            return exit_result(2);
+        }
+        return exit_result(*rc);
+    }
+    return exit_result(install());
+}
+
+auto InstallDeclared::spec() const -> CapabilitySpec {
+    return {
+        .name = "install_declared",
+        .description = "Make the project's SubOS what its xlings.toml (and what it is built on) declares, with the versions their locks keep; writes neither the declaration nor the lock",
+        .inputSchema = R"({"type":"object","properties":{"reconfig":{"type":"boolean","description":"Run the configuration step again"},"bundle":{"type":"string","description":"A directory download_packages wrote, taken first for this call"}}})",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true,
+    };
+}
+
+auto InstallDeclared::execute(Params params, EventStream& stream) -> Result {
+    return execute(std::move(params), stream, nullptr);
+}
+
+auto InstallDeclared::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    const bool reconfig = json.is_object() && json.value("reconfig", false);
+    const auto install = [&] { return xim::cmd_install_declared(stream, cancel, reconfig); };
+    if (const auto bundle = json.is_object() ? json.value("bundle", std::string{}) : std::string{}; !bundle.empty()) {
+        auto rc = xim::with_bundle(bundle, install);
+        if (!rc) {
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                   .hint = "a directory written by download_packages"});
+            return exit_result(2);
+        }
+        return exit_result(*rc);
+    }
+    return exit_result(install());
+}
+
+auto DownloadPackages::spec() const -> CapabilitySpec {
+    return {.name = "download_packages",
+            .description = "Write every archive the packages' closures download on this machine, the index snapshots that resolved them and the manifest into a directory, for an install where there is no network",
+            .inputSchema = R"JSON({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"}},"to":{"type":"string"}},"required":["targets","to"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"bundle_written"}};
+}
+
+auto DownloadPackages::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("targets") || !args["targets"].is_array() || !args.contains("to")
+        || !args["to"].is_string())
+        return exit_result(2);
+    std::vector<std::string> targets;
+    for (const auto& target : args["targets"])
+        if (target.is_string()) targets.push_back(target.get<std::string>());
+    return exit_result(xim::cmd_download(targets, args["to"].get<std::string>(), /*withIndex=*/true, {}, stream));
 }
 
 auto PlanInstall::spec() const -> CapabilitySpec {
@@ -379,25 +434,7 @@ auto NetworkEndpoints::spec() const -> CapabilitySpec {
 }
 
 auto NetworkEndpoints::execute(Params, EventStream& stream) -> Result {
-    auto rows = nlohmann::json::array();
-    std::set<std::string> seen;
-    for (const auto& repo : Config::index_repos()) {
-        if (Config::is_local_repo_source(repo, false)) continue;
-        if (repo.source != "git" && xim::artifact_is_declared_for(repo, false)) {
-            auto endpoints = xim::probe_endpoints(repo.artifactBases.empty() ? nullptr : &repo);
-            for (const auto& endpoint : endpoints)
-                if (seen.insert(endpoint.url).second)
-                    rows.push_back({{"resource", repo.name}, {"region", endpoint.region}, {"url", endpoint.url}});
-        } else if (repo.url.starts_with("https://")) {
-            auto url = repo.url;
-            while (url.ends_with('/')) url.pop_back();
-            url += "/info/refs?service=git-upload-pack";
-            if (seen.insert(url).second)
-                rows.push_back({{"resource", repo.name}, {"region", "configured"}, {"url", url}});
-        }
-    }
-    stream.emit(DataEvent{"network_endpoints", nlohmann::json{{"endpoints", std::move(rows)}}.dump()});
-    return exit_result(0);
+    return exit_result(xim::network::cmd_endpoints(stream));
 }
 
 auto ProbeUrl::spec() const -> CapabilitySpec {
@@ -412,15 +449,193 @@ auto ProbeUrl::execute(Params params, EventStream& stream) -> Result {
     if (!args.is_object() || !args.contains("url") || !args["url"].is_string()) return exit_result(2);
     int socketTimeout = 2000;
     if (args.contains("socket_timeout_ms")) {
-        const auto& timeout = args["socket_timeout_ms"];
-        if (!timeout.is_number_integer() || timeout < 1 || timeout > 3000) return exit_result(2);
-        socketTimeout = timeout.get<int>();
+        if (!args["socket_timeout_ms"].is_number_integer()) return exit_result(2);
+        socketTimeout = args["socket_timeout_ms"].get<int>();
     }
-    const auto result = luban::http::probe_url(args.value("url", ""), socketTimeout, probe_loopback);
-    stream.emit(DataEvent{"network_probe", nlohmann::json{
-        {"host", result.host}, {"status", result.status}, {"http_status", result.httpStatus},
-        {"elapsed_seconds", result.elapsedSeconds}, {"proxy", result.proxy}, {"reachable", result.reachable}}.dump()});
-    return exit_result(0);
+    return exit_result(xim::network::cmd_probe(args["url"].get<std::string>(), socketTimeout, stream));
+}
+
+auto AdoptIndex::spec() const -> CapabilitySpec {
+    return {.name = "adopt_index",
+            .description = "Take a directory of one index's files as the home's copy of a configured index, exchanged in one step; a copy the home did not place is kept",
+            .inputSchema = R"JSON({"type":"object","properties":{"name":{"type":"string"},"snapshot":{"type":"string"}},"required":["name","snapshot"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"index_adopted"}};
+}
+
+auto AdoptIndex::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("name") || !args["name"].is_string() || !args.contains("snapshot")
+        || !args["snapshot"].is_string())
+        return exit_result(2);
+    return exit_result(xim::index_state::cmd_adopt(args["name"].get<std::string>(),
+                                                   args["snapshot"].get<std::string>(), stream));
+}
+
+auto IndexMirror::spec() const -> CapabilitySpec {
+    return {.name = "index_mirror", .description = "The region the home downloads from",
+            .inputSchema = R"({"type":"object","properties":{}})",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"index_mirror"}};
+}
+
+auto IndexMirror::execute(Params, EventStream& stream) -> Result {
+    return exit_result(xim::index_state::cmd_mirror(stream));
+}
+
+auto SetIndexMirror::spec() const -> CapabilitySpec {
+    return {.name = "set_index_mirror", .description = "Set the region the home downloads from",
+            .inputSchema = R"JSON({"type":"object","properties":{"mirror":{"type":"string"}},"required":["mirror"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"index_mirror"}};
+}
+
+auto SetIndexMirror::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("mirror") || !args["mirror"].is_string()) return exit_result(2);
+    return exit_result(xim::index_state::cmd_set_mirror(args["mirror"].get<std::string>(), stream));
+}
+
+auto IndexStatus::spec() const -> CapabilitySpec {
+    return {.name = "index_status",
+            .description = "The configured indexes as they are on disk and how long ago the home last checked them",
+            .inputSchema = R"JSON({"type":"object","properties":{"ttl_seconds":{"type":"integer"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"index_status"}};
+}
+
+auto IndexStatus::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    std::int64_t ttl = Config::index_refresh_ttl();
+    if (args.is_object() && args.contains("ttl_seconds")) {
+        if (!args["ttl_seconds"].is_number_integer() || args["ttl_seconds"].get<std::int64_t>() < 0) return exit_result(2);
+        ttl = args["ttl_seconds"].get<std::int64_t>();
+    }
+    return exit_result(xim::index_state::cmd_status(std::chrono::seconds(ttl), stream));
+}
+
+auto InitHome::spec() const -> CapabilitySpec {
+    return {.name = "init_home",
+            .description = "Lay out this home as `self init` does, or bring it to the current format, and state the indexes and the mirror it reads",
+            .inputSchema = R"JSON({"type":"object","properties":{"indexes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string"},"dir":{"type":"string"},"store":{"type":"string"}},"required":["name","url"]}},"mirror":{"type":"string"},"bundle":{"type":"string"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"home_created"}};
+}
+
+auto InitHome::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object()) return exit_result(2);
+    std::vector<xself::IndexSeed> seeds;
+    if (args.contains("indexes")) {
+        if (!args["indexes"].is_array()) return exit_result(2);
+        for (const auto& row : args["indexes"]) {
+            if (!row.is_object()) return exit_result(2);
+            xself::IndexSeed seed{row.value("name", std::string{}), row.value("url", std::string{}),
+                                  row.value("dir", std::string{}), row.value("store", std::string{}),
+                                  row.value("source", std::string{})};
+            if (row.contains("artifact") && row["artifact"].is_object())
+                for (const auto& region : row["artifact"].items())
+                    if (region.value().is_string()) seed.artifact.emplace_back(region.key(), region.value().get<std::string>());
+            seeds.push_back(std::move(seed));
+        }
+    }
+    std::error_code ec;
+    const bool created = !std::filesystem::exists(Config::paths().homeDir / ".xlings.json", ec);
+    const auto create = [&] { return xself::cmd_create_home(seeds, args.value("mirror", std::string{}), created, stream); };
+    // `bundle` (1.24): made from a bundle's index snapshots, as libxlings::CreateOptions::bundle.
+    if (const auto bundle = args.value("bundle", std::string{}); !bundle.empty()) {
+        auto rc = xim::with_bundle(bundle, create);
+        if (!rc) {
+            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false,
+                                   .hint = "a directory written by download_packages"});
+            return exit_result(2);
+        }
+        return exit_result(*rc);
+    }
+    return exit_result(create());
+}
+
+auto EnvironmentInfo::spec() const -> CapabilitySpec {
+    return {.name = "environment_info",
+            .description = "What one environment is for the programs run in it: its directories, runtime and declared variables",
+            .inputSchema = R"JSON({"type":"object","properties":{"name":{"type":"string","description":"The environment; empty: the one in force"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"environment_info"}};
+}
+
+auto EnvironmentInfo::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    const auto name = args.is_object() ? args.value("name", std::string{}) : std::string{};
+    return exit_result(environment_ops::cmd_info(name, stream));
+}
+
+auto PinRuntime::spec() const -> CapabilitySpec {
+    return {.name = "pin_runtime",
+            .description = "Pin the home's runtime of a family (glibc@VERSION, or glibc@latest for the newest installed)",
+            .inputSchema = R"JSON({"type":"object","properties":{"runtime":{"type":"string"}},"required":["runtime"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"runtime_pinned"}};
+}
+
+auto PinRuntime::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("runtime") || !args["runtime"].is_string()) return exit_result(2);
+    return exit_result(environment_ops::cmd_pin_runtime(args["runtime"].get<std::string>(), stream));
+}
+
+auto CollectStore::spec() const -> CapabilitySpec {
+    return {.name = "collect_store",
+            .description = "Remove the payloads of the home's own store that nothing holds, as `xlings self clean`; dry_run lists them",
+            .inputSchema = R"JSON({"type":"object","properties":{"dry_run":{"type":"boolean"}}})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"store_collected"}};
+}
+
+auto CollectStore::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    const bool dryRun = args.is_object() && args.value("dry_run", false);
+    return exit_result(xim::store_ops::cmd_collect(dryRun, stream));
+}
+
+auto StoreUpstreams::spec() const -> CapabilitySpec {
+    return {.name = "store_upstreams", .description = "The homes this home borrows payloads from",
+            .inputSchema = R"({"type":"object","properties":{}})",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"store_upstreams"}};
+}
+
+auto StoreUpstreams::execute(Params, EventStream& stream) -> Result {
+    return exit_result(xim::store_ops::cmd_upstreams(stream));
+}
+
+auto SetStoreUpstreams::spec() const -> CapabilitySpec {
+    return {.name = "set_store_upstreams", .description = "Replace the homes this home borrows payloads from",
+            .inputSchema = R"JSON({"type":"object","properties":{"upstreams":{"type":"array","items":{"type":"object","properties":{"home":{"type":"string"},"store":{"type":"string"},"namespaces":{"type":"array","items":{"type":"string"}}},"required":["home"]}}},"required":["upstreams"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"store_upstreams"}};
+}
+
+auto SetStoreUpstreams::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("upstreams") || !args["upstreams"].is_array()) return exit_result(2);
+    const auto list = parse_upstreams_json(args);
+    return exit_result(xim::store_ops::cmd_set_upstreams(list, stream));
+}
+
+auto StoreDuplicates::spec() const -> CapabilitySpec {
+    return {.name = "store_duplicates", .description = "The payloads this home holds that an upstream holds too",
+            .inputSchema = R"({"type":"object","properties":{}})",
+            .outputSchema = R"({"type":"object"})", .destructive = false, .reads = true, .records = {"store_duplicates"}};
+}
+
+auto StoreDuplicates::execute(Params, EventStream& stream) -> Result {
+    return exit_result(xim::store_ops::cmd_duplicates(stream));
+}
+
+auto LinkToUpstream::spec() const -> CapabilitySpec {
+    return {.name = "link_to_upstream",
+            .description = "Put a link to the upstream's payload in the place of this home's copy, and remove the copy",
+            .inputSchema = R"JSON({"type":"object","properties":{"local":{"type":"string"},"upstream":{"type":"string"}},"required":["local","upstream"]})JSON",
+            .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"store_linked"}};
+}
+
+auto LinkToUpstream::execute(Params params, EventStream& stream) -> Result {
+    const auto args = nlohmann::json::parse(params, nullptr, false);
+    if (!args.is_object() || !args.contains("local") || !args["local"].is_string() || !args.contains("upstream")
+        || !args["upstream"].is_string())
+        return exit_result(2);
+    return exit_result(xim::store_ops::cmd_link_to_upstream(args["local"].get<std::string>(),
+                                                            args["upstream"].get<std::string>(), stream));
 }
 
 auto ListVersions::spec() const -> CapabilitySpec {
@@ -492,58 +707,8 @@ auto SystemStatus::spec() const -> CapabilitySpec {
     };
 }
 
-auto SystemStatus::execute(Params params, EventStream& stream) -> Result {
-    auto& p = Config::paths();
-    nlohmann::json fields = nlohmann::json::array();
-    auto addField = [&](const std::string& label, const std::string& value, bool hl = false) {
-        fields.push_back({{"label", label}, {"value", value}, {"highlight", hl}});
-    };
-    addField("XLINGS_HOME", p.homeDir.string());
-    addField("XLINGS_DATA", p.dataDir.string());
-    addField("XLINGS_SUBOS", p.subosDir.string());
-    addField("active subos", p.activeSubos, true);
-    addField("bin", p.binDir.string());
-
-    auto mirror = Config::mirror();
-    if (!mirror.empty()) addField("mirror", mirror);
-    auto lang = Config::lang();
-    if (!lang.empty()) addField("lang", lang);
-
-    nlohmann::json payload;
-    payload["title"] = "xlings status";
-    payload["fields"] = std::move(fields);
-    stream.emit(DataEvent{"system_info", payload.dump()});
-
-    // The binding state as `self doctor` reads it, for a client that manages
-    // this home and reports on it without running doctor (feature
-    // `binding_state`, protocol 1.11; mcpp design 2026-10-17 X3). Read-only,
-    // and the same inspectors doctor renders.
-    nlohmann::json findings = nlohmann::json::array();
-    const auto add = [&](const xvm::BindingFinding& f, std::string_view subos) {
-        findings.push_back({{"code", f.code}, {"severity", f.severity == xvm::BindingSeverity::Broken ? "broken" : "notice"},
-                            {"subos", subos}, {"target", f.target}, {"version", f.version},
-                            {"summary", f.summary}, {"hint", f.hint}});
-    };
-    const auto db = Config::versions();
-    const auto active = Config::effective_workspace();
-    for (const auto& f : xvm::inspect_binding_state(db, active)) add(f, p.activeSubos);
-    for (const auto& [target, version] :
-         xvm::plan_scope_reference_repair(db, active, Config::workspace_installed()).dropInstalled)
-        add({.code = "xvm-installed-version-missing", .summary = "an installed[] entry is not registered",
-             .target = target, .version = version,
-             .hint = "run `xlings self doctor --fix` to drop it",
-             .severity = xvm::BindingSeverity::Notice}, p.activeSubos);
-    std::error_code cec;
-    const auto here = std::filesystem::weakly_canonical(p.subosDir, cec);
-    for (const auto& snapshot : profile::load_subos_snapshots(p.homeDir)) {
-        std::error_code sec;
-        if (std::filesystem::weakly_canonical(snapshot.dir, sec) == here) continue;
-        const xvm::SubosRef other{.subos = snapshot.name, .active = snapshot.workspace.active,
-                                  .installed = snapshot.workspace.installed};
-        for (const auto& f : xvm::inspect_subos_references(db, {other})) add(f, snapshot.name);
-    }
-    stream.emit(DataEvent{"binding_state", nlohmann::json{{"findings", std::move(findings)}}.dump()});
-    return exit_result(0);
+auto SystemStatus::execute(Params, EventStream& stream) -> Result {
+    return exit_result(status_ops::cmd_system_status(stream));
 }
 
 auto ListIndexVersions::spec() const -> CapabilitySpec {
@@ -712,26 +877,7 @@ auto ListRepos::spec() const -> CapabilitySpec {
 }
 
 auto ListRepos::execute(Params, EventStream& stream) -> Result {
-    nlohmann::json repos = nlohmann::json::array();
-    // #598: the artifact chain is part of what a repo IS -- reporting only the
-    // git url describes the fallback and hides the path actually taken.
-    auto describe = [](const IndexRepo& r, const char* scope) {
-        nlohmann::json bases = nlohmann::json::array();
-        for (auto& ab : r.artifactBases)
-            bases.push_back({{"region", ab.region}, {"url", ab.url}});
-        return nlohmann::json{{"name", r.name}, {"url", r.url}, {"scope", scope},
-                              {"artifact_bases", std::move(bases)}};
-    };
-    for (auto& r : Config::global_index_repos()) repos.push_back(describe(r, "global"));
-    if (Config::has_project_config()) {
-        for (auto& r : Config::project_index_repos()) repos.push_back(describe(r, "project"));
-    }
-    nlohmann::json payload;
-    payload["repos"] = std::move(repos);
-    payload["override"] = (Config::has_project_config() && !Config::project_index_repos().empty())
-                          ? "project" : "global";
-    stream.emit(DataEvent{"repo_list", payload.dump()});
-    return exit_result(0);
+    return exit_result(xim::repo_ops::cmd_list(stream));
 }
 
 auto AddRepo::spec() const -> CapabilitySpec {
@@ -745,78 +891,9 @@ auto AddRepo::spec() const -> CapabilitySpec {
 }
 
 auto AddRepo::execute(Params params, EventStream& stream) -> Result {
-    auto json = nlohmann::json::parse(params, nullptr, false);
-    auto name = json.value("name", "");
-    auto url  = json.value("url",  "");
-    if (name.empty() || url.empty()) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::InvalidInput,
-            .message = "add_repo requires non-empty name and url",
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-
-    // Same rule as `xlings config --index-repo`, from the same predicate: a
-    // declared sub-index's own url configures it; another url under its name
-    // would be two repositories answering to one namespace.
-    {
-        IndexRepo probe;
-        probe.name = name;
-        probe.url = url;
-        switch (xim::classify_index_entry(probe)) {
-        case xim::IndexEntryKind::NameCollision:
-            stream.emit(ErrorEvent{
-                .code = ErrorCode::InvalidInput,
-                .message = std::format(
-                    "'{}' is already a sub-index declared by the default index ({}); "
-                    "two repositories cannot share one namespace",
-                    name, xim::declared_sub_index_url(name)),
-                .recoverable = true,
-                .hint = "use another name",
-            });
-            return exit_result(1);
-        case xim::IndexEntryKind::DeclaredSubIndex:
-            stream.emit(LogEvent{
-                .level = LogLevel::info,
-                .message = std::format(
-                    "'{}' is a sub-index declared by the default index; this entry "
-                    "configures it and it stays a sub-index", name),
-            });
-            break;
-        case xim::IndexEntryKind::Independent:
-            break;
-        }
-    }
-
-    auto committed = update_home_config(
-        Config::paths().homeDir, [&](nlohmann::json& cfg) {
-            if (!cfg.contains("index_repos")
-                || !cfg["index_repos"].is_array()) {
-                cfg["index_repos"] = nlohmann::json::array();
-            }
-            for (auto& entry : cfg["index_repos"]) {
-                if (entry.is_object() && entry.contains("name")
-                    && entry["name"].get<std::string>() == name) {
-                    entry["url"] = url;
-                    return true;
-                }
-            }
-            nlohmann::json entry;
-            entry["name"] = name;
-            entry["url"]  = url;
-            cfg["index_repos"].push_back(std::move(entry));
-            return true;
-        });
-    if (!committed) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::Permission,
-            .message = "write .xlings.json failed: " + committed.error(),
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-    return exit_result(0);
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    if (!json.is_object()) return exit_result(1);
+    return exit_result(xim::repo_ops::cmd_add(json.value("name", ""), json.value("url", ""), stream));
 }
 
 auto RemoveRepo::spec() const -> CapabilitySpec {
@@ -830,55 +907,9 @@ auto RemoveRepo::spec() const -> CapabilitySpec {
 }
 
 auto RemoveRepo::execute(Params params, EventStream& stream) -> Result {
-    auto json = nlohmann::json::parse(params, nullptr, false);
-    auto name = json.value("name", "");
-    if (name.empty()) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::InvalidInput,
-            .message = "remove_repo requires non-empty name",
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-
-    // "not found" is decided inside the lock too. Deciding it from an
-    // earlier read could report success for a repo another process had
-    // already deleted, or -- worse -- write back an index_repos array
-    // that predates a repo it had just added.
-    auto committed = update_home_config(
-        Config::paths().homeDir, [&](nlohmann::json& cfg) {
-            if (!cfg.contains("index_repos")
-                || !cfg["index_repos"].is_array()) {
-                return false;
-            }
-            auto& arr = cfg["index_repos"];
-            bool removed = false;
-            for (auto it = arr.begin(); it != arr.end(); ) {
-                if (it->is_object() && it->contains("name")
-                    && (*it)["name"].get<std::string>() == name) {
-                    it = arr.erase(it);
-                    removed = true;
-                } else { ++it; }
-            }
-            return removed;
-        });
-    if (!committed) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::Permission,
-            .message = "write .xlings.json failed: " + committed.error(),
-            .recoverable = false,
-        });
-        return exit_result(1);
-    }
-    if (!*committed) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::NotFound,
-            .message = "no repo named '" + name + "'",
-            .recoverable = true,
-        });
-        return exit_result(1);
-    }
-    return exit_result(0);
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    if (!json.is_object()) return exit_result(1);
+    return exit_result(xim::repo_ops::cmd_remove(json.value("name", ""), stream));
 }
 
 auto Env::spec() const -> CapabilitySpec {

@@ -49,6 +49,14 @@ inline fs::path record_file(const fs::path& scope_dir, std::string_view program_
     return record_dir(scope_dir) / (std::string(program_name) + ".json");
 }
 
+// Whether the image the entry loads for a name takes the entry's start words (the home, the door
+// it runs under) before its arguments: xlings' own image does; any other program's image starts as
+// okrun starts it, with the name it was called by and its arguments (measured: mcpp's okb answered
+// `unknown command '__entry-home'` to every command its record started).
+inline bool takes_entry_words(std::string_view argv0) {
+    return fs::path(std::string(argv0)).stem() == "xlings";
+}
+
 inline nlohmann::json to_json(const Record& r) {
     nlohmann::json j = nlohmann::json::object();
     j["name"] = r.name;

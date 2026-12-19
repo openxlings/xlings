@@ -34,10 +34,10 @@ def contrast(fg, bg):
     return (hi + 0.05) / (lo + 0.05)
 
 
-# The default dark theme's surface, from modules/ui/src/theme.cppm. Read rather than
+# The default dark theme's surface, from modules/terminal/src/palette.cppm. Read rather than
 # hardcoded so a theme change moves this test with it.
 def dark_slot(name):
-    src = (ROOT / "modules" / "ui" / "src" / "terminal" / "palette.cppm").read_text()
+    src = (ROOT / "modules" / "terminal" / "src" / "palette.cppm").read_text()
     dark = src.split("light_")[0]
     m = re.search(rf"{name}\s*\{{\s*(\d+),\s*(\d+),\s*(\d+)\s*\}}", dark)
     if not m:

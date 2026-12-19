@@ -492,38 +492,27 @@ int cmd_remove_resolved_(const std::string& target,
             }
         }
 
-        // Guard against `xlings remove xim:xlings` when xlings has only
-        // one version installed.
+        // THE VERSION THAT BACKS THE RUNNING IMAGE IS NOT REMOVED (xlings#780).
         //
-        // The remove path's "no surviving versions" branch tries to delete
-        // the program's PATH shim — and that shim IS the running xlings.exe.
-        // On Windows this fails with ERROR_SHARING_VIOLATION; on POSIX it
-        // succeeds via unlink(2)'s allow-unlink-of-running-executable
-        // semantics, but leaves a workspace pointer to a version that no
-        // longer exists. Both outcomes are wrong for the same reason: this
-        // command is the wrong tool for the job.
-        //
-        // Multi-version remove (auto-switch to highest remaining) keeps
-        // working unchanged — the no-survivors branch never fires there.
-        // Full uninstall has its own command (`xlings self uninstall`)
-        // which uses the atomic_replace_executable + scheduled-delete
-        // machinery designed precisely for "uninstall the running binary".
+        // That is this process's release, or the version the home's entry
+        // resolves to. Removing it deletes the client's image, and every
+        // command after it ends with "no xlings image found". The guard asked
+        // whether ONE version was installed: a home a bundle installed has no
+        // version record for the client at all, and in the index's install
+        // tests `remove xim:xlings` of the runner's own client then broke the
+        // rest of the job on every system. Several installed versions do not
+        // make the running one removable either; another version is chosen
+        // first, and `xlings self uninstall` removes xlings itself.
         if (xvm::is_xlings_binary(match->name)) {
-            auto db = Config::versions();
-            const auto* vinfo = xvm::get_vinfo(db, match->name);
-            bool only_version = vinfo
-                && vinfo->versions.size() == 1
-                && vinfo->versions.contains(match->version);
-            if (only_version) {
-                log::error(
-                    "xlings only has one version installed ({}@{}); "
-                    "cannot remove the running binary itself.",
-                    match->canonicalName, match->version);
+            const auto active = xvm::get_active_version(Config::effective_workspace(), "xlings");
+            const bool running = match->version == Info::VERSION;
+            if (running || match->version == active) {
+                log::error("{}@{} {}; it is not removed.", match->canonicalName, match->version,
+                           running ? "is the running xlings" : "is the version the home's entry starts");
                 log::println(
-                    "  use `xlings self uninstall` to fully uninstall xlings, or");
+                    "  choose another version first: `xlings use xlings <version>`, then remove this one;");
                 log::println(
-                    "  install another version first: `xlings install {}@<other>`",
-                    match->canonicalName);
+                    "  or remove xlings itself: `xlings self uninstall`");
                 return 2;
             }
         }
@@ -1192,7 +1181,7 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     // command stops before removing anything.
     std::vector<std::string> gone;
     for (const auto& root : Config::known_projects()) {
-        const auto statePath = view::ProjectPlace{root}.state_file();
+        const auto statePath = Config::place_of(root).state_file();
         std::error_code ec;
         if (!fs::exists(statePath, ec) && !ec) {
             gone.push_back(root.string());
@@ -1378,7 +1367,7 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
     // The runtime loader's cache (design 2026-12-18, D167) follows what the
     // home still declares; nothing declared before or after writes nothing.
     // Inside a root the runtime is its generation's, never changed from here.
-    const char* rootInstance = std::getenv("XLINGS_ROOT_INSTANCE");
+    const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
     if (rc == 0 && !(rootInstance && *rootInstance)) {
         const auto cache = abi::host_cache(Config::paths().homeDir, std::format("remove {}", target));
         for (const auto& w : cache.what) log::info("loader cache {}", w);
@@ -1486,7 +1475,7 @@ ScopedSubosOverride::ScopedSubosOverride(std::string name)
     // what the activation path re-reads for itself. Same pairing subos.cpp
     // uses for the same reason.
     prevEnv_ = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
     prevOverride_ = Config::set_active_subos_override(std::move(name));
     // No second reload here any more.
     //
@@ -1526,7 +1515,7 @@ ScopedSubosOverride::~ScopedSubosOverride() {
     // `global_subos_name_()` and `resolve_subos_scope_()` consult the override
     // FIRST. The explicit call was a duplicate of the inner one.
     try {
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv_);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv_);
         (void)Config::set_active_subos_override(prevOverride_);
     } catch (const std::exception& e) {
         log::debug("ScopedSubosOverride: restore failed: {}", std::string(e.what()));

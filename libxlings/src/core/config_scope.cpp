@@ -77,6 +77,7 @@ using detail_::configured_from_json_;
             .base = projectBase_,
             .local = projectSubosName_.empty() ? std::string("_") : projectSubosName_,
             .variant = projectVariant_,
+            .state = projectState_,
         };
     return ask;
 }
@@ -101,7 +102,14 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     const auto enteredProject = utils::get_env_or_default("XLINGS_PROJECT_DIR");
     const auto entered = !enteredProject.empty() && fs::path(enteredProject).lexically_normal() == dir.lexically_normal()
                              ? utils::get_env_or_default("XLINGS_PROJECT_SUBOS") : std::string{};
-    if (const auto wanted = !activeSubosOverride_.empty() ? activeSubosOverride_ : entered;
+    // A named declaration `xlings.<name>.toml` is that SubOS of the project.
+    std::string named;
+    if (!explicitDeclaration_.empty() && explicitDeclaration_.parent_path().lexically_normal() == dir.lexically_normal()) {
+        const auto file = explicitDeclaration_.filename().string();
+        if (file.starts_with("xlings.") && file.ends_with(".toml") && file != "xlings.toml")
+            named = file.substr(7, file.size() - 7 - 5);
+    }
+    if (const auto wanted = !named.empty() ? named : !activeSubosOverride_.empty() ? activeSubosOverride_ : entered;
         view::valid_variant_name(wanted) && fs::is_regular_file(view::declaration_file(dir, wanted), tec))
         variant = wanted;
     projectVariant_ = variant;
@@ -116,7 +124,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             projectDeclaration_ = toml;
             projectFailure_ = declared.error();
             projectSubosMode_ = ProjectSubosMode::Anonymous;
-            luban::platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
             return;
         }
         json = std::move(declared->settings);
@@ -168,10 +176,12 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             hasProjectConfig_ = true;
             // Export project dir so child processes (shims, os.execute)
             // can find project workspace even when CWD changes.
-            luban::platform::set_env_variable("XLINGS_PROJECT_DIR", dir.string());
+            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
             // Project-level mirror/lang override global
-            if (json.contains("mirror") && json["mirror"].is_string())
+            if (json.contains("mirror") && json["mirror"].is_string()) {
                 mirror_ = json["mirror"].get<std::string>();
+                mirrorDeclaredAbove_ = true;
+            }
             if (json.contains("lang") && json["lang"].is_string())
                 lang_ = json["lang"].get<std::string>();
             // Project overrides global, same as mirror/lang: a repo may ship
@@ -268,6 +278,14 @@ void Config::load_project_config_() {
     projectSubosAliases_.clear();
     projectIndexRepos_.clear();
     projectResourceServers_.clear();
+    projectState_.clear();
+
+    // A project scope a program named: its declaration and its state, never the walk below.
+    if (!explicitDeclaration_.empty()) {
+        projectState_ = explicitState_;
+        load_project_config_from_dir_(explicitDeclaration_.parent_path());
+        return;
+    }
 
     fs::path startDir = fs::current_path(ec);
     if (ec) return;
@@ -373,7 +391,7 @@ bool Config::select_project_variant(std::string_view name) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(view::declaration_file(self.projectDir_, name), ec)) return false;
     // Children (a recipe that runs xlings) act on the same SubOS of the project.
-    luban::platform::set_env_variable("XLINGS_PROJECT_SUBOS", std::string(name));
+    xlings::utils::set_env("XLINGS_PROJECT_SUBOS", std::string(name));
     (void)set_active_subos_override(std::string(name));
     return self.projectVariant_ == name;
 }
@@ -433,6 +451,13 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
                                        self.projectWorkspace_,
                                        self.projectSubosWorkspace_,
                                        self.projectSubosMode_));
+}
+
+[[nodiscard]] xvm::Workspace Config::selected_workspace() {
+    auto& self = instance_();
+    self.ensure_global_workspace_();
+    if (self.acts_on_project_()) return effective_workspace();
+    return self.globalWorkspace_;
 }
 
 [[nodiscard]] Config::VersionOrigin Config::version_origin(const std::string& target) {
@@ -710,6 +735,8 @@ void Config::remember_known_projects_(const nlohmann::json& json,
                 if (auto ls = e->find("lastSeen"); ls != e->end() && ls->is_string()) {
                     stamp = ls->get<std::string>();
                 }
+                if (auto st = e->find("state"); st != e->end() && st->is_string() && !st->get<std::string>().empty())
+                    snap.state.emplace(e.key(), st->get<std::string>());
             }
             snap.lastSeen.emplace(e.key(), std::move(stamp));
         }
@@ -755,6 +782,35 @@ void Config::refresh_known_projects_() {
     for (const auto& [key, _] : self.knownProjects_.lastSeen) out.push_back(key);
     std::ranges::sort(out);
     return out;
+}
+
+view::ProjectPlace Config::place_of(const std::filesystem::path& root) {
+    auto& self = instance_();
+    const auto wanted = root.lexically_normal();
+    if (!self.projectDir_.empty() && self.projectDir_.lexically_normal() == wanted)
+        return {self.projectDir_, self.projectState_};
+    self.refresh_known_projects_();
+    if (const auto it = self.knownProjects_.state.find(wanted); it != self.knownProjects_.state.end())
+        return {root, it->second};
+    return {root};
+}
+
+void Config::use_project(const std::filesystem::path& declaration, const std::filesystem::path& state) {
+    auto& self = instance_();
+    std::error_code ec;
+    self.explicitDeclaration_ = std::filesystem::absolute(declaration, ec).lexically_normal();
+    self.explicitState_ = state.empty() ? std::filesystem::path{} : std::filesystem::absolute(state, ec).lexically_normal();
+    self.load_project_config_();
+    self.update_effective_paths_();
+}
+
+void Config::stop_project() {
+    auto& self = instance_();
+    if (self.explicitDeclaration_.empty()) return;
+    self.explicitDeclaration_.clear();
+    self.explicitState_.clear();
+    self.load_project_config_();
+    self.update_effective_paths_();
 }
 
 void Config::register_known_project(const std::filesystem::path& dir) {
@@ -807,7 +863,11 @@ void Config::register_known_project(const std::filesystem::path& dir) {
 
     auto& projects = json["knownProjects"];
     if (!projects.is_object()) projects = nlohmann::json::object();
-    projects[key.string()] = nlohmann::json{{"lastSeen", stamp}};
+    nlohmann::json entry{{"lastSeen", stamp}};
+    // A project whose state a program placed elsewhere names it: the rebuild reads its state there.
+    if (!self.projectState_.empty() && fs::weakly_canonical(self.projectDir_, ec) == key)
+        entry["state"] = fs::absolute(self.projectState_, ec).lexically_normal().string();
+    projects[key.string()] = std::move(entry);
 
     luban::platform::write_string_to_file(configPath.string(), json.dump(2));
     // This runs right after save_versions in a project-scope install; keep

@@ -1,14 +1,10 @@
 # What the interaction surfaces show, independent of how they draw it, and the terminal under them.
 #
-#   terminal  what a terminal is: its palette and background, glyphs, the console's state, the
-#             frontend in speaking (`uimode`). Leaves; nothing of xlings' functions.
+#   terminal  the package modules/terminal: palette, glyphs, console, `uimode` and the theme, which
+#             the library uses too without this renderer.
 #   render    banners, tables, selectors, progress, panels: values in, a frame out, over ftxui
 #   agent     the plain-text rendering of events for a program that reads them
 #
-#   theme   the colour scheme. Its module imports `std` and the JSON reader
-#           only, so the frontends and core/log can all depend on it without
-#           a cycle. It owns `Rgb` and `Background`; whether the terminal can
-#           take colour at all is core/palette's question.
 #   i18n    xlings' message catalogues, built in: nobody authors a translation
 #           table, so embedding it removes a delivery chain and every way it
 #           fails (themes, which users do copy and edit, stay files). `en` is
@@ -26,8 +22,9 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "15b0974ca89b5922ae89ba0cca278259cd53bf09" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
 xlings.i18n     = { path = "../i18n" }
 xlings.runtime  = { path = "../runtime" }   # the events the agent rendering reads
+xlings.terminal = { path = "../terminal" }   # the palette, glyphs, console and theme under the frames
 compat.ftxui = { version = "7.0.3", features = ["modules"] }   # upstream's own named modules (D25)
-mcpplibs.mwrap.libc = "17.0.0.1"           # the C library's macros (stdout, stderr) for the frames
+mcpplibs.mwrap = { version = "2026.12.17.1", features = ["libc"] }   # the C library's macros (stdout, stderr) for the frames

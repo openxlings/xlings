@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# E2E: `xlings remove xim:xlings` must refuse when xlings has only one
-# version installed (would otherwise try to delete the running .exe shim
-# on Windows, raising ERROR_SHARING_VIOLATION → uncaught
-# filesystem_error → terminate, silent CI fail; on POSIX it'd succeed
-# but leave a workspace pointer to a removed version).
+# E2E: `xlings remove xim:xlings@<v>` refuses the version that backs the
+# running image (xlings#780): this process's release, or the version the
+# home's entry starts. Removing it deletes the client's image, and every
+# command after it ends with "no xlings image found". The refusal does not
+# depend on how many versions are installed, nor on a version record: a home
+# a bundle installed holds the running release's payload without one.
 #
-# Multi-version remove (auto-switch to the highest remaining version)
-# must continue to work — the guard only fires on the single-version
-# case, which is the only one that hits the broken "no surviving
-# versions" branch in the installer.
+# Removing a version that is neither keeps working, and the entry stays.
 #
-# Fixture: two local registrations using the actual candidate binary.
-# Commands use XLINGS_BIN throughout, including after entry activation.
+# Fixture: local registrations of the candidate binary at 1.0.0 and 2.0.0,
+# and the candidate's own release as an unrecorded payload (a bundle home).
+# Commands use XLINGS_BIN throughout.
 
 set -euo pipefail
 
@@ -99,9 +98,9 @@ package = {
     categories = {"test-fixture"},
 
     xpm = {
-        linux   = { ["1.0.0"] = {}, ["2.0.0"] = {} },
-        macosx  = { ["1.0.0"] = {}, ["2.0.0"] = {} },
-        windows = { ["1.0.0"] = {}, ["2.0.0"] = {} },
+        linux   = { ["1.0.0"] = {}, ["2.0.0"] = {}, ["@RUNNING@"] = {} },
+        macosx  = { ["1.0.0"] = {}, ["2.0.0"] = {}, ["@RUNNING@"] = {} },
+        windows = { ["1.0.0"] = {}, ["2.0.0"] = {}, ["@RUNNING@"] = {} },
     },
 }
 
@@ -128,6 +127,10 @@ function uninstall()
 end
 LUA
 
+RUNNING="$("$XLINGS_BIN" --version | awk '{print $2}')"
+[[ -n "$RUNNING" ]] || fail "the candidate states no version"
+sed -i.bak "s/@RUNNING@/$RUNNING/g" "$FIXTURE_PKG" && rm -f "$FIXTURE_PKG.bak"
+
 # Seed XLINGS_HOME pointing at our private (neutralised) index.
 mkdir -p "$HOME_DIR/subos/default/bin" "$HOME_DIR/bin"
 cp "$XLINGS_BIN" "$HOME_DIR/bin/xlings"
@@ -145,73 +148,71 @@ RUN self init >/dev/null 2>&1 || fail "self init failed"
 mkdir -p "$HOME_DIR/data/xim-index-repos"
 printf '{}\n' > "$HOME_DIR/data/xim-index-repos/xim-indexrepos.json"
 
-# ── Scenario 1: install one version, try to remove it → guard refuses ───
-log "scenario 1: single-version remove must be refused"
+expect_refused() {   # <target> <what the refusal names>
+    local out rc
+    set +e
+    out="$(RUN remove "$1" -y 2>&1)"
+    rc=$?
+    set -e
+    [[ "$rc" -eq 2 ]] || { echo "$out"; fail "remove $1: expected exit code 2, got $rc"; }
+    echo "$out" | grep -qF "$2" || { echo "$out"; fail "remove $1: the refusal does not say '$2'"; }
+    echo "$out" | grep -qF "xlings use xlings <version>" \
+        || { echo "$out"; fail "remove $1: the refusal does not name 'xlings use xlings <version>'"; }
+    echo "$out" | grep -qF "self uninstall" \
+        || { echo "$out"; fail "remove $1: the refusal does not name 'xlings self uninstall'"; }
+}
+
+# ── Scenario 1: the only version, which the entry starts, is refused ────
+log "scenario 1: the version the entry starts is refused"
 RUN install "xim:xlings@1.0.0" -y > "$RUNTIME_DIR/install.log" 2>&1 \
     || { cat "$RUNTIME_DIR/install.log"; fail "install xim:xlings@1.0.0 failed"; }
-
+RUN use xlings 1.0.0 >/dev/null 2>&1 || fail "use xlings 1.0.0 failed"
 [[ "$(xlings_versions)" == "1.0.0" ]] \
     || fail "post-install: expected versions=1.0.0, got '$(xlings_versions)'"
 
-set +e
-out="$(RUN remove xim:xlings -y 2>&1)"
-rc=$?
-set -e
-
-if [[ "$rc" -ne 2 ]]; then
-    echo "$out"
-    fail "expected exit code 2 for single-version self-remove, got $rc"
-fi
-
-# Error message should mention "only one version" + the right next steps.
-echo "$out" | grep -qiE "only.*one.*version|only.*has.*one" \
-    || { echo "$out"; fail "guard error message doesn't mention single-version case"; }
-echo "$out" | grep -qF "self uninstall" \
-    || { echo "$out"; fail "guard error message doesn't redirect to 'self uninstall'"; }
-
-# Critical: nothing was actually removed.
+expect_refused "xim:xlings@1.0.0" "is the version the home's entry starts"
 [[ "$(xlings_versions)" == "1.0.0" ]] \
-    || fail "single-version remove must NOT mutate version DB; got '$(xlings_versions)'"
+    || fail "a refused remove must not change the version records; got '$(xlings_versions)'"
+log "  ok: refused with rc=2, version records intact"
 
-log "  ok: refused with rc=2, version DB intact"
+# ── Scenario 2: the running release, without a record, is refused ──────
+log "scenario 2: the running release in a bundle home is refused"
+BUNDLED="$HOME_DIR/data/xpkgs/xim-x-xlings/$RUNNING"
+mkdir -p "$BUNDLED/bin"
+cp "$XLINGS_BIN" "$BUNDLED/bin/xlings"
+[[ "$(xlings_versions)" == "1.0.0" ]] || fail "the bundled release must have no record"
 
-# ── Scenario 2: install a second version, multi-version remove succeeds ─
-log "scenario 2: multi-version remove must auto-switch (existing semantics)"
+expect_refused "xim:xlings@$RUNNING" "is the running xlings"
+[[ -x "$BUNDLED/bin/xlings" ]] || fail "the running release's payload was removed"
+RUN --version >/dev/null 2>&1 || fail "xlings --version fails after the refused remove"
+log "  ok: refused with rc=2, the payload stays and the client runs"
+
+# ── Scenario 3: a version that is neither is removed ────────────────────
+log "scenario 3: a version neither running nor started by the entry is removed"
 RUN install "xim:xlings@2.0.0" -y > "$RUNTIME_DIR/install.log" 2>&1 \
     || { cat "$RUNTIME_DIR/install.log"; fail "install xim:xlings@2.0.0 failed"; }
-RUN use xlings 2.0.0 >/dev/null 2>&1 \
-    || fail "use xlings 2.0.0 failed"
-
-versions_now="$(xlings_versions)"
-[[ "$versions_now" == "1.0.0,2.0.0" ]] \
-    || fail "post-install: expected versions=1.0.0,2.0.0, got '$versions_now'"
+RUN use xlings 2.0.0 >/dev/null 2>&1 || fail "use xlings 2.0.0 failed"
+[[ "$(xlings_versions)" == "1.0.0,2.0.0" ]] \
+    || fail "post-install: expected versions=1.0.0,2.0.0, got '$(xlings_versions)'"
 [[ "$(xlings_active)" == "2.0.0" ]] \
     || fail "post-install: expected active=2.0.0, got '$(xlings_active)'"
 
-# Remove the active version (2.0.0). Guard must NOT fire — there's another
-# version. Installer auto-switches active → 1.0.0.
-RUN remove "xim:xlings@2.0.0" -y >/dev/null 2>&1 \
-    || fail "multi-version remove of active version failed"
+RUN remove "xim:xlings@1.0.0" -y > "$RUNTIME_DIR/remove.log" 2>&1 \
+    || { cat "$RUNTIME_DIR/remove.log"; fail "remove of the version the entry does not start failed"; }
+[[ "$(xlings_versions)" == "2.0.0" ]] \
+    || fail "after removing 1.0.0: expected versions=2.0.0, got '$(xlings_versions)'"
+[[ "$(xlings_active)" == "2.0.0" ]] \
+    || fail "after removing 1.0.0: expected active=2.0.0, got '$(xlings_active)'"
+log "  ok: removed, the entry still starts 2.0.0"
 
-[[ "$(xlings_versions)" == "1.0.0" ]] \
-    || fail "after removing 2.0.0: expected versions=1.0.0, got '$(xlings_versions)'"
-[[ "$(xlings_active)" == "1.0.0" ]] \
-    || fail "after removing 2.0.0: expected active=1.0.0 (auto-switched), got '$(xlings_active)'"
-
-log "  ok: multi-version remove succeeded, active auto-switched to 1.0.0"
-
-# ── Scenario 3: now back to single-version, guard must fire again ───────
-log "scenario 3: after multi→single, guard fires again"
-set +e
-out="$(RUN remove xim:xlings -y 2>&1)"
-rc=$?
-set -e
-
-[[ "$rc" -eq 2 ]] \
-    || { echo "$out"; fail "expected rc=2 again after returning to single-version state, got $rc"; }
-[[ "$(xlings_versions)" == "1.0.0" ]] \
-    || fail "guard re-fired but somehow mutated DB: '$(xlings_versions)'"
-
-log "  ok: guard re-fires correctly after returning to single-version state"
+# ── Scenario 4: the entry's version stays refused with others installed ─
+log "scenario 4: the entry's version is refused while another is installed"
+RUN install "xim:xlings@1.0.0" -y > "$RUNTIME_DIR/install.log" 2>&1 \
+    || { cat "$RUNTIME_DIR/install.log"; fail "reinstall xim:xlings@1.0.0 failed"; }
+RUN use xlings 2.0.0 >/dev/null 2>&1 || fail "use xlings 2.0.0 failed"
+expect_refused "xim:xlings@2.0.0" "is the version the home's entry starts"
+[[ "$(xlings_versions)" == "1.0.0,2.0.0" ]] \
+    || fail "a refused remove must not change the version records; got '$(xlings_versions)'"
+log "  ok: refused while 1.0.0 is installed too"
 
 log "PASS: remove_self_guard_test"

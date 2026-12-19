@@ -126,6 +126,18 @@ export std::vector<std::string> find_subos_pinning_version(
         const std::string& version,
         std::vector<std::string>* unreadable = nullptr);
 
-export int gc(const fs::path& xlingsHome, bool dryRun = false);
+// One payload a collection removed, or would remove in a dry run.
+export struct Collected {
+    std::string name;            // the store directory's name (`xim-x-gcc`)
+    std::string version;
+    fs::path path;
+    std::uintmax_t bytes{};
+};
+
+// Removes the payloads of the home's own store that no SubOS and no root holds; `collected`, when
+// given, receives each one. Says what it did as log lines (the library's observer hears them).
+// Returns 1 when it refused (a shared store's ownership cannot be proved, a SubOS's state cannot be
+// read): nothing was removed.
+export int gc(const fs::path& xlingsHome, bool dryRun = false, std::vector<Collected>* collected = nullptr);
 
 } // namespace xlings::profile

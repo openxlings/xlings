@@ -175,9 +175,9 @@ handoff_target(const std::filesystem::path& ownImage) {
 }
 
 bool consume_handoff_marker() {
-    const char* v = std::getenv("XLINGS_HANDOFF");
+    const char* v = xlings::utils::env_cstr("XLINGS_HANDOFF");
     if (v == nullptr || *v == '\0') return false;
-    luban::platform::set_env_variable("XLINGS_HANDOFF", "");
+    xlings::utils::set_env("XLINGS_HANDOFF", "");
     return true;
 }
 
@@ -526,7 +526,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
     // value is the home's default, which is the wrong one inside a project
     // subos. The most specific answerer wins.
     if (!active_subos_dir.empty()) {
-        luban::platform::set_env_variable(
+        xlings::utils::set_env(
             "XLINGS_SUBOS_LIB",
             (std::filesystem::path(active_subos_dir) / "lib").string());
     }
@@ -547,7 +547,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
         // keeps its meaning behind what is put in front (J28).
         if (existing.empty()) existing = luban::platform::list_default(key);
         if (auto merged = merge_shim_env_value(expanded, existing))
-            luban::platform::set_env_variable(key, *merged);
+            xlings::utils::set_env(key, *merged);
     }
 
     // Prepend resolved program's directory to PATH
@@ -565,7 +565,7 @@ std::optional<std::string> setup_envs(const VData& vdata,
             if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += existing_path;
         }
-        luban::platform::set_env_variable("PATH", new_path);
+        xlings::utils::set_env("PATH", new_path);
     }
     // The scope's variables (design 2026-12-11 §5.7): a person's and its packages', the table
     // `subos use` applies too. A project's are what its last install took.
@@ -959,6 +959,20 @@ std::filesystem::path program_file_(const VData& vdata, const std::string& xling
 int run_through_runner_(const std::string& program_name, const std::string& version, const VData& vdata,
                         const Workspace& workspace, const std::map<std::string, std::string>& table,
                         const std::string& xlings_home, int argc, char* argv[], int depth) {
+    // An ok program the entry's libokrun runs, as its shim record would have it: started through
+    // the entry's okrun role, which every loader entry has. Measured: before this, the first start
+    // after an install (no record yet) refused with "xim:okrun is not installed".
+    if (vdata.format == "ok" && runner::entry_runs_ok(table, vdata.runner)) {
+        const auto entry = xself::xlings_binary_in_home(xlings_home);
+        auto file = program_file_(vdata, xlings_home);
+        if (xself::entry_supports_loader(entry) && !file.empty() && std::filesystem::exists(file)) {
+            log::debug("runner for {} (ok): the entry's okrun ({})", program_name, entry.string());
+            auto args = runner::command_line(runner::entry_okrun_command(), entry.string(), file.string(), program_name);
+            for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+            xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+            return become_or_run_(args, Config::display_path(entry), 1);
+        }
+    }
     const auto db = Config::versions();
     auto chosen = runner::resolve(db, workspace, table, vdata.format, vdata.runner);
     if (!chosen) {
@@ -986,7 +1000,7 @@ int run_through_runner_(const std::string& program_name, const std::string& vers
     log::debug("runner for {} ({}): {}@{}, {}", program_name, vdata.format, choice.package, choice.version, choice.why);
     auto args = runner::command_line(choice.command, runnerProgram.string(), file.string(), program_name);
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-    luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+    xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
     return become_or_run_(args, Config::display_path(runnerProgram), 1);
 }
 
@@ -994,7 +1008,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // Recursion guard: detect infinite shim re-invocation
     constexpr int MAX_SHIM_DEPTH = 8;
     constexpr int FALLBACK_DEPTH = MAX_SHIM_DEPTH + 2;
-    auto depth_str = std::getenv("XLINGS_SHIM_DEPTH");
+    auto depth_str = xlings::utils::env_cstr("XLINGS_SHIM_DEPTH");
     int depth = depth_str ? std::atoi(depth_str) : 0;
     if (depth >= FALLBACK_DEPTH) {
         log::error("xlings: shim recursion detected for '{}' (depth={})", program_name, depth);
@@ -1212,7 +1226,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
               if (auto host = find_host_passthrough_(program_name, xlings_home);
                   !host.empty()) {
                 report_passthrough_(program_name, host);
-                luban::platform::set_env_variable("XLINGS_SHIM_DEPTH",
+                xlings::utils::set_env("XLINGS_SHIM_DEPTH",
                                            std::to_string(depth + 1));
                 return exec_host_program_(host, argc, argv);
               }
@@ -1470,7 +1484,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             if (!new_path.empty()) new_path += luban::platform::path_separator();
             new_path += existing_path;
         }
-        luban::platform::set_env_variable("PATH", new_path);
+        xlings::utils::set_env("PATH", new_path);
 
         // Setup custom envs
         if (auto vanishing =
@@ -1538,7 +1552,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
             }
         }
 
-        luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+        xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 
         // An alias that is plain words naming this payload's own program
         // (gcc's `gcc --sysroot=<dir>`) runs directly: no /bin/sh between
@@ -1626,9 +1640,9 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         if (program_name == "ldd") {
             if (auto d = ldd_delegation_(argc, argv)) {
                 for (const auto& [name, value] : d->env) {
-                    luban::platform::set_env_variable(name, value);
+                    xlings::utils::set_env(name, value);
                 }
-                luban::platform::set_env_variable("XLINGS_SHIM_DEPTH",
+                xlings::utils::set_env("XLINGS_SHIM_DEPTH",
                                            std::to_string(depth + 1));
                 // Only the file: ldd's own flags became the environment
                 // above, and the loader would read any of them left on the
@@ -1676,12 +1690,12 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // 2026-12-14, E4): the caller's PATH does not decide them.
     if (const auto view = bound_view(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings())) {
         const auto existing = utils::get_env_or_default("PATH");
-        luban::platform::set_env_variable("PATH", existing.empty() ? view->string()
+        xlings::utils::set_env("PATH", existing.empty() ? view->string()
                                                                    : view->string() + luban::platform::path_separator() + existing);
     }
 
     // Increment shim depth before exec so child processes see it
-    luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
+    xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 
     if (luban::platform::on_posix()) {
         std::vector<std::string> args{exe_path.string()};

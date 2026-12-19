@@ -99,6 +99,7 @@ for powershell_test in (
 portable_fixture_files = (
     root / "tests/e2e/remove_multi_version_test.sh",
     root / "tests/e2e/remove_self_guard_test.sh",
+    root / "tests/e2e/self_update_entry_postcondition_test.sh",
     root / "tests/e2e/fixtures/project_index/pkgs/n/node.lua",
     root / "tests/e2e/fixtures/project_index/pkgs/n/ninja.lua",
     root / "tests/e2e/fixtures/build_deps_split/bdconsumer.lua",

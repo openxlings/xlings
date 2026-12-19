@@ -30,7 +30,7 @@ Scope resolve(const Ask& ask) {
     // --subos wins over everything, a project included: a command that must act on an environment
     // it just made (`subos new --runtime`) says it this way.
     if (!ask.global && ask.project && (ask.subos.empty() || ask.subos == ask.project->variant)) {
-        const ProjectPlace place{ask.project->root};
+        const ProjectPlace place{ask.project->root, ask.project->state};
         return {
             .kind = Scope::Kind::Project,
             .name = ask.project->local,

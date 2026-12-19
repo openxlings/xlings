@@ -1,13 +1,14 @@
 module xlings.core.xself.update;
 
 import std;
+import xlings.core.utils;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.entry_binary;
 import xlings.core.xself.init;
 import xlings.core.xvm.db;
 import xlings.core.log;
-import xlings.ui.glyph;
+import xlings.terminal.glyph;
 import luban.platform;
 
 namespace xlings::xself {
@@ -94,7 +95,7 @@ int cmd_update(bool user) {
     }
     // Inside a SubOS session the home is the owner's, mounted read-only: the update is the owner's,
     // from outside (design 2026-12-17 §5.7).
-    if (const char* mode = std::getenv("XLINGS_SUBOS_MODE"); (mode && *mode) || !Config::home_context().writable()) {
+    if (const char* mode = xlings::utils::env_cstr("XLINGS_SUBOS_MODE"); (mode && *mode) || !Config::home_context().writable()) {
         log::error("self update changes the home, which this session sees read-only; run it outside the session");
         return 1;
     }
@@ -103,18 +104,18 @@ int cmd_update(bool user) {
     Config::set_force_global_scope(true);
     // The steps before the last leave the home's upgrade to the version the update switches to,
     // which runs it once in `__upgrade-finish` (D149).
-    luban::platform::set_env_variable("XLINGS_UPGRADE_DEFERRED", "1");
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", "default");
+    xlings::utils::set_env("XLINGS_UPGRADE_DEFERRED", "1");
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", "default");
     (void)Config::set_active_subos_override("default");
     // Both children run with `--ui-mode cli`: no progress bars. This command's
     // output is a short narrative of steps; a bar redrawn inside it, followed
     // by the next step's log, left the two glued together, and the downloads
     // here (index artifacts, the xlings payload) each still say when they
     // start and finish.
-    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
+    xlings::utils::set_env("XLINGS_INDEX_PIN", "newest");
     const auto indexStep = run_step_("xlings --ui-mode cli update");
     int rc = indexStep.rc;
-    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
+    xlings::utils::set_env("XLINGS_INDEX_PIN", "");
     if (rc == 0) {
         if (const auto line = conclusion_(indexStep.out); !line.empty()) std::println("{}", line);
     }
@@ -144,7 +145,7 @@ int cmd_update(bool user) {
     // What was active before, so a no-op update can say so (below).
     const auto activeBefore =
         xvm::get_active_version(Config::effective_workspace(), "xlings");
-    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "newest");
+    xlings::utils::set_env("XLINGS_INDEX_PIN", "newest");
     // `--use`, because this command is not DECLINING to switch -- it is the
     // switch. Without it the install subprocess printed "xlings@<new>
     // installed, but 'xlings' still resolves to <old> -- `xlings use ...` to
@@ -162,7 +163,7 @@ int cmd_update(bool user) {
     const auto installStep = run_step_("xlings --ui-mode cli install xlings@latest -y --use");
     if (luban::platform::stdout_is_terminal()) std::print("\x1b[2K\r");
     rc = installStep.rc;
-    luban::platform::set_env_variable("XLINGS_INDEX_PIN", "");
+    xlings::utils::set_env("XLINGS_INDEX_PIN", "");
     if (rc != 0) {
         show_failure_(installStep);
         // This used to warn and return 0. A failed upgrade then looked
@@ -245,6 +246,26 @@ int cmd_update(bool user) {
         return 1;
     }
 
+    // THE ENTRY STARTS THE VERSION SWITCHED TO (xlings#780). Every check above reads the
+    // records, and the records were right when 2026.12.17.1 exited 0 here with its entry still
+    // starting itself: the payload held only an image, and that client placed no door from it.
+    // What a user runs is the entry, so the entry is asked; one that does not answer, or answers
+    // another version, fails the update with the way that measurably recovers the home.
+    if (const auto active = xvm::get_active_version(Config::effective_workspace(), "xlings"); !active.empty()) {
+        const auto want = active.substr(active.find(':') == std::string::npos ? 0 : active.find(':') + 1);
+        const auto entry = entry_binary::path_of(Config::paths().homeDir);
+        std::error_code ec;
+        if (fs::exists(entry, ec)) {
+            if (const auto reported = entry_binary::version_of(entry); reported != want) {
+                log::error("{} is selected, but the entry {} {}", want, Config::display_path(entry),
+                           reported.empty() ? std::string("does not answer `--version`")
+                                            : std::format("still starts xlings {}", reported));
+                log::error("  reinstall over this home (keeps everything in it): {}", reinstall_command_());
+                return 1;
+            }
+        }
+    }
+
     // Nothing moved. `use` no longer announces a switch that did not happen,
     // so without this line an already-current home would end its update on
     // "is in the store" and leave the reader to infer the rest.
@@ -300,7 +321,7 @@ int cmd_update(bool user) {
     // The home's upgrade, by the version just switched to (design 2026-12-17 D149): this process is
     // the previous version and does not know the new format; the new one runs its steps and says
     // the result as this command's last line. One that cannot run leaves it to the next command.
-    luban::platform::set_env_variable("XLINGS_UPGRADE_DEFERRED", "");
+    xlings::utils::set_env("XLINGS_UPGRADE_DEFERRED", "");
     const auto entry = xlings_binary_in_home(Config::paths().homeDir);
     if (!entry.empty() && luban::platform::run_argv({entry.string(), "__upgrade-finish"}) != 0)
         log::warn("the home's upgrade runs with the next xlings command");

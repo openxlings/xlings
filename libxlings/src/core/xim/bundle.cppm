@@ -29,4 +29,8 @@ int cmd_download(std::span<const std::string> targets,
 // resolved with the home's index).
 std::expected<std::size_t, std::string> use_bundle(const std::filesystem::path& dir);
 
+// `body` with `dir` as the bundle (use_bundle), and the process's own archive directories and
+// indexes again after it: a library operation given a bundle, which leaves the next one as it was.
+std::expected<int, std::string> with_bundle(const std::filesystem::path& dir, const std::function<int()>& body);
+
 }  // namespace xlings::xim

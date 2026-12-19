@@ -58,3 +58,14 @@ UTest EntryRecord__FallbackAndMissingBasis{"EntryRecord.FallbackAndMissingBasis"
     expect(!rec::read(rec::record_file(scope, "missing")).has_value());
     expect(eq(rec::program_name_of("tool.exe"), std::string("tool")));
 }};
+
+// The entry's loader gives its start words (`__entry-home`, `__door-program`) to xlings' image
+// alone; mcpp's okb, started through its record with them, answered `unknown command`.
+UTest EntryRecord__OnlyXlingsImageTakesTheEntryWords{"EntryRecord.OnlyXlingsImageTakesTheEntryWords", clause{"ENTRY-OK-PROGRAM"}, [] {
+    expect(rec::takes_entry_words("xlings"));
+    expect(rec::takes_entry_words("/home/u/.xlings/bin/xlings"));
+    expect(rec::takes_entry_words("xlings.exe"));
+    expect(!rec::takes_entry_words("mcpp"));
+    expect(!rec::takes_entry_words("/home/u/.xlings/subos/default/bin/mcpp"));
+    expect(!rec::takes_entry_words("xlings-door"));
+}};

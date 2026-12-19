@@ -16,6 +16,8 @@ irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_i
 
 安装脚本把 home 放在 `~/.xlings`（Windows 为 `%USERPROFILE%\.xlings`），并把它的 `bin/` 加入 shell 的 PATH。
 机器上的其他东西都不变。没有人能回答的地方（CI、智能体的 shell）同一行也能用：没有终端时不提问，直接安装。
+Windows 的安装脚本在 Windows PowerShell 5.1（`powershell.exe`）与 PowerShell 7（`pwsh`）下都能运行。
+来源上没有这个发布时报告为找不到；来源连不上时写出所访问的地址与请求自己的错误。
 
 在中国大陆，镜像设置让下载走 GitCode 而不是 GitHub：
 

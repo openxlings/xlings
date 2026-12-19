@@ -35,6 +35,8 @@ require_pattern 'https://gitcode\.com/' 'Windows quick installer must download G
 reject_pattern 'GITEE|gitee\.com|Gitee' 'Windows quick installer should only use GitHub and GitCode sources'
 reject_pattern 'GitHub xlings-res/xlings' 'Windows quick installer should not add a second GitHub resource source'
 reject_pattern 'return \[string\]\$asset\.browser_download_url' 'Windows quick installer must not return raw GitCode asset URLs without normalization'
+require_pattern 'AddRange\(0, 0\)' 'Windows quick installer must set the probe range through AddRange, which Windows PowerShell 5.1 accepts (xlings#782)'
+reject_pattern '^[^#]*Invoke-WebRequest.*-Headers @\{ *Range' 'Windows PowerShell 5.1 refuses Range through -Headers (xlings#782)'
 reject_pattern '^[[:space:]]*exit[[:space:]]+[0-9]+' 'Windows quick installer must not call exit from irm|iex execution path'
 
 echo "PASS: Windows quick install resource probing checks"

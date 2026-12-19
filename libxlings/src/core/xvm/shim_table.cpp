@@ -12,7 +12,6 @@ import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.db;
 import xlings.core.xvm.runner;
 import xlings.core.xvm.bound_view;
-import xlings.core.semver;
 import xlings.core.xself.init;
 import xlings.entry.record;
 import xlings.entry.resolve;
@@ -57,8 +56,9 @@ std::set<std::string> compute_desired(
 }
 
 ActualScan scan_actual(const std::filesystem::path& binDir,
-                       const std::filesystem::path& entryBinary) {
-    ShimClassifier classifier(entryBinary);
+                       const std::filesystem::path& entryBinary,
+                       const std::filesystem::path& formerEntry) {
+    ShimClassifier classifier(entryBinary, formerEntry);
     return scan_actual(binDir, classifier);
 }
 
@@ -247,23 +247,23 @@ const VData* find_vdata(const VersionDB& db, const std::string& target, const st
     return nullptr;
 }
 
-// Whether the entry's built-in libokrun (`0.8.0`) satisfies a program's runner condition.
-bool entry_okrun_meets(const std::string& condition, const std::string& entry_version) {
-    const auto parsed = runner::parse_condition(condition);
-    if (!parsed) return false;
-    const auto& c = *parsed;
-    const auto bare = [](std::string_view p) {
-        const auto colon = p.find(':');
-        return std::string(colon == std::string_view::npos ? p : p.substr(colon + 1));
-    };
-    if (!c.package.empty() && bare(c.package) != "okrun") return false;
-    if (!c.exact.empty()) return c.exact == entry_version;
-    if (c.range.empty()) return true;
-    const auto version = semver::parse(entry_version);
-    const auto range = semver::parse_range(c.range);
-    return version && range && semver::satisfies(*version, *range);
-}
+}  // namespace
 
+namespace {
+// One record as the runner's launch record: `image` or `program`, then `prepend PATH=` for each
+// directory put in front of PATH, and the record's `set` / `prepend` values in order. Empty: the
+// record falls back to the xlings program, which a runner cannot express.
+std::string launch_record_text(const xlings::entry::record::Record& record) {
+    if (record.fallback || record.file.empty() || (record.format != "native" && record.format != "ok")) return {};
+    std::string text = std::format("# {}: the xlings shim record of this name, for the runner\n", record.name);
+    text += std::format("{} {}\n", record.format == "ok" ? "image" : "program", record.file);
+    // PATH gets each directory in front, the first written foremost.
+    for (auto it = record.path_prefix.rbegin(); it != record.path_prefix.rend(); ++it)
+        text += std::format("prepend PATH={}\n", *it);
+    for (const auto& e : record.envs)
+        text += std::format("{} {}={}\n", e.op == "set" ? "set" : "prepend", e.name, e.value);
+    return text;
+}
 }  // namespace
 
 void write_shim_records(const std::filesystem::path& subos_dir,
@@ -371,10 +371,11 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             record_format = "native";
             resolvable = true;
         } else if (fmt == "ok") {
-            const auto configured = ctx.runners.find("ok");
-            const bool configured_ok = configured == ctx.runners.end()
-                || entry_okrun_meets(configured->second, ctx.entry_okrun_version);
-            if (configured_ok && entry_okrun_meets(data->runner, ctx.entry_okrun_version)) {
+            // The entry starts it: xlings' image through any loader entry, another program's
+            // image where the entry starts programs with their own arguments (a runner entry,
+            // a door with the V2 marker); else the image starts it through the entry's okrun role.
+            const bool starts = program == "xlings" || ctx.entry_starts_programs || !ctx.runner_entry.empty();
+            if (starts && runner::entry_runs_ok(ctx.runners, data->runner, ctx.entry_okrun_version)) {
                 record_format = "ok";
                 resolvable = true;
             }
@@ -439,6 +440,41 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             r.basis = basis;
             r.fallback = true;
             write_record(r);
+        }
+    }
+
+    // A home whose entry is a runner (design 2026-12-18 X7): each record is a launch record beside
+    // the name, written whole each time; a name only the xlings program can start goes, and says so.
+    if (!ctx.runner_entry.empty()) {
+        const auto bin = subos_dir / "bin";
+        std::vector<std::string> unserved;
+        std::set<std::string> launched;
+        ShimClassifier runner(ctx.runner_entry);
+        for (const auto& file : written) {
+            const auto name = fs::path(file).stem().string();
+            const auto record = rec::read(rec::record_file(subos_dir, name));
+            const auto text = record ? launch_record_text(*record) : std::string{};
+            const auto launch = bin / (name + ".okrun");
+            if (text.empty()) {
+                const auto link = bin / (name + std::string(luban::platform::exe_suffix()));
+                if (fs::exists(fs::symlink_status(link, ec)) && runner.classify(link).state == ShimState::Current)
+                    fs::remove(link, ec);
+                fs::remove(launch, ec);
+                if (name != "xlings") unserved.push_back(name);
+                continue;
+            }
+            luban::platform::write_file_atomic(launch.string(), text);
+            launched.insert(launch.filename().string());
+        }
+        for (fs::directory_iterator it(bin, ec), end; !ec && it != end; it.increment(ec)) {
+            const auto file = it->path().filename().string();
+            if (file.ends_with(".okrun") && !launched.contains(file)) fs::remove(it->path(), ec);
+        }
+        if (!unserved.empty()) {
+            std::string names;
+            for (const auto& n : unserved) names += (names.empty() ? "" : ", ") + n;
+            log::warn("{}: {} need the xlings program to start, which this home's runner entry is not; "
+                      "they are not in {}", subos_dir.string(), names, bin.string());
         }
     }
 

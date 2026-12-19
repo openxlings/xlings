@@ -10,7 +10,7 @@ import xlings.core.home.domain_producer_source;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.version_order;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 import luban.subos.manifest;
 import luban.platform;
 import xlings.runtime;
@@ -376,8 +376,14 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
 
     // A declaration comes before the selections of its layer (design 2026-12-11 §5.4, XT-7): a
     // version the project's declaration does not pin would be selected and never run.
+    // A prefix is read as `use` reads it (`1.2` is the 1.2.0 installed), so `use clice 1.2` under a
+    // declared `1.2.0` selects it, as a declared `1.0` admits `use clice 1.0.0` (#776).
+    const auto asked = [&] {
+        const auto resolved = version.empty() ? std::string{} : match_version(Config::versions(), target, version);
+        return resolved.empty() ? version : resolved;
+    }();
     if (const auto declared = Config::declared_version(target);
-        declared && !version.empty() && !declaration_selects(Config::versions(), target, *declared, version)) {
+        declared && !version.empty() && !declaration_selects(Config::versions(), target, *declared, asked)) {
         const auto origin = Config::version_origin(target);
         std::vector<diag::Action> ways{ { "change the declaration and install it", std::format("xlings install {}@{}", target, version) } };
         // In a project the shell's SubOS is another layer; an environment's own declaration has

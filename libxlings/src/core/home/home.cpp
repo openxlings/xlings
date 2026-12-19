@@ -1,6 +1,7 @@
 module xlings.core.home;
 
 import std;
+import xlings.core.utils;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
@@ -94,7 +95,7 @@ Entry describe_entry(const fs::path& exe, const fs::path& home) {
 namespace {
 
 std::string env_or_empty(const char* name) {
-    const char* v = std::getenv(name);
+    const char* v = xlings::utils::env_cstr(name);
     return v ? std::string(v) : std::string{};
 }
 
@@ -299,7 +300,10 @@ bool is_read_only_command(std::span<const std::string_view> argv) {
     if (first == "interface" && argv.size() > 1)
         return argv[1] == "--version" || argv[1] == "--list"
             || argv[1] == "network_endpoints" || argv[1] == "probe_url"
-            || argv[1] == "system_status" || argv[1] == "payload_status";
+            || argv[1] == "system_status" || argv[1] == "payload_status"
+            || argv[1] == "index_mirror" || argv[1] == "index_status"
+            || argv[1] == "store_upstreams" || argv[1] == "store_duplicates"
+            || argv[1] == "environment_info";
     if (first == "subos" || first == "self") {
         if (argv.size() < 2) return first == "subos";
         const auto sub = argv[1];

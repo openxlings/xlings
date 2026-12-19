@@ -63,7 +63,7 @@ nlohmann::json resolve(const nlohmann::json& declared, const fs::path& dir, cons
 }
 
 fs::path state_file(const fs::path& projectRoot, const fs::path& subosDir) {
-    return projectRoot.empty() ? subosDir / ".xlings.json" : view::ProjectPlace{projectRoot}.state_file();
+    return projectRoot.empty() ? subosDir / ".xlings.json" : Config::place_of(projectRoot).state_file();
 }
 
 std::expected<void, std::string> take(const fs::path& stateFile, const nlohmann::json& resolved) {
@@ -112,7 +112,7 @@ std::expected<std::optional<luban::subos::kit::Environment>, std::string> taken(
             if (name != "home" && name != "tmp" && name != "isolation") intent.keep.push_back(entry.path());
         }
     } else {
-        const view::ProjectPlace place{scope.project};
+        const auto place = Config::place_of(scope.project);
         environment.name = scope.project.generic_string();
         environment.state = place.state() / "isolation";
         intent.keep = {place.state()};

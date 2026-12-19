@@ -86,7 +86,7 @@ using detail_::configured_from_json_;
 void capture_ambient_home_env() {
     if (detail_::ambientHomeCaptured_) return;   // first call wins
     detail_::ambientHomeCaptured_ = true;
-    if (const char* v = std::getenv("XLINGS_HOME"); v != nullptr && *v != '\0') {
+    if (const char* v = xlings::utils::env_cstr("XLINGS_HOME"); v != nullptr && *v != '\0') {
         detail_::ambientHome_ = std::string(v);
     }
 }
@@ -554,11 +554,11 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 }
 
 [[nodiscard]] std::filesystem::path Config::project_data_dir_() const {
-    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.data();
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_, projectState_}.data();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_home_dir_() const {
-    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.state();
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_, projectState_}.state();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_state_path_() const {
@@ -570,13 +570,13 @@ std::vector<std::string> Config::workspace_targets_from_workspace_(const xvm::Wo
 [[nodiscard]] std::filesystem::path Config::project_manifest_path_() const {
     // The declaration it was read from: xlings.toml, or the .xlings.json a person wrote.
     if (!projectDeclaration_.empty()) return projectDeclaration_;
-    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_}.legacy_declaration();
+    return projectDir_.empty() ? std::filesystem::path{} : view::ProjectPlace{projectDir_, projectState_}.legacy_declaration();
 }
 
 [[nodiscard]] std::filesystem::path Config::project_subos_dir_() const {
     if (projectDir_.empty()) return {};
-    if (!projectSubosName_.empty()) return view::ProjectPlace{projectDir_}.environment(projectSubosName_);
-    if (projectSubosMode_ == ProjectSubosMode::Anonymous) return view::ProjectPlace{projectDir_}.environment("_");
+    if (!projectSubosName_.empty()) return view::ProjectPlace{projectDir_, projectState_}.environment(projectSubosName_);
+    if (projectSubosMode_ == ProjectSubosMode::Anonymous) return view::ProjectPlace{projectDir_, projectState_}.environment("_");
     return {};
 }
 
@@ -676,7 +676,7 @@ double Config::probe_resource_server_latency_(const std::string& server) {
     auto selected = candidates.front();
     // Without a network (XLINGS_NET_UNREACHABLE) a probe can only time out,
     // and an archive taken from a directory needs no server at all.
-    const char* down = std::getenv("XLINGS_NET_UNREACHABLE");
+    const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
     if (candidates.size() > 1 && !(down && *down)) {
         double bestLatency = std::numeric_limits<double>::infinity();
         for (auto& candidate : candidates) {
@@ -808,12 +808,12 @@ Config::Config() {
             paths_.homeDir = own;
             paths_.homeSource = home::Source::Default;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
-                luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
+                xlings::utils::set_env("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
             // What it and the xlings it starts act on is this home, not the
             // system's subos and runtime.
-            luban::platform::set_env_variable("XLINGS_HOME", own.string());
+            xlings::utils::set_env("XLINGS_HOME", own.string());
             systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            luban::platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
+            xlings::utils::unset_env("XLINGS_ROOT_INSTANCE");
         }
     }
     // A shim of a user's own view (part 2 J48): anchored at their ~/.xlings,
@@ -827,9 +827,9 @@ Config::Config() {
             && luban::subos::situation::measure(record->home).who == luban::subos::situation::Who::User) {
             paths_.systemLayer = record->home;
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
-                luban::platform::set_env_variable("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
+                xlings::utils::set_env("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
             systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            luban::platform::unset_env_variable("XLINGS_ROOT_INSTANCE");
+            xlings::utils::unset_env("XLINGS_ROOT_INSTANCE");
         }
     }
 
@@ -854,6 +854,7 @@ Config::Config() {
         cap && cap->ok) {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
         const auto& json = cap->json;
+        read_runner_entry_(json);
         if (json.contains("activeSubos") && json["activeSubos"].is_string()) {
             auto val = json["activeSubos"].get<std::string>();
             if (!val.empty()) globalActiveSubos_ = val;
@@ -874,8 +875,10 @@ Config::Config() {
             if (auto d = view::read(toml, view::Declares::Home)) {
                 homeDeclared_ = std::move(d->settings);
                 homeDeclared_.erase("workspace");
-                if (const auto it = homeDeclared_.find("mirror"); it != homeDeclared_.end() && it->is_string())
+                if (const auto it = homeDeclared_.find("mirror"); it != homeDeclared_.end() && it->is_string()) {
                     mirror_ = it->get<std::string>();
+                    mirrorDeclaredAbove_ = true;
+                }
                 if (const auto it = homeDeclared_.find("lang"); it != homeDeclared_.end() && it->is_string())
                     lang_ = it->get<std::string>();
                 load_ui_prefs_from_json_(homeDeclared_);
@@ -1044,6 +1047,7 @@ void Config::reload_state_() {
                                        HomeCaptureMode::AbortAtVersions);
         cap && cap->ok) {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
+        read_runner_entry_(cap->json);
     }
     load_global_workspace_();
     globalWorkspaceLoaded_ = true;
@@ -1126,6 +1130,20 @@ void Config::reload_state() { instance_().reload_state_(); }
 }
 
 [[nodiscard]] const std::string& Config::mirror() { return instance_().mirror_; }
+
+void Config::read_runner_entry_(const nlohmann::json& json) {
+    runnerEntry_.clear();
+    if (const auto it = json.find("runner_entry"); it != json.end() && it->is_string() && !it->get<std::string>().empty()) {
+        const std::filesystem::path entry = it->get<std::string>();
+        runnerEntry_ = entry.is_absolute() ? entry : paths_.homeDir / entry;
+    }
+}
+
+const std::filesystem::path& Config::runner_entry() { return instance_().runnerEntry_; }
+
+void Config::note_home_mirror(const std::string& value) {
+    if (!instance_().mirrorDeclaredAbove_) instance_().mirror_ = value;
+}
 
 void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
     if (json.contains("uiMode") && json["uiMode"].is_string())
@@ -1367,6 +1385,13 @@ void Config::assign_scope_versions(xvm::VersionDB merged) {
 void Config::use_index_snapshots(std::vector<IndexRepo> snapshots) {
     auto& self = instance_();
     self.indexSnapshots_ = std::move(snapshots);
+    self.indexConfigLoaded_ = false;
+    self.ensure_index_config_();
+}
+
+void Config::stop_index_snapshots() {
+    auto& self = instance_();
+    self.indexSnapshots_.reset();
     self.indexConfigLoaded_ = false;
     self.ensure_index_config_();
 }
@@ -1673,10 +1698,10 @@ std::expected<void, std::string> rmw_home_config_locked_(
     const std::string timeoutEnv(xvm::lock_timeout_env());
     const bool timeoutWasSet = utils::env_is_set(timeoutEnv);
     const auto savedTimeout = utils::get_env_or_default(timeoutEnv);
-    luban::platform::set_env_variable(timeoutEnv, "");
+    xlings::utils::set_env(timeoutEnv, "");
     auto lock = xvm::acquire_state_lock(homeDir, kTimeout);
-    if (timeoutWasSet) luban::platform::set_env_variable(timeoutEnv, savedTimeout);
-    else luban::platform::unset_env_variable(timeoutEnv);
+    if (timeoutWasSet) xlings::utils::set_env(timeoutEnv, savedTimeout);
+    else xlings::utils::unset_env(timeoutEnv);
     if (!lock) return std::unexpected(lock.error());
 
     nlohmann::json json = nlohmann::json::object();

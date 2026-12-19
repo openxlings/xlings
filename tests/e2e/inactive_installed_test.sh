@@ -318,18 +318,32 @@ import pathlib, sys, re
 p = pathlib.Path(sys.argv[1], "pkgs", "i", "group-tool.lua")
 text = p.read_text()
 text = text.replace('["2.0.0"] = {}', '["2.0.0"] = {}, ["3.0.0"] = {}')
+# 3.0.0 ships a name 2.0.0 does not (mingw-gcc 16.2.0's pccritic.exe): it stays
+# inactive with its release, and the install that placed it succeeds.
+text = text.replace('{"group-tool", "shared-cmd", "only-here"}', '{"group-tool", "shared-cmd", "only-here", "new-in-three"}')
+text = text.replace('    xvm.add("only-here", { bindir = bindir, binding = root })\n',
+                    '    xvm.add("only-here", { bindir = bindir, binding = root })\n'
+                    '    if pkginfo.version() == "3.0.0" then\n'
+                    '        xvm.add("new-in-three", { bindir = bindir, binding = root })\n'
+                    '    end\n', 1)
+assert "new-in-three\", { bindir" in text, "the fixture's config() changed shape"
 p.write_text(text)
 PY
 rm -f "$LOCAL_INDEX_DIR/.xlings-index-cache.json"
-RUN install group-tool@3.0.0 -y >/dev/null 2>&1 || fail "S6 setup: install failed"
+rc=0
+out=$(RUN install group-tool@3.0.0 -y 2>&1) || rc=$?
+[[ $rc -eq 0 ]] || fail "S6: installing a release whose group another release serves failed (exit $rc):\n$out"
 
-active=$(python3 - "$HOME_DIR" <<'PY'
+read -r active fresh < <(python3 - "$HOME_DIR" <<'PY'
 import json, pathlib, sys
 p = pathlib.Path(sys.argv[1], "subos", "default", ".xlings.json")
-print(json.loads(p.read_text())["workspace"]["group-tool"].get("active", ""))
+ws = json.loads(p.read_text())["workspace"]
+print(ws["group-tool"].get("active", ""), ws.get("new-in-three", {}).get("active", "") or "-")
 PY
 )
 [[ "$active" == "2.0.0" ]] \
   || fail "S6: install moved the workspace to a new release of the same package (active=$active)"
+[[ "$fresh" == "-" ]] \
+  || fail "S6: a name only the new release ships became active apart from its release (active=$fresh)"
 
 log "all scenarios passed"

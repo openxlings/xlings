@@ -1,6 +1,7 @@
 module xlings.core.clipboard;
 
 import std;
+import xlings.core.utils;
 import mcpplibs.os;
 import luban.platform;
 import luban.subos.broker;
@@ -17,7 +18,7 @@ namespace {
 constexpr std::size_t kLimit = std::size_t{64} << 20;   // what a clipboard is for
 
 std::string env_(const char* name) {
-    const char* v = std::getenv(name);
+    const char* v = xlings::utils::env_cstr(name);
     return v ? std::string(v) : std::string{};
 }
 

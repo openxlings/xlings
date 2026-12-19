@@ -19,5 +19,8 @@ std::expected<mcpplibs::xpkg::PackageExecutor, std::string>
 create_executor(const std::filesystem::path& package, mcpplibs::xpkg::ExecutionContext& context,
                 const std::vector<std::filesystem::path>& hook_logs = {},
                 bool readonly_payload = false, std::string* runtime_note = nullptr);
+// The first argument of a start that is the Lua worker (libxlings.worker): the program the hook
+// runs in is the one that launched it, started again with this word.
+inline constexpr std::string_view kWorkerWord = "__xpkg-worker";
 int worker_main(int argc, char* argv[]);
 } // namespace xlings::xim::lua_boundary

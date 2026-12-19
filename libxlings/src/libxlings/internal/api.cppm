@@ -7,6 +7,8 @@ export module xlings.libapi;
 import std;
 import luban.diag;
 import xlings.runtime;
+import libxlings.home;
+import libxlings.events;
 
 export namespace xlings::libapi {
 
@@ -30,8 +32,18 @@ using Body = std::function<int(EventStream&)>;
 
 // Runs `body` in the environment named (empty: the home's current one), one operation at a time in
 // the process: the core keeps its state in process-wide singletons (§5.14), so two calls at once
-// would read each other's. `observer` hears every event as it happens.
-Outcome run(std::string_view environment, const std::function<void(const Event&)>& observer, const Body& body);
+// would read each other's. The call's observer hears every event as it happens; its variables are
+// stated for the programs the operation starts, and taken back after it.
+Outcome run(std::string_view environment, const libxlings::Call& call, const Body& body);
+
+// `run` in a scope of the library: a project scope's declaration and state are the core's project for
+// the call (Config::use_project), and the working directory's again after it.
+Outcome run(const libxlings::Scope& scope, const libxlings::Call& call, const Body& body);
+
+// An operation that reads nothing of the home, writes no line and starts no program (a network
+// probe): run at once, beside any other, its events to the call's observer. Several run together
+// where `run` would take them one after another.
+Outcome run_apart(const libxlings::Call& call, const Body& body);
 
 // A problem built by the library itself: a stable code, one line, what to run next.
 luban::diag::Diagnostic make_problem(std::string code, std::string summary,
@@ -41,7 +53,12 @@ luban::diag::Diagnostic make_problem(std::string code, std::string summary,
 // One active home per process (§5.14): the first `claim_home` fixes it; the same home again is
 // the same claim, another is `libxlings.home_busy`. Returns the home the core resolved (after the
 // home's locator), which is what every later call is checked against.
-std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root);
+// `create`: the path need not hold a home yet (Home::create makes one there).
+std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const std::filesystem::path& root,
+                                                                         bool create = false);
+
+// Whether a path holds an xlings home (its configuration, its locator, its environments or its data).
+bool holds_home(const std::filesystem::path& root);
 
 // The problem when `home` is not the one this process holds, else nothing.
 std::optional<luban::diag::Diagnostic> check_home(const std::filesystem::path& home);

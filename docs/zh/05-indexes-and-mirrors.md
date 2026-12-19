@@ -138,6 +138,10 @@ mirror = "CN"
 在一个区域下载失败会去另一个区域重试。下载失败时会说明是谁的问题：源（字节不对、HTTP 错误——换下一个候选）、
 传输（超时、读不全——重试）、还是本机（磁盘满——不再尝试其他候选，也不怪罪任何一方）。
 
+HTTPS 以 `SSL_CERT_FILE` 指定的证书束、否则以系统的信任根校验服务器。系统没有信任根时（没有 `/etc/ssl` 的最小根），
+xlings 取 home 中 `ca-certificates` 载荷的证书束，并为自己及其启动的进程把 `SSL_CERT_FILE` 设为它。完全没有信任根时，
+传输立即失败，写出 `SSL_CERT_FILE` 与 `xlings install ca-certificates`；不再尝试镜像或重试，因为它们都改变不了结果。
+
 区域决定 xlings 自己的资源从哪里取。配方中的 GitHub 地址（发布资产、原始文件、源码归档、git 源）另行处理：候选是
 该地址本身与第三方 GitHub 代理（原始文件不超过 50 MB 时的 `cdn.jsdelivr.net`、`ghfast.top`、`ghproxy.net`、
 `kkgithub.com`；`~/.xlings/data/github-mirrors.json` 替换这份列表）。配方写明归档的 sha256 时，候选按测得的连接

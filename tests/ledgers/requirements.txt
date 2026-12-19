@@ -13,9 +13,33 @@ ENTRY-RECORD
 # version whose payload is gone is named, never replaced by another; only a home without registrations
 # is searched for an image, newest version first (design 2026-12-17 D143, D144)
 ENTRY-RESOLVE
+# an ok program other than xlings starts with its own name and arguments: the entry's loader gives
+# its start words to xlings' image alone; another program's record names the loader only where the
+# entry carries XLINGS_DOOR_LOADER_V2, and one without a record starts through the entry's okrun role
+# whenever the entry's libokrun meets its condition, never refused for an okrun package (2026.12.19.1)
+ENTRY-OK-PROGRAM
 # the entry moves only forward: a door replaces it only when the release its marker names is later; a
 # switch to an older version keeps the newer door (design 2026-12-17 D150)
 ENTRY-FORWARD
+# a payload's door, placed now or found in place, is executable: owner rwx, group and others r-x
+# (xlings#780)
+ENTRY-DOOR-MODE
+# `remove` refuses the version that backs the running image -- this process's release, or the version
+# the home's entry starts -- whatever else is installed and whether or not it has a record (xlings#780)
+SELF-REMOVE-GUARD
+# `self doctor` judges a placed sysroot link by its own target, one hop, with the directory part
+# canonical: a payload file that links out of the payload is not drift, a link replaced by another
+# is, and a home reached through another path is its own (xlings#780)
+DOCTOR-PLACED-LINK
+# `self update` ends with the entry starting the version it selected, else it fails naming the install
+# script; `self doctor` names that script, not `use`, for an entry behind a selection with a door (xlings#780)
+SELF-UPDATE-ENTRY
+# where the system has no trust roots the home's ca-certificates bundle is taken; with none at all an HTTPS
+# transfer fails at once naming SSL_CERT_FILE and `xlings install ca-certificates` (xlings#780)
+TRUST-ROOTS
+# an installed version installed again runs, in both directions; `self doctor` names an environment's
+# declaration its selection does not follow; a prefix of the declared version selects it (xlings#776)
+INSTALL-INSTALLED-RUNS
 # an upgrade keeps the state files its steps declare under state/upgrade-backups before it changes them
 # (three kept, and all younger than thirty days) (design 2026-12-17 D146)
 UPGRADE-BACKUP
@@ -1222,6 +1246,24 @@ LIBXLINGS-HOME
 # a consumer (open, index, resolve, plan, apply, list, activate, plan a removal, apply it), each
 # operation returning a value or a problem and printing nothing
 LIBXLINGS-FLOW
+
+# a program that links libxlings is the worker its fenced hooks run in: `main` hands a start whose first
+# argument is the worker's word to libxlings.worker; an image's host door is a value given to
+# Home::open, never read from the environment, and a door that is no file is refused before the home is claimed
+LIBXLINGS-WORKER
+
+# a program that links libxlings makes a home with the indexes and the mirror it states, and opens it;
+# one that is there already is brought to the current format and keeps what it has
+LIBXLINGS-HOME-CREATE
+
+# a home whose entry is a runner: each program an environment provides is a link to the runner and a
+# launch record beside it states its target, arguments and values; the home has no xlings program
+# among its names, and a name only the xlings program can start is left out and said so
+LIBXLINGS-RUNNER-ENTRY
+
+# one vocabulary: each read the library offers is the machine interface's capability of the same name,
+# run on the same home it reports a record of the same kind with the same fields
+LIBXLINGS-ONE-VOCABULARY
 
 # ── release, install and upgrade (design 2026-12-16 supplement eight) ─────────────────────────────
 

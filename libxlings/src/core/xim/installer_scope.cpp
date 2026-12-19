@@ -58,11 +58,40 @@ import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
 import luban.runtime.cancellation;
 import luban.subos.home_view;
+import xlings.core.diag;
 
 
 namespace xlings::xim {
 
 namespace detail_ {
+
+// The registrations a scope's writer replaces, read for the update. A project's state that cannot
+// be read is derived: each package it registered is in the store, and the install that wants one
+// registers it again without a download. So it is moved aside, said once, and rebuilt from empty,
+// where before every install into the project failed and named no file. The home's own file is
+// never moved: it also holds the mirror, the SubOS registry and the known projects.
+std::expected<nlohmann::json, std::string> read_versions_for_update_(const std::filesystem::path& path) {
+    namespace fs = std::filesystem;
+    auto read = home::read_json_for_update(path);
+    if (read || path.empty() || path != Config::project_state_path()) return read;
+    // A file that is there and is not a JSON object; one this user cannot read is not data gone bad.
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec) || !luban::platform::read_file(path)) return read;
+    auto aside = path;
+    aside += ".unreadable";
+    fs::remove(aside, ec);
+    fs::rename(path, aside, ec);
+    if (ec) return read;
+    diag::emit({
+        .level   = diag::Level::Note,
+        .code    = "scope.state_rebuilt",
+        .summary = std::format("{} could not be read; it is kept as {} and rebuilt as installs register their packages again",
+                               Config::display_path(path.string()), aside.filename().string()),
+        .source  = Config::display_path(path.string()),
+        .facts   = { { "reason", read.error() } },
+    });
+    return nlohmann::json::object();
+}
 
 // A scope's file, named the way a person finds the scope again.
 std::string scope_label_(const std::filesystem::path& configPath) {
@@ -231,10 +260,11 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
                                  ? Config::paths().homeDir / ".xlings.json"
                                  : Config::project_state_path();
     const auto workspacePath = Config::workspace_config_path(false);
-    auto oldVersions = home::read_json_for_update(versionPath);
+    auto oldVersions = detail_::read_versions_for_update_(versionPath);
     auto oldWorkspace = home::read_json_for_update(workspacePath);
     if (!oldVersions || !oldWorkspace)
-        return std::unexpected("cannot observe metadata before removal");
+        return std::unexpected(std::format("cannot observe metadata before removal: {}",
+                                           !oldVersions ? oldVersions.error() : oldWorkspace.error()));
     auto applied = prepared->execute();
     if (!applied)
         return std::unexpected(applied.error());
@@ -611,6 +641,9 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     }
     auto metadata = apply_xpkg_xvm_metadata_batch(
         candidateDb, candidateWorkspace, candidateInstalled, xvmOps, removal, *registration);
+    // Asked to select nothing: the registration is recorded, and the scope's selections are the ones
+    // it had (a version used by its path needs none).
+    if (selection_kept()) candidateWorkspace = workspaceBefore;
     // Either failure stops the configuration: nothing was applied, and there
     // is no result to read on (a removal's failure was logged and the empty
     // result read on).
@@ -744,10 +777,11 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                                  : Config::project_state_path();
     const auto workspacePath = Config::workspace_config_path(false);
     luban::journal::Timed publishTimed(node.name + " metadata (read, save, verify)");
-    auto oldVersionDocument = home::read_json_for_update(versionPath);
+    auto oldVersionDocument = detail_::read_versions_for_update_(versionPath);
     auto oldWorkspaceDocument = home::read_json_for_update(workspacePath);
     if (!oldVersionDocument || !oldWorkspaceDocument) {
-        return std::unexpected(std::format("cannot observe metadata before publishing {}", node.name));
+        return std::unexpected(std::format("cannot observe metadata before publishing {}: {}", node.name,
+            !oldVersionDocument ? oldVersionDocument.error() : oldWorkspaceDocument.error()));
     }
     // Rolling back is not succeeding: after the rollback the publish still
     // fails with its own failure, the rollback's failures appended (the shape
@@ -968,5 +1002,36 @@ std::vector<std::string> unfulfilled_program_promises_(
 }
 
 }
+
+namespace {
+std::atomic<int>& kept_selection_() {
+    static std::atomic<int> depth{0};
+    return depth;
+}
+}  // namespace
+
+int keeping_selection(const std::function<int()>& body) {
+    struct Kept {
+        Kept() { kept_selection_().fetch_add(1); }
+        ~Kept() { kept_selection_().fetch_sub(1); }
+    } kept;
+    // The scope's selections after the call are the ones before it, whichever step of an install
+    // would select (a dependency placed from the store, a registration): what changed is put back,
+    // the version records kept, and the scope's routes derived again.
+    const auto before = Config::workspace();
+    const int rc = body();
+    Config::reload_state();
+    if (Config::workspace() != before) {
+        Config::workspace_mut() = before;
+        Config::save_workspace();
+        if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty()) {
+            log::error("{}", sync.root_error);
+            return rc == 0 ? 1 : rc;
+        }
+    }
+    return rc;
+}
+
+bool selection_kept() { return kept_selection_().load() > 0; }
 
 }  // namespace xlings::xim

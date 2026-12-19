@@ -13,6 +13,12 @@ export namespace libxlings::install {
 struct Options {
     bool activate{false};       // make an installed version the active one even when another is
     bool reconfigure{false};    // run each package's configuration again, even where it is current
+    // Select no version in the scope, not even the first of a program: the payload, its version record and
+    // its configuration only, used by its path (feature `install_keep_selection`; mcpp's scope).
+    bool keep_selection{false};
+    // A directory `store::download` wrote: its archives are taken before any other source and its
+    // index snapshots resolve the request, for this call only (feature `store_bundle`). Empty: none.
+    std::filesystem::path bundle;
 };
 
 // One package the install would put in place, dependencies included.
@@ -37,5 +43,14 @@ struct Plan {
 // Does what the plan names. The plan's requests are resolved again as this runs: an index that
 // moved in between is the index's answer, and the observer hears each step.
 [[nodiscard]] Result<Change> apply(const Scope& scope, const Plan& plan, const Call& call = {});
+
+// Makes a project scope (Home::project) what its declaration asks on this machine, as `xlings install`
+// with no package does: the packages it and the files it is built on declare, resolved with the
+// versions their locks keep first; its [envs] and [policy] taken into the scope's state. Neither the
+// declaration nor a lock is written: the commands write them. A lock that does not satisfy the
+// declaration is `scope.lock_stale`, a declaration that cannot be used its own code, and nothing is
+// installed. A scope that is no project's is `libxlings.invalid_input`. `options.bundle` and
+// `options.reconfigure` apply; the declaration decides the rest. Feature `install_declared`.
+[[nodiscard]] Result<Change> declared(const Scope& scope, const Options& options = {}, const Call& call = {});
 
 }  // namespace libxlings::install

@@ -51,7 +51,8 @@ brings it to the ok form (`apps/entry/src/compat`, drop in 2027.6).
 A door names the release it was built for in the marker `XLINGS_DOOR_BUILD=<version>`, read from
 the file without running it. When a switch makes an ok version of xlings active, the door of that
 version (taken out of its okb, `libexec/xlings/<os>-<arch>/xlings-door[.exe]`, once, to
-`<payload>/bin/xlings[.exe]`) replaces the home's entry if its release is later, through the
+`<payload>/bin/xlings[.exe]`, owner `rwx`, group and others `r-x`; a door found there without
+these bits is given them) replaces the home's entry if its release is later, through the
 entry's one writer; on Windows the replaced file is renamed aside and every shim is linked
 again. The candidate image is probed through the door that will run it, in a temporary home,
 before the switch. A switch to an older version keeps the newer door, which loads it. An entry
@@ -68,6 +69,11 @@ and is repaired by `xlings self doctor --fix`.
 
 - The steps before the last do not upgrade the home (`XLINGS_UPGRADE_DEFERRED` in their
   environment); the version switched to does it once.
+- Postcondition of the xlings step: the entry, run with `--version`, reports the version selected.
+  An entry that reports another version, or does not answer, fails the command with the install
+  script, which places the door over the home and keeps everything in it (2026.12.19.1; xlings#780).
+  `xlings self doctor` names the same script for an entry behind a selection whose payload holds a
+  door, instead of `xlings use xlings`, which already ran.
 - Inside a SubOS session the command is refused: the home is the owner's and read-only there.
 - An entry a system package owns: the command names that package manager's command, or
   `--user` installs a home-level xlings.

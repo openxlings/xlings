@@ -27,7 +27,7 @@
 // This module is the arbiter for both. It is deliberately tiny and has no
 // dependencies beyond `std`: everything that writes to the terminal has to be
 // able to reach it, so it must sit below all of them.
-export module xlings.ui.console;
+export module xlings.terminal.console;
 
 import std;
 

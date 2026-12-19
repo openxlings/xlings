@@ -476,20 +476,20 @@ std::vector<std::string> find_subos_pinning_version(
     return result;
 }
 
-int gc(const fs::path& xlingsHome, bool dryRun) {
+int gc(const fs::path& xlingsHome, bool dryRun, std::vector<Collected>* collected) {
     const auto shared = home::shares_store(xlingsHome);
     if (!shared) {
-        std::println("[xlings:store] gc refused: {}", shared.error());
+        log::println("[xlings:store] gc refused: {}", shared.error());
         return 1;
     }
     if (*shared) {
-        std::println("[xlings:store] shared store retained: read-only borrowers may reference its payloads");
+        log::println("[xlings:store] shared store retained: read-only borrowers may reference its payloads");
         return 0;
     }
     auto references = collect_subos_references_(xlingsHome);
     if (!references) {
-        std::println("[xlings:store] gc refused: {}", references.error());
-        std::println("  nothing was removed; `xlings self doctor --fix` repairs an "
+        log::println("[xlings:store] gc refused: {}", references.error());
+        log::println("  nothing was removed; `xlings self doctor --fix` repairs an "
                      "unreadable subos config, then run this again");
         return 1;
     }
@@ -498,15 +498,15 @@ int gc(const fs::path& xlingsHome, bool dryRun) {
     // bookkeeping left behind, and removing the link is all there is to do.
     for (const auto& root : references->danglingRoots) {
         if (dryRun) {
-            std::println("  would remove dangling root {}", root.string());
+            log::println("  would remove dangling root {}", root.string());
             continue;
         }
         std::error_code ec;
         fs::remove(root, ec);
-        if (ec) std::println("[xlings:store] dangling root {} could not be removed: {}", root.string(), ec.message());
+        if (ec) log::println("[xlings:store] dangling root {} could not be removed: {}", root.string(), ec.message());
     }
     for (const auto& entry : references->ignoredRoots)
-        std::println("[xlings:store] {} is not a root (a link to a payload directory) and holds nothing",
+        log::println("[xlings:store] {} is not a root (a link to a payload directory) and holds nothing",
                      entry.string());
 
     auto pkgDir = xlingsHome / "data" / "xpkgs";
@@ -515,12 +515,12 @@ int gc(const fs::path& xlingsHome, bool dryRun) {
         const auto status = fs::symlink_status(directory, inspected);
         if ((inspected && inspected != std::errc::no_such_file_or_directory)
             || (fs::exists(status) && !fs::is_directory(status))) {
-            std::println("[xlings:store] gc refused: store ownership cannot be proved at {}", directory.string());
+            log::println("[xlings:store] gc refused: store ownership cannot be proved at {}", directory.string());
             return 1;
         }
     }
     if (!fs::exists(pkgDir)) {
-        std::println("[xlings:store] xpkgs not found, nothing to gc");
+        log::println("[xlings:store] xpkgs not found, nothing to gc");
         return 0;
     }
 
@@ -541,7 +541,7 @@ int gc(const fs::path& xlingsHome, bool dryRun) {
                 auto size = dir_size_(verEntry.path());
                 if (dryRun) {
                     auto mb = static_cast<int>(static_cast<double>(size) / 1e5) / 10.0;
-                    std::println("  would remove xpkgs/{}/{} ({} MB)", pkgName, ver, mb);
+                    log::println("  would remove xpkgs/{}/{} ({} MB)", pkgName, ver, mb);
                 } else {
                     std::error_code ec;
                     const auto held = destructive_log::measure(verEntry.path());
@@ -552,8 +552,9 @@ int gc(const fs::path& xlingsHome, bool dryRun) {
                         .detail = ec ? "incomplete: " + ec.message() : std::string{},
                     });
                     if (!ec)
-                        std::println("[xlings:store] removed xpkgs/{}/{}", pkgName, ver);
+                        log::println("[xlings:store] removed xpkgs/{}/{}", pkgName, ver);
                 }
+                if (collected) collected->push_back({pkgName, ver, verEntry.path(), size});
                 freedBytes += size;
                 ++removedCount;
             }
@@ -562,10 +563,10 @@ int gc(const fs::path& xlingsHome, bool dryRun) {
 
     auto totalMb = static_cast<int>(static_cast<double>(freedBytes) / 1e5) / 10.0;
     if (dryRun) {
-        std::println("[xlings:store] gc dry-run: {} packages, {} MB would be freed",
+        log::println("[xlings:store] gc dry-run: {} packages, {} MB would be freed",
             removedCount, totalMb);
     } else {
-        std::println("[xlings:store] gc: {} packages removed, {} MB freed",
+        log::println("[xlings:store] gc: {} packages removed, {} MB freed",
             removedCount, totalMb);
     }
     return 0;

@@ -533,7 +533,7 @@ int create(const std::string& name, const fs::path& customDir,
         // "'glibc' is not installed in this subos" from the reader that had
         // not been told — a command that succeeds narrating a failure.
         auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
         auto prev = Config::set_active_subos_override(name);
         std::vector<std::string> targets{effectiveRuntime};
         // useAfterInstall stays FALSE. The payload is usually already in the
@@ -545,7 +545,7 @@ int create(const std::string& name, const fs::path& customDir,
         const int rc = xim::cmd_install(targets, /*yes=*/true,
                                         /*noDeps=*/false, stream);
         (void)Config::set_active_subos_override(prev);
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
         if (rc != 0) {
             // The subos exists and is valid; it just does not have what it
             // says it runs on. Reported rather than rolled back, because the

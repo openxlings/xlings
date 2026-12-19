@@ -320,6 +320,37 @@ E2E ScopeTransaction__TheExitCodeIsWhatTheScopeIsAfterTheCommand{"ScopeTransacti
     expect(eq(gone.value("satisfied", false), true)) << gone.dump();
 }};
 
+E2E ProjectDeclaration__AProgramThatReadsTheFilesMakesTheSubOSAndWritesNeither{"ProjectDeclaration.AProgramThatReadsTheFilesMakesTheSubOSAndWritesNeither", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-LOCK"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    // `install_declared` (design 2026-12-18 §5.7): the project's SubOS made what xlings.toml declares,
+    // as `install` makes it, and neither file written. A lock that does not satisfy the declaration
+    // is `scope.lock_stale` with `xlings install`, before anything is installed; outside a project
+    // nothing is asked.
+    auto home = home_("install-declared");
+    const auto project = home.root() / "project";
+    const std::string declaration = "[dependencies]\ndemo = \"1.0.0\"\n";
+    const std::string stale = "version = 1\n\n[[package]]\nid = \"xim:demo\"\nversion = \"2.0.0\"\nplatform = \"linux-x86_64\"\n";
+    tk::write_file(project / "xlings.toml", declaration);
+    tk::write_file(project / "xlings.lock", stale);
+    auto refused = in_(home, project, {"interface", "install_declared", "--args", "{}"});
+    expect(ne(refused.transcript().find("scope.lock_stale"), std::string::npos)) << refused.transcript();
+    expect(ne(refused.transcript().find("xlings install"), std::string::npos)) << refused.transcript();
+    expect(!static_cast<bool>(fs::exists(home.dir() / "data" / "xpkgs" / "xim-x-demo" / "1.0.0"))) << "installed against a stale lock";
+    expect(eq(tk::read_file(project / "xlings.lock"), stale));
+
+    fs::remove(project / "xlings.lock");
+    auto made = in_(home, project, {"interface", "install_declared", "--args", "{}"});
+    const auto change = scope_change_(made);
+    expect(fatal(static_cast<bool>(change.is_object()))) << made.transcript();
+    expect(eq(change.value("satisfied", false), true)) << change.dump();
+    expect(eq(change["scope"].value("kind", ""), "project")) << change.dump();
+    expect(ne(program_(home, project, "demo").out.find("demo 1.0.0"), std::string::npos));
+    expect(eq(tk::read_file(project / "xlings.toml"), declaration));
+    expect(!static_cast<bool>(fs::exists(project / "xlings.lock"))) << "a lock was written";
+
+    auto outside = home.xlings({"interface", "install_declared", "--args", "{}"});
+    expect(ne(outside.transcript().find("not a project"), std::string::npos)) << outside.transcript();
+}};
+
 E2E ScopeTransaction__AStoreHitIsRegisteredAndActiveInTheScopeThatAsked{"ScopeTransaction.AStoreHitIsRegisteredAndActiveInTheScopeThatAsked", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-STORE-HIT-REGISTERS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = home_("store-hit");
     expect(fatal(eq(home.xlings({"install", "tool@1.0.0", "-y"}).exit_code, 0)));

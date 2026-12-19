@@ -2,7 +2,7 @@ export module xlings.ui:info_panel;
 
 import std;
 import ftxui;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 import :theme;
 import :layout;
 

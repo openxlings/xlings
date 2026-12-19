@@ -32,6 +32,7 @@ import std;
 
 import xlings.core.xvm.types;
 import xlings.core.xvm.shim_identity;
+import xlings.core.xvm.runner;
 
 export namespace xlings::xvm {
 
@@ -146,7 +147,8 @@ std::set<std::string> compute_desired(
 // purpose -- so it read a whole home's shims as somebody else's files and
 // left them running the previous client (#615). What makes a file ours is
 // what it IS (an xlings build); identity only decides whether it is current.
-ActualScan scan_actual(const fs::path& binDir, const fs::path& entryBinary);
+ActualScan scan_actual(const fs::path& binDir, const fs::path& entryBinary,
+                       const fs::path& formerEntry = {});
 // Same, sharing one classifier -- and its per-file-object cache -- across
 // several directories.
 ActualScan scan_actual(const fs::path& binDir, ShimClassifier& classifier);
@@ -201,8 +203,16 @@ struct ShimRecordContext {
     std::map<std::string, std::string> runners;   // the scope's [runners] table
     std::vector<ShimEnvOp> envs;                  // the scope's env table, in apply order
     std::map<std::string, std::string> bindings;  // the scope's [bindings]
-    std::string entry_okrun_version { "0.8.0" };  // the libokrun version the entry carries
+    std::string entry_okrun_version { runner::entry_okrun_version };  // the libokrun the entry carries
+    // The entry's hidden loader starts a program's image with its own name and arguments (a door
+    // that carries `XLINGS_DOOR_LOADER_V2`): only then is another program's ok record `@loader`.
+    bool entry_starts_programs { false };
+    // The home's runner entry (Config::runner_entry): each name's record is exported beside it in
+    // `<subos>/bin` as `<name>.okrun`, the launch record the runner reads (openkal-image
+    // docs/names.md); a name only the xlings program can start has none and its link goes.
+    fs::path runner_entry;
 };
+
 
 // Writes (and removes stale) records for `subos_dir`, from the same inputs the shim table is
 // derived from. Called by sync_shim_tables after the table is applied.

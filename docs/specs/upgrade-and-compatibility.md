@@ -113,6 +113,7 @@ work.
 | a SubOS's lock (2026.12.15) | `xlings.lock` beside the declaration ([`xlings.lock`](xlings-lock.md)), `version = 1` | ignored; a lock of a version this client does not know is named and not read as empty |
 | xlings registered by an older client through the okb entry (2026.12.5) | the payload root registered as a native `bindir`, `xlings.okb` there; the selection in the SubOS that was active | the entry reads it as that okb; the home step `self-registration` brings it to `format = "ok"` (its `path` kept) and the selection to the default SubOS (`apps/entry/src/compat`, `libxlings/src/compat`, drop in 2027.6) |
 | a session an xlings before 2026.12 started | its supervisor at `exec.sock`, one JSON object a datagram | listed as "older xlings" and stopped (an image client asks its native door, `__session-compat`); never joined or started over (drop in 2027.4) |
+| the entry's start of an ok program other than xlings (2026.12.19.1) | the door's marker `XLINGS_DOOR_LOADER_V2`: its loader gives xlings' start words (the home, the door) to xlings' image alone, any other image its own name and arguments | an image writes such a program's `@loader` record only where the entry carries the marker; elsewhere the program starts through the image and the entry's okrun role (`<entry> --argv0=<name> -- <file>`), which every loader entry has. A 2026.12.18.1 client gave the program xlings' start words through its record and refused its first start before the record; an index that serves ok programs other than xlings sets its client floor at 2026.12.19.1 |
 | what a person was told (2026.12.18) | `state/notices.json` | the older keys of the home config (`hintsSeen`, `updateNoticeSaid`) move there once (the home step `notice-state`); an older client keeps writing its keys, which a newer one no longer reads |
 
 Rules:
@@ -215,6 +216,7 @@ luban-os/luban `docs/specs/upgrade-and-compatibility.md` (`os/compat`).
 | the new version misbehaves | `xlings use xlings <previous>` |
 | `self update` cannot reach the index | `xlings config --mirror CN` or `GLOBAL`, then `xlings self update` |
 | `self update` cannot install | the install script, which installs over the home and keeps everything in it: `curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \| bash` (Windows: `irm …/quick_install.ps1 \| iex`) |
+| the entry still starts the previous version after a switch (a 2026.12.17.1 client places no door from an image-only payload: its `self update` and `use xlings` exit 0 with the entry on 2026.12.17.1) | the install script, as above; a later `self update` fails in this state and names it (xlings#780) |
 
 ## 6. Starting points and what each release delivers
 

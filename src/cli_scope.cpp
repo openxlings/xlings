@@ -327,24 +327,6 @@ std::vector<view::lock::Node> closure_of_(const fs::path& payload, const IndexOf
     return out;
 }
 
-// The packages a declaration names, for the lock: their keys, and their constraints on this platform.
-std::vector<view::lock::Declared> declared_of_(const nlohmann::json& workspace, const std::string& platform) {
-    std::vector<view::lock::Declared> out;
-    if (!workspace.is_object()) return out;
-    const auto os = platform.substr(0, platform.find('-'));
-    for (auto it = workspace.begin(); it != workspace.end(); ++it) {
-        std::string constraint;
-        if (it->is_string()) constraint = it->get<std::string>();
-        else if (it->is_object()) {
-            if (const auto p = it->find(os); p != it->end() && p->is_string()) constraint = p->get<std::string>();
-            else if (const auto d = it->find("default"); d != it->end() && d->is_string()) constraint = d->get<std::string>();
-            else continue;   // no constraint on this platform: not declared here
-        }
-        out.push_back({it.key(), constraint});
-    }
-    return out;
-}
-
 std::vector<std::string> ids_of_(std::span<const view::lock::Declared> declared) {
     std::vector<std::string> out;
     for (const auto& d : declared) out.push_back(d.key);
@@ -359,11 +341,11 @@ std::vector<view::lock::Declared> declared_in_(const Declaring& d, const std::st
     if (d.project) {
         const auto composed = view::compose(d.file);
         if (!composed) return {};
-        return declared_of_(composed->settings.value("workspace", nlohmann::json::object()), platform);
+        return view::declared_on(composed->settings.value("workspace", nlohmann::json::object()), platform);
     }
     auto read = view::read(d.file, view::Declares::Environment);
     if (!read) return {};
-    return declared_of_(read->settings.value("workspace", nlohmann::json::object()), platform);
+    return view::declared_on(read->settings.value("workspace", nlohmann::json::object()), platform);
 }
 
 
@@ -675,7 +657,7 @@ int lock_refusal_(const Declaring& d, const nlohmann::json& workspace) {
         });
         return 1;
     }
-    const auto declared = declared_of_(workspace, d.platform);
+    const auto declared = view::declared_on(workspace, d.platform);
     const auto problems = view::lock::check(*lock, d.platform, declared);
     if (problems.empty()) return -1;
     std::string why = problems.front().why;

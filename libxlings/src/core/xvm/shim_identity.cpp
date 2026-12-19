@@ -29,8 +29,8 @@ constexpr std::size_t kChunk = 1u << 20;
 
 } // namespace
 
-ShimClassifier::ShimClassifier(fs::path entryBinary)
-    : entry_(std::move(entryBinary)) {
+ShimClassifier::ShimClassifier(fs::path entryBinary, fs::path formerEntry)
+    : entry_(std::move(entryBinary)), former_(std::move(formerEntry)) {
     entryId_ = luban::platform::file_identity(entry_);
     std::error_code ec;
     if (entryId_) {
@@ -119,6 +119,12 @@ ShimIdentity ShimClassifier::classify(const fs::path& path) {
         std::error_code bec;
         auto b = fs::weakly_canonical(entry_, bec);
         if (!nec && !bec && a == b) return { .state = ShimState::Current };
+        // A link to the entry the home had before, there or gone: written by this home.
+        if (!former_.empty()) {
+            std::error_code fec;
+            auto f = fs::weakly_canonical(former_, fec);
+            if (!nec && !fec && a == f) return { .state = ShimState::Stale };
+        }
         // A symlink to anything else is not a shim this home wrote, whatever
         // it resolves to.
         return { .state = ShimState::Foreign };

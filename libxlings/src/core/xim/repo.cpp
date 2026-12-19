@@ -280,7 +280,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
         {
             std::error_code gec;
             bool indexSourceGit = false;
-            if (auto* e = std::getenv("XLINGS_INDEX_SOURCE"); e && *e)
+            if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e)
                 indexSourceGit = std::string_view(e) == "git";
             if (!indexSourceGit && fs::exists(localDir / "pkgs", gec)) {
                 log::warn("[index] keeping existing artifact-managed index at {} "
@@ -600,12 +600,19 @@ bool sync_one_repo(const IndexRepo& repo,
         // so "is there a manifest for this name" is the home answering, not a
         // pattern compiled into xlings.
         const auto key = index_pointer_key(repo);
-        auto& pointers = load_index_pointers(mirror, custom ? &*custom : nullptr);
+        // A process without a network does not use it (XLINGS_NET_UNREACHABLE): neither the
+        // pointer nor the artifact is fetched, as no clone is.
+        const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
+        const bool offline = down && *down;
+        static const std::map<std::string, IndexManifest> kNoPointers;
+        const auto& pointers = offline ? kNoPointers : load_index_pointers(mirror, custom ? &*custom : nullptr);
 
         bool ok = false;
         std::string ferr;
         IndexFetchFacts facts;
-        if (select_manifest(pointers, key, custom.has_value())) {
+        if (offline) {
+            ferr = std::string("no network (") + down + ")";
+        } else if (select_manifest(pointers, key, custom.has_value())) {
             ok = fetch_index_artifact(repoDir, ferr, key,
                                       custom ? &*custom : nullptr, repo.version,
                                       onBytesProgress, &facts);
@@ -640,7 +647,7 @@ bool sync_one_repo(const IndexRepo& repo,
                        "fallback is disabled (source=artifact): {}", repo.name, ferr);
             return settled(false, ferr);
         }
-        if (const char* down = std::getenv("XLINGS_NET_UNREACHABLE"); down && *down)
+        if (const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE"); down && *down)
             log::debug("[index] '{}' artifact fetch failed ({}): no network", repo.name, ferr);
         else
             log::warn("[index] '{}' artifact fetch failed ({}); falling back to its "
@@ -668,7 +675,7 @@ bool sync_one_repo(const IndexRepo& repo,
     auto url = detail_::sync_repo_url_(repo.url, mirror);
     // The network is not there (the pointer could not be reached): a clone
     // would fail the same way, and bootstrap git to do it first.
-    if (const char* down = std::getenv("XLINGS_NET_UNREACHABLE"); down && *down && url.find("://") != std::string::npos) {
+    if (const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE"); down && *down && url.find("://") != std::string::npos) {
         log::debug("index repo '{}' not cloned: no network ({})", repo.name, down);
         return settled(false, std::string("no network (") + down + ")");
     }
@@ -704,7 +711,7 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     const auto refreshStart = std::chrono::steady_clock::now();
     int  refreshBudgetSec = 300;
     bool refreshBounded   = true;
-    if (auto* e = std::getenv("XLINGS_UPDATE_TIMEOUT"); e && *e) {
+    if (auto* e = xlings::utils::env_cstr("XLINGS_UPDATE_TIMEOUT"); e && *e) {
         auto v = utils::trim_string(e);
         if (v == "off" || v == "0") refreshBounded = false;
         else {
@@ -749,7 +756,7 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     // that entry's name, so the destination and the content were independent
     // parameters and a sub-index listed first received the official index.
     std::string indexSource = "auto";
-    if (auto* e = std::getenv("XLINGS_INDEX_SOURCE"); e && *e) indexSource = e;
+    if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e) indexSource = e;
 
     // #374: best-effort. A single degenerate/unreachable index repo (no
     // pkgs/, empty default-namespace redirect target, dead URL) must NOT

@@ -24,6 +24,7 @@ import std;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim_table;
+import xlings.entry.record;
 import luban.platform;
 
 import mcpplibs.mtest;
@@ -390,6 +391,52 @@ UTest ShimTableApply__PresenceOfAFileAssertsNothingAboutActivation{"ShimTableApp
     expect(!static_cast<bool>(active.contains("node")))
         << "and it must be there without the workspace claiming a version";
 
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}};
+
+// An ok program other than xlings names the loader in its record only where the entry starts a
+// program's image with its own arguments (a door that carries XLINGS_DOOR_LOADER_V2); an entry
+// with V1 alone gave every image xlings' start words, so there the record falls back to the image,
+// which starts the program through the entry's okrun role.
+UTest ShimRecords__OkProgramNamesTheLoaderOnlyWhereTheEntryStartsPrograms{"ShimRecords.OkProgramNamesTheLoaderOnlyWhereTheEntryStartsPrograms", clause{"ENTRY-OK-PROGRAM"}, [] {
+    namespace rec = xlings::entry::record;
+    auto root = make_temp_dir("ok-records");
+    const auto payload = root / "data" / "xpkgs" / "xim-x-tool" / "1.0.0";
+    fs::create_directories(payload);
+    { std::ofstream out(payload / "tool.okb"); out << "okb"; }
+    auto db = db_with_program("tool", "1.0.0");
+    auto& data = db.at("tool").versions.at("1.0.0");
+    data.path = payload.string();
+    data.file = "tool.okb";
+    data.format = "ok";
+    const xvm::Workspace active{{"tool", "1.0.0"}};
+    const auto scope = root / "subos" / "default";
+    fs::create_directories(scope / "bin");
+    for (const bool starts : {false, true}) {
+        xvm::ShimRecordContext ctx;
+        ctx.home_dir = root;
+        ctx.entry_starts_programs = starts;
+        xvm::write_shim_records(scope, active, db, {}, ctx);
+        const auto r = rec::read(rec::record_file(scope, "tool"));
+        expect(fatal(r.has_value())) << (r ? std::string{} : r.error());
+        if (starts) {
+            expect(!r->fallback);
+            expect(eq(r->format, std::string("ok")));
+            expect(eq(r->run, std::vector<std::string>{"@loader"}));
+        } else {
+            expect(r->fallback) << "an entry without the V2 marker gives a program's image xlings' start words";
+        }
+    }
+    // A condition the entry's libokrun does not meet is never the entry's, marker or not.
+    data.runner = "xim:okrun>=9.0.0";
+    xvm::ShimRecordContext ctx;
+    ctx.home_dir = root;
+    ctx.entry_starts_programs = true;
+    xvm::write_shim_records(scope, active, db, {}, ctx);
+    const auto r = rec::read(rec::record_file(scope, "tool"));
+    expect(fatal(r.has_value()));
+    expect(r->fallback);
     std::error_code ec;
     fs::remove_all(root, ec);
 }};

@@ -43,10 +43,38 @@ void write_pkg(const fs::path& repo, std::string_view name, std::vector<std::str
     )LUA", name, keys));
 }
 
+// A package whose install hook reads a variable of its call (os.getenv) and runs a command that
+// writes what it received: the two readers Call::variables reaches.
+void write_env_pkg(const fs::path& repo) {
+    tk::write_file(repo / "pkgs" / "e" / "envprobe.lua", R"LUA(
+        package = {
+            spec = '1', name = 'envprobe', type = 'package', archs = {'x86_64', 'aarch64'},
+            description = 'reads the variables of its call', status = 'stable',
+            xpm = {linux = {['1.0.0'] = {}}, macosx = {['1.0.0'] = {}}, windows = {['1.0.0'] = {}}}
+        }
+        import('xim.libxpkg.pkginfo')
+        function install()
+            local dir = pkginfo.install_dir()
+            os.mkdir(dir)
+            io.writefile(path.join(dir, 'getenv.txt'), tostring(os.getenv('XLINGS_CONSUMER_STATED')))
+            local child = path.join(dir, 'child.txt')
+            if os.host() == 'windows' then
+                os.exec('cmd /d /c "echo %XLINGS_CONSUMER_STATED%>' .. child .. '"')
+            else
+                os.exec('echo "$XLINGS_CONSUMER_STATED" > \'' .. child .. '\'')
+            end
+            return true
+        end
+    )LUA");
+}
+
 fs::path seeded_home(std::string_view name, tk::Home& home) {
     const auto repo = home.root() / "index";
     tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     write_pkg(repo, "demo", {"1.0.0", "2.0.0"});
+    write_pkg(repo, "kept", {"1.0.0"});
+    write_pkg(repo, "declared", {"1.0.0"});
+    write_env_pkg(repo);
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -69,6 +97,20 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
 UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxlings"}, clause{"LIBXLINGS-CONTRACT"}, [] {
     static_assert(libxlings::api_level >= 1);
     static_assert(libxlings::has_feature("install_plan"));
+    static_assert(libxlings::has_feature("network_trust"));
+    static_assert(libxlings::has_feature("network_check"));
+    static_assert(libxlings::has_feature("store_collect"));
+    static_assert(libxlings::has_feature("store_upstreams"));
+    static_assert(libxlings::has_feature("store_bundle"));
+    static_assert(libxlings::has_feature("environment_info"));
+    static_assert(libxlings::has_feature("runtime_pin"));
+    static_assert(libxlings::has_feature("scope_project"));
+    static_assert(libxlings::has_feature("index_repos"));
+    static_assert(libxlings::has_feature("home_status"));
+    static_assert(libxlings::has_feature("call_variables"));
+    static_assert(libxlings::has_feature("install_keep_selection"));
+    static_assert(libxlings::has_feature("install_declared"));
+    static_assert(libxlings::has_feature("home_create_bundle"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -132,7 +174,25 @@ UTest Libxlings__AHomeIsOpenedOnlyWhereOneIs{"Libxlings.AHomeIsOpenedOnlyWhereOn
     }
 }};
 
-E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInstallsListsSwitchesAndRemoves", tag{"area:libxlings"}, clause{"LIBXLINGS-FLOW"}, clause{"LIBXLINGS-HOME"}, cap::xlings_bin, [] {
+UTest Libxlings__TheWorkerAndTheDoorAreValues{"Libxlings.TheWorkerAndTheDoorAreValues", tag{"area:libxlings"}, clause{"LIBXLINGS-WORKER"}, [] {
+    static_assert(libxlings::has_feature("worker"));
+    static_assert(libxlings::has_feature("home_door"));
+    std::string program = "consumer", word = "__xpkg-worker", other = "install";
+    char* worker[] = {program.data(), word.data(), nullptr};
+    char* command[] = {program.data(), other.data(), nullptr};
+    char* bare[] = {program.data(), nullptr};
+    expect(libxlings::worker::claims(2, worker));
+    expect(!libxlings::worker::claims(2, command));
+    expect(!libxlings::worker::claims(1, bare));
+
+    // A door that is no file is refused before anything is claimed: the process holds no home after.
+    auto home = tk::Home::isolated("libxlings-door");
+    auto opened = libxlings::Home::open(home.root(), {.door = home.root() / "no-door"});
+    expect(fatal(!static_cast<bool>(opened)));
+    expect(eq(opened.error().code, std::string("libxlings.invalid_input")));
+}};
+
+E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInstallsListsSwitchesAndRemoves", tag{"area:libxlings"}, clause{"LIBXLINGS-FLOW"}, clause{"LIBXLINGS-HOME"}, clause{"LIBXLINGS-ONE-VOCABULARY"}, cap::xlings_bin, [] {
     auto fixture = tk::Home::isolated("libxlings-flow");
     const auto root = seeded_home("libxlings-flow", fixture);
 
@@ -140,7 +200,39 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     libxlings::Call call;
     call.observer = [&](const libxlings::Event&) { ++events; };
 
+    // The program's environment stays as it is (design 2026-12-18 D7): what it starts inherits it,
+    // and an XLINGS_HOME written into it would point the programs it runs at the home it opened.
+    // Read live (std::getenv): the names the core states for the programs it starts.
+    constexpr std::array<const char*, 26> kStated{
+        "XLINGS_HOME", "XLINGS_ACTIVE_SUBOS", "PATH", "XLINGS_SHIM_DEPTH", "XLINGS_INDEX_PIN", "XLINGS_BIN",
+        "XLINGS_AGENT_MODE", "XLINGS_UPGRADE_DEFERRED", "XLINGS_SYSTEM_LAYER", "XLINGS_SUBOS_LIB",
+        "XLINGS_ROOT_LOGIN", "XLINGS_ROOT_INSTANCE", "XLINGS_PROJECT_SUBOS", "XLINGS_PROJECT_DIR",
+        "XLINGS_COMPACT_INSTALL_TARGET", "XLINGS_COMPACT_GIT_BOOTSTRAP", "XLINGS_NON_INTERACTIVE",
+        "XLINGS_NET_UNREACHABLE", "XLINGS_HANDOFF", "XLINGS_ENTERED_DIR", "XLINGS_ENTERED", "XLINGS_CLOSED",
+        "GIT_TERMINAL_PROMPT", "GIT_SSL_CAINFO", "GIT_HTTP_LOW_SPEED_TIME", "GIT_HTTP_LOW_SPEED_LIMIT"};
+    const auto snapshot = [&] {
+        std::map<std::string, std::string> out;
+        for (const auto* name : kStated)
+            if (const char* v = std::getenv(name)) out[name] = v;
+        return out;
+    };
+    const auto environment = snapshot();
+    const auto unchanged = [&](std::string_view after) {
+        const auto now = snapshot();
+        std::string changed;
+        for (const auto* name : kStated)
+            if (now.contains(name) != environment.contains(name)
+                || (now.contains(name) && now.at(name) != environment.at(name)))
+                changed += std::string(" ") + name;
+        expect(changed.empty()) << "after " << after << " the process's environment changed:" << changed;
+    };
+
+    // Nothing an operation does is written to the terminal (design 2026-12-18 V5): what it says is
+    // the observer's. Everything from opening the home to the last operation is captured.
+    tk::capture_stdout();
+    tk::capture_stderr();
     auto home = libxlings::Home::open(root);
+    unchanged("Home::open");
     expect(fatal(static_cast<bool>(home))) << (home ? "" : home.error().summary);
     expect(eq(home->root().generic_string(), root.lexically_normal().generic_string()));
     // The same home again is the same home; another is refused and nothing is mixed.
@@ -172,6 +264,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
 
     // The indexes are brought up to date as `xlings update` does, and each says what happened.
     auto synced = libxlings::index::sync(*scope, call);
+    unchanged("index::sync");
     expect(fatal(static_cast<bool>(synced))) << (synced ? "" : synced.error().summary);
     expect(!synced->indexes.empty());
     expect(synced->ok());
@@ -181,6 +274,73 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto staged = libxlings::index::stage(*scope, "fixture", staged_to, call);
     expect(fatal(static_cast<bool>(staged))) << (staged ? "" : staged.error().summary);
     expect(static_cast<bool>(fs::exists(*staged / "pkgs" / "d" / "demo.lua"))) << staged->string();
+
+    // The connectivity check's two reads: a local index is reached at no endpoint; a closed port is a
+    // probe that says so; a socket timeout out of bounds asks nothing.
+    auto endpoints = libxlings::network::endpoints(*scope, call);
+    expect(fatal(static_cast<bool>(endpoints))) << (endpoints ? "" : endpoints.error().summary);
+    expect(endpoints->empty());
+    auto closed = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(500), call);
+    expect(fatal(static_cast<bool>(closed))) << (closed ? "" : closed.error().summary);
+    expect(!closed->reachable);
+    expect(!closed->status.empty());
+    auto bounds = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(0), call);
+    expect(fatal(!static_cast<bool>(bounds)));
+    expect(eq(bounds.error().code, std::string("libxlings.invalid_input")));
+    // A probe reads nothing of the home and runs beside another operation: one asked while a call's
+    // observer is being told of its record ends, and so does the call.
+    bool probedInside = false;
+    libxlings::Call nested{.observer = [&](const libxlings::Event&) {
+        if (probedInside) return;
+        probedInside = true;
+        auto inner = libxlings::network::probe(*scope, "http://127.0.0.1:1/", std::chrono::milliseconds(200));
+        expect(static_cast<bool>(inner)) << (inner ? "" : inner.error().summary);
+    }};
+    expect(static_cast<bool>(libxlings::index::status(*scope, std::chrono::hours(1), nested)));
+    expect(probedInside);
+
+    // The configured indexes as a list, edited: an index added is listed, removed is gone, and one
+    // the home does not have is not found. The home's binding state reads.
+    {
+        auto listed_repos = libxlings::index::repos(*scope, call);
+        expect(fatal(static_cast<bool>(listed_repos))) << (listed_repos ? "" : listed_repos.error().summary);
+        expect(std::ranges::any_of(*listed_repos, [](const auto& r) { return r.name == "fixture"; }));
+        const auto extra = root.parent_path() / "extra-index";
+        fs::create_directories(extra / "pkgs");
+        auto added = libxlings::index::add_repo(*scope, "extra", extra.generic_string(), call);
+        expect(fatal(static_cast<bool>(added))) << (added ? "" : added.error().summary);
+        expect(eq(*added, false));
+        expect(std::ranges::any_of(*libxlings::index::repos(*scope, call), [](const auto& r) { return r.name == "extra"; }));
+        expect(static_cast<bool>(libxlings::index::remove_repo(*scope, "extra", call)));
+        auto missing = libxlings::index::remove_repo(*scope, "extra", call);
+        expect(fatal(!static_cast<bool>(missing)));
+        expect(eq(missing.error().code, std::string("libxlings.not_found")));
+        auto findings = home->status(*scope, call);
+        expect(fatal(static_cast<bool>(findings))) << (findings ? "" : findings.error().summary);
+    }
+
+    // The index group besides a sync: the freshness the sync left, the mirror read and set, and a
+    // snapshot taken as an index's copy -- kept where the copy is not one the home placed.
+    auto indexes = libxlings::index::status(*scope, std::chrono::hours(1), call);
+    expect(fatal(static_cast<bool>(indexes))) << (indexes ? "" : indexes.error().summary);
+    expect(fatal(!indexes->indexes.empty()));
+    expect(eq(indexes->indexes.front().present, true));
+    expect(fatal(indexes->checked_seconds_ago.has_value()));
+    expect(eq(indexes->fresh, true));
+    auto changed = libxlings::index::set_mirror(*scope, "CN", call);
+    expect(fatal(static_cast<bool>(changed))) << (changed ? "" : changed.error().summary);
+    expect(eq(*changed, true));
+    expect(eq(*libxlings::index::mirror(*scope, call), std::string("CN")));
+    expect(eq(*libxlings::index::set_mirror(*scope, "CN", call), false));
+    expect(eq(*libxlings::index::set_mirror(*scope, "GLOBAL", call), true));
+    auto absent = libxlings::index::adopt(*scope, "no-such-index", *staged, call);
+    expect(fatal(!static_cast<bool>(absent)));
+    expect(eq(absent.error().code, std::string("libxlings.not_found")));
+    auto adopted = libxlings::index::adopt(*scope, "fixture", *staged, call);
+    expect(fatal(static_cast<bool>(adopted))) << (adopted ? "" : adopted.error().summary);
+    expect(eq(adopted->name, std::string("fixture")));
+    expect(!adopted->placed) << "a local index is the person's directory, never replaced";
+    expect(!adopted->reason.empty());
 
     const libxlings::PackageRef first{.ns = "fixture", .name = "demo", .version = "1.0.0"};
     const libxlings::PackageRef second{.ns = "fixture", .name = "demo", .version = "2.0.0"};
@@ -197,6 +357,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
 
     auto applied = libxlings::install::apply(*scope, *plan, call);
+    unchanged("install::apply");
     expect(fatal(static_cast<bool>(applied))) << (applied ? "" : applied.error().summary);
     expect(eq(applied->satisfied, true));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
@@ -211,6 +372,21 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto again = libxlings::install::plan(*scope, std::span(both).first(1), {}, call);
     expect(fatal(static_cast<bool>(again)));
     expect(again->empty());
+    // A version the index does not have is the core's refusal, its code the problem's, and the
+    // observer hears its record as the machine interface writes it (`diagnostic`, §6.3.3).
+    {
+        std::vector<std::string> records;
+        const libxlings::Call listening{.observer = [&](const libxlings::Event& e) {
+            if (const auto* d = std::get_if<libxlings::DataEvent>(&e); d && d->kind == "diagnostic") records.push_back(d->json);
+        }};
+        const libxlings::PackageRef later{.ns = "fixture", .name = "demo", .version = "9.0.0"};
+        auto refused = libxlings::install::plan(*scope, std::span(&later, 1), {}, listening);
+        expect(fatal(!static_cast<bool>(refused)));
+        expect(eq(refused.error().code, std::string("xvm.constraint_unsatisfied"))) << refused.error().summary;
+        expect(fatal(!records.empty())) << "the observer heard no diagnostic record";
+        expect(records.back().contains(R"("code":"xvm.constraint_unsatisfied")")) << records.back();
+    }
+
 
     // A second version, and which one serves.
     auto second_plan = libxlings::install::plan(*scope, std::span(both).subspan(1), {}, call);
@@ -220,6 +396,7 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(fatal(static_cast<bool>(list))) << (list ? "" : list.error().summary);
     expect(eq(list->versions.size(), std::size_t{2}));
     auto switched = libxlings::versions::activate(*scope, "demo", "2.0.0", {}, call);
+    unchanged("versions::activate");
     expect(fatal(static_cast<bool>(switched))) << (switched ? "" : switched.error().summary);
     expect(eq(switched->satisfied, true));
     list = libxlings::versions::list(*scope, "demo", call);
@@ -228,6 +405,60 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     auto listed = libxlings::installed::list(*scope, "demo", call);
     expect(fatal(static_cast<bool>(listed)));
     expect(!listed->packages.empty());
+
+    // The store group: an upstream home holds the same payload (same name, version and revision), so
+    // this home's copy is a duplicate; linking puts the upstream's in its place. A collection's dry
+    // run is its plan; the store then holds nothing that nothing holds.
+    {
+        auto upstream = tk::Home::isolated("libxlings-upstream");
+        const auto local_copy = libxlings::layout::payload_dir(home->layout().store, first);
+        const auto upstream_copy = libxlings::layout::payload_dir(upstream.dir() / "data" / "xpkgs", first);
+        fs::create_directories(upstream_copy.parent_path());
+        fs::copy(local_copy, upstream_copy, fs::copy_options::recursive);
+        auto none_yet = libxlings::store::upstreams(*scope, call);
+        expect(fatal(static_cast<bool>(none_yet))) << (none_yet ? "" : none_yet.error().summary);
+        expect(none_yet->empty());
+        const std::vector<libxlings::store::Upstream> ups{{.home = upstream.dir()}};
+        auto set = libxlings::store::set_upstreams(*scope, ups, call);
+        expect(fatal(static_cast<bool>(set))) << (set ? "" : set.error().summary);
+        expect(eq(*set, true));
+        expect(eq(libxlings::store::upstreams(*scope, call)->size(), std::size_t{1}));
+        auto dups = libxlings::store::duplicates(*scope, call);
+        expect(fatal(static_cast<bool>(dups))) << (dups ? "" : dups.error().summary);
+        expect(fatal(eq(dups->size(), std::size_t{1})));
+        expect(eq(dups->front().local.generic_string(), local_copy.generic_string()));
+        const libxlings::store::Duplicate stranger{.local = local_copy, .upstream = upstream.dir() / "elsewhere"};
+        auto refused = libxlings::store::link_to_upstream(*scope, stranger, call);
+        expect(fatal(!static_cast<bool>(refused)));
+        expect(eq(refused.error().code, std::string("libxlings.invalid_input")));
+        auto linked = libxlings::store::link_to_upstream(*scope, dups->front(), call);
+        expect(fatal(static_cast<bool>(linked))) << (linked ? "" : linked.error().summary);
+        expect(static_cast<bool>(fs::is_symlink(local_copy)));
+        expect(libxlings::store::duplicates(*scope, call)->empty()) << "a link is no copy";
+        auto cleared = libxlings::store::set_upstreams(*scope, {}, call);
+        expect(fatal(static_cast<bool>(cleared)));
+        expect(eq(*cleared, true));
+        // The link goes; the version is installed again from the index for the rest of the flow.
+        fs::remove(local_copy);
+        fs::copy(upstream_copy, local_copy, fs::copy_options::recursive);
+        auto planned = libxlings::store::collect(*scope, /*dry_run=*/true, call);
+        expect(fatal(static_cast<bool>(planned))) << (planned ? "" : planned.error().summary);
+        expect(eq(planned->dry_run, true));
+        expect(planned->removed.empty()) << "both versions are held by the environment";
+    }
+
+    // The environment as the programs run in it see it: its directories and what it states. A runtime
+    // that is not installed is refused with the install that brings it.
+    auto described_env = libxlings::environment::info(*scope, call);
+    expect(fatal(static_cast<bool>(described_env))) << (described_env ? "" : described_env.error().summary);
+    expect(eq(described_env->environment, home->current_environment()));
+    expect(eq(described_env->bin.generic_string(), (described_env->dir / "bin").generic_string()));
+    expect(described_env->note.empty() || described_env->description.empty());
+    auto no_runtime = libxlings::environment::pin_runtime(*scope, "glibc@0.0.1", call);
+    expect(fatal(!static_cast<bool>(no_runtime)));
+    expect(eq(no_runtime.error().code, std::string("libxlings.invalid_input")));
+    auto not_a_runtime = libxlings::environment::pin_runtime(*scope, "demo@1.0.0", call);
+    expect(fatal(!static_cast<bool>(not_a_runtime)));
 
     // Callers on several threads: operations are one at a time, each caller gets its own answer.
     {
@@ -248,21 +479,182 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(eq(removal->keeping.size(), std::size_t{1}));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
     auto removed = libxlings::remove::apply(*scope, *removal, call);
+    unchanged("remove::apply");
     expect(fatal(static_cast<bool>(removed))) << (removed ? "" : removed.error().summary);
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, first))));
     expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
 
     // One named version: it goes, and the scope says it is no longer there.
     auto gone = libxlings::remove::exact(*scope, second, {}, call);
+    unchanged("remove::exact");
     expect(fatal(static_cast<bool>(gone))) << (gone ? "" : gone.error().summary);
     expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, second))));
     auto empty = libxlings::installed::list(*scope, "demo", call);
     expect(fatal(static_cast<bool>(empty)));
     expect(empty->packages.empty());
+    auto collected = libxlings::store::collect(*scope, /*dry_run=*/false, call);
+    expect(fatal(static_cast<bool>(collected))) << (collected ? "" : collected.error().summary);
+    expect(eq(collected->dry_run, false));
+
+    // A project's scope with its state where the program keeps it: the install lands in the home's
+    // store, the project's records in the state named (never `.xlings` beside the declaration), and the
+    // home knows the project by that state -- a removal from the home's scope keeps what it uses.
+    {
+        const auto project_dir = root.parent_path() / "a-project";
+        const auto state_dir = root.parent_path() / "a-project-state";
+        tk::write_file(project_dir / "xlings.toml", "[dependencies]\n\"fixture:demo\" = \"1.0.0\"\n");
+        auto project = home->project(project_dir / "xlings.toml", state_dir);
+        expect(fatal(static_cast<bool>(project))) << (project ? "" : project.error().summary);
+        expect(!static_cast<bool>(home->project(project_dir / "absent.toml")));
+        auto in_project = libxlings::install::plan(*project, std::span(both).first(1), {}, call);
+        expect(fatal(static_cast<bool>(in_project))) << (in_project ? "" : in_project.error().summary);
+        auto placed = libxlings::install::apply(*project, *in_project, call);
+        unchanged("install::apply in a project");
+        expect(fatal(static_cast<bool>(placed))) << (placed ? "" : placed.error().summary);
+        const auto listing = [](const fs::path& dir) {
+            std::string out;
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+                out += " " + it->path().lexically_relative(dir).generic_string();
+            return out;
+        };
+        expect(static_cast<bool>(fs::exists(state_dir / ".xlings.json")))
+            << "the project's records are in its state; state:" << listing(state_dir) << " project:" << listing(project_dir)
+            << " events: " << placed->targets.size();
+        expect(!static_cast<bool>(fs::exists(project_dir / ".xlings"))) << "nothing beside the declaration:" << listing(project_dir) << " state:" << listing(state_dir);
+        // The home knows the project by the state it was given: what reads a known project's records
+        // (a removal's check, the routing rebuild) reads them there.
+        // Read and closed: on Windows an open stream keeps the home's configuration from being written
+        // by the operations below.
+        const auto known = [&] {
+            std::ifstream config(home->root() / ".xlings.json");
+            return nlohmann::json::parse(config, nullptr, false);
+        }();
+        std::error_code ec;
+        const auto key = fs::weakly_canonical(project_dir, ec).string();
+        expect(fatal(static_cast<bool>(known.is_object() && known.contains("knownProjects")
+                                       && known["knownProjects"].contains(key))));
+        expect(eq(known["knownProjects"][key].value("state", std::string{}),
+                  fs::absolute(state_dir).lexically_normal().string()));
+        auto kept = libxlings::remove::plan(*scope, {.package = "fixture:demo"}, call);
+        expect(fatal(static_cast<bool>(kept))) << (kept ? "" : kept.error().summary);
+        expect(kept->removing.empty()) << "the project uses it, by the state it was given";
+
+        // The project's SubOS made what its files declare (install::declared), neither file written: a
+        // lock that does not satisfy the declaration is refused before anything is installed; without
+        // one, the declared version is installed into the state named and no lock appears.
+        const auto declaring = root.parent_path() / "a-declaring-project";
+        const auto declaring_state = root.parent_path() / "a-declaring-project-state";
+        const std::string declaration = "[dependencies]\n\"fixture:declared\" = \"1.0.0\"\n";
+        const std::string stale = "version = 1\n\n[[package]]\nid = \"fixture:declared\"\nversion = \"1.0.0\"\nplatform = \"no-such-platform\"\n";
+        tk::write_file(declaring / "xlings.toml", declaration);
+        tk::write_file(declaring / "xlings.lock", stale);
+        const libxlings::PackageRef declared_ref{.ns = "fixture", .name = "declared", .version = "1.0.0"};
+        auto declaring_scope = home->project(declaring / "xlings.toml", declaring_state);
+        expect(fatal(static_cast<bool>(declaring_scope))) << (declaring_scope ? "" : declaring_scope.error().summary);
+        auto stale_refused = libxlings::install::declared(*declaring_scope, {}, call);
+        expect(fatal(!static_cast<bool>(stale_refused)));
+        expect(eq(stale_refused.error().code, std::string("scope.lock_stale"))) << stale_refused.error().summary;
+        expect(!static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, declared_ref))));
+        fs::remove(declaring / "xlings.lock");
+        auto made = libxlings::install::declared(*declaring_scope, {}, call);
+        unchanged("install::declared");
+        expect(fatal(static_cast<bool>(made))) << (made ? "" : made.error().summary);
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, declared_ref))));
+        expect(eq(tk::read_file(declaring / "xlings.toml"), declaration));
+        expect(!static_cast<bool>(fs::exists(declaring / "xlings.lock"))) << "a lock was written";
+        expect(static_cast<bool>(fs::exists(declaring_state / ".xlings.json"))) << "the records are not in the state named";
+        auto no_project = libxlings::install::declared(*scope, {}, call);
+        expect(fatal(!static_cast<bool>(no_project)));
+        expect(eq(no_project.error().code, std::string("libxlings.invalid_input")));
+    }
+
+
+    // One vocabulary (design 2026-12-18 X9): each read the library offers is the machine interface's
+    // capability of the same record. Run both ways on this home; the records have the same kind and
+    // the same fields. Out of the capture: the interface's own process writes its NDJSON.
+    {
+        const auto printed_so_far = tk::captured_stdout(), complained_so_far = tk::captured_stderr();
+        expect(printed_so_far.empty()) << printed_so_far;
+        expect(complained_so_far.empty()) << complained_so_far;
+        struct Read {
+            std::string capability, args, kind;
+            std::function<void(const libxlings::Call&)> library;
+        };
+        const std::vector<Read> reads{
+            {"network_endpoints", "{}", "network_endpoints", [&](const libxlings::Call& c) { (void)libxlings::network::endpoints(*scope, c); }},
+            {"index_mirror", "{}", "index_mirror", [&](const libxlings::Call& c) { (void)libxlings::index::mirror(*scope, c); }},
+            {"index_status", R"({"ttl_seconds":3600})", "index_status", [&](const libxlings::Call& c) { (void)libxlings::index::status(*scope, std::chrono::hours(1), c); }},
+            {"store_upstreams", "{}", "store_upstreams", [&](const libxlings::Call& c) { (void)libxlings::store::upstreams(*scope, c); }},
+            {"store_duplicates", "{}", "store_duplicates", [&](const libxlings::Call& c) { (void)libxlings::store::duplicates(*scope, c); }},
+            {"environment_info", "{}", "environment_info", [&](const libxlings::Call& c) { (void)libxlings::environment::info(*scope, c); }},
+            {"payload_status", R"({"targets":["fixture:demo@1.0.0"]})", "payload_status", [&](const libxlings::Call& c) { (void)libxlings::resolve::payloads(*scope, std::span(both).first(1), c); }},
+            {"list_repos", "{}", "repo_list", [&](const libxlings::Call& c) { (void)libxlings::index::repos(*scope, c); }},
+            {"system_status", "{}", "binding_state", [&](const libxlings::Call& c) { (void)home->status(*scope, c); }},
+        };
+        const auto keys = [](const std::string& text) {
+            std::set<std::string> out;
+            const auto j = nlohmann::json::parse(text, nullptr, false);
+            if (j.is_object()) for (auto it = j.begin(); it != j.end(); ++it) out.insert(it.key());
+            return out;
+        };
+        for (const auto& read : reads) {
+            std::string heard;
+            libxlings::Call c;
+            c.observer = [&](const libxlings::Event& e) {
+                if (const auto* d = std::get_if<libxlings::DataEvent>(&e); d && d->kind == read.kind && heard.empty()) heard = d->json;
+            };
+            read.library(c);
+            auto r = fixture.xlings({"interface", read.capability, "--args", read.args});
+            std::string said;
+            for (const auto& line : r.json_lines())
+                if (line.value("kind", "") == "data" && line.value("dataKind", "") == read.kind && said.empty())
+                    said = line.contains("payload") ? line["payload"].dump() : std::string{};
+            expect(!heard.empty()) << read.capability << ": the library reported no " << read.kind;
+            expect(!said.empty()) << read.capability << ": the interface reported no " << read.kind << "\n" << r.transcript();
+            expect(eq(keys(heard) == keys(said), true)) << read.capability << ": library " << heard << "\ninterface " << said;
+        }
+        tk::capture_stdout();
+        tk::capture_stderr();
+    }
+
+    // A call's variables (Call::variables): the recipe's hook reads them and the command it runs
+    // receives them; this program's environment does not, before or after. Last: the payload it
+    // places is held by nothing, and the flow above counts the demo's alone.
+    {
+        libxlings::Call stated = call;
+        stated.variables = {{"XLINGS_CONSUMER_STATED", "stated-by-the-call"}};
+        const std::vector<libxlings::PackageRef> probe{{.ns = "fixture", .name = "envprobe", .version = "1.0.0"}};
+        auto probe_plan = libxlings::install::plan(*scope, probe, {}, stated);
+        expect(fatal(static_cast<bool>(probe_plan))) << (probe_plan ? "" : probe_plan.error().summary);
+        auto placed = libxlings::install::apply(*scope, *probe_plan, stated);
+        expect(fatal(static_cast<bool>(placed))) << (placed ? "" : placed.error().summary);
+        expect(std::getenv("XLINGS_CONSUMER_STATED") == nullptr);
+        const auto dir = libxlings::layout::payload_dir(home->layout().store, probe.front());
+        expect(eq(tk::read_file(dir / "getenv.txt"), std::string("stated-by-the-call")));
+        auto child = tk::read_file(dir / "child.txt");
+        while (!child.empty() && (child.back() == '\n' || child.back() == '\r' || child.back() == ' ')) child.pop_back();
+        expect(eq(child, std::string("stated-by-the-call")));
+
+        // Installed with its selection kept (install_keep_selection): the payload and its record, and
+        // no version of the program selected, although it is the first; used by its path.
+        const std::vector<libxlings::PackageRef> kept{{.ns = "fixture", .name = "kept", .version = "1.0.0"}};
+        auto kept_plan = libxlings::install::plan(*scope, kept, {.keep_selection = true}, call);
+        expect(fatal(static_cast<bool>(kept_plan))) << (kept_plan ? "" : kept_plan.error().summary);
+        auto kept_applied = libxlings::install::apply(*scope, *kept_plan, call);
+        expect(fatal(static_cast<bool>(kept_applied))) << (kept_applied ? "" : kept_applied.error().summary);
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, kept.front()))));
+        auto kept_versions = libxlings::versions::list(*scope, "kept", call);
+        expect(fatal(static_cast<bool>(kept_versions))) << (kept_versions ? "" : kept_versions.error().summary);
+        for (const auto& v : kept_versions->versions) expect(!v.active) << "selected: " << v.version;
+    }
 
     // A refusal is a problem with a code, not an exit.
     auto none = libxlings::install::plan(*scope, std::span<const libxlings::PackageRef>{}, {}, call);
     expect(!static_cast<bool>(none));
     expect(eq(none.error().code, std::string("libxlings.invalid_input")));
     expect(ne(events, std::size_t{0})) << "the observer heard the operations";
+    const auto printed = tk::captured_stdout(), complained = tk::captured_stderr();
+    expect(printed.empty()) << "the operations wrote to standard output:\n" << printed;
+    expect(complained.empty()) << "the operations wrote to standard error:\n" << complained;
 }};

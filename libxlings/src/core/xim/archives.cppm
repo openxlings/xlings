@@ -29,6 +29,8 @@ std::vector<std::filesystem::path> directories();
 // `install --from <dir>`: `dir` is asked before every other directory for the
 // rest of this process.
 void prepend_directory(const std::filesystem::path& dir);
+// The end of what prepend_directory began: a library call that gave a bundle for one operation.
+void drop_directory(const std::filesystem::path& dir);
 
 // Why the network is not a source for this process (XLINGS_NET_UNREACHABLE,
 // set by the caller or by xlings when the index pointer found no network);

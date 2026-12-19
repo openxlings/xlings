@@ -28,6 +28,15 @@ public:
     auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
 };
 
+// The project's SubOS (XLINGS_PROJECT_DIR, XLINGS_PROJECT_SUBOS) made what its files declare, with the
+// versions their locks keep; neither file is written (libxlings::install::declared).
+class InstallDeclared : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
+};
+
 // Pre-flight planning entry point. Resolves targets and emits the
 // install_plan dataKind, but does not download or install anything.
 // Clients use this for dry-run / "would do X" UX without committing.
@@ -81,6 +90,80 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 class ProbeUrl : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+// The index group besides a sync (design 2026-12-18 §5.1): libxlings::index's adopt, mirror,
+// set_mirror and status are the same functions (xlings.core.xim.index_state).
+class AdoptIndex : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class IndexMirror : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class SetIndexMirror : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class IndexStatus : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+// The home group (libxlings::Home::create; xlings.core.xself.home_create).
+class InitHome : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+// The environment group (libxlings::environment; xlings.core.environment_ops).
+class EnvironmentInfo : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class PinRuntime : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+// The store group (libxlings::store; xlings.core.xim.store_ops and the bundle).
+class DownloadPackages : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class CollectStore : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class StoreUpstreams : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class SetStoreUpstreams : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class StoreDuplicates : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+class LinkToUpstream : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
     auto execute(Params params, EventStream& stream) -> Result override;

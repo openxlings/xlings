@@ -487,9 +487,15 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
     // the image (an okb payload carries images only; design 2026-12-16 D136/§5.5).
     (void)theme_resources::sync(home_dir, true);
 
-    ensure_system_entry_link(home_dir);
-    auto xlings_bin = xlings_binary_in_home(home_dir);
-    if (!xlings_bin.empty()) {
+    // A home whose entry is a runner has no xlings program among its names: the table alone, with
+    // its launch records (design 2026-12-18 X7).
+    const bool runnerHome = home_dir == Config::paths().homeDir && !Config::runner_entry().empty();
+    if (!runnerHome) ensure_system_entry_link(home_dir);
+    auto xlings_bin = runnerHome ? Config::runner_entry() : xlings_binary_in_home(home_dir);
+    if (runnerHome && sync_routes) {
+        const auto sync = sync_shim_tables();
+        if (!sync.root_error.empty()) return false;
+    } else if (!xlings_bin.empty()) {
         // A home whose shims could not be written is not a laid-out home. It
         // used to report success anyway, which is how a failed Windows update
         // produced "healed" alongside the state that made it fail.
@@ -623,7 +629,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
     for (const auto& root : Config::known_projects()) {
         xvm::ProjectContribution contribution{ .root = root };
 
-        auto statePath = view::ProjectPlace{root}.state_file();
+        auto statePath = Config::place_of(root).state_file();
         std::error_code ec;
         if (!fs::is_regular_file(statePath, ec)) {
             contribution.readable = false;
@@ -681,6 +687,8 @@ std::vector<xvm::ProjectContribution> project_contributions() {
 // has none of its own -- the system's (part 2 J48: a user's own versions had
 // no shims, so what they chose was never what ran).
 fs::path shim_entry_() {
+    // A home whose entry is a runner: its names are links to the runner (design 2026-12-18 X7).
+    if (const auto& runner = Config::runner_entry(); !runner.empty()) return runner;
     auto entry = xlings_binary_in_home(Config::paths().homeDir);
     if (entry.empty() && !Config::paths().systemLayer.empty())
         entry = xlings_binary_in_home(Config::paths().systemLayer);
@@ -696,8 +704,13 @@ xvm::TableDiff plan_shim_table(
     auto entry = shim_entry_();
 
     auto desired = xvm::compute_desired(db, active, projects);
-    auto actual = xvm::scan_actual(subos_dir / "bin", entry);
-    return xvm::plan_table(desired, actual, reserved_shim_names_());
+    // A home whose entry became a runner (design 2026-12-18 X7): the links its xlings program had
+    // are pointed at the runner, and the program's own names are no longer kept.
+    const bool runnerHome = !Config::runner_entry().empty();
+    const auto former = runnerHome ? Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()))
+                                   : fs::path{};
+    auto actual = xvm::scan_actual(subos_dir / "bin", entry, former);
+    return xvm::plan_table(desired, actual, runnerHome ? std::vector<std::string>{} : reserved_shim_names_());
 }
 
 
@@ -825,7 +838,9 @@ std::string entry_reinstall_command() {
     return "curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash";
 }
 
-bool entry_supports_loader(const fs::path& entry) {
+namespace {
+// Whether an entry binary carries a protocol marker of the door (the string itself is in its data).
+bool entry_carries_(const fs::path& entry, std::string_view needle) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (entry.empty() || !fs::is_regular_file(entry, ec)) return false;
@@ -833,7 +848,6 @@ bool entry_supports_loader(const fs::path& entry) {
     if (!in) return false;
     bool found = false;
     std::string carry;
-    constexpr std::string_view needle = "XLINGS_DOOR_LOADER_V1";
     std::vector<char> chunk(1u << 20);
     while (in) {
         in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
@@ -849,14 +863,29 @@ bool entry_supports_loader(const fs::path& entry) {
     }
     return found;
 }
+}  // namespace
+
+bool entry_supports_loader(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V1"); }
+
+bool entry_starts_programs(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V2"); }
 
 std::string door_build_of(const fs::path& file) { return xlings::entry::resolve::door_build_of(file); }
+
+// The bits of a placed door. A door placed without them (a copy made before 2026.12.18.1 kept
+// the archive member's 0644) is a payload file no shim can start, so a door found in place is
+// given them too, not only one placed now (xlings#780).
+constexpr auto door_perms_ = fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                             | fs::perms::others_read | fs::perms::others_exec;
 
 fs::path payload_door(const fs::path& payload) {
     std::error_code ec;
     const auto exe = std::string("xlings") + std::string(luban::platform::exe_suffix());
     const auto placed = payload / "bin" / exe;
-    if (fs::is_regular_file(placed, ec)) return placed;
+    if (fs::is_regular_file(placed, ec)) {
+        if ((fs::status(placed, ec).permissions() & fs::perms::owner_exec) == fs::perms::none)
+            fs::permissions(placed, door_perms_, ec);
+        return placed;
+    }
     const auto okb = payload / "xlings.okb";
     if (!fs::is_regular_file(okb, ec)) return {};
     std::string os = luban::platform::on_windows() ? "windows" : luban::platform::on_macos() ? "macos" : "linux";
@@ -875,8 +904,7 @@ fs::path payload_door(const fs::path& payload) {
         const auto staged = fs::path(placed.string() + ".tmp");
         fs::copy_file(unpack / member, staged, fs::copy_options::overwrite_existing, ec);
         if (!ec) {
-            fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                                        | fs::perms::others_read | fs::perms::others_exec, ec);
+            fs::permissions(staged, door_perms_, ec);
             fs::rename(staged, placed, ec);
             if (!ec) found = placed;
         }
@@ -1149,6 +1177,7 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
             if (!diff.empty()) (void)xvm::apply_table(diff, subos_dir / "bin", entry);
             xvm::ShimRecordContext rctx;
             rctx.home_dir = home;
+            rctx.entry_starts_programs = entry_starts_programs(entry);
             xvm::write_shim_records(subos_dir, sws.active, db, none, rctx);
         }
     }
@@ -1216,7 +1245,7 @@ std::vector<std::pair<std::string, std::string>> rebuild_routes_all() {
         if (auto kind = subos_root::read_kind(home, name); kind && *kind == luban::subos::roles::Kind::Rootfs) continue;
         if (auto presenter = view::present::presenter_of(home, name); !presenter || *presenter != view::present::kOverlay)
             continue;
-        luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
+        xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);
         const auto prevOverride = Config::set_active_subos_override(name);
         try {
             Config::reload_state();
@@ -1227,7 +1256,7 @@ std::vector<std::pair<std::string, std::string>> rebuild_routes_all() {
         }
         (void)Config::set_active_subos_override(prevOverride);
     }
-    luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", prevEnv);
+    xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
     Config::reload_state();
     return failed;
 }
@@ -1387,6 +1416,8 @@ ShimSyncSummary sync_shim_tables() {
         // The shim records (N1): derived beside the shim directory, for the native entry.
         xvm::ShimRecordContext rctx;
         rctx.home_dir = Config::paths().homeDir;
+        rctx.entry_starts_programs = entry_starts_programs(xlings_binary_in_home(rctx.home_dir));
+        rctx.runner_entry = Config::runner_entry();
         rctx.runners = Config::runners();
         rctx.bindings = Config::bindings();
         std::vector<xlings::view::envs::Env> table;
@@ -1472,7 +1503,7 @@ std::vector<fs::path> shim_bin_dirs_(const fs::path& home) {
                           == fs::weakly_canonical(Config::paths().homeDir, ec);
     if (thisHome) {
         for (const auto& project : Config::known_projects()) {
-            add_subos_root(view::ProjectPlace{project}.environments());
+            add_subos_root(Config::place_of(project).environments());
         }
     }
     return out;
@@ -1638,7 +1669,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             log::error("shared entry activation cannot inspect scope policy: {}", ec.message());
             return false;
         }
-        const auto entered = std::getenv("XLINGS_SUBOS_MODE");
+        const auto entered = xlings::utils::env_cstr("XLINGS_SUBOS_MODE");
         const bool borrowed = !activation.source_home.empty();
         if (Config::workspace_config_path().lexically_normal() !=
                 (Config::global_subos_dir() / ".xlings.json").lexically_normal() || borrowed ||

@@ -4,6 +4,8 @@ import mcpplibs.os;
 import luban.testkit;
 import xlings.entry.resolve;
 import xlings.core.xself.init;
+import xlings.core.xvm.runner;
+import xlings.core.xim.extract;
 
 using namespace mcpplibs::mtest;
 namespace tk = luban::testkit;
@@ -158,4 +160,34 @@ UTest EntryResolve__TheEntryMovesOnlyForward{"EntryResolve.TheEntryMovesOnlyForw
     const auto client = h.dir() / "client";
     tk::write_file(client, std::string("client XLINGS_DOOR_") + "BUILD=" + std::string(1, '\0'));
     expect(eq(rs::door_build_of(client), std::string{}));
+}};
+
+UTest PayloadDoor__ADoorIsExecutable{"PayloadDoor.ADoorIsExecutable", clause{"ENTRY-DOOR-MODE"},
+    except{mcpplibs::mtest::platform::windows}, [] {
+    // xlings#780: the archive member is 0644, and a copy of it is a payload file no shim can
+    // start. A door placed now, and one an earlier client left without the bits, both carry them.
+    constexpr auto want = fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
+                          | fs::perms::others_read | fs::perms::others_exec;
+    auto h = tk::Home::isolated("door-mode");
+    const auto payload = h.dir() / "data/xpkgs/xim-x-xlings/2026.12.18.1";
+    const auto member = std::format("libexec/xlings/{}/xlings-door", xlings::xvm::runner::host_format());
+    fs::create_directories(payload);
+    const std::vector<xlings::xim::TarEntry> entries{
+        {.path = "libexec", .mode = 0755, .directory = true},
+        {.path = "libexec/xlings", .mode = 0755, .directory = true},
+        {.path = fs::path(member).parent_path().generic_string(), .mode = 0755, .directory = true},
+        {.path = member, .content = door_bytes("2026.12.18.1"), .mode = 0644}};
+    auto written = xlings::xim::write_tar_gz_entries(payload / "xlings.okb", entries);
+    expect(fatal(written.has_value())) << (written ? std::string{} : written.error());
+
+    const auto placed = xlings::xself::payload_door(payload);
+    expect(fatal(eq(placed, payload / "bin" / "xlings")));
+    expect(eq(static_cast<int>(fs::status(placed).permissions() & fs::perms::mask), static_cast<int>(want)))
+        << "a placed door";
+
+    fs::permissions(placed, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read
+                                | fs::perms::others_read);
+    expect(fatal(eq(xlings::xself::payload_door(payload), placed)));
+    expect(eq(static_cast<int>(fs::status(placed).permissions() & fs::perms::mask), static_cast<int>(want)))
+        << "a door found in place without the bits";
 }};

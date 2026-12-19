@@ -4,7 +4,7 @@ import std;
 import xlings.core.config;
 import xlings.core.view.scope;
 import xlings.core.utils;
-import xlings.ui.uimode;
+import xlings.terminal.uimode;
 import nlohmann.json;
 import xlings.runtime;
 import xlings.i18n;

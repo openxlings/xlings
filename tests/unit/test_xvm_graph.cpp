@@ -178,3 +178,18 @@ UTest XvmGraph__AScopesBindingsFlipTheKindOfTheEdgesTheyName{"XvmGraph.AScopesBi
     const auto verdict = g::check_use(graph, active, moves);
     expect(eq(verdict.refusals.size(), 1u));
 }};
+
+// The entry runs an ok program itself when the scope's configured runner and the program's
+// condition both admit its libokrun; its okrun role is the okrun command line.
+UTest XvmGraph__TheEntryRunsAnOkProgramItsConditionsAdmit{"XvmGraph.TheEntryRunsAnOkProgramItsConditionsAdmit", tag{"area:xvm"}, clause{"ENTRY-OK-PROGRAM"}, [] {
+    namespace r = xlings::xvm::runner;
+    const std::map<std::string, std::string> none;
+    expect(r::entry_runs_ok(none, "", "0.8.0"));
+    expect(r::entry_runs_ok(none, "xim:okrun>=0.7.1", "0.8.0"));
+    expect(!r::entry_runs_ok(none, "xim:okrun>=0.8.2", "0.8.0"));
+    expect(!r::entry_runs_ok(none, "xim:other", "0.8.0"));
+    expect(!r::entry_runs_ok({{"ok", "xim:okrun@0.7.3"}}, "", "0.8.0"));
+    expect(r::entry_runs_ok({{"ok", "xim:okrun>=0.8.0"}}, "", "0.8.0"));
+    const auto line = r::command_line(r::entry_okrun_command(), "/h/bin/xlings", "/h/data/xpkgs/m/1/m.okb", "mcpp");
+    expect(eq(line, std::vector<std::string>{"/h/bin/xlings", "--argv0=mcpp", "--", "/h/data/xpkgs/m/1/m.okb"}));
+}};

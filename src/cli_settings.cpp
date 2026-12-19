@@ -14,7 +14,7 @@ import mcpplibs.xpkg.executor;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home_identity;
-import xlings.core.abi;
+import xlings.core.environment_ops;
 import xlings.core.home.domain_producer;
 import xlings.core.notice;
 import xlings.core.update_notice;
@@ -25,8 +25,8 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.ui.uimode;
-import xlings.theme;
+import xlings.terminal.uimode;
+import xlings.terminal.theme;
 import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
@@ -66,7 +66,7 @@ import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -455,30 +455,14 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
     // (part 3 §4.6). A pin stays until changed; latest follows the newest
     // installed. The links switch after the edit lands.
     bool runtimeChanged = false;
+    // Checked before any edit lands; pinned after them (environment_ops, the library's too).
+    std::string runtimePin;
     if (auto runtimeArg = args.value("runtime")) {
-        const std::string value(*runtimeArg);
-        const auto at = value.find('@');
-        const auto package = value.substr(0, at);
-        const auto version = at == std::string::npos ? std::string("latest") : value.substr(at + 1);
-        if (!abi::is_runtime(package) || abi::is_cxx_runtime(package) || version.empty()) {
-            log::error("'{}' is not a runtime: give glibc@VERSION or glibc@latest (musl likewise)", value);
-            return 2;
+        runtimePin = std::string(*runtimeArg);
+        if (auto checked = environment_ops::check_runtime(runtimePin); !checked) {
+            log::error("{}", checked.error());
+            return checked.error().starts_with("'") ? 2 : 1;
         }
-        if (version != "latest") {
-            const auto installed = std::ranges::any_of(abi::select(Config::paths().homeDir, {{package, version}}),
-                [&](const abi::Family& f) { return f.libc.package == package && f.libc.version == version; });
-            if (!installed) {
-                log::error("{}@{} is not installed in this home", package, version);
-                log::println("  install it first: xlings install xim:{}@{} -y", package, version);
-                return 1;
-            }
-        }
-        edits.push_back([package, version](nlohmann::json& j) {
-            if (!j.contains("runtime") || !j["runtime"].is_object()) j["runtime"] = nlohmann::json::object();
-            if (version == "latest") j["runtime"].erase(package);
-            else j["runtime"][package] = version;
-            if (j["runtime"].empty()) j.erase("runtime");
-        });
         runtimeChanged = true;
     }
 
@@ -693,14 +677,13 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         return 0;
     }
 
-    if (!edits.empty()) {
+    if (!edits.empty() || runtimeChanged) {
         if (!commit_edits()) return 1;
         if (runtimeChanged) {
-            auto switched = abi::refresh(Config::paths().homeDir, "config --runtime");
-            if (!switched) { log::error("{}", switched.error()); return 1; }
-            const auto now = abi::select(Config::paths().homeDir, abi::pins(Config::paths().homeDir));
-            for (const auto& f : now) log::println("runtime {} = {}@{}", f.tag, f.libc.package, f.libc.version);
-            if (now.empty()) log::println("runtime: none installed yet");
+            auto now = environment_ops::pin_runtime(runtimePin, "config --runtime");
+            if (!now) { log::error("{}", now.error()); return 1; }
+            for (const auto& f : *now) log::println("runtime {} = {}@{}", f.tag, f.libc.package, f.libc.version);
+            if (now->empty()) log::println("runtime: none installed yet");
         }
         return 0;
     }

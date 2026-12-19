@@ -1,7 +1,7 @@
-module xlings.ui.uimode;
+module xlings.terminal.uimode;
 
 import std;
-import xlings.ui.palette;
+import xlings.terminal.palette;
 import luban.platform;
 
 namespace xlings::ui {

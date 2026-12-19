@@ -58,6 +58,7 @@ dependency_of = ["xim:gcc"]
 | XL-6 | `install --locked` refuses with `scope.lock_unreproducible` when an archive's checksum, as the recipe now gives it, is not the checksum the lock recorded for that package; the lock is left as it is. A lock row or a recipe without a checksum is not compared: reproducibility is judged by the checksum, not by the snapshot's name | `SCOPE-LOCK` |
 | XL-7 | The lock is written after the install it records, with the declaration; a lock that cannot be read is said and the command's own work stands. The first time a project's lock is written, `scope.lock_created` says to commit it | `SCOPE-LOCK` |
 | XL-8 | The lock is not part of the library's operations: `libxlings` installs and removes without declaring or locking, so a program that installs into a SubOS it does not own changes none of that SubOS's files | `SCOPE-LOCK` |
+| XL-9 | A program that reads a project's files without owning them (`libxlings::install::declared`, the `install_declared` capability) installs what the declaration and the files it is built on declare, with the versions their locks keep (XL-4), and writes neither file. Its own lock, when there is one, is checked first as XL-5 checks it: a lock that does not satisfy the declaration is `scope.lock_stale` with `xlings install`, and nothing is installed. Without a lock the constraints resolve and no lock is written | `SCOPE-LOCK` |
 
 ## What is not here
 

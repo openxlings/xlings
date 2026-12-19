@@ -9,7 +9,7 @@ import std;
 import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
-import xlings.ui.glyph;
+import xlings.terminal.glyph;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -140,6 +140,31 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         }
 
     for (auto&& f : detect_entry_binary_(st)) add(std::move(f));
+    // An environment's declaration its selection does not follow (#776). In a project the
+    // declaration is the selection.
+    if (!projectScope) {
+        const auto selected = Config::selected_workspace();
+        for (const auto& [target, _] : st.ws) {
+            const auto declared = Config::declared_version(target);
+            if (!declared) continue;
+            const auto want = xvm::match_version(st.db, target, *declared);
+            const auto running = xvm::get_active_version(selected, target);
+            // Not installed is install's to say; nothing selected is InactiveInstalled's.
+            if (want.empty() || running.empty() || xvm::version_key_matches(want, running)
+                || xvm::version_key_matches(running, want))
+                continue;
+            add({
+                .kind    = FindingKind::DeclarationNotSelected,
+                .level   = FindingLevel::Error,
+                .target  = target,
+                .version = running,
+                .detail  = std::format("{} is declared at {}, and {} runs: the selection has not followed the "
+                                       "declaration", target, xvm::strip_namespace(*declared),
+                                       xvm::strip_namespace(running)),
+                .remedy  = std::format("xlings use {} {}", target, xvm::strip_namespace(want)),
+            });
+        }
+    }
     for (auto&& f : detect_policy_clients_(p.homeDir,
             entry_binary::version_of(entry_binary::path_of(p.homeDir)))) add(std::move(f));
 
@@ -1008,25 +1033,13 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             }
             xvm::SysrootEntry entry{.path = dst};
             if (fs::is_symlink(abs, ec)) {
-                // Resolved, not raw: ownership is decided by a prefix test
-                // against this home's payload root, and the raw text of a
-                // link written before the home moved names a root that is
-                // still this home's store by any measure that follows it.
-                auto raw = fs::read_symlink(abs, ec);
-                if (!ec) {
-                    std::error_code cec;
-                    auto resolved = fs::weakly_canonical(raw, cec);
-                    entry.linkTarget =
-                        (cec ? raw : resolved).string();
-                } 
+                entry.linkTarget = xvm::materialize::placed_target(abs).string();
             } else if (const auto file = xvm::file_placement(st.db, target, version, st.homeStr);
                        xvm::materialize::placed_from(p.subosDir, abs, file.source)) {
                 // Not a symbolic link, and still what xlings placed: a hard
                 // link (Windows) or a recorded copy (another volume, #755).
                 // It stands for its source, as a link's target does.
-                std::error_code cec;
-                const auto resolved = fs::weakly_canonical(file.source, cec);
-                entry.linkTarget = (cec ? fs::path(file.source) : resolved).string();
+                entry.linkTarget = xvm::materialize::placed_target(abs, file.source).string();
             }
             entries.push_back(std::move(entry));
         }
