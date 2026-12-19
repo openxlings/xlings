@@ -696,6 +696,7 @@ jobs:
       # (/usr/lib/xlings/bwrap): the e2e job's runner has none that can mount.
       - name: A root without trust roots, through the repaired bwrap
         run: |
+          bash tests/e2e/prepare_fixture_index.sh
           python3 tools/ci/tests.py run --out target/mtest/linux-trust-roots \
             --caps linux,xlings-bin \
             --pass tests/e2e/trust_roots_bare_root_test.sh \
