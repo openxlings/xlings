@@ -701,12 +701,18 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
         // served it before -- by one of the versions this command asked for, whichever the install
         // made active.
         // A binding group is activated as one: a program of a group another of whose members already
-        // served is not asked for.
+        // served is not asked for. The members are recorded on the group's root; a member names only
+        // its root (measured: mingw-gcc 16.2.0's pccritic.exe, which 16.1.0 does not ship, was asked
+        // for while 16.1.0 served the group, and the install of 16.2.0 failed).
         std::map<std::string, std::vector<std::pair<std::size_t, std::string>>> askedFor;
         const auto db = Config::versions();
         const auto group_was_served = [&](const std::string& program, const std::string& version) {
             if (before.contains(program)) return true;
             const auto* vd = xvm::get_vdata(db, program, version);
+            if (vd && vd->bindingGroup) {
+                if (before.contains(vd->bindingGroup->rootTarget)) return true;
+                vd = xvm::get_vdata(db, vd->bindingGroup->rootTarget, vd->bindingGroup->rootVersion);
+            }
             return vd && std::ranges::any_of(vd->bindingMembers, [&](const auto& m) { return before.contains(m.first); });
         };
         for (const auto& t : report) {
