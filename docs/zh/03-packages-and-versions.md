@@ -107,11 +107,11 @@ xlings use freetype fromsource:2.13.2
 （`x86_64-w64-mingw32-gcc`、`aarch64-linux-musl-gcc`）是独立的程序，按这些名字切换。
 
 ```bash
-xlings use gcc 16.1              # 16.1.0：不带 flavor 的版本选不带 flavor 的那一线
-xlings use gcc 16.1.0-musl       # musl flavor；gcc、g++、cpp、gcc-ar、gcov 一起切换
-xlings use gcc 16.1-musl         # 同上：flavor 内的前缀
-xlings use x86_64-w64-mingw32-gcc 16.2.0   # 交叉编译器，按它自己的名字
-xlings use java 25               # 装了一个 25 的 JDK flavor 就选它；有多个时列出：
+xlings use gcc 16.1              # 16.1.0: a version with no flavor is the unflavored line's
+xlings use gcc 16.1.0-musl       # the musl flavor; gcc, g++, cpp, gcc-ar and gcov switch together
+xlings use gcc 16.1-musl         # the same: a prefix within the flavor
+xlings use x86_64-w64-mingw32-gcc 16.2.0   # a cross compiler, by its own name
+xlings use java 25               # the one JDK flavor of 25 installed, or, with several, a list:
 #   [error] 'java' 25 is registered by several flavors: 25.0.4-temurin, 25.0.4-zulu
 #   [error]   name one: xlings use java 25.0.4-temurin
 ```
