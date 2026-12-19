@@ -49,6 +49,7 @@ const std::vector<Row>& rows_() {
             { "scope.declaration_unreadable", {Error}, "a project's or a home SubOS's xlings.toml cannot be used (not TOML, a key it does not have, a section this xlings does not apply); nothing acts on that scope",
               {{"act on the home's SubOS instead", "xlings {command} -g"},
                {"outside this project", "cd {directory}", Elsewhere}}, "DiagActions.Scope" },
+            { "scope.state_rebuilt", {Note}, "a project's state (its .xlings/.xlings.json, what its installs registered) could not be read: it is kept beside itself as .unreadable and rebuilt, each install registering its package again from the store", {}, {} },
             { "scope.legacy_project_file", {Note}, "a project's .xlings.json: xlings.toml was written from it, or it is no longer read beside one, or a key of it has no place in xlings.toml", {}, {} },
             { "self.downgraded", {Note}, "the home was last upgraded by a newer xlings than this one",
               {{"back to it", "xlings use xlings {version}"},

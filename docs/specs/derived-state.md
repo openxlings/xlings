@@ -1,6 +1,6 @@
 # Derived state
 
-> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3; §7 since 2026.12.18.1.
+> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3; §7 since 2026.12.18.1; §8 since 2026.12.19.1.
 > Implemented in `libxlings/src/core/xim/host_facts.cpp` (host facts),
 > `libxlings/src/core/xim/install_state.cpp` (the configured verdict),
 > `libxlings/src/core/xim/installer_uninstall.cpp` (removal) and `installer.cpp` (a release registered again),
@@ -8,7 +8,8 @@
 > `libxlings/src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
 > `libxlings/src/core/xvm/materialize.cpp` and base's `luban.platform` `place_file` (placement),
 > `libxlings/src/core/xvm/registration.cpp` (a release's members), and
-> `libxlings/src/core/abi_cache.cpp` (the runtime loader's cache).
+> `libxlings/src/core/abi_cache.cpp` (the runtime loader's cache), and
+> `libxlings/src/core/xim/installer_scope.cpp` (a project's state).
 
 Much of a home is derived: payload directories, shims, sysroot links, the
 records of which package was configured where, the link farms a recipe
@@ -35,6 +36,7 @@ held.
 | A file placed in a SubOS by copying, or on Windows | the source it was placed from, and the file as placed | every projection change of that SubOS | §5 |
 | A release's registered members | the `config()` that registered them | every registration of that release | §6 |
 | The runtime loader's cache | the home's declarations of host libraries, and their directories | an install or removal that touches them, `self doctor` | §7 |
+| A project's state | the packages its installs registered, each in the store | an install or removal into the project | §8 |
 
 ## 2. Removal and repair report what the disk says
 
@@ -293,3 +295,21 @@ the sonames of a driver's private libraries carry its version.
 No home format step is involved: the cache is derived from the payloads, an
 older client neither writes nor removes it, and a loader older than 2.44.3
 revision 2 does not read it.
+
+## 8. A project's state
+
+A project's state, `<project>/.xlings/.xlings.json`, records which packages the
+project's installs registered and how. It is derived: each package it names is
+in the store, and an install registers it again without a download. The home's
+own `.xlings.json` is not: it also holds the mirror, the SubOS registry and the
+known projects, so a home file that cannot be read is refused and never
+replaced.
+
+An install or removal into a project whose state is a file that is not a JSON
+object moves it aside as `.xlings.json.unreadable`, beside the original, says so
+once (`scope.state_rebuilt`, a note naming both files and the reason), and
+continues from an empty state; the packages the project needs are registered
+again as its installs ask for them. A state this user cannot read, or one that
+is not a file, is not moved, and the operation fails naming it. Before
+2026.12.19.1 every install into such a project failed with "cannot observe
+metadata" and named no file.
