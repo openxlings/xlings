@@ -40,6 +40,11 @@ Target unregistered(const fs::path& home, std::string_view arch, const std::vect
 // (the one the launcher hands its calls to on Windows on ARM64), the directory three levels up.
 fs::path package_of(const fs::path& door);
 
+// The door a package carries for `system` (`<os>-<arch>`): `<package>/libexec/xlings/<system>/
+// xlings-door`, `.exe` for a Windows system; `package_of` reads it back. Relative to the package's
+// root when `package` is empty (the member of a package's archive).
+fs::path door_of(const fs::path& package, std::string_view system);
+
 // The release a door was built for, from its marker `XLINGS_DOOR_BUILD=<version>` read from the file
 // without running it (design 2026-12-17 D150); empty for a file that is not a door (a client carries
 // the marker's name, never a version after it).

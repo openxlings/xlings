@@ -218,4 +218,12 @@ UTest EntryResolve__ADoorOfAnotherArchitectureReadsItsPackage{"EntryResolve.ADoo
     const fs::path home = fs::path("home") / ".xlings";
     expect(eq(rs::package_of(home / "bin" / "xlings"), home));
     expect(eq(rs::package_of(fs::path("other") / "libexec" / "tools" / "door"), fs::path("other") / "libexec"));
+    // `door_of` is the one spelling of that place, and `package_of` reads it back; a Windows
+    // system's door is an `.exe`, another's is not, whichever system asks.
+    expect(eq(rs::door_of(root, "windows-aarch64"),
+              root / "libexec" / "xlings" / "windows-aarch64" / "xlings-door.exe"));
+    expect(eq(rs::door_of(root, "linux-x86_64").filename(), fs::path("xlings-door")));
+    expect(eq(rs::package_of(rs::door_of(root, "macos-aarch64")), root));
+    expect(eq(rs::door_of({}, "linux-aarch64"), fs::path("libexec") / "xlings" / "linux-aarch64" / "xlings-door"))
+        << "the member of a package's archive";
 }};

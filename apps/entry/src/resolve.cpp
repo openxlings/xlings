@@ -177,6 +177,11 @@ fs::path package_of(const fs::path& door) {
     return dir.parent_path();
 }
 
+fs::path door_of(const fs::path& package, std::string_view system) {
+    const auto exe = system.starts_with("windows-") ? ".exe" : "";
+    return package / "libexec" / "xlings" / std::string(system) / (std::string("xlings-door") + exe);
+}
+
 int compare_versions(std::string_view a, std::string_view b) {
     const auto next = [](std::string_view& s) {
         const auto dot = s.find('.');
