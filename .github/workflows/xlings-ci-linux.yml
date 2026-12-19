@@ -692,6 +692,15 @@ jobs:
           python3 tools/ci/tests.py run --no-host --out target/mtest/linux-isolation-fix --count 3 \
             -- --tag suite:isolation-fix --jobs 1
 
+      # A root without the system's trust roots is made with bwrap, which the repair above placed
+      # (/usr/lib/xlings/bwrap): the e2e job's runner has none that can mount.
+      - name: A root without trust roots, through the repaired bwrap
+        run: |
+          python3 tools/ci/tests.py run --out target/mtest/linux-trust-roots \
+            --caps linux,xlings-bin \
+            --pass tests/e2e/trust_roots_bare_root_test.sh \
+            -- --program tests/e2e/trust_roots_bare_root_test.sh
+
       - name: Attach the run
         uses: actions/upload-artifact@v4
         if: always()

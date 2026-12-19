@@ -18,9 +18,13 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 
 [[ "$(uname -s)" == Linux ]] || { echo "SKIP: the bare root is made with bwrap (Linux)"; exit 77; }
-command -v bwrap >/dev/null 2>&1 || { echo "SKIP: bwrap is not installed"; exit 77; }
-bwrap --dev-bind / / --tmpfs /etc/ssl -- true 2>/dev/null \
-    || { echo "SKIP: bwrap cannot mount here"; exit 77; }
+# A bwrap that can mount here: the one `xlings self doctor --isolation --fix` places (CI's
+# isolation-fix job, on a runner whose user namespaces are restricted), the system's, or PATH's.
+BWRAP=""
+for b in /usr/lib/xlings/bwrap /usr/bin/bwrap /usr/local/bin/bwrap "$(command -v bwrap 2>/dev/null || true)"; do
+    [[ -n "$b" && -x "$b" ]] && "$b" --dev-bind / / --tmpfs /etc/ssl -- true 2>/dev/null && { BWRAP="$b"; break; }
+done
+[[ -n "$BWRAP" ]] || { echo "SKIP: no bwrap that can mount here"; exit 77; }
 HOST_BUNDLE=""
 for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
     [[ -s "$f" ]] && { HOST_BUNDLE="$f"; break; }
@@ -43,7 +47,7 @@ HIDE=(--tmpfs /etc/ssl)
 
 RUN_BARE() {
     xlings_args_ "$@"
-    ( cd /tmp && bwrap --dev-bind / / "${HIDE[@]}" -- \
+    ( cd /tmp && "$BWRAP" --dev-bind / / "${HIDE[@]}" -- \
         env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" XLINGS_NON_INTERACTIVE=1 \
         "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }

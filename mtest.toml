@@ -59,7 +59,8 @@ reason = "planned: lands at checkpoint XC8 -- the okb lane runs xlings through o
 # The sets CI runs (tests/README.md).
 # The C++ programs (what a build of the tests runs): the set the unit lanes divide by --shard.
 [sets.cxx]
-programs = ["tests/unit", "tests/e2e", "tests/libxlings"]
+programs = ["tests/unit", "tests/e2e", "tests/libxlings", "tests/libxlings_home", "tests/libxlings_runner",
+            "tests/libxlings_entry_change"]
 
 [sets.unit]
 kinds = ["unit"]
