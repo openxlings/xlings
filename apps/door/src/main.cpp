@@ -210,7 +210,7 @@ fs::path home_dir_of() {
         // A release package's own root (`bin/xlings` beside `.xlings.json`) is a self-contained
         // home, as xlings' Config resolves it, also for a door it carries under libexec; a
         // standalone single file uses the default home.
-        const auto candidate = resolve::package_of(exe);
+        const auto candidate = xlings::entry::resolve::package_of(exe);
         const auto cfg = candidate / ".xlings.json";
         const auto bin = candidate / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
         if (fs::exists(cfg, ec) && fs::exists(bin, ec)) {
