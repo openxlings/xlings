@@ -35,7 +35,7 @@ def recipe(blocks):
 
 
 RECIPES = {
-    "pkgs/x/xlings.lua": {"linux": ["x86_64", "aarch64"], "macosx": ["aarch64"], "windows": ["x86_64"]},
+    "pkgs/x/xlings.lua": {"linux": ["x86_64", "aarch64"], "macosx": ["aarch64"], "windows": ["x86_64", "aarch64"]},
 }
 ASSET = "okb"
 # A block may carry what is not a version (deps, a comment) before its latest.
