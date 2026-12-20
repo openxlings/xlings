@@ -63,6 +63,10 @@ struct VData {
     std::string runner;
     // The formats this program runs, when its package declares `runs` for it.
     std::map<std::string, RunsCommand> runs;
+    // The flavor the release registered this version under (libxpkg 0.0.79, xpkg §7.2): the version
+    // key is then `<version>-<flavor>`. Empty for a version with none, and for every version an
+    // older xlings registered, its flavor spelled into the key.
+    std::string flavor;
 
     std::map<std::string, std::string> envs;
     std::optional<BindingGroupRef> bindingGroup;

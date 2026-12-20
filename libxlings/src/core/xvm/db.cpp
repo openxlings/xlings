@@ -398,34 +398,12 @@ bool version_key_greater(const std::string& lhs, const std::string& rhs) {
     return lhs < rhs;
 }
 
-std::string pick_highest_version(const std::map<std::string, VData>& versions) {
-    if (versions.empty()) return {};
+namespace {
 
-    std::vector<std::string> keys;
-    keys.reserve(versions.size());
-    for (auto& [k, _] : versions) keys.push_back(k);
-
-    std::ranges::sort(keys, version_key_greater);
-
-    return keys.front();
-}
-
-std::string match_version(const VersionDB& db,
-                          const std::string& target,
-                          const std::string& prefix) {
-    auto it = db.find(target);
-    if (it == db.end()) return {};
-
-    auto& versions = it->second.versions;
-
-    // Exact match first -- resolved to the record that carries the
-    // registration, in case the exact key is the owner-less half of a twin
-    // pair. `use perl@5.44.0` used to land on that half and quietly leave the
-    // release's binding group behind.
-    if (versions.contains(prefix)) {
-        return representative_version_key(db, target, prefix);
-    }
-
+// The version among `keys` a request names, by prefix or by constraint, with
+// namespace-qualified keys (`xim:16.1.0`) after the unqualified ones; empty
+// when none does. An exact key is the caller's.
+std::string match_among_(const std::vector<std::string>& keys, const std::string& prefix) {
     auto [input_ns, input_ver] = parse_ns_version(prefix);
 
     // A constraint (design 2026-12-15 D116: `^16`, `~16.1`, `>=16 <17`, `1.2.*`): the highest version that
@@ -433,13 +411,13 @@ std::string match_version(const VersionDB& db,
     if (input_ver.find_first_of("^~<>* ") != std::string::npos) {
         std::vector<std::string> bare;
         std::map<std::string, std::string> keyOf;
-        for (auto& [ver, _] : versions) {
+        for (const auto& ver : keys) {
             auto [ver_ns, bare_ver] = parse_ns_version(ver);
             if (!input_ns.empty() && ver_ns != input_ns && !ver_ns.empty()) continue;
             if (keyOf.try_emplace(bare_ver, ver).second) bare.push_back(bare_ver);
         }
         const auto best = semver::select_best(bare, input_ver);
-        return best.empty() ? std::string{} : representative_version_key(db, target, keyOf[best]);
+        return best.empty() ? std::string{} : keyOf[best];
     }
 
     auto split = [](const std::string& s) -> std::vector<std::string> {
@@ -451,19 +429,10 @@ std::string match_version(const VersionDB& db,
         }
         return parts;
     };
-
-    auto sort_desc = [&](std::vector<std::string>& candidates) {
-        std::ranges::sort(candidates, [&](const std::string& a, const std::string& b) {
-            auto pa = split(strip_namespace(a));
-            auto pb = split(strip_namespace(b));
-            for (std::size_t i = 0; i < std::min(pa.size(), pb.size()); ++i) {
-                int na = 0, nb = 0;
-                std::from_chars(pa[i].data(), pa[i].data() + pa[i].size(), na);
-                std::from_chars(pb[i].data(), pb[i].data() + pb[i].size(), nb);
-                if (na != nb) return na > nb;
-            }
-            return pa.size() > pb.size();
-        });
+    // One order for every pick (version_key_greater): two keys whose numbers
+    // tie are told apart by their spelling, never by where they stood.
+    auto sort_desc = [](std::vector<std::string>& candidates) {
+        std::ranges::sort(candidates, version_key_greater);
     };
 
     auto input_parts = split(input_ver);
@@ -484,7 +453,7 @@ std::string match_version(const VersionDB& db,
     if (!input_ns.empty()) {
         std::vector<std::string> candidates;
         std::vector<std::string> bareFallback;
-        for (auto& [ver, _] : versions) {
+        for (const auto& ver : keys) {
             auto [ver_ns, bare_ver] = parse_ns_version(ver);
             if (!prefix_matches(bare_ver)) continue;
             if (ver_ns == input_ns) candidates.push_back(ver);
@@ -493,13 +462,13 @@ std::string match_version(const VersionDB& db,
         if (candidates.empty()) candidates = std::move(bareFallback);
         if (candidates.empty()) return {};
         sort_desc(candidates);
-        return representative_version_key(db, target, candidates[0]);
+        return candidates[0];
     }
 
     // No namespace: prefer bare (unqualified) versions first
     std::vector<std::string> bare_candidates;
     std::vector<std::string> ns_candidates;
-    for (auto& [ver, _] : versions) {
+    for (const auto& ver : keys) {
         auto [ver_ns, bare_ver] = parse_ns_version(ver);
         if (prefix_matches(bare_ver)) {
             if (ver_ns.empty())
@@ -511,13 +480,101 @@ std::string match_version(const VersionDB& db,
 
     if (!bare_candidates.empty()) {
         sort_desc(bare_candidates);
-        return representative_version_key(db, target, bare_candidates[0]);
+        return bare_candidates[0];
     }
     if (!ns_candidates.empty()) {
         sort_desc(ns_candidates);
-        return representative_version_key(db, target, ns_candidates[0]);
+        return ns_candidates[0];
     }
     return {};
+}
+
+// The keys registered under `flavor` ("" : under none), each by the version it
+// qualifies (`16.1.0-musl` as `16.1.0`).
+std::map<std::string, std::string> keys_of_flavor_(const std::map<std::string, VData>& versions,
+                                                   const std::string& flavor) {
+    std::map<std::string, std::string> out;
+    for (const auto& [key, data] : versions) {
+        if (data.flavor != flavor) continue;
+        const auto suffix = "-" + flavor;
+        out.emplace(flavor.empty() || !key.ends_with(suffix) ? key : key.substr(0, key.size() - suffix.size()), key);
+    }
+    return out;
+}
+
+// THE FLAVOR RULE (xpkg §7.2, libxpkg 0.0.79). A request that ends in a
+// recorded flavor (`16.1-musl`) selects among that flavor's versions; one with
+// none selects among the unflavored versions, and among the flavored ones only
+// when none of those matches -- the one flavor that matches, or nothing, with
+// `several` the keys of every flavor that does. `pick` answers one set of keys.
+template <typename Pick>
+std::string by_flavor_(const std::map<std::string, VData>& versions, const std::string& request,
+                       Pick pick, std::vector<std::string>* several) {
+    std::set<std::string> flavors;
+    for (const auto& [_, data] : versions)
+        if (!data.flavor.empty()) flavors.insert(data.flavor);
+    auto answer = [&](const std::string& flavor, const std::string& asked) {
+        const auto keys = keys_of_flavor_(versions, flavor);
+        std::vector<std::string> spelled;
+        for (const auto& [qualified, _] : keys) spelled.push_back(qualified);
+        const auto chosen = pick(spelled, asked);
+        return chosen.empty() ? std::string{} : keys.at(chosen);
+    };
+    // The longest flavor the request ends in: `aarch64-musl` before `musl`.
+    std::string named;
+    for (const auto& flavor : flavors)
+        if (flavor.size() > named.size() && request.size() > flavor.size() + 1
+            && request.ends_with("-" + flavor))
+            named = flavor;
+    if (!named.empty()) return answer(named, request.substr(0, request.size() - named.size() - 1));
+    if (auto plain = answer({}, request); !plain.empty()) return plain;
+    std::vector<std::string> found;
+    for (const auto& flavor : flavors)
+        if (auto chosen = answer(flavor, request); !chosen.empty()) found.push_back(chosen);
+    if (found.size() == 1) return found.front();
+    if (several) *several = std::move(found);
+    return {};
+}
+
+} // namespace
+
+std::string pick_highest_version(const std::map<std::string, VData>& versions) {
+    return by_flavor_(versions, "latest", [](std::vector<std::string> keys, const std::string&) {
+        std::ranges::sort(keys, version_key_greater);
+        return keys.empty() ? std::string{} : keys.front();
+    }, nullptr);
+}
+
+std::string match_version(const VersionDB& db,
+                          const std::string& target,
+                          const std::string& prefix) {
+    auto it = db.find(target);
+    if (it == db.end()) return {};
+
+    auto& versions = it->second.versions;
+
+    // Exact match first -- resolved to the record that carries the
+    // registration, in case the exact key is the owner-less half of a twin
+    // pair. `use perl@5.44.0` used to land on that half and quietly leave the
+    // release's binding group behind.
+    if (versions.contains(prefix)) {
+        return representative_version_key(db, target, prefix);
+    }
+    const auto chosen = by_flavor_(versions, prefix, match_among_, nullptr);
+    return chosen.empty() ? std::string{} : representative_version_key(db, target, chosen);
+}
+
+std::vector<std::string> flavors_matching(const VersionDB& db, const std::string& target,
+                                          const std::string& request) {
+    auto it = db.find(target);
+    if (it == db.end() || it->second.versions.contains(request)) return {};
+    std::vector<std::string> several;
+    const auto pick = [&](const std::vector<std::string>& keys, const std::string& asked) {
+        return request == "latest" ? (keys.empty() ? std::string{} : *std::ranges::min_element(keys, version_key_greater))
+                                   : match_among_(keys, asked);
+    };
+    if (!by_flavor_(it->second.versions, request, pick, &several).empty()) return {};
+    return several;
 }
 
 bool names_a_version(const std::string& declared) {
@@ -799,6 +856,7 @@ nlohmann::json vdata_to_json(const VData& vdata) {
     if (!vdata.file.empty()) j["file"] = vdata.file;
     if (!vdata.format.empty()) j["format"] = vdata.format;
     if (!vdata.runner.empty()) j["runner"] = vdata.runner;
+    if (!vdata.flavor.empty()) j["flavor"] = vdata.flavor;
     if (!vdata.runs.empty()) {
         auto runs = nlohmann::json::object();
         for (const auto& [format, command] : vdata.runs)
@@ -930,7 +988,8 @@ VData vdata_from_json(const nlohmann::json& j) {
         }
     }
     for (const auto& [field, destination] : {std::pair<const char*, std::string*>{"file", &vdata.file},
-                                              {"format", &vdata.format}, {"runner", &vdata.runner}})
+                                              {"format", &vdata.format}, {"runner", &vdata.runner},
+                                              {"flavor", &vdata.flavor}})
         if (j.contains(field) && j[field].is_string()) *destination = j[field].get<std::string>();
     if (j.contains("runs") && j["runs"].is_object()) {
         for (auto it = j["runs"].begin(); it != j["runs"].end(); ++it) {

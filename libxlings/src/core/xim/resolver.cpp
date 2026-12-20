@@ -311,8 +311,8 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
         [&](const std::string& target, std::vector<std::string>& path, DepKind kind,
             const DeclaringRepo* declarer, std::string* chosenKey) -> bool {
         const auto lookup = [&](const std::string& spec) {
-            return declarer ? catalog.resolve_dependency(spec, *declarer, platform)
-                            : catalog.resolve_target(spec, platform);
+            return declarer ? catalog.resolve_dependency(spec, *declarer, platform, hostArch)
+                            : catalog.resolve_target(spec, platform, hostArch);
         };
         // Pin before resolving, and fall back to the unpinned target if the
         // pinned one no longer exists in the catalog -- an active version can

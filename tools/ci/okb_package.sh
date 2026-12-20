@@ -62,11 +62,16 @@ door)
     Linux) os=linux ;; Darwin) os=macos ;; MINGW*|MSYS*|CYGWIN*) os=windows ;; *) os="$(uname -s | tr '[:upper:]' '[:lower:]')" ;;
   esac
   case "$(uname -m)" in x86_64|amd64|AMD64) arch=x86_64 ;; aarch64|arm64|ARM64) arch=aarch64 ;; *) arch="$(uname -m)" ;; esac
-  # A door cross-built for another architecture of Linux (the release builds aarch64 on x86_64).
+  # A door cross-built for another architecture (the release builds Linux aarch64 on x86_64, and
+  # Windows on ARM64 on x86_64 Windows).
+  host_arch="$arch"
   arch="${OKB_DOOR_ARCH:-$arch}"
   args=(--profile dist)
   # Linux: one static program, as the release's xlings is.
   [[ "$os" == linux ]] && args+=(--target "$arch-linux-musl")
+  # Windows on ARM64: over the MinGW-w64 base (llvm, UCRT, libc++ static), which every host builds
+  # for (mcpp-community/mcpp design 2026-12-18 §11.1).
+  [[ "$os" == windows && "$arch" != "$host_arch" ]] && args+=(--target "$arch-windows-gnu")
   # A door is the contentless entry: no carried image in this build.
   ( unset XLINGS_CARRIED_BIN; cd "$root/apps/door" && MCPP_JOBS="${MCPP_JOBS:-24}" mcpp build "${args[@]}" )
   exe=xlings-door; [[ "$os" == windows ]] && exe=xlings-door.exe
@@ -75,9 +80,10 @@ door)
   mkdir -p "$dir/libexec/xlings/$os-$arch"
   cp "$built" "$dir/libexec/xlings/$os-$arch/$exe"
   chmod +x "$dir/libexec/xlings/$os-$arch/$exe"
-  # Windows has one architecture and one launcher: the door is also the launcher the package
-  # starts (design 2026-12-14 E8: the entry is its own runner and door).
-  if [[ "$os" == windows ]]; then
+  # Windows has one launcher: the x86_64 door is also the launcher the package starts (design
+  # 2026-12-14 E8: the entry is its own runner and door); on an ARM64 machine it hands the call to
+  # libexec/xlings/windows-aarch64/xlings-door.exe (apps/door, hand_to_the_machines_door).
+  if [[ "$os" == windows && "$arch" == x86_64 ]]; then
     mkdir -p "$dir/bin"
     cp "$built" "$dir/bin/xlings.exe"
     chmod +x "$dir/bin/xlings.exe"

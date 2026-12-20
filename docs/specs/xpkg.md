@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.78.
+> Status: in force. This is the specification of libxpkg 0.0.79.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -288,15 +288,24 @@ An entry with an artifact states which architectures it ships:
 - An architecture an entry does not list is not this entry's: the host names
   the package and its architecture before anything is downloaded, and for a
   closure names every package that has no artifact for it, at once.
+- **A request is answered among the architecture's versions (libxpkg
+  0.0.79).** One platform's table holds the versions of every architecture,
+  and a version may be built for some of them. A request with no version, a
+  range or a prefix is answered among the versions whose entry serves the
+  host's architecture -- it lists that architecture, or states none -- and
+  among all of them when none does, so that the install names where the
+  version is built. A version named outright is that version. A recipe
+  therefore states a version's architectures in its entry, and does not
+  delete, when it is read, the versions another architecture lacks.
 - "The same bytes" is a claim the payload rule checks on every listed
   architecture; a new host architecture adds a key to such entries.
 - A git repository (a URL ending in `.git`) is a source the hooks build, not
   an artifact: it names no architecture.
 - **spec `"3"`**: an entry with an artifact enumerates its architectures (the
-  first three rows) on a platform with more than one host architecture
-  (today: `linux`). On a platform with one (`macosx`: aarch64, `windows`:
-  x86_64), an unstated entry is that architecture's, and counts as it in
-  `archs` (§3.3). A recipe of spec 1 or 2 may leave it unstated;
+  first three rows) on `linux`. On `macosx` an unstated entry is aarch64's,
+  and on `windows` x86_64's -- every Windows artifact published before Windows
+  on ARM64 had a host is x86_64's; an aarch64 one states its architecture --
+  and counts as it in `archs` (§3.3). A recipe of spec 1 or 2 may leave it unstated;
   the checker reports `arch-unstated` (§8.4).
 
 ### 4.5 `source` (libxpkg 0.0.44)
@@ -324,6 +333,9 @@ host does not read its `strip`.
 An entry `{ ref = "<version>" }` makes its key another name of that version:
 `latest`, `lts`, `stable`. A host installs what it names, records the alias
 the user asked for, and an update follows the alias to what it names then.
+`latest` names the newest version; on an architecture the version it names
+has no build for, it is the newest version that architecture has, and the
+host says so (libxpkg 0.0.79, §4.4).
 An alias carries no `revision`; the entry it ends at does. An entry whose
 `ref` names its own key is that version (libxpkg 0.0.68), not a cycle; two
 versions naming each other are a cycle and an error.
@@ -635,6 +647,7 @@ lends its ports and reads the C library's.
 | `xvm.add(name, { file, format, runner })` | a program by its startable file and how it is started: `file` relative to the payload root (it may hold `${arch}`, which the host expands; it replaces `bindir` + `filename`, never with them); `format` its program format (§3.7; absent: native); `runner` the runner's package with an optional version condition in the `deps` grammar (`xim:okrun>=0.7.1` a floor, `xim:okrun@0.7.3` exact; absent: the scope's default for the format). A package named in `runner` is in the platform's runtime `deps` (checker: `runner-dep`), so the install plan has it before `config()` runs | libxpkg 0.0.70 |
 | `xvm.add(name, { completion = { bash, zsh, fish, pwsh } })` | the program's shell completion: files of the payload (relative to its root), placed where each shell looks in the SubOS (`usr/share/bash-completion/completions/<name>`, `usr/share/zsh/site-functions/_<name>`, `usr/share/fish/vendor_completions.d/<name>.fish`, `usr/share/powershell/completions/<name>.ps1`) and bound to the program's release: they follow `use`, go with the package, and the host's shell profile loads them. A program that prints its completion writes it into the payload in `install()`. A package never edits the host's shell profiles | libxpkg 0.0.68 |
 | `xvm.add(name, { completion = { protocol = "cmdline", entry = "__complete" } })` | the program answers its own completions by the cmdline completion protocol (mcpplibs.cmdline `docs/completion-protocol.md`; `entry` defaults to `__complete`): the host writes the four adapters into the payload (`.xpkg/completion/<shell>/<name>`) and places them as the file form above. An adapter only asks the program, so it follows `use` without being rewritten. Not combined with the file form; an unknown protocol is an error | libxpkg 0.0.68 |
+| `xvm.add(name, { flavor })`, `xvm.remove(name, { flavor })` | the word a release registers a name under beside another distribution's line of it, §7.2 | libxpkg 0.0.79 |
 | `subos.env` | a variable every process in the SubOS gets: `{ var, op = "set" or "prepend", value, binding }`; `value` uses `${pkgdir}`, `${subosdir}`, `${home}`, `${xlings_home}`, never an absolute path; removed with the package, never by `uninstall()` | libxpkg 0.0.48 |
 | `system.admin_step(argv, why)` | a step only an administrator may take; the host asks once after the install, through its one door for it, or keeps it for its repair command. A recipe never runs `sudo` | libxpkg 0.0.63 |
 | `elfpatch.set(opt)`, `elfpatch.skip()` | how the host patches the payload after `install()` (§5.3) | — |
@@ -662,6 +675,34 @@ additive.
 A warning is a notice, not a result: it changes no step's outcome. A hook
 that has failed fails; a hook that warns and returns `true` succeeded. Use
 `warn` for what the user acts on (a restart, a setting), `info` for progress.
+
+### 7.2 Program versions and flavors (libxpkg 0.0.79)
+
+A registered version is a name and a version, and one package holds it: a
+second package that registers the same pair is refused by the host. The
+version is the release's (`version`, else the package's). Several
+distributions may register one name -- `gcc` by GCC, by musl-gcc and by a
+cross compiler to aarch64 musl; `java` by each JDK -- and they are told apart
+by flavor, not by the version's spelling:
+
+- **A flavor is declared.** A release that registers a name beside another
+  distribution's line of it states `flavor = "<word>"`: a lowercase word that
+  begins with a letter (`musl`, `aarch64-musl`, `zulu`). The host's version is
+  `<version>-<flavor>`, composed by `xvm.add`, and the flavor is recorded with
+  the registration. `xvm.remove(name, { flavor })` names it the same way. A
+  version's own prerelease (`-rc1`, `-2026.12.19`) is part of `version`, never
+  a flavor.
+- **A request selects within a flavor.** A request for a registered name (the
+  host's `use`, a declaration) that equals a version selects it. A request
+  `<version or prefix>-<flavor>` selects among that flavor's versions. A
+  request with no flavor selects among the versions registered with none, and
+  among the flavored ones only when none of those matches: the one flavor that
+  matches is taken, and several are refused, naming them.
+- **A target-prefixed name is its own.** `x86_64-w64-mingw32-gcc` and
+  `aarch64-linux-musl-gcc` are names of their own, registered at the release's
+  version with no flavor; the flavor qualifies a name the release shares.
+- A registration an older host wrote, its flavor spelled into the version, is
+  read as a version with none until the release is registered again.
 
 ## 8. The index
 

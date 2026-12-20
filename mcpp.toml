@@ -16,7 +16,7 @@ members = [
 
 [package]
 name = "xlings"
-version = "2026.12.19.1"
+version = "2026.12.20.1"
 description = "Universal package management infrastructure tool with SubOS isolation"
 license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
@@ -76,11 +76,11 @@ linkage = "static"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
 libxlings = { path = "libxlings" }   # the library; the binary is its consumer
 xlings.entry = { path = "apps/entry" }   # shim records and the entry's process handoff
 xlings.home     = { path = "modules/home" }
@@ -88,12 +88,12 @@ xlings.i18n     = { path = "modules/i18n" }
 xlings.runtime  = { path = "modules/runtime" }
 xlings.terminal = { path = "modules/terminal" }
 xlings.ui       = { path = "modules/ui" }
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }   # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }   # one event model, one journal
-luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }   # archives written in process
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }   # the SubOS subsystem: an instance's model and its start (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }   # one problem, one object: its text and record
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }   # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }   # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }   # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }   # the SubOS subsystem: an instance's model and its start (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }   # one problem, one object: its text and record
 xlings.subos    = { path = "modules/subos" }
 # Upstream's own named modules (`import ftxui;`; D25).
 compat.ftxui = { version = "7.0.3", features = ["modules"] }
@@ -109,17 +109,17 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 # functions, a named module exporting no macro. Its key is quoted because `mcpplibs.mwrap.lua` above
 # makes `mcpplibs.mwrap` a table; quoted, it names the package beside its children.
 "mcpplibs.mwrap" = { version = "2026.12.17.1", features = ["libarchive", "libc"] }
-mcpplibs.xpkg = "0.0.78"   # os.getenv through the host (HostPorts.getenv)
+mcpplibs.xpkg = "0.0.79"   # versions by architecture; a registration's flavor (xpkg 4.4, 7.2)
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).
 mcpplibs.mtest = "0.11.6"
 # Tests branch on mcpplibs.os' constants (`if constexpr`, no preprocessor); system calls come from
 # luban.testkit.sys (D25).
-mcpplibs.os = "0.4.15"
-luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
+mcpplibs.os = "0.4.16"
+luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
 test-support = { path = "tests/support" }
-luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "32b527618a85fecafc47c5fc68b5814d0567b7b8" }
+luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
 # The handshake's words (CAPS-HANDSHAKE): openlifa's opencaps, by a commit of its main (D76).
 openlifa.opencaps = { git = "https://github.com/openlifa/opencaps.git", rev = "a2792010b09e4c82aa9f3866f3add26b433ac118" }
 

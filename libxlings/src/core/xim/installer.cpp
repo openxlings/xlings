@@ -349,6 +349,7 @@ normalize_xpkg_registration_plan(
             .file = kind == "program" ? operation.file : std::string{},
             .format = kind == "program" ? operation.format : std::string{},
             .runner = kind == "program" ? operation.runner : std::string{},
+            .flavor = operation.flavor,
         };
         // The formats this program runs, as its package declares them.
         if (kind == "program")

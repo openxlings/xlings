@@ -96,7 +96,7 @@ xlings subos exec agent-ws -- python run.py      # 之后每次进入均为该�
 |---|---|---|
 | Linux x86_64 / aarch64 | ✅ | 文件系统、进程、网络、身份（bwrap） |
 | macOS 14+ arm64 | ✅ | **仅 `$HOME`** |
-| Windows x86_64 | ✅ | **仅 `%USERPROFILE%`** |
+| Windows x86_64 / aarch64 | ✅ | **仅 `%USERPROFILE%`** |
 
 macOS 与 Windows 上的 `--sandbox` 不构成安全边界；运行不受信任的代码应使用操作系统级沙箱或
 虚拟机。`xlings subos status <name>` 显示某个 SubOS 的要求以及本机实际提供的能力。

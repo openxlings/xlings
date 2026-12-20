@@ -191,3 +191,39 @@ UTest PayloadDoor__ADoorIsExecutable{"PayloadDoor.ADoorIsExecutable", clause{"EN
     expect(eq(static_cast<int>(fs::status(placed).permissions() & fs::perms::mask), static_cast<int>(want)))
         << "a door found in place without the bits";
 }};
+
+UTest PayloadDoor__TheMachinesDoorOnWindows{"PayloadDoor.TheMachinesDoorOnWindows", clause{"WINDOWS-MACHINE-DOOR"},
+    only{mcpplibs::mtest::platform::windows}, [] {
+    // A Windows package has one `bin/xlings.exe`, the x86_64 door; the door of the machine's
+    // architecture, beside it under libexec, is the one a home's entry is (mcpp design 2026-12-18
+    // §11.1, W4). The machine's architecture is the system's answer, as the payload's is.
+    auto h = tk::Home::isolated("door-machine");
+    const auto payload = h.dir() / "data/xpkgs/xim-x-xlings/2026.12.20.1";
+    tk::write_file(payload / "bin" / "xlings.exe", door_bytes("2026.12.20.1"));
+    expect(fatal(eq(xlings::xself::payload_door(payload), payload / "bin" / "xlings.exe")))
+        << "a package without the machine's door keeps its launcher";
+    const auto own = payload / "libexec" / "xlings" / xlings::xvm::runner::host_format() / "xlings-door.exe";
+    tk::write_file(own, door_bytes("2026.12.20.1"));
+    expect(eq(xlings::xself::payload_door(payload), own)) << "the machine's door is not the payload's door";
+}};
+
+UTest EntryResolve__ADoorOfAnotherArchitectureReadsItsPackage{"EntryResolve.ADoorOfAnotherArchitectureReadsItsPackage",
+    clause{"WINDOWS-MACHINE-DOOR"}, [] {
+    // The launcher (bin/) and a door the package carries for another architecture
+    // (libexec/xlings/<system>/, Windows on ARM64) name one package; another door names its own
+    // directory's parent, as before.
+    const fs::path root = fs::path("pkg") / "xlings-2026.12.20.1-openkal-bundle";
+    expect(eq(rs::package_of(root / "bin" / "xlings.exe"), root));
+    expect(eq(rs::package_of(root / "libexec" / "xlings" / "windows-aarch64" / "xlings-door.exe"), root));
+    const fs::path home = fs::path("home") / ".xlings";
+    expect(eq(rs::package_of(home / "bin" / "xlings"), home));
+    expect(eq(rs::package_of(fs::path("other") / "libexec" / "tools" / "door"), fs::path("other") / "libexec"));
+    // `door_of` is the one spelling of that place, and `package_of` reads it back; a Windows
+    // system's door is an `.exe`, another's is not, whichever system asks.
+    expect(eq(rs::door_of(root, "windows-aarch64"),
+              root / "libexec" / "xlings" / "windows-aarch64" / "xlings-door.exe"));
+    expect(eq(rs::door_of(root, "linux-x86_64").filename(), fs::path("xlings-door")));
+    expect(eq(rs::package_of(rs::door_of(root, "macos-aarch64")), root));
+    expect(eq(rs::door_of({}, "linux-aarch64"), fs::path("libexec") / "xlings" / "linux-aarch64" / "xlings-door"))
+        << "the member of a package's archive";
+}};

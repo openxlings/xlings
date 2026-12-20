@@ -11,6 +11,7 @@ import xlings.core.home;
 import luban.subos.session;
 import xlings.core.subos.sandbox;
 import xlings.entry.exec;
+import xlings.entry.resolve;
 import xlings.core.clipboard;
 import luban.subos.carrier;
 import luban.subos.carrier.wsl2;
@@ -50,9 +51,8 @@ void name_the_door() {
             return;
         }
         const auto package = image->parent_path().parent_path().parent_path();
-        const auto sidecar = package / "libexec" / "xlings"
-            / std::format("{}-{}", os::name(os::host()), os::name(os::ARCH))
-            / std::format("xlings-door{}", os::conventions().exe_suffix);
+        const auto sidecar = xlings::entry::resolve::door_of(
+            package, std::format("{}-{}", os::name(os::host()), os::name(os::ARCH)));
         if (fs::exists(sidecar, ec)) {
             luban::subos::door::use_program(sidecar);
             return;

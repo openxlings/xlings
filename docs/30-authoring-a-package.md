@@ -88,7 +88,10 @@ xlings config --remove-xpkg hello
   bytes are the same everywhere (scripts, a jar). An architecture an entry
   does not list is refused there before the download, and what the host
   would run from a payload must be of its machine
-  ([payload rules](specs/payload-rules.md), rule M).
+  ([payload rules](specs/payload-rules.md), rule M). A request with no
+  version, a range or `latest` is answered among the versions of the
+  host's architecture (2026.12.20.1+), so a version only some architectures
+  have is an entry that lists them; the recipe does not delete it on load.
 - **`archs`** is the union of what the entries list, for search; the index
   checks it.
 - **Hooks**: `config()` registers programs (`xvm.add`), libraries and

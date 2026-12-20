@@ -485,6 +485,13 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         if (!has_target(db, target)) {
             log::error("[xlings:use] '{}' not found in version database", target);
             log::error("  hint: install it first with `xlings install {}`", target);
+        } else if (const auto several = flavors_matching(db, target, version); !several.empty()) {
+            // Several distributions answer the request and none is the unflavored line (xpkg §7.2):
+            // which one is the user's to say.
+            std::string names;
+            for (const auto& key : several) names += (names.empty() ? "" : ", ") + key;
+            log::error("'{}' {} is registered by several flavors: {}", target, version, names);
+            log::error("  name one: xlings use {} {}", target, several.front());
         } else {
             log::error("version '{}' not found for '{}'", version, target);
             std::string available;

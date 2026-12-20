@@ -21,3 +21,11 @@ PLACE-CROSS-VOLUME
 # argument that interpreter reads as syntax (`%^&|<>"`, a line break) instead of escaping it;
 # nothing runs
 SHIM-SCRIPT-ARGV
+
+# ── 2026.12.20.1: Windows on ARM64 ──────────────────────────────────────────────────────────────
+
+# a payload's door on Windows is the payload's door of the machine's architecture
+# (`libexec/xlings/windows-<arch>/xlings-door.exe`), ahead of the package's x86_64 `bin/xlings.exe`;
+# an x86_64 door started on an ARM64 machine hands the call, under its own name, to the ARM64 door
+# its package carries, which reads the package's image as the launcher does
+WINDOWS-MACHINE-DOOR

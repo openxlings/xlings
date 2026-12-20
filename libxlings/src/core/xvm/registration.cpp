@@ -96,6 +96,7 @@ std::optional<std::string> legacy_payload_mismatch_(
     if (data.format != node.format) return "format";
     if (data.runner != node.runner) return "runner";
     if (data.runs != node.runs) return "runs";
+    if (data.flavor != node.flavor) return "flavor";
     return std::nullopt;
 }
 
@@ -802,6 +803,7 @@ apply_registration_batch(
         data.format = node.format;
         data.runner = node.runner;
         data.runs = node.runs;
+        data.flavor = node.flavor;
         data.bindingGroup.reset();
         data.bindingMembers.clear();
         data.bindingMembersDeclared = false;

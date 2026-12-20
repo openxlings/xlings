@@ -9,6 +9,7 @@ import xlings.core.xim.payload;
 import xlings.core.xim.index;
 import xlings.core.xim.repo;
 import xlings.core.xim.libxpkg.types.type;
+import xlings.core.xim.compatibility;
 import xlings.core.semver;
 import luban.platform.target;
 import luban.platform;
@@ -149,15 +150,51 @@ std::vector<std::string> concrete_versions_(
     return out;
 }
 
+// Whether `version` serves `arch`: its entry, aliases followed, names the
+// architectures it has and this is one of them, or names none (the evidence
+// rules of check_target_compatibility). An empty `arch` is every architecture.
+bool serves_arch_(const xpkg::Package& pkg, const std::string& platform,
+                  const std::string& version, std::string_view arch) {
+    if (arch.empty()) return true;
+    return check_target_compatibility(pkg, find_entry(pkg, platform, version), platform, arch).supported;
+}
+
 std::string select_version_(const xpkg::Package& pkg,
                             const std::string& platform,
                             const std::string& versionHint,
+                            std::string_view arch,
                             std::string_view client,
                             std::string* passedOver) {
     auto platformIt = pkg.xpm.entries.find(platform);
     if (platformIt == pkg.xpm.entries.end()) return {};
 
     auto& versions = platformIt->second;
+    auto note = [&](const std::string& line) {
+        if (passedOver) *passedOver += (passedOver->empty() ? "" : "; ") + line;
+    };
+    // THE VERSIONS THIS ARCHITECTURE HAS. One platform's table holds every
+    // architecture's versions, and a version may be built for some of them
+    // (an x86_64-only payload, a Windows on ARM64 toolchain of another
+    // publisher's numbering): a selection takes among the versions that serve
+    // this one. Eleven recipes deleted their other versions on load to get
+    // this answer. With none serving it, every version stays a candidate, and
+    // the install refuses the one taken, naming where it is built.
+    auto all = concrete_versions_(versions);
+    auto here = all;
+    std::erase_if(here, [&](const std::string& v) { return !serves_arch_(pkg, platform, v, arch); });
+    if (here.empty()) here = all;
+    semver::sort_desc(here);
+    // `latest` names the newest version; one this architecture does not have
+    // is not its newest, and the newest that it has is taken in its place.
+    auto newest_here = [&](const std::string& named) {
+        if (serves_arch_(pkg, platform, named, arch) || here.empty()
+            || !serves_arch_(pkg, platform, here.front(), arch))
+            return named;
+        note(std::format("{}@latest is {}, which has no build for {}-{}; using {}@{}, the newest that has one",
+                         pkg.name, named, platform, xpkg::normalize_arch(arch), pkg.name, here.front()));
+        return here.front();
+    };
+
     if (!versionHint.empty()) {
         // Direct exact match (handles "latest" ref resolution too). An alias
         // is followed to its end, as concrete_versions_ follows it: `lts` ->
@@ -172,7 +209,9 @@ std::string select_version_(const xpkg::Package& pkg,
                 if (it == versions.end() || it->second.ref.empty()) break;
                 concrete = it->second.ref;
             }
-            return concrete;
+            // A version named outright is that version; only `latest` is a
+            // question about this architecture's versions.
+            return versionHint == "latest" ? newest_here(concrete) : concrete;
         }
         // Semver range/prefix matching against CONCRETE versions only.
         //
@@ -182,8 +221,10 @@ std::string select_version_(const xpkg::Package& pkg,
         // every key to the range matcher, so `>=11` could pick the alias
         // string itself and `dep_install_dir` then named a directory that was
         // never installed (#590). Dereference here too, so both branches
-        // answer with a key the store can hold.
-        return semver::select_best(concrete_versions_(versions), versionHint);
+        // answer with a key the store can hold. A range this architecture has
+        // no version of is answered from every version, for the refusal.
+        if (auto best = semver::select_best(here, versionHint); !best.empty()) return best;
+        return semver::select_best(all, versionHint);
     }
 
     // No hint: resolve "latest" ref or pick highest -- one this client can
@@ -196,24 +237,22 @@ std::string select_version_(const xpkg::Package& pkg,
         return it == versions.end() || it->second.min_client.empty()
             || semver::compare(client, it->second.min_client) >= 0;
     };
-    auto available = concrete_versions_(versions);
-    semver::sort_desc(available);
+    const auto& available = here;
     auto chosen = [&](const std::string& newest) {
         if (usable(newest)) return newest;
         for (const auto& version : available)
             if (semver::compare(version, newest) < 0 && usable(version)) {
-                if (passedOver)
-                    *passedOver = std::format("{}@{} needs xlings >= {}, this is {}; using {}@{} "
-                                              "(`xlings self update` reaches the newest)",
-                                              pkg.name, newest, versions.at(newest).min_client, client,
-                                              pkg.name, version);
+                note(std::format("{}@{} needs xlings >= {}, this is {}; using {}@{} "
+                                 "(`xlings self update` reaches the newest)",
+                                 pkg.name, newest, versions.at(newest).min_client, client,
+                                 pkg.name, version));
                 return version;
             }
         return newest;
     };
     auto latestIt = versions.find("latest");
     if (latestIt != versions.end() && !latestIt->second.ref.empty()) {
-        return chosen(latestIt->second.ref);
+        return chosen(newest_here(latestIt->second.ref));
     }
 
     if (!available.empty()) {
@@ -507,7 +546,7 @@ PackageCatalog::RepoState PackageCatalog::make_state_(const RepoIndexSpec& spec)
     return state;
 }
 
-std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state, const detail_::ParsedTarget_& parsed, const std::string& platform, bool forSearch,
+std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state, const detail_::ParsedTarget_& parsed, const std::string& platform, std::string_view arch, bool forSearch,
                                                          std::vector<Unreadable>* unreadable) {
     std::optional<std::string_view> namespaceName;
     if (parsed.explicitNamespace) namespaceName = parsed.namespaceName;
@@ -535,7 +574,7 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
         }
 
         std::string passedOver;
-        auto version = detail_::select_version_(*pkg, platform, parsed.version, {}, &passedOver);
+        auto version = detail_::select_version_(*pkg, platform, parsed.version, arch, {}, &passedOver);
         if (version.empty() && !forSearch) continue;
         if (!passedOver.empty() && !forSearch) log::info("{}", passedOver);
 
@@ -588,7 +627,8 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
 }
 
 std::vector<PackageMatch> PackageCatalog::collect_matches_(const std::string& target,
-                                               const std::string& platform) const {
+                                               const std::string& platform,
+                                               std::string_view arch) const {
     auto parsed = detail_::parse_target_(target);
     std::vector<PackageMatch> primaryMatches;
     std::vector<PackageMatch> subMatches;
@@ -609,7 +649,7 @@ std::vector<PackageMatch> PackageCatalog::collect_matches_(const std::string& ta
     auto collect = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
             if (overlayOnly && repo.spec.name != "local") continue;
-            auto matches = build_matches_(repo, lookup, platform, false, &unreadable_);
+            auto matches = build_matches_(repo, lookup, platform, arch, false, &unreadable_);
             if (repo.spec.subIndex) {
                 for (auto& match : matches) {
                     subMatches.push_back(std::move(match));
@@ -821,7 +861,7 @@ std::vector<std::string> PackageCatalog::platforms_offering_(const std::string& 
     std::vector<std::string> out;
     auto scan = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
-            for (auto& m : build_matches_(repo, parsed, /*platform=*/"",
+            for (auto& m : build_matches_(repo, parsed, /*platform=*/"", /*arch=*/{},
                                           /*forSearch=*/true)) {
                 auto pkg = repo.index.load_package(m.rawName);
                 if (!pkg) continue;
@@ -957,8 +997,9 @@ std::string PackageCatalog::not_found_(const std::string& target) const {
 }
 
 std::expected<PackageMatch, std::string> PackageCatalog::resolve_target(const std::string& target,
-                   const std::string& platform) const {
-    auto matches = collect_matches_(target, platform);
+                   const std::string& platform, std::string_view arch) const {
+    const auto forArch = arch.empty() ? host_architecture() : std::string(arch);
+    auto matches = collect_matches_(target, platform, forArch);
     if (matches.empty()) {
         // "does not exist" and "exists, but not for this platform" are
         // different facts, and reporting the second as the first sends the
@@ -1045,11 +1086,13 @@ PackageCatalog::decide_(const std::string& target,
 std::expected<PackageMatch, std::string>
 PackageCatalog::resolve_dependency(const std::string& spec,
                                    const DeclaringRepo& declarer,
-                                   const std::string& platform) const {
+                                   const std::string& platform,
+                                   std::string_view arch) const {
     const auto parsed = detail_::parse_target_(spec);
     if (parsed.explicitNamespace || declarer.repoName.empty()) {
-        return resolve_target(spec, platform);
+        return resolve_target(spec, platform, arch);
     }
+    const auto forArch = arch.empty() ? host_architecture() : std::string(arch);
 
     // The declaring index, and only it. `forSearch` keeps a candidate whose
     // version could not be selected, so "this index has the name but not the
@@ -1060,7 +1103,7 @@ PackageCatalog::resolve_dependency(const std::string& spec,
     std::vector<PackageMatch> nameOnly;
     for (const auto& repo : repos) {
         if (repo.spec.name != declarer.repoName) continue;
-        for (auto& match : build_matches_(repo, parsed, platform, /*forSearch=*/true)) {
+        for (auto& match : build_matches_(repo, parsed, platform, forArch, /*forSearch=*/true)) {
             (match.version.empty() ? nameOnly : own).push_back(std::move(match));
         }
     }
@@ -1088,8 +1131,8 @@ PackageCatalog::resolve_dependency(const std::string& spec,
     }
 
     // Not in the declaring index: the global rule, worded as a dependency.
-    auto matches = collect_matches_(spec, platform);
-    if (matches.empty()) return resolve_target(spec, platform);
+    auto matches = collect_matches_(spec, platform, forArch);
+    if (matches.empty()) return resolve_target(spec, platform, forArch);
     auto decision = decide_(spec, std::move(matches));
     if (decision.chosen) return std::move(*decision.chosen);
 
@@ -1146,7 +1189,7 @@ std::vector<PackageMatch> PackageCatalog::search(const std::string& query, const
         for (auto& repo : repos) {
             for (auto& raw : repo.index.search(query)) {
                 for (auto& match : build_matches_(
-                        repo, detail_::parse_target_(raw), platform, true)) {
+                        repo, detail_::parse_target_(raw), platform, host_architecture(), true)) {
                     auto key = match.canonicalName + "@" + match.version
                         + ":" + match.repoName;
                     if (seen.insert(key).second) {

@@ -108,9 +108,9 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 
 | Name | Kind | Holds after it / answers | Since | Platforms |
 |---|---|---|---|---|
-| `xvm.add(name [, opt])` | declaration | register a program, library or version; opt.completion: the program's shell completion files; opt.file, opt.format, opt.runner: its startable file, its program format and the runner that starts it (0.0.70) | — | — |
+| `xvm.add(name [, opt])` | declaration | register a program, library or version; opt.completion: the program's shell completion files; opt.file, opt.format, opt.runner: its startable file, its program format and the runner that starts it (0.0.70); opt.flavor: the word it is registered under beside another distribution's line, its version `<version>-<flavor>` (0.0.79) | — | — |
 | `xvm.files(opt)` | declaration | place a file of the payload into the SubOS | — | — |
-| `xvm.remove(name [, version])` | declaration | unregister it | — | — |
+| `xvm.remove(name [, version])` | declaration | unregister it; `version` may be `{ version, flavor }` as xvm.add named it (0.0.79) | — | — |
 | `xvm.use(name, version)` | declaration | make a version the active one | — | — |
 | `xvm.setup(name, opt)` | declaration | register a package's programs, libraries and headers at once | — | — |
 | `xvm.teardown(name, opt)` | declaration | unregister what setup registered | — | — |

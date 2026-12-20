@@ -82,8 +82,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "self doctor reports a defect in the home quick_install made" }
     Remove-Item Env:XLINGS_HOME -ErrorAction SilentlyContinue
     if (Test-Path (Join-Path $homeDir "libexec")) { throw "the bundle's libexec was copied into the home" }
-    $image = Join-Path $homeDir "data\xpkgs\xim-x-xlings\$version\lib\x86_64\xlings.oke"
+    $arm = $env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64"
+    $arch = if ($arm) { "aarch64" } else { "x86_64" }
+    $image = Join-Path $homeDir "data\xpkgs\xim-x-xlings\$version\lib\$arch\xlings.oke"
     if (-not (Test-Path $image)) { throw "the xlings image is not in the home's store" }
+    # The home's entry is the machine's own door (on ARM64 the bundle's x86_64 bin\xlings.exe
+    # hands the install to the ARM64 door, which places itself): its PE machine field.
+    $bytes = [System.IO.File]::ReadAllBytes($entry)
+    $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
+    $machine = [System.BitConverter]::ToUInt16($bytes, $pe + 4)
+    $want = if ($arm) { 0xAA64 } else { 0x8664 }
+    if ($machine -ne $want) { throw ("the home's entry is a program of machine 0x{0:X4}, not 0x{1:X4}" -f $machine, $want) }
     foreach ($theme in @("mono", "high-contrast")) {
         if (-not (Test-Path (Join-Path $homeDir "config\themes\$theme.json"))) { throw "shipped theme $theme.json is missing" }
     }

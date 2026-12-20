@@ -41,7 +41,7 @@ XLINGS = {
     "pkgs/x/xlings.lua": {
         "linux": ("x86_64", "aarch64"),
         "macosx": ("aarch64",),
-        "windows": ("x86_64",),
+        "windows": ("x86_64", "aarch64"),
     },
 }
 LATEST = re.compile(r'(\n            \["latest"\] = \{ ref = ")([^"]+)(" \},\n)')

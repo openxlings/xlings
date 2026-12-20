@@ -97,7 +97,7 @@ xlings subos exec agent-ws -- python run.py      # every entry is that sandbox; 
 |---|---|---|
 | Linux x86_64 / aarch64 | ✅ | filesystem, processes, network, identity (bwrap) |
 | macOS 14+ arm64 | ✅ | **only `$HOME`** |
-| Windows x86_64 | ✅ | **only `%USERPROFILE%`** |
+| Windows x86_64 / aarch64 | ✅ | **only `%USERPROFILE%`** |
 
 On macOS and Windows `--sandbox` is not a security boundary: use an OS sandbox or a VM for code you do
 not trust. `xlings subos status <name>` shows what a SubOS asks for and what this machine gives it.

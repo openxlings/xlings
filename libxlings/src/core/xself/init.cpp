@@ -824,8 +824,7 @@ fs::path bundle_host_entry(const fs::path& bundle) {
 }
 
 fs::path bundle_host_door(const fs::path& bundle) {
-    const auto host = xvm::runner::host_format();
-    return bundle / "libexec" / "xlings" / host / ("xlings-door" + std::string(luban::platform::exe_suffix()));
+    return xlings::entry::resolve::door_of(bundle, xvm::runner::host_format());
 }
 
 fs::path bundle_host_image(const fs::path& bundle) {
@@ -879,6 +878,13 @@ constexpr auto door_perms_ = fs::perms::owner_all | fs::perms::group_read | fs::
 
 fs::path payload_door(const fs::path& payload) {
     std::error_code ec;
+    // On Windows a payload's `bin/xlings.exe` is the x86_64 door (one launcher per package); an
+    // ARM64 machine's door is the payload's own `libexec/xlings/windows-aarch64/xlings-door.exe`,
+    // which the home's entry and its shims are then (mcpp design 2026-12-18 §11.1).
+    if (luban::platform::on_windows()) {
+        const auto own = xlings::entry::resolve::door_of(payload, xvm::runner::host_format());
+        if (fs::is_regular_file(own, ec)) return own;
+    }
     const auto exe = std::string("xlings") + std::string(luban::platform::exe_suffix());
     const auto placed = payload / "bin" / exe;
     if (fs::is_regular_file(placed, ec)) {
@@ -888,9 +894,7 @@ fs::path payload_door(const fs::path& payload) {
     }
     const auto okb = payload / "xlings.okb";
     if (!fs::is_regular_file(okb, ec)) return {};
-    std::string os = luban::platform::on_windows() ? "windows" : luban::platform::on_macos() ? "macos" : "linux";
-    const auto member = fs::path("libexec") / "xlings" / std::format("{}-{}", os, host_arch_())
-                        / (std::string("xlings-door") + std::string(luban::platform::exe_suffix()));
+    const auto member = xlings::entry::resolve::door_of({}, xvm::runner::host_format());
     const auto unpack = payload / ".door-unpack";
     fs::remove_all(unpack, ec);
     if (auto done = xim::extract_archive(okb, unpack); !done) {

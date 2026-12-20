@@ -63,8 +63,8 @@ jobs:
             target/okb/xlings-*.okb
           if-no-files-found: error
 
-  # Each system's native host door (the contentless entry): Linux builds both architectures (the
-  # aarch64 one cross-built), macOS and Windows their own.
+  # Each system's native host door (the contentless entry): Linux and Windows build both
+  # architectures (the aarch64 one cross-built), macOS its own.
   doors:
     strategy:
       fail-fast: false
@@ -78,13 +78,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/toolchain
-      - name: The host door${{ matrix.system == 'linux' && 's (x86_64, aarch64)' || '' }}
+      - name: The host door${{ (matrix.system == 'linux' || matrix.system == 'windows') && 's (x86_64, aarch64)' || '' }}
         shell: bash
         run: |
           mkdir -p door/xlings-okb
           echo '{}' > door/xlings-okb/mcpp-package.json
           bash tools/ci/okb_package.sh door door/xlings-okb
-          if [[ "${{ matrix.system }}" == linux ]]; then
+          if [[ "${{ matrix.system }}" == linux || "${{ matrix.system }}" == windows ]]; then
             OKB_DOOR_ARCH=aarch64 bash tools/ci/okb_package.sh door door/xlings-okb
           fi
           find door/xlings-okb/libexec -type f
@@ -94,7 +94,7 @@ jobs:
           path: door/xlings-okb/libexec
           if-no-files-found: error
 
-  # The release's assets: the cross-platform bundle, the raw okb with the four doors appended, a
+  # The release's assets: the cross-platform bundle, the raw okb with the five doors appended, a
   # sidecar each (generated where the asset is, so `sha256sum -c` verifies beside a download).
   assemble:
     needs: [version, images, doors]
@@ -127,6 +127,9 @@ jobs:
           - {name: linux-aarch64, runner: ubuntu-24.04-arm}
           - {name: macos-arm64, runner: macos-15}
           - {name: windows-x86_64, runner: windows-2022}
+          # Windows on ARM64 (2026.12.20.1): the bundle's x86_64 entry hands each call to the ARM64
+          # door. No release before it served the machine, so no older client upgrades there.
+          - {name: windows-aarch64, runner: windows-11-arm}
     name: candidate (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -149,6 +152,7 @@ jobs:
         shell: bash
         run: bash tests/e2e/candidate-install/okb-smoke.sh assets/xlings-*.okb assets/xlings-*.okb.sha256 assets/xlings-*-openkal-bundle.tar.gz
       - name: An older client's upgrade
+        if: matrix.name != 'windows-aarch64'
         shell: bash
         run: |
           bash tests/e2e/candidate-install/old-upgrade-smoke.sh "${{ needs.version.outputs.version }}" \

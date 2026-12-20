@@ -17,6 +17,11 @@ xlings install gcc@16.1.0
 安装会把给出的包声明到它作用的 SubOS 里（`xlings.toml` 与 `xlings.lock`，见[项目](04-projects.md)）：上面两条命令之后，
 SubOS 声明 `gcc = "16.1.0"`，运行的就是这个版本。只想让一个版本与其他版本并存而不声明，用 `xlings install gcc@14.2.0 --no-declare`。
 
+**按本机架构选版本（2026.12.20.1+）。** 不写版本、写范围（`gcc@>=15`）或写 `latest` 的请求，在配方为本机架构提供的版本中
+回答。`latest` 所指的版本没有本机架构的构建时，安装本架构已有的最新版本，并说明这一点：在 Windows on ARM64 上，
+`xlings install gcc` 安装 Arm 的 GCC，其版本与 x86_64 的不同。写明的版本（`gcc@15.1.0`）就是该版本，没有本机架构的
+构建时被拒绝，并列出它所支持的架构。
+
 ## 切换活跃版本
 
 ```bash
@@ -93,6 +98,25 @@ xlings install fromsource:freetype@2.13.2
 ```bash
 xlings use freetype fromsource:2.13.2
 ```
+
+### 同一程序的多个发行：flavor（2026.12.20.1+）
+
+一个程序可以由多个包注册：`gcc` 由 GCC、`musl-gcc` 以及到 musl 的交叉编译器注册；`java` 由每个 JDK 注册。
+在另一发行的同名程序之外再注册它的包，以 **flavor** 注册：版本号之后的一个词（`16.1.0-musl`、`25.0.4-zulu`），
+版本是包自己的，flavor 随注册一起记录（[xpkg §7.2](../specs/xpkg.md)）。交叉编译器自己的名字
+（`x86_64-w64-mingw32-gcc`、`aarch64-linux-musl-gcc`）是独立的程序，按这些名字切换。
+
+```bash
+xlings use gcc 16.1              # 16.1.0: a version with no flavor is the unflavored line's
+xlings use gcc 16.1.0-musl       # the musl flavor; gcc, g++, cpp, gcc-ar and gcov switch together
+xlings use gcc 16.1-musl         # the same: a prefix within the flavor
+xlings use x86_64-w64-mingw32-gcc 16.2.0   # a cross compiler, by its own name
+xlings use java 25               # the one JDK flavor of 25 installed, or, with several, a list:
+#   [error] 'java' 25 is registered by several flavors: 25.0.4-temurin, 25.0.4-zulu
+#   [error]   name one: xlings use java 25.0.4-temurin
+```
+
+不带 flavor 的版本在不带 flavor 注册的版本中选择，只有一个都不匹配时才在带 flavor 的版本中选择；`latest` 同理。
 
 ### 查看已安装的包
 

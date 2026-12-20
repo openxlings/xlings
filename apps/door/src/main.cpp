@@ -208,8 +208,9 @@ fs::path home_dir_of() {
             if (dir.parent_path() == dir) break;
         }
         // A release package's own root (`bin/xlings` beside `.xlings.json`) is a self-contained
-        // home, as xlings' Config resolves it; a standalone single file uses the default home.
-        const auto candidate = exe.parent_path().parent_path();
+        // home, as xlings' Config resolves it, also for a door it carries under libexec; a
+        // standalone single file uses the default home.
+        const auto candidate = xlings::entry::resolve::package_of(exe);
         const auto cfg = candidate / ".xlings.json";
         const auto bin = candidate / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
         if (fs::exists(cfg, ec) && fs::exists(bin, ec)) {
@@ -264,7 +265,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.19.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.20.1";
 
 std::string door_release() {
     const std::string_view marker(kDoorBuild);
@@ -283,12 +284,14 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
     const auto arch = arch_name();
     if (auto target = resolve::registered(home, scope, arch); target.kind != resolve::Target::Kind::None)
         return target;
-    const auto dir = luban::platform::get_executable_path().parent_path();
+    // The package's image beside its launcher; a door the launcher handed its call to (Windows on
+    // ARM64) reads the same package from libexec/xlings/<system>/.
+    const auto package = resolve::package_of(luban::platform::get_executable_path());
     const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings" / "data" / "xpkgs" / "xim-x-xlings"
                      / door_release();
     return resolve::unregistered(home, arch, {
-        dir.parent_path() / "lib" / arch / "xlings.oke",
-        dir.parent_path() / "lib" / "xlings" / arch / "xlings.oke",
+        package / "lib" / arch / "xlings.oke",
+        package / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / arch / "xlings.oke",
         home / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / "xlings" / "current" / arch / "xlings.oke",
@@ -818,7 +821,38 @@ int run_session_host(const char* homeText, const char* launchPath) {
 
 }  // namespace
 
+// WINDOWS ON ARM64 (mcpp-community/mcpp design 2026-12-18 §11.1, W4): a Windows package has one
+// `bin/xlings.exe`, the x86_64 door, which Windows 11 runs translated on an ARM64 machine; its
+// libokrun would then run the x86_64 image translated too. Where the package carries the door of
+// the machine's own architecture (`resolve::door_of`: libexec/xlings/windows-<arch>/, of the package
+// this door belongs to), the call is that door's, under the same name (argv[0] decides the role). The
+// machine's architecture is the system's answer (IsWow64Process2), not this program's.
+std::optional<int> hand_to_the_machines_door(int argc, char** argv) {
+    if constexpr (!mcpplibs::os::is_windows) {
+        return std::nullopt;
+    } else {
+        const auto machine = mcpplibs::os::machine::arch();
+        if (machine.empty() || machine == arch_name()) return std::nullopt;
+        const auto self = mcpplibs::os::env::image();
+        if (!self || argc < 1) return std::nullopt;
+        namespace rs = xlings::entry::resolve;
+        const auto door = rs::door_of(rs::package_of(*self), "windows-" + machine);
+        std::error_code ec;
+        if (!fs::is_regular_file(door, ec) || fs::equivalent(door, *self, ec)) return std::nullopt;
+        mcpplibs::os::process::spawn_options o;
+        o.program = door;
+        o.argv0 = argv[0];
+        for (int i = 1; i < argc; ++i) o.args.emplace_back(argv[i]);
+        o.in = o.out = o.err = mcpplibs::os::process::stdio::inherit;
+        auto done = mcpplibs::os::process::exec(std::move(o));
+        std::println(std::cerr, "xlings: cannot start this machine's door {}: {}", door.string(),
+                     done ? std::string("it returned") : done.error().message());
+        return 126;
+    }
+}
+
 int main(int argc, char* argv[]) {
+    if (auto handed = hand_to_the_machines_door(argc, argv)) return *handed;
     if (argc >= 5 && std::string_view(argv[1]) == "__exec-supervised") {
         const std::string_view request = argv[2];
         const fs::path home{argv[3]};
