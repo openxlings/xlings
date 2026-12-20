@@ -10,6 +10,7 @@ import luban.platform;
 import luban.subos.door;
 import luban.platform.loopback_http;
 import xlings.core.config;
+import xlings.core.utils;
 import luban.http;
 import luban.runtime.cancellation;
 import xlings.core.mirror;
@@ -766,6 +767,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         opts.retryCount = 3;
         opts.connectTimeoutSec = 30;
         opts.maxTimeSec = 600;
+        state_download_bounds(opts);
         opts.onProgress = onProgress;
         opts.onUrlAttempt = onSource;
         if (testHooks) opts.transferOverride = testHooks->transferOverride;
@@ -911,6 +913,31 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
 
     result.success = true;
     return result;
+}
+
+void state_download_bounds(luban::http::DownloadOptions& opts) {
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_CONNECT_TIMEOUT"); v && !v->empty())
+        opts.connectTimeoutSec = luban::http::bounded_timeout_seconds(opts.connectTimeoutSec, *v);
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_IDLE_TIMEOUT"); v && !v->empty())
+        opts.idleTimeoutSec = luban::http::bounded_timeout_seconds(opts.maxTimeSec, *v);
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_LOW_SPEED"); v && !v->empty()) {
+        if (*v == "off" || *v == "0") {
+            opts.lowSpeedLimitBytes = 0;
+            opts.lowSpeedTimeSec = 0;
+        } else if (const auto colon = v->find(':'); colon != std::string::npos) {
+            int bytes = 0, seconds = 0;
+            const auto* text = v->data();
+            const auto [a, ea] = std::from_chars(text, text + colon, bytes);
+            const auto [b, eb] = std::from_chars(text + colon + 1, text + v->size(), seconds);
+            if (ea == std::errc{} && eb == std::errc{} && a == text + colon && b == text + v->size()
+                && bytes >= 0 && seconds >= 0) {
+                opts.lowSpeedLimitBytes = bytes;
+                opts.lowSpeedTimeSec = seconds;
+            }
+        }
+    }
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_SPACE_CHECK"); v && (*v == "off" || *v == "0"))
+        opts.spaceCheck = false;
 }
 
 std::vector<DownloadResult>
