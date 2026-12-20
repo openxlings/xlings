@@ -290,3 +290,55 @@ E2E RemoveVersions__ASecondPackageIsAUsageErrorAndAVersionIsSaidOnce{"RemoveVers
     expect(eq(version.exit_code, 0)) << version.transcript();
     expect(!static_cast<bool>(fs::exists(payload(home, "ripgrep", "1.0.0")))) << version.transcript();
 }};
+
+// An aggregate entry (xim:gcc on Windows): it declares a program and registers nothing; the package
+// its deps choose registers that program, the entry's own name, at the same version. Its removal
+// removes it, and the chosen package's registration stays -- it was refused as "selected version is
+// owned by provider 'fixture:ccimpl', not 'fixture:cc'".
+E2E RemoveVersions__AnAggregateEntryIsRemovedAndItsChoiceStays{"RemoveVersions.AnAggregateEntryIsRemovedAndItsChoiceStays", tag{"area:xim"}, clause{"REMOVE-AGGREGATE-ENTRY"}, cap::xlings_bin, [] {
+    auto home = seeded_home("remove-aggregate", [](const fs::path& repo) {
+        tk::write_file(repo / "pkgs" / "c" / "ccimpl.lua", R"LUA(
+        package = {
+            spec = '1', name = 'ccimpl', type = 'package', archs = {'x86_64', 'aarch64'},
+            xpm = { linux = { ['1.0.0'] = {} }, macosx = { ['1.0.0'] = {} }, windows = { ['1.0.0'] = {} } }
+        }
+        import('xim.libxpkg.pkginfo')
+        import('xim.libxpkg.xvm')
+        function install()
+            os.mkdir(path.join(pkginfo.install_dir(), 'bin'))
+            io.writefile(path.join(pkginfo.install_dir(), 'bin', 'cc'), '#!/bin/sh\necho cc\n')
+            return true
+        end
+        function config()
+            xvm.add('cc', { bindir = path.join(pkginfo.install_dir(), 'bin') })
+            return true
+        end
+        function uninstall() xvm.remove('cc'); return true end
+    )LUA");
+        tk::write_file(repo / "pkgs" / "c" / "cc.lua", R"LUA(
+        package = {
+            spec = '1', name = 'cc', type = 'package', archs = {'x86_64', 'aarch64'},
+            programs = {'cc'},
+            xpm = {
+                linux   = { ['1.0.0'] = { deps = { runtime = { 'fixture:ccimpl@1.0.0' } } } },
+                macosx  = { ['1.0.0'] = { deps = { runtime = { 'fixture:ccimpl@1.0.0' } } } },
+                windows = { ['1.0.0'] = { deps = { runtime = { 'fixture:ccimpl@1.0.0' } } } },
+            }
+        }
+        function install() return true end
+        function config() return true end
+        function uninstall() return true end
+    )LUA");
+    });
+    auto installed = home.xlings({"install", "fixture:cc@1.0.0", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto shim = home.dir() / "subos" / "default" / "bin" / (tk::is_windows ? "cc.exe" : "cc");
+    expect(fatal(static_cast<bool>(fs::exists(shim)))) << installed.transcript();
+
+    auto removed = home.xlings({"remove", "fixture:cc@1.0.0", "-y"});
+    expect(eq(removed.exit_code, 0)) << removed.transcript();
+    expect(eq(removed.transcript().find("owned by provider"), std::string::npos)) << removed.transcript();
+    expect(static_cast<bool>(fs::exists(shim))) << "the chosen package's program went with the aggregate\n"
+                                                << removed.transcript();
+    expect(static_cast<bool>(fs::exists(payload(home, "ccimpl", "1.0.0"))));
+}};
