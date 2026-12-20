@@ -12,6 +12,7 @@ import xlings.core.config;
 import xlings.core.mirror;
 import luban.platform;
 import xlings.core.xim.trust;
+import xlings.core.xim.downloader;
 import xlings.core.xim.extract;
 import xlings.core.version_order;
 
@@ -84,6 +85,9 @@ std::string download_candidates_(std::vector<std::string> urls,
         opts.retryCount = 1;        // breadth over depth; don't hammer a 404
         if (connectSec > 0) opts.connectTimeoutSec = connectSec;
         if (maxSec > 0)     opts.maxTimeSec        = maxSec;
+        // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
+        // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
+        state_download_bounds(opts);
         // Bound small index resources even if a peer sends a slow trickle.
         opts.totalTimeoutSec = 120;
         opts.onUrlAttemptFailed = [](const std::string& url, const std::string& e) {
