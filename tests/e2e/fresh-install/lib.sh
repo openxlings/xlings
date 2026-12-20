@@ -52,6 +52,17 @@ run() {
     "$@" || fail "$desc: '$*' exited $?"
 }
 
+# refuses <description> <remedy-substring> <command...> -- the command fails,
+# changes nothing and names the remedy.
+refuses() {
+    local desc="$1" remedy="$2" out; shift 2
+    log "\$ $*"
+    if out="$("$@" 2>&1)"; then fail "$desc: '$*' succeeded"; fi
+    case "$out" in *"$remedy"*) ;; *) fail "$desc: '$*' did not name '$remedy':
+$out" ;; esac
+    ok "$desc"
+}
+
 # extract_version <text> — first dotted numeric run in <text>.
 #
 # Handles every --version shape in the matrix without per-tool parsing:
@@ -93,7 +104,10 @@ assert_tool_version() {
 # assert_switch <pkg> <version> <cmd> [cmd...]
 #
 # Switch to <pkg>@<version>, then assert EVERY listed command reports exactly
-# that version. For a release group (gcc ships gcc/g++/c++/cpp/... as one unit)
+# that version. The shell's SubOS declares what `install -g` installs, and a
+# declaration comes before its layer's selections (`xlings use` refuses a version
+# the declaration does not pin), so the switch is `xlings install -g`, which
+# writes the declaration. For a release group (gcc ships gcc/g++/c++/cpp/... as one unit)
 # this is the real assertion: a switch that moves `gcc` but strands `g++` on the
 # previous version passes any check that only looks at `gcc --version`.
 #
@@ -101,11 +115,11 @@ assert_tool_version() {
 # members at once instead of stopping at the first.
 #
 # Callers invoke this twice with two DIFFERENT versions. That is what makes it
-# differential: a `use` that silently no-ops cannot satisfy both calls, whereas
+# differential: a switch that silently no-ops cannot satisfy both calls, whereas
 # a single call could pass merely because the version was already active.
 assert_switch() {
     local pkg="$1" ver="$2"; shift 2
-    run "xlings use $pkg@$ver" xlings use "$pkg@$ver"
+    run "switch to $pkg@$ver" xlings install "$pkg@$ver" -y -g
 
     local cmd got stranded=''
     for cmd in "$@"; do
