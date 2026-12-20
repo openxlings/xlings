@@ -183,4 +183,20 @@ for word in -- cache --argv0=x; do
   [[ "$said" == "[$word][tail]" ]] || fail "the shim with '$word' first gave its program: $said"
 done
 
+# A request to end a shim reaches its program (SHIM-TERM-PASSED): `timeout 3` on a shim whose
+# program waits 60 seconds ends both, and the pipe the caller reads closes. Through 2026.12.20.2 an
+# image's shim ran its program in a process group of its own; timeout's TERM ended the shim alone,
+# and nvim under xim-pkgindex's completion probe held a CI job until its 60 minutes ran out.
+if [[ "$os" != windows ]] && command -v timeout >/dev/null 2>&1; then
+  cp "$root/tests/e2e/fixtures/hook_process/shimwait.lua" "$hook_idx/pkgs/h/shimwait.lua"
+  run_hook update >"$work/hook-update3.log" 2>&1 \
+    || { cat "$work/hook-update3.log" >&2; fail "the image could not read the local index a third time"; }
+  run_hook install xim:shimwait@1.0.0 -y >"$work/shimwait-install.log" 2>&1 \
+    || { cat "$work/shimwait-install.log" >&2; fail "the shimwait fixture did not install"; }
+  started=$(date +%s)
+  "${hook_env[@]}" timeout 3 "$hook_home/subos/default/bin/shimwait" 60 </dev/null | cat >/dev/null || true
+  waited=$(( $(date +%s) - started ))
+  (( waited < 20 )) || fail "the shim's program outlived timeout's TERM: its caller waited ${waited}s for a 3s limit"
+fi
+
 echo "candidate-okb: ok ($(basename "$okb"))"

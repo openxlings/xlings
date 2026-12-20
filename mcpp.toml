@@ -16,7 +16,7 @@ members = [
 
 [package]
 name = "xlings"
-version = "2026.12.20.2"
+version = "2026.12.20.3"
 description = "Universal package management infrastructure tool with SubOS isolation"
 license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
@@ -116,7 +116,7 @@ mcpplibs.xpkg = "0.0.79"   # versions by architecture; a registration's flavor (
 mcpplibs.mtest = "0.11.6"
 # Tests branch on mcpplibs.os' constants (`if constexpr`, no preprocessor); system calls come from
 # luban.testkit.sys (D25).
-mcpplibs.os = "0.4.16"
+mcpplibs.os = "0.4.17"
 luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }
 test-support = { path = "tests/support" }
 luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "5558834039f41d58addcb796a94d258ec32d9451" }

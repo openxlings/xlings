@@ -757,8 +757,10 @@ int run_windows_(std::vector<std::string> args) {
 }
 
 // The shim becomes the program it routes to, keeping its process (POSIX). An image cannot replace
-// itself with another program: it runs the program and passes its status on, as Windows does.
-// An environment that declares isolation starts its program through the light environment's kit,
+// itself with another program: it runs the program bound to itself, passes a request to end on to
+// it, and ends as it ended (luban.platform become, mcpplibs.os exec). Run as a plain child, the
+// program was in a process group of its own and outlived a TERM to the shim: `timeout 5 nvim ...`
+// left nvim holding its caller's pipe (SHIM-TERM-PASSED). An environment that declares isolation starts its program through the light environment's kit,
 // or not at all (XT-22); inside one, no second layer (ENV-LAYER-ONLY). nullopt: start it as it is.
 std::optional<int> confined_(const std::vector<std::string>& args, std::string_view shown) {
     if (!gIsolation_) return std::nullopt;
@@ -800,7 +802,6 @@ std::optional<int> confined_(const std::vector<std::string>& args, std::string_v
 
 int become_or_run_(const std::vector<std::string>& args, std::string_view shown, int failed) {
     if (auto confined = confined_(args, shown)) return *confined;
-    if constexpr (mcpplibs::os::is_image) return luban::platform::run_argv(args);
     (void)luban::platform::become(args);
     // Returned: the exec failed.
     log::error("xlings: failed to exec '{}'", shown);

@@ -30,6 +30,15 @@ namespace {
     std::_Exit(0);
 }();
 
+// Before gtest: started with XTEST_WAIT_PROBE=<seconds>, this binary waits that long and exits:
+// the program behind a shim that its caller ends first (SHIM-TERM-PASSED).
+[[maybe_unused]] const bool kWaitProbe = [] {
+    const char* seconds = std::getenv("XTEST_WAIT_PROBE");
+    if (!seconds || !*seconds) return false;
+    std::this_thread::sleep_for(std::chrono::seconds(std::atoi(seconds)));
+    std::_Exit(0);
+}();
+
 std::string lua_string(const fs::path& p) {
     // Forward slashes: nothing in them is a Lua escape.
     return "'" + p.generic_string() + "'";
@@ -164,6 +173,33 @@ E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimS
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     expect(fatal(static_cast<bool>(fs::exists(out)))) << "the program behind the shim did not run\n" << r.transcript();
     expect(eq(tk::read_file(out), std::string(R"(["one","two words"])"))) << r.transcript();
+}};
+
+// A request to end a shim ends its program: `timeout 3` on a shim whose program waits 60 seconds
+// returns in about 3, the program's output closed. A native shim becomes its program; an image's
+// runs it bound to itself and passes the request on (the candidate okb smoke states that form).
+// Through 2026.12.20.2 the image's shim ended alone, and its program held the caller's pipe.
+E2E ShimArgv__ARequestToEndAShimEndsItsProgram{"ShimArgv.ARequestToEndAShimEndsItsProgram", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-TERM-PASSED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    const fs::path self = luban::platform::get_executable_path();
+    const auto program = self.stem().string();
+    auto home = probe_home("shim-term", program, self.parent_path());
+    const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto shim = find_shim(home, program);
+    expect(fatal(static_cast<bool>(shim))) << installed.transcript();
+
+    std::optional<fs::path> timeout;
+    for (auto part : std::views::split(std::string_view(std::getenv("PATH") ? std::getenv("PATH") : ""), ':'))
+        if (const fs::path at = fs::path(std::string_view(part.begin(), part.end())) / "timeout";
+            !timeout && fs::is_regular_file(at))
+            timeout = at;
+    expect(fatal(static_cast<bool>(timeout))) << "no timeout program on PATH";
+
+    const auto r = run_shim(home, *timeout, {"3", shim->string()}, {{"XTEST_WAIT_PROBE", "60"}});
+    const auto waited = std::chrono::duration_cast<std::chrono::seconds>(r.elapsed).count();
+    expect(eq(r.exit_code, 124)) << r.transcript();
+    expect(lt(waited, 20)) << "the program behind the shim outlived timeout's TERM: " << waited
+                           << " s for a 3 s limit\n" << r.transcript();
 }};
 
 E2E ShimArgv__ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax{"ShimArgv.ACommandScriptGetsPlainArgumentsAndRefusesInterpreterSyntax", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-SCRIPT-ARGV"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
