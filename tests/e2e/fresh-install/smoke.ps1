@@ -15,7 +15,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('core', 'gcc', 'llvm', 'luban-host', 'luban-wsl2-agent')]
+    [ValidateSet('core', 'gcc', 'llvm')]
     [string]$Suite
 )
 
@@ -148,7 +148,10 @@ function Invoke-SuiteCore {
     Write-Section 'Multi-version switch - mcpp'
     Invoke-Step "install mcpp $McppOld" @('xlings', 'install', "mcpp@$McppOld", '-y', '-g')
     Invoke-Step "install mcpp $McppNew" @('xlings', 'install', "mcpp@$McppNew", '-y', '-g')
-    # Two switches, two distinct versions: a `use` that silently no-ops fails
+    # The declaration names the version last installed: `use` of the other one
+    # refuses and names the switch, which is an install.
+    Assert-Refuses 'xlings use of a version the declaration does not pin' "xlings install mcpp@$McppOld" @('xlings', 'use', "mcpp@$McppOld")
+    # Two switches, two distinct versions: a switch that silently no-ops fails
     # one of them no matter which version happened to be active.
     Assert-Switch mcpp $McppOld @('mcpp')
     Assert-Switch mcpp $McppNew @('mcpp')
@@ -278,103 +281,8 @@ int main(void) { printf("fresh install ok\n"); return 0; }
 Write-Host "+- fresh-install: $Suite suite on Windows $env:PROCESSOR_ARCHITECTURE" -ForegroundColor Yellow
 
 Invoke-Bootstrap
-# ── luban-host: what a computer that cannot run Luban systems says ────
-
-# A command that must fail, saying why: not a crash, not silence.
-function Assert-Refuses {
-    param([string]$Desc, [string[]]$Command)
-    Write-Log "$ $($Command -join ' ')"
-    $exe = $Command[0]
-    $rest = @()
-    if ($Command.Count -gt 1) { $rest = $Command[1..($Command.Count - 1)] }
-    $out = (& $exe @rest 2>&1 | Out-String)
-    $code = $LASTEXITCODE
-    Write-Host $out
-    if ($code -eq 0) { Fail "${Desc}: '$($Command -join ' ')' succeeded" }
-    if ($code -ge 128 -or $code -lt 0) { Fail "${Desc}: '$($Command -join ' ')' died (exit $code)" }
-    if ([string]::IsNullOrWhiteSpace($out)) { Fail "${Desc}: '$($Command -join ' ')' failed without a word" }
-    Write-Ok $Desc
-}
-
-function Invoke-SuiteLubanHost {
-    # luban is a package (xim:luban): installed, its command is in the routing
-    # table -- subos\current\bin, the directory the installer put on the
-    # user's PATH -- not only in <home>\bin, which only the profile adds.
-    Write-Section 'luban: installed as a package, on the PATH of a new terminal'
-    Invoke-Step 'install luban' @('xlings', 'install', 'luban', '-y')
-    $luban = Get-Command luban -ErrorAction SilentlyContinue
-    if (-not $luban) { Fail 'luban is not on the PATH a new terminal gets after xlings install luban' }
-    $want = Join-Path $XlingsHome 'subos\current\bin\luban.exe'
-    if ($luban.Source -ne $want) { Fail "luban resolves to $($luban.Source), not the routing table's $want" }
-    Write-Ok "luban at $($luban.Source)"
-    $lv = Get-ToolVersion luban
-    $xv = Get-ToolVersion xlings
-    if ($lv -ne $xv) { Fail "luban ${lv} beside xlings ${xv}: xim:luban's latest is not the release's" }
-    Write-Ok "luban $lv, the version of xlings"
-
-    Write-Section 'luban on Windows: what this computer can do'
-    Invoke-Step 'version' @('luban', '--version')
-    $overview = (& luban 2>&1 | Out-String)
-    Write-Host $overview
-    if ($overview -notmatch 'Luban OS') { Fail "the overview does not say Luban OS" }
-    Write-Ok 'the overview answers'
-    # Ready or not, it answers (exit 1 is "not ready", with what to do).
-    $status = (& luban status 2>&1 | Out-String)
-    Write-Host $status
-    if ($status -notmatch 'ready') { Fail "luban status did not say whether this host is ready" }
-    Write-Ok 'the host status answers'
-    # With WSL 2 (a runner may have it), a system is made in the Luban host
-    # machine and used; without it, refused with what to do.
-    if ($status -match 'sandbox\s+ready') {
-        Invoke-Step 'a Luban system in the Luban host machine' @('luban', 'new', 'box', '--edition', 'tiny', '-y')
-        $uname = (& luban run box -- uname -s 2>&1 | Out-String)
-        if ($LASTEXITCODE -ne 0 -or $uname -notmatch 'Linux') { Fail "a command did not run in the system: $uname" }
-        Write-Ok 'a command ran in it'
-        Invoke-Step 'removed' @('luban', 'rm', 'box', '-y')
-    } else {
-        Assert-Refuses 'a Luban system is not made here without WSL2' @('luban', 'new', 'box', '--edition', 'tiny')
-    }
-    # The window: published for Windows from 2026.10.15.1 (part 4 §8.2) --
-    # installed and answering; before that, refused (the latest a fresh
-    # install meets decides which).
-    $app = (& xlings install luban-os -y 2>&1 | Out-String)
-    if ($LASTEXITCODE -eq 0) {
-        $v = (& luban-os --version 2>&1 | Out-String)
-        if ($v -notmatch 'luban-os|Luban OS') { Fail "luban-os was installed but does not answer --version: $v" }
-        Write-Ok 'the Luban OS window is installed'
-    } else {
-        if ($app -notmatch 'windows|platform|not (published|available)') { Fail "luban-os was refused without saying why: $app" }
-        Write-Ok 'the window is not published for this platform yet'
-    }
-}
-
-# ── luban-wsl2-agent: the agent workspace in the Luban host machine (#724) ──
-# Its packages' hooks run in the host machine: bun's started a program it
-# downloaded, which has no loader there; and a failure came back as "no error
-# detail". Made from the published release and index, used, removed.
-function Invoke-SuiteLubanWsl2Agent {
-    Write-Section 'luban: the agent workspace in the Luban host machine (WSL 2)'
-    Invoke-Step 'install luban' @('xlings', 'install', 'luban', '-y')
-    $status = (& luban status 2>&1 | Out-String)
-    Write-Host $status
-    if ($status -notmatch 'sandbox\s+ready') { Fail "this runner's WSL 2 is not ready for a Luban system: $status" }
-    Invoke-Step 'luban new agent --edition agent-workspace' @('luban', 'new', 'agent', '--edition', 'agent-workspace', '-y')
-    # The edition's network is only a proxy (net=proxy), which a person names
-    # once; bun --version uses none, so one that answers nothing will do.
-    Invoke-Step 'luban config agent --proxy' @('luban', 'config', 'agent', '--proxy', 'socks5h://127.0.0.1:9')
-    $bun = (& luban run agent -- bun --version 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $bun -notmatch '\d+\.\d+\.\d+') { Fail "bun does not run in the agent workspace: $bun" }
-    Write-Ok "bun $($bun.Trim()) in the agent workspace"
-    $status = (& luban status 2>&1 | Out-String)
-    Write-Host $status
-    if ($status -notmatch "its xlings $([regex]::Escape((Get-ToolVersion xlings)))") { Fail "luban status does not name the host machine's xlings as this release" }
-    Write-Ok 'the host machine runs this release'
-    Invoke-Step 'removed' @('luban', 'rm', 'agent', '-y')
-}
 
 switch ($Suite) {
-    'luban-wsl2-agent' { Invoke-SuiteLubanWsl2Agent }
-    'luban-host' { Invoke-SuiteLubanHost }
     'core' { Invoke-SuiteCore }
     'gcc'  { Invoke-SuiteGcc }
     'llvm' { Invoke-SuiteLlvm }

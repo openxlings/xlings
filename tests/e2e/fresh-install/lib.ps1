@@ -73,6 +73,22 @@ function Invoke-Step {
     }
 }
 
+# Assert-Refuses — the command fails, without dying, and names the remedy.
+function Assert-Refuses {
+    param([string]$Desc, [string]$Remedy, [string[]]$Command)
+    Write-Log "$ $($Command -join ' ')"
+    $exe = $Command[0]
+    $rest = @()
+    if ($Command.Count -gt 1) { $rest = $Command[1..($Command.Count - 1)] }
+    $out = (& $exe @rest 2>&1 | Out-String)
+    $code = $LASTEXITCODE
+    Write-Host $out
+    if ($code -eq 0) { Fail "${Desc}: '$($Command -join ' ')' succeeded" }
+    if ($code -ge 128 -or $code -lt 0) { Fail "${Desc}: '$($Command -join ' ')' died (exit $code)" }
+    if (-not $out.Contains($Remedy)) { Fail "${Desc}: '$($Command -join ' ')' did not name '$Remedy'" }
+    Write-Ok $Desc
+}
+
 # Write-TextFile — UTF-8 with NO byte-order mark.
 #
 # `Set-Content -Encoding utf8` emits a BOM on Windows PowerShell 5.1, and a BOM
@@ -124,7 +140,10 @@ function Assert-ToolVersion {
 }
 
 # Assert-Switch — switch to <Pkg>@<Version>, then assert EVERY listed command
-# reports exactly that version.
+# reports exactly that version. The shell's SubOS declares what `install -g`
+# installs, and a declaration comes before its layer's selections (`xlings use`
+# refuses a version the declaration does not pin), so the switch is
+# `xlings install -g`, which writes the declaration.
 #
 # For a release group (gcc ships gcc/g++/c++ as one unit) this is the real
 # assertion: a switch that moves `gcc` but strands `g++` passes any check that
@@ -132,10 +151,10 @@ function Assert-ToolVersion {
 # error names every stranded member at once.
 #
 # Callers invoke this twice with two DIFFERENT versions — that is what makes it
-# differential. A `use` that silently no-ops cannot satisfy both calls.
+# differential. A switch that silently no-ops cannot satisfy both calls.
 function Assert-Switch {
     param([string]$Pkg, [string]$Version, [string[]]$Tools)
-    Invoke-Step "xlings use $Pkg@$Version" @('xlings', 'use', "$Pkg@$Version")
+    Invoke-Step "switch to $Pkg@$Version" @('xlings', 'install', "$Pkg@$Version", '-y', '-g')
 
     $stranded = @()
     foreach ($t in $Tools) {
