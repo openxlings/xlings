@@ -286,6 +286,12 @@ void Config::load_project_config_() {
         load_project_config_from_dir_(explicitDeclaration_.parent_path());
         return;
     }
+    // A program that holds the home as a library names a project's scope (libxlings::Home::project)
+    // or the home's (Home::scope), and the home's is the home's wherever the program stands: the
+    // working directory and XLINGS_PROJECT_DIR are the command line's inference, never a library
+    // call's (mcpp#1115 W2b: mcpp, building a project beneath a checkout that declares one, installed
+    // into the checkout's project and took its indexes).
+    if (utils::environment_embedded()) return;
 
     fs::path startDir = fs::current_path(ec);
     if (ec) return;
