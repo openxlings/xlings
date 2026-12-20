@@ -968,6 +968,8 @@ socket budgets; they never increase them. Empty or invalid values preserve the
 caller's defaults. Heartbeats on the interface are independent of socket reads
 and cannot renew a download's read budget. A socket budget does not bound an
 entire index refresh or installation; a client retains its total process deadline.
+A program that holds a home through libxlings states them for the call; they reach its
+downloads as they reach the programs the call starts (*2026.12.21.1*).
 
 Install `download_progress.payload.files` entries additionally carry `sourceHost`
 (authority without credentials, path or query) and `sourceAttempt` (1-based

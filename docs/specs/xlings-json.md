@@ -353,6 +353,13 @@ needs credentials, so an unbounded wait at the terminal becomes an error.
 | `XLINGS_HOOK_OUTPUT` | a log | the output of commands an install hook runs goes to `<XLINGS_HOME>/logs/hooks/<ns>-<name>@<version>.<hook>.log` (rewritten each run); a failed hook prints the last 20 lines and the path. `inherit` sends them to the terminal (as does `-v`). Always a log in the interface and the TUI |
 | `XLINGS_HOOK_HEARTBEAT` | `10:30` | after `<first s>` a hook prints `… <pkg> <hook> hook running <elapsed>: <last log line>`, then every `<interval s>`; `off` disables |
 
+A program that holds a home through libxlings (mcpp's release form) states such variables
+for the call rather than for its own process. The download bounds (`XLINGS_DOWNLOAD_CONNECT_TIMEOUT`,
+`XLINGS_DOWNLOAD_IDLE_TIMEOUT`, `XLINGS_DOWNLOAD_LOW_SPEED`, `XLINGS_DOWNLOAD_SPACE_CHECK`) are read
+from the call's variables over the process's and given to the transfer as values; the transfer reads
+no variable of its own (*2026.12.21.1*; before, a bound stated for the call reached only the programs
+the call started).
+
 A failed download is handled by cause: wrong content (sha256 mismatch) or a
 refusing source — the next candidate, the host demoted; an incomplete transfer —
 retried on a later round; a local write failure — stop at once (another mirror
