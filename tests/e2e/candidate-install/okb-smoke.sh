@@ -30,7 +30,11 @@ for candidate in python3 python; do
   fi
 done
 [[ -n "$py" ]] || fail "python 3 is needed to inspect the okb archive"
-"$py" - "$okb" <<'PY'
+# The systems whose host doors the okb carries: all five for a release, the ones a lane assembled
+# otherwise (BUNDLE_SYSTEMS, as bundle_package.sh reads it).
+systems="${BUNDLE_SYSTEMS:-linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64 windows-aarch64}"
+# shellcheck disable=SC2086 # one system per word
+"$py" - "$okb" $systems <<'PY'
 import sys, zipfile
 names = zipfile.ZipFile(sys.argv[1]).namelist()
 if "okb.json" not in names:
@@ -38,9 +42,8 @@ if "okb.json" not in names:
 for arch in ("x86_64", "aarch64"):
     if f"{arch}/xlings.oke" not in names:
         raise SystemExit(f"the {arch} image is missing from the archive")
-for system, door in (("linux-x86_64", "xlings-door"), ("linux-aarch64", "xlings-door"),
-                     ("macos-aarch64", "xlings-door"), ("windows-x86_64", "xlings-door.exe"),
-                     ("windows-aarch64", "xlings-door.exe")):
+for system in sys.argv[2:]:
+    door = "xlings-door.exe" if system.startswith("windows-") else "xlings-door"
     if f"libexec/xlings/{system}/{door}" not in names:
         raise SystemExit(f"the host door of {system} is missing from the archive")
 PY

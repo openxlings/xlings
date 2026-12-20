@@ -188,7 +188,9 @@ jobs:
       # The release's okb candidate, before a merge: the raw okb's door loading it, and the hook
       # and shim checks. 2026.12.20.2's first release run failed here, after the merge.
       - name: The okb
-        run: bash tests/e2e/candidate-install/okb-smoke.sh target/assets/xlings-*.okb target/assets/xlings-*.okb.sha256 target/assets/xlings-*-openkal-bundle.tar.gz
+        run: |
+          BUNDLE_SYSTEMS="linux-x86_64 linux-aarch64" \
+            bash tests/e2e/candidate-install/okb-smoke.sh target/assets/xlings-*.okb target/assets/xlings-*.okb.sha256 target/assets/xlings-*-openkal-bundle.tar.gz
 
       - name: An older client's upgrade through the okb
         run: |
