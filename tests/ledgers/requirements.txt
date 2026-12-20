@@ -396,8 +396,9 @@ DOM-ELFPATCH-FAILCLOSED
 # deployment R in both layouts: multi (/xlings) and single (/home/<u>/.xlings)
 DOM-LAYOUTS
 # a shim hands every argument to its program as given -- quotes, `&`, `%`, `^`, white space,
-# trailing backslashes, non-ASCII; on Windows the program is created directly (CreateProcessW, the
-# argv quoted by the MSVC / CommandLineToArgvW rules), never through cmd.exe
+# trailing backslashes, non-ASCII, and a first argument that is one of okrun's words (`--`, `cache`,
+# `--argv0=`), which are the door's own only under its own names; on Windows the program is created
+# directly (CreateProcessW, the argv quoted by the MSVC / CommandLineToArgvW rules), never through cmd.exe
 SHIM-ARGV-INTACT
 # xlings and a shim started where the working directory has been removed run (the shim becomes its
 # program with its arguments); nothing aborts reading the directory
@@ -1001,6 +1002,10 @@ OVERLAY-IDENTICAL-NAME
 # first is a usage error (exit 2) naming both ways to say it, and the plan line says the version
 # once (#754)
 REMOVE-ONE-PACKAGE
+# an aggregate entry -- a package that declares a program, registers nothing, and whose deps choose
+# the package that registers it at the same version -- is removed, and the chosen package's
+# registration stays; a version another provider owns is not this package's to remove (2026.12.20.2)
+REMOVE-AGGREGATE-ENTRY
 # the gate judges the runs of one CI run's group at once (`mtest gate --group`): a ledger is met by
 # any passing case of the group, and one whose hosts or tags no run of the group had is noted, not
 # judged

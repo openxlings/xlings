@@ -318,21 +318,31 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     // punishes a shape the installer already accepted. `type = "config"` and
     // `type = "script"` recipes are in that state by design.
     //
-    // Narrow deliberately: only VersionNotFound, and only when the executing
-    // provider owns no version for this target. A mismatched version owned by
-    // this provider still fails loudly; another provider's version neither
-    // blocks this hook nor enters its removal selection.
+    // Narrow deliberately: only VersionNotFound, or the version another
+    // provider owns, and only when the executing provider owns no version for
+    // this target. A mismatched version owned by this provider still fails
+    // loudly; another provider's version neither blocks this hook nor enters
+    // its removal selection. An aggregate entry (xim:gcc on Windows, docs of
+    // xim-pkgindex "Programs, versions and flavors") registers nothing, and
+    // the package its deps chose registers the target at the same version.
     xvm::RemovalContext removalContext;
+    const auto notThisProviders = [&](xvm::RemovalErrorKind kind) {
+        return kind == xvm::RemovalErrorKind::VersionNotFound
+            || kind == xvm::RemovalErrorKind::ProviderMismatch;
+    };
     if (removalSnapshot) {
         removalContext = std::move(*removalSnapshot);
-    } else if (removalSnapshot.error().kind
-                   == xvm::RemovalErrorKind::VersionNotFound
+    } else if (notThisProviders(removalSnapshot.error().kind)
                && detail_::executing_provider_owns_no_version(
                       Config::versions_mut(), detachTarget,
                       executingProvider, installDir)) {
         log::info("{}: registers no xvm version; running its uninstall hook "
                   "and removing the payload",
                   executingProvider);
+        // The version is the chosen package's registration: neither this
+        // removal's to detach from the scope nor one that keeps this payload.
+        if (removalSnapshot.error().kind == xvm::RemovalErrorKind::ProviderMismatch)
+            detachVersion.clear();
     } else {
         return std::unexpected(std::format(
             "xvm removal selection failed for {}@{}: {} "

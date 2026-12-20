@@ -108,24 +108,26 @@ jobs:
   release:
     needs: [plan, image]
     runs-on: ubuntu-24.04
-    env:
-      XLINGS_SINGLE_FILE_IMAGE: ${{ github.workspace }}/target/okb-images/xlings-okb/lib/x86_64/xlings.oke
     outputs:
       release_ready: ${{ steps.candidate.outcome == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # This round's images lie outside target/: the build state restored below is target/ of an
+      # earlier commit, and its unpacking replaced images placed there with that commit's (the
+      # single file of 2026.12.20.2 carried the image of 2026.12.20.1).
       - name: The ok images for the single-file entry
         uses: actions/download-artifact@v4
         with:
           name: xlings-okb
-          path: target/okb-artifact
+          path: ${{ runner.temp }}/okb-artifact
 
       - name: Unpack the ok images
         run: |
-          mkdir -p target/okb-images
-          tar -C target/okb-images -xzf target/okb-artifact/xlings-okb.tar.gz
+          mkdir -p "$RUNNER_TEMP/okb-images"
+          tar -C "$RUNNER_TEMP/okb-images" -xzf "$RUNNER_TEMP/okb-artifact/xlings-okb.tar.gz"
+          echo "XLINGS_SINGLE_FILE_IMAGE=$RUNNER_TEMP/okb-images/xlings-okb/lib/x86_64/xlings.oke" >> "$GITHUB_ENV"
 
       - name: Linux toolchain
         uses: ./.github/actions/linux-toolchain
@@ -174,9 +176,9 @@ jobs:
           mkdir -p door/xlings-okb && echo '{}' > door/xlings-okb/mcpp-package.json
           bash tools/ci/okb_package.sh door door/xlings-okb
           OKB_DOOR_ARCH=aarch64 bash tools/ci/okb_package.sh door door/xlings-okb
-          cp target/okb-artifact/xlings-*.okb target/okb-images/
+          cp "$RUNNER_TEMP"/okb-artifact/xlings-*.okb "$RUNNER_TEMP/okb-images/"
           BUNDLE_SYSTEMS="linux-x86_64 linux-aarch64" \
-            bash tools/ci/bundle_package.sh "$ver" target/okb-images door/xlings-okb/libexec target/assets
+            bash tools/ci/bundle_package.sh "$ver" "$RUNNER_TEMP/okb-images" door/xlings-okb/libexec target/assets
           bash tools/gen_release_sidecars.sh target/assets target/assets
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 

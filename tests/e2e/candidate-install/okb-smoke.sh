@@ -160,4 +160,21 @@ grep -q '^popen=alpha,beta' "$layers" || fail "io.popen listed: $(cat "$layers")
 grep -q '^iorun=iorun-ok' "$layers" || fail "os.iorun answered: $(cat "$layers")"
 grep -q '^execute=true' "$layers" || fail "os.execute answered: $(cat "$layers")"
 
+# A shim's arguments are its program's (SHIM-ARGV-INTACT): okrun's words first are the door's own
+# only under its own names. From 2026.12.17.1 to 2026.12.20.1 `basename -- x` and `npm cache clean`
+# started okrun through every shim.
+cp "$root/tests/e2e/fixtures/hook_process/shimwords.lua" "$hook_idx/pkgs/h/shimwords.lua"
+run_hook update >"$work/hook-update2.log" 2>&1 \
+  || { cat "$work/hook-update2.log" >&2; fail "the image could not read the local index again"; }
+run_hook install xim:shimwords@1.0.0 -y >"$work/shimwords-install.log" 2>&1 \
+  || { cat "$work/shimwords-install.log" >&2; fail "the shimwords fixture did not install"; }
+shim="$hook_home/subos/default/bin/shimwords"
+[[ "$os" == windows ]] && shim="$shim.exe"
+[[ -e "$shim" ]] || { cat "$work/shimwords-install.log" >&2; fail "no shim at $shim"; }
+for word in -- cache --argv0=x; do
+  said=$("${hook_env[@]}" "$shim" "$word" tail 2>&1 | tr -d '\r') \
+    || fail "the shim with '$word' first exited non-zero: $said"
+  [[ "$said" == "[$word][tail]" ]] || fail "the shim with '$word' first gave its program: $said"
+done
+
 echo "candidate-okb: ok ($(basename "$okb"))"
