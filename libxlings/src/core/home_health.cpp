@@ -1,6 +1,7 @@
 module xlings.core.home_health;
 
 import std;
+import mcpplibs.os;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.home_config;
@@ -138,9 +139,8 @@ std::expected<Repaired, std::string> repair(const fs::path& home) {
     const auto path = home / ".xlings.json";
     Repaired out;
     out.kept = home / (".xlings.json.corrupt-" + stamp_now());
-    std::error_code ec;
-    fs::copy_file(path, out.kept, fs::copy_options::overwrite_existing, ec);
-    if (ec) return std::unexpected("cannot keep a copy of " + path.string() + ": " + ec.message());
+    if (auto copied = mcpplibs::os::fs::copy_file(path, out.kept); !copied)
+        return std::unexpected("cannot keep a copy of " + path.string() + ": " + copied.error().message());
 
     nlohmann::json doc = nlohmann::json::object();
     const bool whole = found.front().field.empty();

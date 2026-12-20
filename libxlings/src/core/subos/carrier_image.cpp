@@ -1,6 +1,7 @@
 module xlings.core.subos.carrier_image;
 
 import std;
+import mcpplibs.os;
 import xlings.core.utils;
 import luban.subos.carrier;
 import xlings.core.config;
@@ -145,8 +146,8 @@ std::expected<fs::path, std::string> guest_program_(const fs::path& home, const 
     if (file.ends_with(".tar.gz") || file.ends_with(".tgz") || file.ends_with(".tar.xz") || file.ends_with(".zip")) {
         if (auto extracted = xim::extract_archive(got.localFile, cache); !extracted) return std::unexpected(extracted.error());
     } else {
-        fs::copy_file(got.localFile, cache / program, fs::copy_options::overwrite_existing, ec);
-        if (ec) return std::unexpected((cache / program).string() + ": " + ec.message());
+        if (auto copied = mcpplibs::os::fs::copy_file(got.localFile, cache / program); !copied)
+            return std::unexpected((cache / program).string() + ": " + copied.error().message());
     }
     if (auto found = find()) return *found;
     return std::unexpected("xim:" + package + "@" + match->version + " holds no " + program);

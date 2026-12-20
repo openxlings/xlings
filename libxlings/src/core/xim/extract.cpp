@@ -166,7 +166,7 @@ bool contained_(const std::filesystem::path& p, const std::filesystem::path& roo
 std::expected<void, ExtractError>
 copy_archive_file_(const std::filesystem::path& target,
                    const std::filesystem::path& path,
-                   std::filesystem::copy_options options) {
+                   bool replace) {
     namespace fs = std::filesystem;
     std::error_code ec;
     auto failed = [&](std::string_view step) {
@@ -177,12 +177,20 @@ copy_archive_file_(const std::filesystem::path& target,
     };
     fs::create_directories(path.parent_path(), ec);
     if (ec) return failed("create_directories");
-    fs::copy_file(target, path, options, ec);
-    if (ec) return failed("copy_file");
-    if constexpr (mcpplibs::os::is_image) {
-        if (luban::platform::on_posix() && luban::platform::file_is_executable(target))
-            (void)luban::platform::set_file_executable(path, true);
-    } else {
+    // The copy carries whether the member may be started, in both forms.
+    if (auto copied = mcpplibs::os::fs::copy_file(target, path, replace); !copied) {
+        using mcpplibs::os::errc;
+        const auto code = copied.error().code;
+        return std::unexpected(ExtractError{
+            code == errc::no_space ? ExtractErrorKind::NoSpace
+            : code == errc::permission ? ExtractErrorKind::PermissionDenied
+                                       : ExtractErrorKind::LocalWriteFailure,
+            std::format("copying linked file {} to {}: {}", target.string(), path.string(),
+                        copied.error().message())});
+    }
+    // Natively the copy keeps the whole mode the archive gave the member; an image keeps
+    // no mode but the executable property.
+    if constexpr (!mcpplibs::os::is_image) {
         const auto status = fs::status(target, ec);
         if (ec) return failed("status");
         fs::permissions(path, status.permissions(), ec);
@@ -214,7 +222,7 @@ copy_linked_file_(const std::filesystem::path& target,
                         "extracted earlier from this archive",
                         path.string(), target.string())});
     }
-    return copy_archive_file_(target, path, fs::copy_options::overwrite_existing);
+    return copy_archive_file_(target, path, true);
 }
 
 struct DeferredFileLink {
@@ -253,7 +261,7 @@ copy_symbolic_file_(const DeferredFileLink& link,
         return refuse("its target is not a regular file from this archive inside the extraction directory");
     if (fs::weakly_canonical(parent, ec) != parent || ec)
         return refuse("the link's parent path traverses a symbolic link");
-    return copy_archive_file_(target, link.path, fs::copy_options::none);
+    return copy_archive_file_(target, link.path, false);
 }
 
 // Read each block of an entry's payload from `src` and write to `dst`.

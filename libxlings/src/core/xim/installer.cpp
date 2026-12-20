@@ -3,6 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import mcpplibs.os;
 import xlings.core.utils;
 import luban.journal;
 import mcpplibs.xpkg;
@@ -1582,11 +1583,8 @@ bool stage_extracted_payload_(const std::filesystem::path& extractRoot,
         fs::rename(source, dest, ec);
         if (!ec) return true;
         ec.clear();
-        fs::copy(source, dest,
-                 fs::copy_options::recursive | fs::copy_options::overwrite_existing,
-                 ec);
-        if (ec) return false;
-        ec.clear();
+        // The fallback for a rename keeps links as the rename would.
+        if (!mcpplibs::os::fs::copy_tree(source, dest)) return false;
         fs::remove_all(source, ec);
         return !ec;
     };
@@ -1647,19 +1645,16 @@ std::expected<void, ExtractError> land_download_(const std::filesystem::path& do
         if (fs::is_directory(download, kind)) {
             for (fs::directory_iterator it(download, ec); !ec && it != std::default_sentinel; it.increment(ec)) {
                 if (it->path().filename() == ".git") continue;
-                std::error_code copy;
-                fs::copy(it->path(), installDir / it->path().filename(),
-                         fs::copy_options::recursive | fs::copy_options::copy_symlinks, copy);
-                if (copy) {
-                    ec = copy;
-                    return failed(std::format("cannot copy {} into {}", it->path().string(), installDir.string()));
-                }
+                if (auto copied = mcpplibs::os::fs::copy_tree(it->path(), installDir / it->path().filename()); !copied)
+                    return failed(std::format("cannot copy {} into {}: {}", it->path().string(), installDir.string(),
+                                              copied.error().message()));
             }
             if (ec) return failed(std::format("cannot read {}", download.string()));
             return {};
         }
-        fs::copy_file(download, installDir / download.filename(), fs::copy_options::overwrite_existing, ec);
-        if (ec) return failed(std::format("cannot copy {} into {}", download.string(), installDir.string()));
+        if (auto copied = mcpplibs::os::fs::copy_file(download, installDir / download.filename()); !copied)
+            return failed(std::format("cannot copy {} into {}: {}", download.string(), installDir.string(),
+                                      copied.error().message()));
         return {};
     }
     const auto stageDir = private_stage_dir_(runtimeDir, planKey);
@@ -1676,13 +1671,9 @@ std::expected<void, ExtractError> land_download_(const std::filesystem::path& do
         std::error_code move;
         fs::rename(it->path(), dest, move);
         if (move) {
-            move.clear();
-            fs::copy(it->path(), dest, fs::copy_options::recursive | fs::copy_options::copy_symlinks, move);
-            if (move) {
-                ec = move;
-                return failed(std::format("cannot move {} into {}", it->path().filename().string(),
-                                          installDir.string()));
-            }
+            if (auto copied = mcpplibs::os::fs::copy_tree(it->path(), dest); !copied)
+                return failed(std::format("cannot move {} into {}: {}", it->path().filename().string(),
+                                          installDir.string(), copied.error().message()));
         }
     }
     if (ec) return failed(std::format("cannot read {}", extracted->string()));
@@ -1749,9 +1740,7 @@ bool normalize_file_install_(const std::filesystem::path& installPath) {
     if (!ec) return true;
 
     ec.clear();
-    fs::copy_file(tempFile, installPath / fileName, fs::copy_options::overwrite_existing, ec);
-    if (ec) return false;
-    ec.clear();
+    if (!mcpplibs::os::fs::copy_file(tempFile, installPath / fileName)) return false;
     fs::remove(tempFile, ec);
     return !ec;
 }

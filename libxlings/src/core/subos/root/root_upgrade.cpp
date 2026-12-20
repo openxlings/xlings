@@ -3,6 +3,7 @@
 module xlings.core.subos;
 
 import std;
+import mcpplibs.os;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home.prefix_domain;
@@ -288,8 +289,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
             if (rel.empty() || *rel.begin() != "usr") continue;
             std::error_code sec;
             if (it->is_directory(sec) && !it->is_symlink(sec)) { fs::create_directories(dir / rel, sec); continue; }
-            fs::remove(dir / rel, sec);
-            fs::copy(it->path(), dir / rel, fs::copy_options::copy_symlinks, sec);
+            (void)mcpplibs::os::fs::copy_tree(it->path(), dir / rel);
         }
     }
     {

@@ -3,6 +3,7 @@
 module xlings.core.subos;
 
 import std;
+import mcpplibs.os;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home.prefix_domain;
@@ -287,8 +288,10 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
     if (!check_io()) return 1;
     fs::create_directories(image_home / "bin", ec);
     if (!check_io()) return 1;
-    fs::copy_file(entry, image_home / "bin" / "xlings", fs::copy_options::overwrite_existing, ec);
-    if (!check_io()) return 1;
+    if (auto copied = mcpplibs::os::fs::copy_file(entry, image_home / "bin" / "xlings"); !copied) {
+        error_(stream, "cannot construct exported root: " + copied.error().message(), {}, ErrorCode::Internal);
+        return 1;
+    }
     if (!luban::platform::set_file_executable(image_home / "bin" / "xlings", true)) {
         error_(stream, "cannot make the exported root's entry executable: " +
                            (image_home / "bin" / "xlings").string(), {}, ErrorCode::Internal);
@@ -309,8 +312,10 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
             if (!check_io()) return 1;
             continue;
         }
-        fs::copy_file(from, image_home / "bin" / companion, fs::copy_options::overwrite_existing, ec);
-        if (!check_io()) return 1;
+        if (auto copied = mcpplibs::os::fs::copy_file(from, image_home / "bin" / companion); !copied) {
+            error_(stream, "cannot construct exported root: " + copied.error().message(), {}, ErrorCode::Internal);
+            return 1;
+        }
         if (!luban::platform::set_file_executable(image_home / "bin" / companion, true)) {
             error_(stream, "cannot make the exported root's companion executable: " +
                                (image_home / "bin" / companion).string(), {}, ErrorCode::Internal);

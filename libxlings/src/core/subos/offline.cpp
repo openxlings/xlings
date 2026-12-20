@@ -4,6 +4,7 @@
 module xlings.core.subos;
 
 import std;
+import mcpplibs.os;
 import xlings.core.log;
 
 namespace xlings::subos {
@@ -20,10 +21,10 @@ std::expected<bool, std::string> place_(const fs::path& from, const fs::path& to
     fs::create_directories(to.parent_path(), ec);
     const auto staged = fs::path(to.string() + ".offline");
     fs::remove_all(staged, ec);  // subos-remove-all-ok: this copy's own staging directory
-    fs::copy(from, staged, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
-    if (!ec) fs::rename(staged, to, ec);
-    if (ec) {
-        const auto why = ec.message();
+    const auto copied = mcpplibs::os::fs::copy_tree(from, staged);
+    if (copied) fs::rename(staged, to, ec);
+    if (!copied || ec) {
+        const auto why = copied ? ec.message() : copied.error().message();
         fs::remove_all(staged, ec);  // subos-remove-all-ok: this copy's own staging directory
         return std::unexpected(std::format("cannot place {} at {}: {}", from.string(), to.string(), why));
     }

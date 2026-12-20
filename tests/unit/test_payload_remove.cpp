@@ -188,8 +188,8 @@ UTest PayloadRemove__APayloadOutsideAnyStoreIsNotDisplaced{"PayloadRemove.APaylo
 //      is `remove_all`, which on a partially held tree deletes everything it
 //      can reach BEFORE reporting failure. "Roll back to untouched" was never
 //      an available outcome, in this version or the one that shipped.
-//   2. "freezing a directory makes the removal fail" -- no. `clear_readonly_`
-//      chmods it straight back, which is exactly what it is for. On POSIX
+//   2. "freezing a directory makes the removal fail" -- no. `remove_tree`
+//      makes it writable again, which is exactly what it is for. On POSIX
 //      NOTHING in a tree we own resists us: an open fd does not prevent
 //      unlink, and we can always restore write permission. The `Partial`
 //      BRANCH is genuinely unreachable on Linux and macOS.

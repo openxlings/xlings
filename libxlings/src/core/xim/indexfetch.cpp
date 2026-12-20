@@ -1,6 +1,7 @@
 module xlings.core.xim.indexfetch;
 
 import std;
+import mcpplibs.os;
 import xlings.core.utils;
 import nlohmann.json;
 import luban.http;
@@ -164,8 +165,8 @@ std::string obtain_file(const std::string& filename, std::vector<std::string> re
         std::error_code ec;
         auto src = dir / name;
         if (!fs::exists(src, ec)) return std::format("local file not found: {}", src.string());
-        fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
-        if (ec) return std::format("copy {} failed: {}", src.string(), ec.message());
+        if (auto copied = mcpplibs::os::fs::copy_file(src, dest); !copied)
+            return std::format("copy {} failed: {}", src.string(), copied.error().message());
         if (!wantSha.empty()) {
             auto digest = luban::sha256::hex_file(dest);
             auto want = lower_hex_(std::string(wantSha));

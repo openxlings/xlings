@@ -2,6 +2,7 @@
 module xlings.compat.data_tree;
 
 import std;
+import mcpplibs.os;
 import luban.subos.home_view;
 import nlohmann.json;
 import luban.platform;
@@ -29,8 +30,9 @@ std::expected<std::string, std::string> bring(const fs::path& home) {
         fs::rename(src, dst, ec);
         if (ec) {
             ec.clear();
-            fs::copy(src, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-            if (ec) return std::unexpected(std::format("data/{}: {}", name, ec.message()));
+            // The fallback for a rename keeps links as the rename would.
+            if (auto copied = mcpplibs::os::fs::copy_tree(src, dst); !copied)
+                return std::unexpected(std::format("data/{}: {}", name, copied.error().message()));
             fs::remove_all(src, ec);
         }
         moved.push_back(std::format("data/{}", name));

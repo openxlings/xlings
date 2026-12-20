@@ -1,5 +1,6 @@
 module xlings.core.home.domain_producer;
 import std;
+import mcpplibs.os;
 import xlings.core.home;
 import xlings.core.entry_binary;
 import xlings.compat.companions;
@@ -181,11 +182,7 @@ bool copy_if_differs_(const fs::path& from, const fs::path& to) {
     if (fs::is_regular_file(to, ec) && fs::file_size(from, ec) == fs::file_size(to, ec)
         && luban::platform::read_file_to_string(from.string()) == luban::platform::read_file_to_string(to.string()))
         return true;
-    const auto staged = fs::path(to.string() + ".carry");
-    fs::copy_file(from, staged, fs::copy_options::overwrite_existing, ec);
-    if (!ec) fs::rename(staged, to, ec);
-    if (ec) fs::remove(staged, ec);
-    return !ec;
+    return mcpplibs::os::fs::copy_file(from, to).has_value();
 }
 
 bool sync_index_(const fs::path& from, const fs::path& to) {

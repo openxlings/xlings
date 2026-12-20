@@ -1,6 +1,7 @@
 module xlings.core.xim.downloader;
 
 import std;
+import mcpplibs.os;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
 import xlings.terminal.palette;
@@ -111,12 +112,14 @@ std::expected<void, PlaceFailure_> place_verified_(const std::filesystem::path& 
     const auto owner = luban::subos::door::owner(source);
     const bool mayLink = !luban::subos::door::is_admin() && owner && owner == luban::subos::door::owner(destination.parent_path());
     if (mayLink) fs::create_hard_link(source, staging, ec);
+    std::string failure;
     if (!mayLink || ec) {
         ec.clear();
-        fs::copy_file(source, staging, ec);
+        if (auto copied = mcpplibs::os::fs::copy_file(source, staging, false); !copied)
+            failure = copied.error().message();
     }
-    if (ec) {
-        const auto why = ec.message();
+    if (!failure.empty()) {
+        const auto why = failure;
         fs::remove(staging, ec);
         return std::unexpected(PlaceFailure_{.error = std::format("cannot write {}: {}", destination.string(), why)});
     }
@@ -572,10 +575,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (fs::is_regular_file(legacy, lec)) {
             if (auto digest = luban::sha256::hex_file(legacy); digest && *digest == want) {
                 fs::create_hard_link(legacy, destFile, lec);
-                if (lec) {
-                    lec.clear();
-                    fs::copy_file(legacy, destFile, fs::copy_options::overwrite_existing, lec);
-                }
+                if (lec) (void)mcpplibs::os::fs::copy_file(legacy, destFile);
             }
         }
     }

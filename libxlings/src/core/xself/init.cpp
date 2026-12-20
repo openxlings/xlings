@@ -2,6 +2,7 @@ module xlings.core.xself.init;
 
 
 import std;
+import mcpplibs.os;
 import xlings.core.view.present;
 import xlings.core.view.envs;
 import xlings.core.view.content;
@@ -138,8 +139,8 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     ec.clear();
 
     // Final fallback: copy
-    fs::copy_file(source, target, fs::copy_options::overwrite_existing, ec);
-    if (!ec) {
+    const auto copied = mcpplibs::os::fs::copy_file(source, target);
+    if (copied) {
         // Carry the entry's timestamp. The startup handoff tells "a copy of
         // the entry" from "an older build" by size and time without reading
         // either file, and a copy that looked newer would hand off on every
@@ -151,7 +152,7 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     }
 
     log::error("[xlings:self]: failed to create shim {} - {}",
-        target.string(), ec.message());
+        target.string(), copied.error().message());
     return LinkResult::Failed;
 }
 
@@ -773,11 +774,8 @@ void copy_seed_data_(const fs::path& seed, const fs::path& home) {
     if (!fs::is_directory(src, ec)) return;
     // Existing homes keep their data/ and subos/ (design 2026-12-16 §5.3).
     if (fs::exists(home / "data", ec)) return;
-    std::error_code cec;
-    fs::copy(src, home / "data",
-             fs::copy_options::recursive | fs::copy_options::overwrite_existing, cec);
-    if (cec)
-        log::warn("[xlings:self] could not seed data/: {}", cec.message());
+    if (auto copied = mcpplibs::os::fs::copy_tree(src, home / "data", {.follow_links = true}); !copied)
+        log::warn("[xlings:self] could not seed data/: {}", copied.error().message());
 }
 
 std::expected<void, std::string> write_versions_db_(const fs::path& home,
@@ -870,12 +868,9 @@ bool entry_starts_programs(const fs::path& entry) { return entry_carries_(entry,
 
 std::string door_build_of(const fs::path& file) { return xlings::entry::resolve::door_build_of(file); }
 
-// The bits of a placed door. A door placed without them (a copy made before 2026.12.18.1 kept
-// the archive member's 0644) is a payload file no shim can start, so a door found in place is
-// given them too, not only one placed now (xlings#780).
-constexpr auto door_perms_ = fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                             | fs::perms::others_read | fs::perms::others_exec;
-
+// A placed door may be started. A door placed without the property (a copy made before
+// 2026.12.18.1 kept the archive member's 0644) is a payload file no shim can start, so a door
+// found in place is given it too, not only one placed now (xlings#780).
 fs::path payload_door(const fs::path& payload) {
     std::error_code ec;
     // On Windows a payload's `bin/xlings.exe` is the x86_64 door (one launcher per package); an
@@ -889,7 +884,7 @@ fs::path payload_door(const fs::path& payload) {
     const auto placed = payload / "bin" / exe;
     if (fs::is_regular_file(placed, ec)) {
         if ((fs::status(placed, ec).permissions() & fs::perms::owner_exec) == fs::perms::none)
-            fs::permissions(placed, door_perms_, ec);
+            (void)mcpplibs::os::fs::set_executable(placed, true);
         return placed;
     }
     const auto okb = payload / "xlings.okb";
@@ -905,14 +900,9 @@ fs::path payload_door(const fs::path& payload) {
     fs::path found;
     if (fs::is_regular_file(unpack / member, ec)) {
         fs::create_directories(placed.parent_path(), ec);
-        const auto staged = fs::path(placed.string() + ".tmp");
-        fs::copy_file(unpack / member, staged, fs::copy_options::overwrite_existing, ec);
-        if (!ec) {
-            fs::permissions(staged, door_perms_, ec);
-            fs::rename(staged, placed, ec);
-            if (!ec) found = placed;
-        }
-        if (found.empty()) fs::remove(staged, ec);
+        // Marked where it was unpacked, so that the copy takes the door's name able to start.
+        (void)mcpplibs::os::fs::set_executable(unpack / member, true);
+        if (mcpplibs::os::fs::copy_file(unpack / member, placed)) found = placed;
     }
     fs::remove_all(unpack, ec);
     return found;

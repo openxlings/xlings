@@ -138,10 +138,7 @@ bool write_bytes(const fs::path& path, const unsigned char* data, std::size_t si
         out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
         if (!out) return false;
     }
-    if (executable) {
-        fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                                   | fs::perms::others_read | fs::perms::others_exec, ec);
-    }
+    if (executable) (void)mcpplibs::os::fs::set_executable(staged, true);
     if (!mcpplibs::os::fs::rename(staged, path, true)) {
         fs::remove(staged, ec);
         return false;

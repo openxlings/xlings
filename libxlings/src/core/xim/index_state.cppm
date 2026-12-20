@@ -89,9 +89,8 @@ int cmd_adopt(std::string_view name, const fs::path& snapshot, EventStream& stre
     auto staged = dir;
     staged += std::format(".staging-{:x}", std::random_device{}());
     fs::create_directories(staged.parent_path(), ec);
-    fs::copy(snapshot, staged, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
-    if (ec) {
-        const auto why = ec.message();
+    if (auto copied = mcpplibs::os::fs::copy_tree(snapshot, staged); !copied) {
+        const auto why = copied.error().message();
         fs::remove_all(staged, ec);
         return report("kept", std::format("the snapshot could not be copied: {}", why));
     }

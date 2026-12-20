@@ -288,8 +288,8 @@ std::expected<bool, std::string> refresh_mirror(const fs::path& selected, const 
         return std::unexpected("cannot protect dispatcher source snapshot: " + ec.message());
     ec.clear();
     const auto pinned = snapshot.directory / "source";
-    if (!fs::copy_file(source, pinned, fs::copy_options::none, ec) || ec)
-        return std::unexpected("cannot capture selected dispatcher: " + ec.message());
+    if (auto copied = mcpplibs::os::fs::copy_file(source, pinned, false); !copied)
+        return std::unexpected("cannot capture selected dispatcher: " + copied.error().message());
     const auto pinnedHash = digest_(pinned);
     if (!pinnedHash || *pinnedHash != *sourceHash)
         return std::unexpected("selected dispatcher changed during capture; old entry preserved");
