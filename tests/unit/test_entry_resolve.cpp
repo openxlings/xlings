@@ -165,9 +165,9 @@ UTest EntryResolve__TheEntryMovesOnlyForward{"EntryResolve.TheEntryMovesOnlyForw
 UTest PayloadDoor__ADoorIsExecutable{"PayloadDoor.ADoorIsExecutable", clause{"ENTRY-DOOR-MODE"},
     except{mcpplibs::mtest::platform::windows}, [] {
     // xlings#780: the archive member is 0644, and a copy of it is a payload file no shim can
-    // start. A door placed now, and one an earlier client left without the bits, both carry them.
-    constexpr auto want = fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                          | fs::perms::others_read | fs::perms::others_exec;
+    // start. A door placed now, and one an earlier client left without the bits, may be started
+    // by every class (mcpplibs::os::fs::set_executable); the rest of the mode is the umask's.
+    constexpr auto want = fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec;
     auto h = tk::Home::isolated("door-mode");
     const auto payload = h.dir() / "data/xpkgs/xim-x-xlings/2026.12.18.1";
     const auto member = std::format("libexec/xlings/{}/xlings-door", xlings::xvm::runner::host_format());
@@ -182,13 +182,13 @@ UTest PayloadDoor__ADoorIsExecutable{"PayloadDoor.ADoorIsExecutable", clause{"EN
 
     const auto placed = xlings::xself::payload_door(payload);
     expect(fatal(eq(placed, payload / "bin" / "xlings")));
-    expect(eq(static_cast<int>(fs::status(placed).permissions() & fs::perms::mask), static_cast<int>(want)))
+    expect(eq(static_cast<int>(fs::status(placed).permissions() & want), static_cast<int>(want)))
         << "a placed door";
 
     fs::permissions(placed, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read
                                 | fs::perms::others_read);
     expect(fatal(eq(xlings::xself::payload_door(payload), placed)));
-    expect(eq(static_cast<int>(fs::status(placed).permissions() & fs::perms::mask), static_cast<int>(want)))
+    expect(eq(static_cast<int>(fs::status(placed).permissions() & want), static_cast<int>(want)))
         << "a door found in place without the bits";
 }};
 
