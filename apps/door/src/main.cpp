@@ -265,7 +265,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.20.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.20.2";
 
 std::string door_release() {
     const std::string_view marker(kDoorBuild);
@@ -892,7 +892,13 @@ int main(int argc, char* argv[]) {
     if (argc >= 2 && std::string_view(argv[1]) == "__door") return serve_door();
     if (name == "xlings-door" && argc == 1) return serve_door();
     if (name == "okrun") return okrun_main(argc, argv);
-    if (argc >= 2) {
+    // THE RUNNER'S WORDS ARE THE DOOR'S OWN. Started as itself (`xlings`, a release's `bin/xlings`;
+    // `xlings-door`, a package's door under libexec/xlings/), the door takes okrun's options: the
+    // loader form `<door> --argv0=<name> -- <file>` an image of another program is started by. Under
+    // any other name it is a shim, and what follows the name is that program's: `basename -- x`,
+    // `npm cache clean` and `rm -- -f` were taken for okrun's (2026.12.17.1 to 2026.12.20.1).
+    const bool as_itself = name == "xlings" || name == "xlings-door";
+    if (as_itself && argc >= 2) {
         const std::string_view a = argv[1];
         if (a == "--argv0" || a.starts_with("--argv0=") || a == "--require-signature" || a == "--trust"
             || a == "--debugger" || a == "--" || a.starts_with("--prof=") || a == "cache") {

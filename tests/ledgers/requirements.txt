@@ -396,8 +396,9 @@ DOM-ELFPATCH-FAILCLOSED
 # deployment R in both layouts: multi (/xlings) and single (/home/<u>/.xlings)
 DOM-LAYOUTS
 # a shim hands every argument to its program as given -- quotes, `&`, `%`, `^`, white space,
-# trailing backslashes, non-ASCII; on Windows the program is created directly (CreateProcessW, the
-# argv quoted by the MSVC / CommandLineToArgvW rules), never through cmd.exe
+# trailing backslashes, non-ASCII, and a first argument that is one of okrun's words (`--`, `cache`,
+# `--argv0=`), which are the door's own only under its own names; on Windows the program is created
+# directly (CreateProcessW, the argv quoted by the MSVC / CommandLineToArgvW rules), never through cmd.exe
 SHIM-ARGV-INTACT
 # xlings and a shim started where the working directory has been removed run (the shim becomes its
 # program with its arguments); nothing aborts reading the directory

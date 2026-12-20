@@ -130,6 +130,18 @@ E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReach
     expect(eq(got, kHard));
     expect(!static_cast<bool>(fs::exists(home.root() / "marker"))) << "text after `&` ran as a command";
     expect(!static_cast<bool>(fs::exists(home.root() / "marker2"))) << "text after `&` ran as a command";
+
+    // okrun's words are the door's own under its own names alone: through a shim, `--` and `cache`
+    // first are the program's (`basename -- x`, `npm cache clean` were taken for okrun's).
+    for (const std::string word : {"--", "cache", "--argv0=x", "--trust", "--debugger", "--prof=p", "--require-signature"}) {
+        const auto one = home.root() / "received-word.json";
+        std::error_code ec;
+        fs::remove(one, ec);
+        const auto w = run_shim(home, *shim, {word, "tail"}, {{"XTEST_ARGV_PROBE", one.string()}});
+        expect(eq(w.exit_code, 0)) << word << "\n" << w.transcript();
+        expect(fatal(static_cast<bool>(fs::exists(one)))) << word << ": the program behind the shim did not run\n" << w.transcript();
+        expect(eq(tk::read_file(one), nlohmann::json::array({word, "tail"}).dump())) << word;
+    }
 }};
 
 // Started where the directory has been removed (a step's scratch directory, gone): xlings read the
