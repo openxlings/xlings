@@ -57,6 +57,11 @@ for workflow in ("xlings-ci-linux.yml", "xlings-ci-macos.yml",
     contents = (root / ".github/workflows" / workflow).read_text()
     if "candidate-install" not in contents or "smoke" not in contents:
         raise SystemExit(f"PR workflow does not reuse candidate smoke: {workflow}")
+# The okb candidate runs before a merge as well: 2026.12.20.2's first release run failed it after
+# the merge, where only release.yml ran it.
+linux_workflow = (root / ".github/workflows/xlings-ci-linux.yml").read_text()
+if "candidate-install/okb-smoke.sh" not in linux_workflow:
+    raise SystemExit("the Linux PR workflow does not run the okb candidate (okb-smoke.sh)")
 arm_workflow = (root / ".github/workflows/xlings-ci-aarch64.yml").read_text()
 native_job = arm_workflow.split("  native-contracts:", 1)[1].split(
     "  cross-build-and-run:", 1)[0]

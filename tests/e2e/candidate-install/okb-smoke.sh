@@ -65,7 +65,10 @@ door_member="libexec/xlings/$system/xlings-door"
 [[ "$os" == windows ]] && door_member="$door_member.exe"
 # Run the host door carried inside the raw .okb, the file an older client's recipe extracts as
 # its native entry; the bundle's copy is checked by candidate-bundle.
-door="$work/host-door"
+# Under the name that recipe gives it, `xlings[.exe]`: the door takes okrun's words (the loader
+# form below) only under its own names, and under any other one it is a shim (SHIM-ARGV-INTACT).
+mkdir -p "$work/entry"
+door="$work/entry/xlings"
 [[ "$os" == windows ]] && door="$door.exe"
 "$py" - "$okb" "$door_member" "$door" <<'PY'
 import sys, zipfile
