@@ -261,6 +261,12 @@ command = ["bash", "-c", "bash tests/e2e/nfs_home_test.sh \"${XLINGS_TARBALL:-bu
 tags = ["suite:filesystems"]
 # platforms: linux
 
+# The same home from the release's openkal bundle: its image unpacks and publishes through the door's openkal.
+[programs."filesystems/nfs_bundle_home_test"]
+command = ["bash", "-c", "bash tests/e2e/nfs_home_test.sh \"$(ls build/xlings-*-openkal-bundle.tar.gz | head -1)\" \"${HM_NFS:-/mnt/nfs}\""]
+tags = ["suite:filesystems"]
+# platforms: linux
+
 [programs."filesystems/fat_home_test"]
 command = ["bash", "-c", "bash tests/e2e/fat_home_test.sh \"${XLINGS_TARBALL:-build/release.tar.gz}\" \"${HM_FAT:-/mnt/fat}\""]
 tags = ["suite:filesystems"]
@@ -279,6 +285,9 @@ clauses = ["ATOMIC-PUBLICATION"]
 clauses = ["F12", "DOC-ISOLATION", "PROXY-NET-RESTRICTED-HOST", "PRIVATE-USERNS-RESTRICTED-HOST", "UX-AGENT-NO-PROMPT"]
 
 [cases."filesystems/nfs_home_test"]
+clauses = ["ATOMIC-PUBLICATION"]
+
+[cases."filesystems/nfs_bundle_home_test"]
 clauses = ["ATOMIC-PUBLICATION"]
 
 [cases."isolation-fix/system_install_test"]
