@@ -14,13 +14,14 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void write_pkg(const fs::path& repo, std::string_view name, std::vector<std::string> versions) {
+void write_pkg(const fs::path& repo, std::string_view name, std::vector<std::string> versions, std::string_view ns = {}) {
+    const auto space = ns.empty() ? std::string{} : std::format("namespace = '{}', ", ns);
     std::string keys;
     for (const auto& v : versions) keys += std::format("['{}'] = {{}}, ", v);
     tk::write_file(repo / "pkgs" / name.substr(0, 1) / std::format("{}.lua", name),
                    std::format(R"LUA(
         package = {{
-            spec = '1', name = '{0}', type = 'package', archs = {{'x86_64', 'aarch64'}},
+            spec = '1', {2}name = '{0}', type = 'package', archs = {{'x86_64', 'aarch64'}},
             description = 'a package of the consumer test', programs = {{'{0}'}}, status = 'stable',
             xpm = {{linux = {{{1}}}, macosx = {{{1}}}, windows = {{{1}}}}}
         }}
@@ -40,7 +41,7 @@ void write_pkg(const fs::path& repo, std::string_view name, std::vector<std::str
             xvm.remove('{0}')
             return true
         end
-    )LUA", name, keys));
+    )LUA", name, keys, space));
 }
 
 // A package whose install hook reads a variable of its call (os.getenv) and runs a command that
@@ -75,6 +76,7 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
     write_pkg(repo, "kept", {"1.0.0"});
     write_pkg(repo, "declared", {"1.0.0"});
     write_pkg(repo, "enclosed", {"1.0.0"});
+    write_pkg(repo, "shared", {"1.0.0"}, "common");
     write_env_pkg(repo);
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
@@ -568,6 +570,45 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         auto no_project = libxlings::install::declared(*scope, {}, call);
         expect(fatal(!static_cast<bool>(no_project)));
         expect(eq(no_project.error().code, std::string("libxlings.invalid_input")));
+
+        // Each call is answered from its own scope's indexes, whichever scope the call before it had
+        // (mcpp#1114 A3). `common:shared` is in the home's index and in the project's: the home's
+        // scope takes the home's, into the home's store, and nothing lands in the working directory.
+        const auto team_index = root.parent_path() / "a-team-index";
+        const auto team_dir = root.parent_path() / "a-team-project";
+        const auto team_state = root.parent_path() / "a-team-project-state";
+        tk::write_file(team_index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+        write_pkg(team_index, "teamonly", {"1.0.0"});
+        write_pkg(team_index, "shared", {"1.0.0"}, "common");
+        tk::write_file(team_dir / "xlings.toml", std::format("[[index]]\nname = \"team\"\nurl = \"{0}\"\ndir = \"{0}\"\n",
+                                                             team_index.generic_string()));
+        auto team = home->project(team_dir / "xlings.toml", team_state);
+        expect(fatal(static_cast<bool>(team))) << (team ? "" : team.error().summary);
+        const libxlings::PackageRef team_only{.ns = "team", .name = "teamonly", .version = "1.0.0"};
+        const libxlings::PackageRef shared{.ns = "common", .name = "shared", .version = "1.0.0"};
+        const auto install_in = [&](const libxlings::Scope& in, const libxlings::PackageRef& what) -> std::string {
+            auto planned = libxlings::install::plan(in, std::span(&what, 1), {}, call);
+            if (!planned) return planned.error().summary;
+            auto applied = libxlings::install::apply(in, *planned, call);
+            return applied ? std::string{} : applied.error().summary;
+        };
+        const auto stands = root.parent_path() / "a-working-directory";
+        fs::create_directories(stands);
+        const auto stood = fs::current_path();
+        fs::current_path(stands);
+        const auto project_after_home = install_in(*team, team_only);
+        const auto home_after_project = install_in(*scope, shared);
+        const auto project_again = install_in(*team, shared);
+        fs::current_path(stood);
+        unchanged("install::apply in two scopes by turns");
+        expect(project_after_home.empty()) << project_after_home;
+        expect(home_after_project.empty()) << home_after_project;
+        expect(project_again.empty()) << project_again;
+        const auto team_store = team_state / "data" / "xpkgs";
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(team_store, team_only)))) << listing(team_state);
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, shared))));
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(team_store, shared)))) << listing(team_state);
+        expect(static_cast<bool>(fs::is_empty(stands))) << "in the working directory:" << listing(stands);
 
         // A home's scope is the home's wherever the program stands (mcpp#1115 W2b): run from beneath
         // a directory that declares a project, an install of the home's scope lands in the home and
