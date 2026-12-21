@@ -271,10 +271,11 @@ int main(int argc, char* argv[]) {
                               << "; give one of them\n";
                     return 2;
                 }
-            // The stated home is this run's (xlings#790): the home the single-file entry hands over
-            // (`__entry-home`) is the override this process reads, so `--home` states the override as
-            // well; the variable carries it to the programs this run starts.
-            xlings::Config::override_home(absolute);
+            // The stated home is this run's (#790). `--home` names a raw home, as XLINGS_HOME does, whose
+            // locator is followed; the home the single-file entry handed over (`__entry-home`), an
+            // override read before the variable, gives way to it. The variable names the run's home here
+            // and for the programs the run starts.
+            xlings::Config::override_home({});
             luban::platform::set_env_variable("XLINGS_HOME", absolute.string());
             args = std::move(kept);
             argc = static_cast<int>(args.size());
