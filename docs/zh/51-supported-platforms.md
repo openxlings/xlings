@@ -60,7 +60,7 @@ xlings 会实测 home 所在的文件系统，并按那个文件系统允许的�
 | 文件系统 | 有什么不同 |
 |---|---|
 | ext4、XFS、Btrfs、tmpfs、overlay、ZFS、APFS、NTFS、ReFS | 没有：全部原生 |
-| NFSv3、部分 FUSE 与 SMB 挂载（没有原子 rename 标志） | 条目以硬链接发布，目录改名到一个空闲的名字；都不会覆盖已有的条目。`xlings self doctor` 会说明 |
+| NFSv3、部分 FUSE 与 SMB 挂载（没有原子 rename 标志） | 条目以硬链接发布，目录改名到一个空闲的名字；都不会覆盖已有的条目。`xlings self doctor` 会说明。openkal bundle 同样如此；自 2026.12.21.3 起，它在 NFS 与集群文件系统（Ceph、Lustre、GPFS、GFS2、OCFS2）上解包的程序可以启动 |
 | FAT、exFAT（没有符号链接） | 不能作为 home：在那里建 home 会被拒绝，并写明文件系统和怎么做（把 `XLINGS_HOME` 设到别处） |
 
 项目在它的目录所在之处。项目的 SubOS（`<project>/.xlings/subos/_`）里，包的文件在链接能到达 home 时是链接——符号链接；Windows 上是硬链接，要求同一个卷——到达不了时是有记录的复制件：项目与 home 不在同一个盘，或在没有链接的文件系统上（[派生状态](../specs/derived-state.md) §5）。

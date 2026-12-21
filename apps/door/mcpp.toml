@@ -41,3 +41,9 @@ luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "8f1
 luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "8f1be8ed9553bcfdf60d6e03adbe082690ae4777" }
 luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "8f1be8ed9553bcfdf60d6e03adbe082690ae4777" }
 luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "8f1be8ed9553bcfdf60d6e03adbe082690ae4777" }
+
+# The door is the bundle's runner on Linux: the image it runs marks what it copies and unpacks as
+# programs, and publishes by second names, through the door's openkal, which claims both on NFS and
+# the cluster formats from openkal-linux 0.28.5 (mcpp design 2026-12-21 §5.9).
+[target.linux.dependencies]
+mcpplibs.openkal-linux = ">=0.28.5, <0.29.0"

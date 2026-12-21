@@ -792,6 +792,13 @@ jobs:
           name: xlings-linux-x86_64
           path: build
 
+      # The release's form on Linux: the same home from the openkal bundle (nfs_bundle_home_test).
+      - name: Fetch the bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: xlings-bundle-linux
+          path: build
+
       - name: An NFSv3 export of this runner and a FAT image, mounted
         run: |
           sudo apt-get update -qq
