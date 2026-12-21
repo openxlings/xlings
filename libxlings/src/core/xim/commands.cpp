@@ -181,18 +181,38 @@ std::optional<std::string> index_runtime_abi_of(std::string_view package,
     return it->second.runtime.abi;
 }
 
+namespace {
+// What a catalog is built from beside the home: the project in force, its data and its indexes.
+std::string catalog_scope_() {
+    if (!Config::has_project_config()) return {};
+    std::string out = Config::project_data_dir().generic_string();
+    for (const auto& repo : Config::project_index_repos())
+        out += std::format("\n{}\t{}\t{}\t{}", repo.name, repo.url, repo.dir.generic_string(), repo.store.generic_string());
+    return out;
+}
+}  // namespace
+
 PackageCatalog& get_catalog(CatalogAccess access) {
     static PackageCatalog mgr;
     static bool initialized = false;
     static bool installReadyChecked = false;
+    // The scope the catalog was built in. The command line has one for its whole run; a program that
+    // holds the home as a library asks in a project's scope and in the home's by turns, and a catalog
+    // kept across them answered a home's call from the project's indexes -- with no project's store
+    // to place the payload in, it went to `xpkgs` in the working directory -- and a project's call
+    // without its own indexes.
+    static std::string builtIn;
     // No rebuild yet on this call. A default-constructed expected<void,...> is
     // a SUCCESS value, so leaving it as "the result" would make "never probed"
     // and "probed and fine" the same thing -- and the self-heal below only ever
     // fires on a failure it can see.
     std::optional<std::expected<void, std::string>> result;
-    if (!initialized) {
+    if (auto scope = catalog_scope_(); !initialized || scope != builtIn) {
         if (access != CatalogAccess::CallerBuilds) result = mgr.rebuild();
+        // Another scope's indexes may need the repair below, which ran for the first.
+        if (result && !*result) installReadyChecked = false;
         initialized = true;
+        builtIn = std::move(scope);
     }
 
     if (access == CatalogAccess::InstallReady && !installReadyChecked) {
