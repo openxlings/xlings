@@ -1065,6 +1065,10 @@ CAPABILITY-RECORD-CONTRACT
 # that is not a declared option is a usage error (exit 2) unless after -- or a trailing argument
 # (cmdline#21)
 CLI-SHORT-CLUSTER
+
+# a home stated on the command line (--home, --home=) is the run's, over XLINGS_HOME and over the
+# home the single-file entry hands the image (xlings#790)
+CLI-HOME-STATED
 # self doctor's findings come from the difference between the scope's content table and the facts
 # F1 to F5; its OK line names the scope it checked (F4)
 DOCTOR-SCOPE-REACH

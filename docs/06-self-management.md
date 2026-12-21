@@ -209,6 +209,10 @@ xlings self init --home ~/.xlings              # back to the raw home; home.json
 xlings --home /tmp/h install gcc               # this run only, as XLINGS_HOME=/tmp/h
 ```
 
+`--home` (or `--home=`) on the command line names the run's home over
+`XLINGS_HOME` and over the home the single-file entry hands its image
+(2026.12.21.2; before, that entry's home won and `--home` was ignored).
+
 Selecting moves and deletes nothing. A locator that names no directory stops
 every command with the repair command rather than falling back to another
 home. `xlings self config` shows the actual home, the locator and the previous
