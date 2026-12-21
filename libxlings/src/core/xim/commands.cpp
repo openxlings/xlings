@@ -13,6 +13,7 @@ module xlings.core.xim.commands;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import mcpplibs.os;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
@@ -802,7 +803,10 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         }
         luaFile = pkgsDir / src.filename();
         fs::create_directories(pkgsDir);
-        fs::copy_file(src, luaFile, fs::copy_options::overwrite_existing);
+        if (auto copied = mcpplibs::os::fs::copy_file(src, luaFile); !copied) {
+            log::error("cannot copy {}: {}", Config::display_path(src), copied.error().message());
+            return 1;
+        }
     }
 
     // Validate xpkg file
@@ -891,18 +895,17 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         auto localLibs = localRepoDir / "libs";
         std::error_code lec;
         if (fs::is_directory(primaryLibs, lec) && !fs::exists(localLibs, lec)) {
+            std::string failure;
             fs::create_directory_symlink(primaryLibs, localLibs, lec);
             if (lec) {
-                lec.clear();
-                fs::copy(primaryLibs, localLibs,
-                         fs::copy_options::recursive
-                             | fs::copy_options::overwrite_existing, lec);
+                if (auto copied = mcpplibs::os::fs::copy_tree(primaryLibs, localLibs, {.follow_links = true}); !copied)
+                    failure = copied.error().message();
             }
-            if (lec) {
+            if (!failure.empty()) {
                 // warn-ok: said about a local recipe's environment; the install's own outcome follows
                 log::warn("could not provide libs/ to the local index: {} -- "
                           "`xim.pkgindex.*` calls in this recipe will be silent "
-                          "no-ops", lec.message());
+                          "no-ops", failure);
             }
         } else if (!fs::is_directory(primaryLibs, lec)) {
             // warn-ok: said about a local recipe's environment; the install's own outcome follows

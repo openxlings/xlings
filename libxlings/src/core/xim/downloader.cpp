@@ -1,6 +1,7 @@
 module xlings.core.xim.downloader;
 
 import std;
+import mcpplibs.os;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
 import xlings.terminal.palette;
@@ -9,6 +10,7 @@ import luban.platform;
 import luban.subos.door;
 import luban.platform.loopback_http;
 import xlings.core.config;
+import xlings.core.utils;
 import luban.http;
 import luban.runtime.cancellation;
 import xlings.core.mirror;
@@ -111,12 +113,14 @@ std::expected<void, PlaceFailure_> place_verified_(const std::filesystem::path& 
     const auto owner = luban::subos::door::owner(source);
     const bool mayLink = !luban::subos::door::is_admin() && owner && owner == luban::subos::door::owner(destination.parent_path());
     if (mayLink) fs::create_hard_link(source, staging, ec);
+    std::string failure;
     if (!mayLink || ec) {
         ec.clear();
-        fs::copy_file(source, staging, ec);
+        if (auto copied = mcpplibs::os::fs::copy_file(source, staging, false); !copied)
+            failure = copied.error().message();
     }
-    if (ec) {
-        const auto why = ec.message();
+    if (!failure.empty()) {
+        const auto why = failure;
         fs::remove(staging, ec);
         return std::unexpected(PlaceFailure_{.error = std::format("cannot write {}: {}", destination.string(), why)});
     }
@@ -572,10 +576,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (fs::is_regular_file(legacy, lec)) {
             if (auto digest = luban::sha256::hex_file(legacy); digest && *digest == want) {
                 fs::create_hard_link(legacy, destFile, lec);
-                if (lec) {
-                    lec.clear();
-                    fs::copy_file(legacy, destFile, fs::copy_options::overwrite_existing, lec);
-                }
+                if (lec) (void)mcpplibs::os::fs::copy_file(legacy, destFile);
             }
         }
     }
@@ -766,6 +767,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         opts.retryCount = 3;
         opts.connectTimeoutSec = 30;
         opts.maxTimeSec = 600;
+        state_download_bounds(opts);
         opts.onProgress = onProgress;
         opts.onUrlAttempt = onSource;
         if (testHooks) opts.transferOverride = testHooks->transferOverride;
@@ -911,6 +913,31 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
 
     result.success = true;
     return result;
+}
+
+void state_download_bounds(luban::http::DownloadOptions& opts) {
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_CONNECT_TIMEOUT"); v && !v->empty())
+        opts.connectTimeoutSec = luban::http::bounded_timeout_seconds(opts.connectTimeoutSec, *v);
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_IDLE_TIMEOUT"); v && !v->empty())
+        opts.idleTimeoutSec = luban::http::bounded_timeout_seconds(opts.maxTimeSec, *v);
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_LOW_SPEED"); v && !v->empty()) {
+        if (*v == "off" || *v == "0") {
+            opts.lowSpeedLimitBytes = 0;
+            opts.lowSpeedTimeSec = 0;
+        } else if (const auto colon = v->find(':'); colon != std::string::npos) {
+            int bytes = 0, seconds = 0;
+            const auto* text = v->data();
+            const auto [a, ea] = std::from_chars(text, text + colon, bytes);
+            const auto [b, eb] = std::from_chars(text + colon + 1, text + v->size(), seconds);
+            if (ea == std::errc{} && eb == std::errc{} && a == text + colon && b == text + v->size()
+                && bytes >= 0 && seconds >= 0) {
+                opts.lowSpeedLimitBytes = bytes;
+                opts.lowSpeedTimeSec = seconds;
+            }
+        }
+    }
+    if (auto v = utils::env_value("XLINGS_DOWNLOAD_SPACE_CHECK"); v && (*v == "off" || *v == "0"))
+        opts.spaceCheck = false;
 }
 
 std::vector<DownloadResult>

@@ -4,6 +4,7 @@ import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import xlings.core.utils;
 import std;
+import mcpplibs.os;
 import luban.journal;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
@@ -861,14 +862,15 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 nodeExtract.dir = runtimeDir;
                 const auto own = runtimeDir / archive.filename();
                 std::error_code linkEc;
+                std::string copyFailure;
                 fs::create_hard_link(archive, own, linkEc);
                 if (linkEc) {
-                    linkEc.clear();
-                    fs::copy_file(archive, own, fs::copy_options::overwrite_existing, linkEc);
+                    if (auto copied = mcpplibs::os::fs::copy_file(archive, own); !copied)
+                        copyFailure = copied.error().message();
                 }
-                if (dirEc || linkEc) {
+                if (dirEc || !copyFailure.empty()) {
                     const auto why = std::format("cannot prepare the extraction directory {}: {}",
-                                                 runtimeDir.string(), (dirEc ? dirEc : linkEc).message());
+                                                 runtimeDir.string(), dirEc ? dirEc.message() : copyFailure);
                     log::error("[{}] {}", node.name, why);
                     if (onStatus) onStatus({ node.name, InstallPhase::Failed, 0.0f, why });
                     continue;

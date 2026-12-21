@@ -138,10 +138,7 @@ bool write_bytes(const fs::path& path, const unsigned char* data, std::size_t si
         out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
         if (!out) return false;
     }
-    if (executable) {
-        fs::permissions(staged, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec
-                                   | fs::perms::others_read | fs::perms::others_exec, ec);
-    }
+    if (executable) (void)mcpplibs::os::fs::set_executable(staged, true);
     if (!mcpplibs::os::fs::rename(staged, path, true)) {
         fs::remove(staged, ec);
         return false;
@@ -265,7 +262,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.20.3";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.21.1";
 
 std::string door_release() {
     const std::string_view marker(kDoorBuild);

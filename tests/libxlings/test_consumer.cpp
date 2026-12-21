@@ -74,6 +74,7 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
     write_pkg(repo, "demo", {"1.0.0", "2.0.0"});
     write_pkg(repo, "kept", {"1.0.0"});
     write_pkg(repo, "declared", {"1.0.0"});
+    write_pkg(repo, "enclosed", {"1.0.0"});
     write_env_pkg(repo);
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
@@ -567,6 +568,44 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         auto no_project = libxlings::install::declared(*scope, {}, call);
         expect(fatal(!static_cast<bool>(no_project)));
         expect(eq(no_project.error().code, std::string("libxlings.invalid_input")));
+
+        // A home's scope is the home's wherever the program stands (mcpp#1115 W2b): run from beneath
+        // a directory that declares a project, an install of the home's scope lands in the home and
+        // writes nothing beside that declaration. The working directory is the command line's
+        // inference, never a library call's.
+        const auto enclosing = root.parent_path() / "an-enclosing-project";
+        const auto enclosing_index = root.parent_path() / "an-enclosing-index";
+        fs::create_directories(enclosing_index / "pkgs");
+        tk::write_file(enclosing_index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+        const std::string enclosing_declaration = std::format(
+            "[dependencies]\n\"fixture:demo\" = \"1.0.0\"\n\n[[index]]\nname = \"enclosing-only\"\nurl = \"{}\"\n",
+            enclosing_index.generic_string());
+        tk::write_file(enclosing / "xlings.toml", enclosing_declaration);
+        fs::create_directories(enclosing / "below");
+        const libxlings::PackageRef enclosed{.ns = "fixture", .name = "enclosed", .version = "1.0.0"};
+        const auto was = fs::current_path();
+        fs::current_path(enclosing / "below");
+        // A project's call ends by reading the configuration again, as a home opened here begins:
+        // the home's scope that follows must not take the project the directories above declare.
+        (void)libxlings::installed::list(*project, "demo", call);
+        auto seen_repos = libxlings::index::repos(*scope, call);
+        std::string why;
+        if (auto enclosed_plan = libxlings::install::plan(*scope, std::span(&enclosed, 1), {}, call); !enclosed_plan)
+            why = enclosed_plan.error().summary;
+        else if (auto placed_there = libxlings::install::apply(*scope, *enclosed_plan, call); !placed_there)
+            why = placed_there.error().summary;
+        fs::current_path(was);
+        unchanged("install::apply beneath a project");
+        expect(fatal(why.empty())) << why;
+        expect(fatal(static_cast<bool>(seen_repos))) << (seen_repos ? "" : seen_repos.error().summary);
+        expect(std::ranges::none_of(*seen_repos, [](const auto& r) { return r.name == "enclosing-only"; }))
+            << "the home's scope took the index of the project above the working directory";
+        expect(static_cast<bool>(fs::exists(libxlings::layout::payload_dir(home->layout().store, enclosed))));
+        std::set<std::string> beside;
+        for (const auto& entry : fs::directory_iterator(enclosing)) beside.insert(entry.path().filename().string());
+        expect(eq(beside, std::set<std::string>{"below", "xlings.toml"})) << "beside the declaration:" << listing(enclosing);
+        expect(eq(tk::read_file(enclosing / "xlings.toml"), enclosing_declaration));
+        expect(fs::is_empty(enclosing / "below")) << "beneath it:" << listing(enclosing / "below");
     }
 
 

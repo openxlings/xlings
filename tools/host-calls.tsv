@@ -1,0 +1,8 @@
+# Calls on the host that xlings makes through mcpplibs.os, not the standard library (mcpp design
+# 2026-12-21 D4; tools/lint_host_calls.sh). One row a call: the pattern (an extended regular
+# expression over a line of libxlings/, src/, modules/ and apps/), the primitive that replaces it,
+# and why. A call a file must make directly is listed in host-calls-allowed.tsv with its reason.
+#
+# pattern	replacement	reason
+(std::filesystem|[^a-z_:]fs)::(copy_file|copy)\(	mcpplibs::os::fs::copy_file, mcpplibs::os::fs::copy_tree	the standard library's copy carries a POSIX mode, which an ok image does not keep: a copied program cannot be started there, and a copy over an existing file fails (fchmod, ENOSYS)
+(std::filesystem|[^a-z_:]fs)::permissions\(	mcpplibs::os::fs::set_executable, mcpplibs::os::fs::remove_tree	an ok image's C library accepts no mode word but "every class may start it" and "none may"

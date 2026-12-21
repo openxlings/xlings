@@ -215,6 +215,14 @@ private:
     bool finalSent_ = false;
 };
 
+// A download's bounds as the program that runs xlings stated them (mcpp#1115 W4): the
+// connection's (XLINGS_DOWNLOAD_CONNECT_TIMEOUT, lowering 30 s), a source's without a byte before
+// the next is tried (XLINGS_DOWNLOAD_IDLE_TIMEOUT), the stall watchdog's
+// (XLINGS_DOWNLOAD_LOW_SPEED, `off` or `<bytes>:<seconds>`) and the free-space check
+// (XLINGS_DOWNLOAD_SPACE_CHECK, `off`). Read through the core's view of the environment, which in a
+// program that holds the home as a library is the call's stated variables over the process's own.
+void state_download_bounds(luban::http::DownloadOptions& opts);
+
 // Download all tasks with limited concurrency, real-time per-task progress
 std::vector<DownloadResult>
 download_all(std::span<const DownloadTask> tasks,

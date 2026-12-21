@@ -2,6 +2,7 @@ module xlings.compat.companions;
 
 import std;
 import luban.platform;
+import mcpplibs.os;
 
 // COMPAT(2026.12.5 -> drop in 2027.4): see companions.cppm for what each function serves.
 namespace xlings::compat::companions::v2026_12 {
@@ -32,8 +33,8 @@ std::expected<void, std::string> carry_into_domain(const fs::path& owner_bin, co
         // Hidden while staged: a name that starts with a dot is not a program beside the entry.
         const auto staged = domain_bin / ("." + name + ".new");
         fs::remove(staged, ec);
-        if (!fs::copy_file(source, staged, ec) || ec)
-            return std::unexpected(std::format("cannot place {}: {}", target.string(), ec.message()));
+        if (auto copied = mcpplibs::os::fs::copy_file(source, staged); !copied)
+            return std::unexpected(std::format("cannot place {}: {}", target.string(), copied.error().message()));
         (void)luban::platform::set_file_executable(staged, true);
         fs::rename(staged, target, ec);
         if (ec) {

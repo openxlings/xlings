@@ -373,13 +373,15 @@ int install_into_system_layer_(const std::vector<std::string>& targets, bool yes
     const auto exe = luban::platform::get_executable_path();
     const auto entry = layer / "bin" / "xlings";
     if (!fs::exists(entry, ec)) {
-        if (home::describe_entry(exe, layer).system) fs::create_symlink(exe, entry, ec);
-        else {
-            fs::copy_file(exe, entry, ec);
-            if (!ec) (void)luban::platform::set_file_executable(entry, true);
+        std::string failure;
+        if (home::describe_entry(exe, layer).system) {
+            fs::create_symlink(exe, entry, ec);
+            if (ec) failure = ec.message();
+        } else if (auto copied = mcpplibs::os::fs::copy_file(exe, entry); !copied) {
+            failure = copied.error().message();
         }
-        if (ec) {
-            log::error("cannot place {}: {}", entry.string(), ec.message());
+        if (!failure.empty()) {
+            log::error("cannot place {}: {}", entry.string(), failure);
             return 1;
         }
     }

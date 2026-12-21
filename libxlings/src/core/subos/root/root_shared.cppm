@@ -4,6 +4,7 @@
 export module xlings.core.subos:root_shared;
 
 import std;
+import mcpplibs.os;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home.prefix_domain;
@@ -149,9 +150,8 @@ std::expected<void, std::string> copy_tree_(const fs::path& from, const fs::path
     std::error_code ec;
     fs::create_directories(to.parent_path(), ec);
     if (ec) return std::unexpected("cannot create copy destination: " + ec.message());
-    fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks
-                           | fs::copy_options::overwrite_existing, ec);
-    if (ec) return std::unexpected(std::format("cannot copy {}: {}", from.string(), ec.message()));
+    if (auto copied = mcpplibs::os::fs::copy_tree(from, to); !copied)
+        return std::unexpected(std::format("cannot copy {}: {}", from.string(), copied.error().message()));
     return {};
 }
 

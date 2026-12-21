@@ -1,6 +1,7 @@
 module xlings.core.xself.install;
 
 import std;
+import mcpplibs.os;
 import xlings.core.xself.init;
 import xlings.core.xself.shell_profile;
 import xlings.core.config;
@@ -246,43 +247,17 @@ fs::path default_home() {
     return fs::path(luban::platform::get_home_dir()) / ".xlings";
 }
 
-void copy_file_replacing_(const fs::path& from, const fs::path& to, std::error_code& ec) {
-    // copy_file(overwrite_existing) fchmods an existing destination; openkal's Windows libc
-    // has no fchmod, so replace the file instead of overwriting it in place.
-    fs::remove(to, ec);
-    ec.clear();
-    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
-}
-
-void copy_tree_replacing_(const fs::path& src, const fs::path& dst, std::error_code& ec) {
-    fs::create_directories(dst, ec);
-    if (ec) return;
-    for (auto& entry : luban::platform::dir_entries(src)) {
-        auto target = dst / entry.path().filename();
-        if (entry.is_directory()) {
-            copy_tree_replacing_(entry.path(), target, ec);
-        } else {
-            copy_file_replacing_(entry.path(), target, ec);
-        }
-        if (ec) return;
-    }
-}
-
+// Each entry copied on its own, so that one that fails does not stop the others; a file
+// already there is replaced by a rename (mcpplibs::os::fs::copy_file), which an image's C
+// library allows where it refuses to change the mode of a file it opened.
 void copy_directory_contents(const fs::path& src, const fs::path& dst) {
     std::error_code ec;
     fs::create_directories(dst, ec);
     for (auto& entry : luban::platform::dir_entries(src)) {
         auto target = dst / entry.path().filename();
-        if (entry.is_directory()) {
-            copy_tree_replacing_(entry.path(), target, ec);
-        } else {
-            copy_file_replacing_(entry.path(), target, ec);
-        }
-        if (ec) {
+        if (auto copied = mcpplibs::os::fs::copy_tree(entry.path(), target, {.follow_links = true}); !copied)
             log::error("[xlings:self] copy failed: {} -> {} ({})",
-                       entry.path().string(), target.string(), ec.message());
-            ec.clear();
-        }
+                       entry.path().string(), target.string(), copied.error().message());
     }
 }
 
@@ -937,17 +912,9 @@ int cmd_install(EventStream& stream) {
             continue;
         }
         auto target = targetHome / name;
-        if (entry.is_directory()) {
-            fs::copy(entry.path(), target,
-                     fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-        } else {
-            fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing, ec);
-        }
-        if (ec) {
+        if (auto copied = mcpplibs::os::fs::copy_tree(entry.path(), target, {.follow_links = true}); !copied)
             log::error("[xlings:self] copy failed: {} -> {} ({})",
-                       entry.path().string(), target.string(), ec.message());
-            ec.clear();
-        }
+                       entry.path().string(), target.string(), copied.error().message());
     }
 
     // 2b. Update version in preserved .xlings.json
@@ -979,11 +946,9 @@ int cmd_install(EventStream& stream) {
             if (!same) {
                 fs::create_directories(targetStore.parent_path(), ec);
                 ec.clear();
-                copy_tree_replacing_(ownStore, targetStore, ec);
-                if (ec) {
-                    log::error("[xlings:self] copy failed: {} -> {} ({})", ownStore.string(), targetStore.string(), ec.message());
-                    ec.clear();
-                }
+                if (auto copied = mcpplibs::os::fs::copy_tree(ownStore, targetStore, {.follow_links = true}); !copied)
+                    log::error("[xlings:self] copy failed: {} -> {} ({})", ownStore.string(), targetStore.string(),
+                               copied.error().message());
             }
         }
     }
@@ -1019,12 +984,9 @@ int cmd_install(EventStream& stream) {
         for (const auto& name : { "mono.json", "high-contrast.json" }) {
             const auto from = srcDir / "config" / "themes" / name;
             if (!fs::exists(from, tec)) continue;
-            copy_file_replacing_(from, targetHome / "config" / "themes" / name, tec);
-            if (tec) {
+            if (auto copied = mcpplibs::os::fs::copy_file(from, targetHome / "config" / "themes" / name); !copied)
                 log::warn("[xlings:self] could not refresh the shipped theme "
-                          "{}: {}", name, tec.message());
-                tec.clear();
-            }
+                          "{}: {}", name, copied.error().message());
         }
     }
 

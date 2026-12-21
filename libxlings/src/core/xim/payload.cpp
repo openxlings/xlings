@@ -1,6 +1,7 @@
 module xlings.core.xim.payload;
 
 import std;
+import mcpplibs.os;
 import luban.platform;
 import luban.platform.target;
 import xlings.core.config;
@@ -333,17 +334,6 @@ std::vector<fs::path> regular_files_(const fs::path& root) {
     return files;
 }
 
-void clear_readonly_(const fs::path& root) {
-    std::error_code ignore;
-    fs::permissions(root, fs::perms::owner_write, fs::perm_options::add, ignore);
-    for (auto it = fs::recursive_directory_iterator(
-             root, fs::directory_options::skip_permission_denied, ignore);
-         it != std::default_sentinel; it.increment(ignore)) {
-        fs::permissions(it->path(), fs::perms::owner_write,
-                        fs::perm_options::add, ignore);
-    }
-}
-
 // Best-effort: name the one file that a whole-tree rename refuses to say
 // anything concrete about. `std::error_code::message()` from a failed
 // rename of a DIRECTORY is whatever the OS hands back for the directory
@@ -389,9 +379,8 @@ int sweep_payload_trash(const fs::path& trashRoot) {
     for (auto it = fs::directory_iterator(trashRoot, ec);
          !ec && it != std::default_sentinel; it.increment(ec)) {
         std::error_code rm;
-        clear_readonly_(it->path());
-        fs::remove_all(it->path(), rm);
-        if (rm || fs::exists(it->path(), rm)) ++held;
+        const auto removed = mcpplibs::os::fs::remove_tree(it->path());
+        if (!removed || fs::exists(it->path(), rm)) ++held;
     }
     // An empty trash directory is noise in the data dir; take it with us.
     if (held == 0) fs::remove(trashRoot, ec);
@@ -401,19 +390,13 @@ int sweep_payload_trash(const fs::path& trashRoot) {
 RemoveOutcome remove_payload_dir(const fs::path& root, std::string_view version) {
     std::error_code ec, ignore;
 
-    // Fast path. Note this is already destructive on a partially held tree --
-    // `remove_all` deletes what it can reach before it fails -- which is why
-    // there is no "put it back" branch anywhere below.
-    fs::remove_all(root, ec);
-    if (!ec) return RemoveOutcome::Removed;
+    // Fast path, and refusal 1, the read-only attribute that comes across in
+    // .vsix/.msi payloads: `remove_tree` clears it and removes again. Note this
+    // is already destructive on a partially held tree -- a removal deletes what
+    // it can reach before it fails -- which is why there is no "put it back"
+    // branch anywhere below.
+    if (mcpplibs::os::fs::remove_tree(root)) return RemoveOutcome::Removed;
     if (!fs::exists(root, ignore)) return RemoveOutcome::Removed;
-
-    // Refusal 1: the read-only attribute, which comes across in .vsix/.msi
-    // payloads. Free to clear and it costs one pass.
-    clear_readonly_(root);
-    ec.clear();
-    fs::remove_all(root, ec);
-    if (!ec) return RemoveOutcome::Removed;
 
     auto files = regular_files_(root);
     if (files.empty()) {
@@ -872,7 +855,8 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
         for (const auto& lib : imported_libs(text, indexLibs)) {
             const auto from = indexLibs / (lib + ".lua");
             fs::create_directories(staging / "libs");
-            fs::copy_file(from, staging / "libs" / (lib + ".lua"), fs::copy_options::overwrite_existing);
+            if (auto copied = mcpplibs::os::fs::copy_file(from, staging / "libs" / (lib + ".lua")); !copied)
+                throw std::runtime_error(copied.error().message());
         }
         std::vector<fs::path> others;
         if (fs::is_directory(kept, ec))

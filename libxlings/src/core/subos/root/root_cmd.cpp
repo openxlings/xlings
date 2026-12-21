@@ -4,6 +4,7 @@
 module xlings.core.subos;
 
 import std;
+import mcpplibs.os;
 import xlings.core.utils;
 import xlings.core.owner_commands;
 import xlings.core.config;
@@ -169,7 +170,7 @@ std::optional<Declared> declared_by_template_(const fs::path& instance, EventStr
             std::error_code sec;
             if (it->is_directory(sec) && !it->is_symlink(sec)) { fs::create_directories(at, sec); continue; }
             if (!fs::exists(fs::symlink_status(at, sec)))
-                fs::copy(it->path(), at, fs::copy_options::copy_symlinks, sec);
+                (void)mcpplibs::os::fs::copy_tree(it->path(), at, {.replace = false});
         }
         d.chain.push_back(from);
         d.chain_index.push_back(xim::index_repo_of(from).value_or(""));

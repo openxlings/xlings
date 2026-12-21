@@ -1,0 +1,7 @@
+# The direct calls tools/host-calls.tsv admits, a row a file and pattern, each with its reason.
+#
+# file	pattern	reason
+libxlings/src/core/entry_binary.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	the dispatcher's snapshot directory made the owner's alone natively; in an image the refusal is tolerated (is_image), the directory keeping the host's default
+libxlings/src/core/xim/lua_boundary.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	the Lua worker's scratch directory made the owner's alone natively; in an image the refusal is tolerated (is_image)
+libxlings/src/core/xim/extract.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	a hard-linked archive member that is copied keeps the whole mode the archive gives it, natively only (is_image); the copy carries the executable property in both forms
+libxlings/src/core/subos/sandbox.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	the sandbox's empty root made read-only for proot; its failure is ignored, the root staying empty either way

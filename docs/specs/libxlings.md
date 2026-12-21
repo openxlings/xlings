@@ -39,7 +39,10 @@ process's standard output and error across its whole flow and finds them empty.
    nothing, because the caller decided.
 3. **The scope is explicit.** Every operation takes a `Scope` (a home and one of its environments).
    The process's environment variables and working directory never choose it: an empty environment
-   means the one the home itself records as current.
+   means the one the home itself records as current. This holds for the configuration an operation
+   reads again while it runs: in a program that holds a home, a project is the one `Home::project`
+   names, never one found above the working directory (*2026.12.21.1*; before, a home scope's index
+   list read again below a project's `xlings.toml` took that project's indexes).
 4. **No printing, no questions, no exit.** The answer is a `Result<T>`: a value, or a `Problem`.
 5. **A failure is one `Problem`**: a stable `code`, one line, facts, and the actions that fix it
    (`luban::diag::Diagnostic`, the object the command line prints and the machine interface carries).

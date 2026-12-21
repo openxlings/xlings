@@ -1,6 +1,7 @@
 module xlings.core.xim.indexfetch;
 
 import std;
+import mcpplibs.os;
 import xlings.core.utils;
 import nlohmann.json;
 import luban.http;
@@ -11,6 +12,7 @@ import xlings.core.config;
 import xlings.core.mirror;
 import luban.platform;
 import xlings.core.xim.trust;
+import xlings.core.xim.downloader;
 import xlings.core.xim.extract;
 import xlings.core.version_order;
 
@@ -83,6 +85,9 @@ std::string download_candidates_(std::vector<std::string> urls,
         opts.retryCount = 1;        // breadth over depth; don't hammer a 404
         if (connectSec > 0) opts.connectTimeoutSec = connectSec;
         if (maxSec > 0)     opts.maxTimeSec        = maxSec;
+        // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
+        // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
+        state_download_bounds(opts);
         // Bound small index resources even if a peer sends a slow trickle.
         opts.totalTimeoutSec = 120;
         opts.onUrlAttemptFailed = [](const std::string& url, const std::string& e) {
@@ -164,8 +169,8 @@ std::string obtain_file(const std::string& filename, std::vector<std::string> re
         std::error_code ec;
         auto src = dir / name;
         if (!fs::exists(src, ec)) return std::format("local file not found: {}", src.string());
-        fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
-        if (ec) return std::format("copy {} failed: {}", src.string(), ec.message());
+        if (auto copied = mcpplibs::os::fs::copy_file(src, dest); !copied)
+            return std::format("copy {} failed: {}", src.string(), copied.error().message());
         if (!wantSha.empty()) {
             auto digest = luban::sha256::hex_file(dest);
             auto want = lower_hex_(std::string(wantSha));

@@ -534,16 +534,10 @@ struct Worker {
             if (ec)
                 return std::unexpected(ec.message());
             if (status.type() == fs::file_type::directory) {
-                if constexpr (mcpplibs::os::is_image) {
-                    // A hook's shadow copy keeps the payload's executable property: the image's
-                    // std::filesystem copy does not carry it, and publication restores what the
-                    // shadow holds.
-                    if (auto copied = luban::platform::copy_tree(payload, target); !copied)
-                        return std::unexpected(copied.error());
-                } else {
-                    fs::copy(payload, target,
-                             fs::copy_options::recursive | fs::copy_options::copy_symlinks);
-                }
+                // The shadow keeps the payload's executable property in both forms, and
+                // publication restores what the shadow holds.
+                if (auto copied = mcpplibs::os::fs::copy_tree(payload, target); !copied)
+                    return std::unexpected(copied.error().message());
             } else {
                 fs::create_directories(target);
             }
@@ -1293,10 +1287,8 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
         return std::unexpected(worker.error());
     if (!context.install_file.empty()) {
         const auto private_file = (*worker)->scratch / context.install_file.filename();
-        std::error_code ec;
-        fs::copy_file(context.install_file, private_file, fs::copy_options::none, ec);
-        if (ec)
-            return std::unexpected("cannot stage hook archive: " + ec.message());
+        if (auto copied = mcpplibs::os::fs::copy_file(context.install_file, private_file, false); !copied)
+            return std::unexpected("cannot stage hook archive: " + copied.error().message());
         context.install_file = private_file;
     }
     const auto target = read_target(context);

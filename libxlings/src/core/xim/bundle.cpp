@@ -1,6 +1,7 @@
 module xlings.core.xim.bundle;
 
 import std;
+import mcpplibs.os;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.compat;
 import xlings.runtime;
@@ -66,12 +67,17 @@ std::expected<fs::path, std::string> stage_index_(const fs::path& from, const fs
             continue;
         }
         const auto dest = staging / it->path().lexically_relative(source);
+        std::string failure;
         if (it->is_symlink(eec)) fs::copy_symlink(it->path(), dest, eec);
         else if (it->is_directory(eec)) fs::create_directories(dest, eec);
-        else if (it->is_regular_file(eec)) fs::copy_file(it->path(), dest, eec);
-        if (eec) {
+        else if (it->is_regular_file(eec)) {
+            if (auto copied = mcpplibs::os::fs::copy_file(it->path(), dest, false); !copied)
+                failure = copied.error().message();
+        }
+        if (eec || !failure.empty()) {
+            if (eec) failure = eec.message();
             fs::remove_all(staging, ec);
-            return std::unexpected(std::format("cannot copy {}: {}", it->path().string(), eec.message()));
+            return std::unexpected(std::format("cannot copy {}: {}", it->path().string(), failure));
         }
     }
     if (ec) {

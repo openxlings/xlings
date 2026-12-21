@@ -234,7 +234,7 @@ RemoveOutcome remove_payload_dir(const std::filesystem::path& root,
 //
 // Separated from `remove_payload_dir` because it is the only half of this
 // that can be tested off Windows. Nothing in a tree we own can resist us on
-// POSIX: `clear_readonly_` chmods any directory back to writable, and an open
+// POSIX: `remove_tree` makes any directory writable again, and an open
 // file descriptor does not prevent unlink -- so the Partial BRANCH is
 // genuinely unreachable on Linux and macOS, and a test that claimed to cover
 // it would be asserting on a path it never entered. This function is real

@@ -124,6 +124,37 @@ std::optional<std::filesystem::path> find_fixture_repo(std::string_view name) {
 // ============================================================
 // xim downloader tests
 // ============================================================
+// THE BOUNDS A PROGRAM STATED REACH THE TRANSFER (mcpp#1115 W4). mcpp states a source's connect
+// and idle bounds and turns the slow-speed watchdog off for its installs; the transfer read them
+// from the process environment, where a program holding the home as a library never puts them,
+// so a source that sent nothing outlived mcpp's own watchdog and the mirror was never tried.
+UTest XimDownloaderTest__StatedBoundsReachTheTransfer{"XimDownloaderTest.StatedBoundsReachTheTransfer", [] {
+    const std::vector<std::pair<std::string, std::string>> stated{
+        {"XLINGS_DOWNLOAD_CONNECT_TIMEOUT", "8"}, {"XLINGS_DOWNLOAD_IDLE_TIMEOUT", "30"},
+        {"XLINGS_DOWNLOAD_LOW_SPEED", "off"}, {"XLINGS_DOWNLOAD_SPACE_CHECK", "off"}};
+    for (const auto& [name, value] : stated) xlings::utils::set_env(name, value);
+    luban::http::DownloadOptions opts;
+    opts.connectTimeoutSec = 30;
+    opts.maxTimeSec = 600;
+    xlings::xim::state_download_bounds(opts);
+    for (const auto& [name, value] : stated) xlings::utils::unset_env(name);
+    expect(eq(opts.connectTimeoutSec, 8)) << "the connection's bound";
+    expect(eq(opts.idleTimeoutSec, 30)) << "a source's bound without a byte";
+    expect(eq(opts.lowSpeedLimitBytes, 0) && eq(opts.lowSpeedTimeSec, 0)) << "the watchdog turned off";
+    expect(!opts.spaceCheck) << "the free-space check turned off";
+
+    xlings::utils::set_env("XLINGS_DOWNLOAD_LOW_SPEED", "2048:20");
+    xlings::utils::set_env("XLINGS_DOWNLOAD_CONNECT_TIMEOUT", "90");
+    luban::http::DownloadOptions other;
+    other.connectTimeoutSec = 30;
+    xlings::xim::state_download_bounds(other);
+    xlings::utils::unset_env("XLINGS_DOWNLOAD_LOW_SPEED");
+    xlings::utils::unset_env("XLINGS_DOWNLOAD_CONNECT_TIMEOUT");
+    expect(eq(other.lowSpeedLimitBytes, 2048) && eq(other.lowSpeedTimeSec, 20)) << "a stated watchdog";
+    expect(eq(other.connectTimeoutSec, 30)) << "a stated bound only lowers the caller's";
+    expect(eq(other.idleTimeoutSec, 0)) << "none stated, none bounds a source but its whole time";
+}};
+
 UTest XimDownloaderTest__DownloadTaskExtractFilename{"XimDownloaderTest.DownloadTaskExtractFilename", [] {
     xlings::xim::DownloadTask task {
         .name = "test",

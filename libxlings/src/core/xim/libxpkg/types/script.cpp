@@ -1,6 +1,7 @@
 module xlings.core.xim.libxpkg.types.script;
 
 import std;
+import mcpplibs.os;
 import luban.platform;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.catalog;
@@ -22,10 +23,9 @@ bool default_install(const PlanNode& node,
         log::error("failed to create install dir {}: {}", ctx.install_dir.string(), ec.message());
         return false;
     }
-    std::filesystem::copy_file(node.pkgFile, dest,
-                               std::filesystem::copy_options::overwrite_existing, ec);
-    if (ec) {
-        log::error("failed to copy script {} -> {}: {}", node.pkgFile.string(), dest.string(), ec.message());
+    if (auto copied = mcpplibs::os::fs::copy_file(node.pkgFile, dest); !copied) {
+        log::error("failed to copy script {} -> {}: {}", node.pkgFile.string(), dest.string(),
+                   copied.error().message());
         return false;
     }
     log::debug("script installed: {}", dest.string());
