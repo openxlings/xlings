@@ -63,10 +63,12 @@ struct ShimIdentity {
 // reading that file forty times is the cost this avoids.
 class ShimClassifier {
 public:
-    // `formerEntry`, when given: the program a home's names were links to before its entry became a
-    // runner (design 2026-12-18 X7). A link to it is one this home wrote, and stale: the names follow
-    // the entry the home has now.
-    explicit ShimClassifier(fs::path entryBinary, fs::path formerEntry = {});
+    // `formerEntries`: the programs a home's names were links to (or copies of, where the system
+    // makes no link) before the entry they have now: its xlings program before the entry became a
+    // runner (design 2026-12-18 X7), and the runner's other versions the home holds (a home that
+    // takes a newer runner; mcpp-community/mcpp design 2026-12-21 D17). A link to one, or a copy of
+    // one, is one this home wrote, and stale: the names follow the entry the home has now.
+    explicit ShimClassifier(fs::path entryBinary, std::vector<fs::path> formerEntries = {});
 
     ShimIdentity classify(const fs::path& path);
 
@@ -80,7 +82,7 @@ private:
                               const luban::platform::FileIdentity& id);
 
     fs::path entry_;
-    fs::path former_;
+    std::vector<fs::path> formers_;
     std::optional<luban::platform::FileIdentity> entryId_;
     std::uintmax_t entrySize_ { 0 };
     std::map<luban::platform::FileIdentity, Content> content_;

@@ -148,7 +148,7 @@ std::set<std::string> compute_desired(
 // left them running the previous client (#615). What makes a file ours is
 // what it IS (an xlings build); identity only decides whether it is current.
 ActualScan scan_actual(const fs::path& binDir, const fs::path& entryBinary,
-                       const fs::path& formerEntry = {});
+                       std::vector<fs::path> formerEntries = {});
 // Same, sharing one classifier -- and its per-file-object cache -- across
 // several directories.
 ActualScan scan_actual(const fs::path& binDir, ShimClassifier& classifier);

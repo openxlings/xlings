@@ -47,7 +47,7 @@ FILE_SHARE_DELETE` and close it promptly.
 | `upstreams` | `array` | (2026.10.16.1+) read-only homes this one installs from by link; see below |
 | `archives` | `array` | (2026.11.21.1+) directories whose files are taken by content before the network; see below |
 | `xim` | `object` | where the default index itself comes from; see below |
-| `runner_entry` | `string` | (2026.12.19.1) the runner the home's programs start through: each name in an environment's `bin` is a link to it, and `<name>.okrun` beside it is the launch record exported from the name's shim record (`image` or `program`, `prepend PATH=` for each directory, `set` / `prepend`); the home then has no `xlings` among its names, and a name only the xlings program can start is left out with a warning. Written by a program that makes the home with libxlings (`CreateOptions::runner`) |
+| `runner_entry` | `string` | (2026.12.19.1) the runner the home's programs start through: each name in an environment's `bin` is a link to it, and `<name>.okrun` beside it is the launch record exported from the name's shim record (`image` or `program`, `prepend PATH=` for each directory, `set` / `prepend`); the home then has no `xlings` among its names, and a name only the xlings program can start is left out with a warning. Written by a program that makes the home with libxlings (`CreateOptions::runner`); a newer runner written over an older one has every name follow it (2026.12.21.2) |
 | `XLINGS_RES` | `object \| string \| array` | resource servers; see below |
 
 ### `versions` entries
