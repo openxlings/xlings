@@ -269,3 +269,38 @@ UTest ShimIdentity__SameBytes{"ShimIdentity.SameBytes", [] {
         << "a read failure must never read as 'nothing to do'";
     fs::remove_all(root);
 }};
+
+// ─── a home that takes a newer runner (mcpp-community/mcpp design 2026-12-21 D17) ───
+//
+// A runner home's names are links to the runner (copies where the system makes no link). The
+// runner itself is not an xlings build, so a name made with the previous runner version read as
+// somebody else's program and went on starting that version. Given the previous version as a
+// former entry, the link and the copy are this home's and follow the runner the home has now.
+UTest ShimIdentity__NamesOfAPreviousRunnerVersionFollowTheRunner{"ShimIdentity.NamesOfAPreviousRunnerVersionFollowTheRunner", [] {
+    auto root = make_temp_dir("runner-version");
+    auto bin = root / "bin";
+    fs::create_directories(bin);
+    auto older = root / "xim-x-okrun" / "0.8.3" / "bin" / "okrun";
+    auto newer = root / "xim-x-okrun" / "0.8.4" / "bin" / "okrun";
+    fs::create_directories(older.parent_path());
+    fs::create_directories(newer.parent_path());
+    write_file(older, "a runner, 0.8.3");
+    write_file(newer, "a runner, 0.8.4");
+    write_file(bin / "copied", "a runner, 0.8.3");
+    std::error_code ec;
+    fs::create_symlink(older, bin / "linked", ec);
+    const bool linked = !ec;
+
+    auto without = xvm::scan_actual(bin, newer);
+    expect(!without.stale.contains("copied")) << "a copy of another program is not this home's";
+
+    auto scan = xvm::scan_actual(bin, newer, {older});
+    expect(fatal(static_cast<bool>(scan.stale.contains("copied")))) << "a copy of the previous runner was not this home's";
+    if (linked) expect(static_cast<bool>(scan.stale.contains("linked"))) << "a link to the previous runner was not this home's";
+
+    auto report = xvm::apply_table(xvm::plan_table({"copied", "linked"}, scan, {}), bin, newer);
+    expect(static_cast<bool>(report.failed.empty()));
+    expect(static_cast<bool>(xvm::same_bytes(bin / "copied", newer)));
+    if (linked) expect(static_cast<bool>(xvm::same_bytes(bin / "linked", newer)));
+    fs::remove_all(root);
+}};

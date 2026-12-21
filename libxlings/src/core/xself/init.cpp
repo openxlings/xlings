@@ -684,6 +684,25 @@ std::vector<xvm::ProjectContribution> project_contributions() {
     return out;
 }
 
+// The same program in the other versions of its package this home holds, `<store>/<package>/
+// <version>/<within>` for every version but the program's own; none where the program is not in the
+// home's store.
+std::vector<fs::path> other_versions_of_(const fs::path& program) {
+    std::vector<fs::path> out;
+    const auto store = Config::paths().dataDir / "xpkgs";
+    const auto rel = program.lexically_relative(store);
+    const std::vector<fs::path> parts(rel.begin(), rel.end());
+    if (parts.size() < 3 || parts.front() == "..") return out;
+    fs::path within;
+    for (std::size_t i = 2; i < parts.size(); ++i) within /= parts[i];
+    for (const auto& version : luban::platform::dir_entries(store / parts[0])) {
+        std::error_code ec;
+        if (version.path().filename() == parts[1] || !version.is_directory(ec)) continue;
+        if (auto there = version.path() / within; fs::is_regular_file(there, ec)) out.push_back(std::move(there));
+    }
+    return out;
+}
+
 // What a shim runs: the home's xlings, or -- a user's view in a system, which
 // has none of its own -- the system's (part 2 J48: a user's own versions had
 // no shims, so what they chose was never what ran).
@@ -706,11 +725,17 @@ xvm::TableDiff plan_shim_table(
 
     auto desired = xvm::compute_desired(db, active, projects);
     // A home whose entry became a runner (design 2026-12-18 X7): the links its xlings program had
-    // are pointed at the runner, and the program's own names are no longer kept.
+    // are pointed at the runner, and the program's own names are no longer kept. So are the links
+    // to the runner's other versions the home holds: a home that takes a newer runner has its
+    // names start it (mcpp-community/mcpp design 2026-12-21 D17), where they went on starting the
+    // version they were made with.
     const bool runnerHome = !Config::runner_entry().empty();
-    const auto former = runnerHome ? Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()))
-                                   : fs::path{};
-    auto actual = xvm::scan_actual(subos_dir / "bin", entry, former);
+    std::vector<fs::path> formers;
+    if (runnerHome) {
+        formers.push_back(Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix())));
+        for (auto& other : other_versions_of_(Config::runner_entry())) formers.push_back(std::move(other));
+    }
+    auto actual = xvm::scan_actual(subos_dir / "bin", entry, std::move(formers));
     return xvm::plan_table(desired, actual, runnerHome ? std::vector<std::string>{} : reserved_shim_names_());
 }
 

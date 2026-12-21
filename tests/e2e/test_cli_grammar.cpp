@@ -33,3 +33,22 @@ E2E CliGrammar__ShortOptionsTogetherAreTheSameAsApartAndAnUnknownOneIsAUsageErro
     const auto argument = home.xlings({"list", "--", "-av"});
     expect(ne(argument.exit_code, 2)) << argument.transcript();
 }};
+
+// A home stated on the command line is the run's, whatever home the single-file entry hands the image
+// (`__entry-home`, #790): before, the entry's home won and `--home` was ignored without a word, so a run
+// meant to be isolated wrote into the user's home. Where the program under test is the entry (Windows,
+// the okb), the entry hands its home over as it does for a user.
+E2E CliGrammar__TheStatedHomeWinsOverTheEntrysHome{"CliGrammar.TheStatedHomeWinsOverTheEntrysHome", tag{"area:cli"}, clause{"CLI-HOME-STATED"}, cap::xlings_bin, [] {
+    auto entry = tk::Home::isolated("cli-home-entry");
+    const auto own = [&] { return tk::read_file(entry.dir() / ".xlings.json"); };
+    const auto before = own();
+    const auto apart = entry.root() / "stated-apart";
+    const auto joined = entry.root() / "stated-joined";
+    const auto first = entry.xlings({"--home", apart.string(), "self", "init"});
+    expect(eq(first.exit_code, 0)) << first.transcript();
+    expect(static_cast<bool>(std::filesystem::exists(apart / ".xlings.json"))) << first.transcript();
+    const auto second = entry.xlings({"--home=" + joined.string(), "self", "init"});
+    expect(eq(second.exit_code, 0)) << second.transcript();
+    expect(static_cast<bool>(std::filesystem::exists(joined / ".xlings.json"))) << second.transcript();
+    expect(eq(own(), before)) << "the entry's home was written by a run that stated another";
+}};

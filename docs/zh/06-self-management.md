@@ -179,6 +179,9 @@ xlings self init --home ~/.xlings              # back to the raw home; home.json
 xlings --home /tmp/h install gcc               # this run only, as XLINGS_HOME=/tmp/h
 ```
 
+命令行上的 `--home`（或 `--home=`）指定本次运行的 home，优先于 `XLINGS_HOME`，也优先于单文件入口交给
+映像的 home（2026.12.21.2；此前该入口的 home 生效，`--home` 被忽略）。
+
 选择不移动、不删除任何数据。定位文件指向的目录不存在时，每条命令都给出修复命令并停止，
 不回退到其他 home。`xlings self config` 显示实际 home、定位文件与前一个 home。
 Luban 系统的 home 属于管理员，不读取定位文件。

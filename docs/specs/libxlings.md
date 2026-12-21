@@ -120,7 +120,10 @@ entry is that runner (an okrun of openkal-image 0.8.1 or later): each program an
 is a link to it with a launch record beside it, exported from the program's shim record whenever the
 routing is written, and the home has no xlings program among its names ([.xlings.json](xlings-json.md)
 `runner_entry`; feature `home_runner_entry`). A home whose entry was its xlings program takes the runner the
-same way: the links to `bin/xlings` are links to the runner afterwards, and the program's own names go.
+same way: the links to `bin/xlings` are links to the runner afterwards, and the program's own names go. A home
+given a newer version of its runner takes it alike: a name that is a link to (or, where the system makes no
+link, a copy of) another version of the runner's package the home holds is the home's, and starts the runner
+the home has now (*2026.12.21.2*; before, such a name went on starting the version it was made with).
 
 **A project's scope (2026.12.19.1).** `Home::project(declaration, state)` is the scope of the SubOS a
 project's `xlings.toml` (or a variant `xlings.<name>.toml`) declares. Its state is in `state` when the

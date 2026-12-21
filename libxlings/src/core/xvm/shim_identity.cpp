@@ -29,8 +29,8 @@ constexpr std::size_t kChunk = 1u << 20;
 
 } // namespace
 
-ShimClassifier::ShimClassifier(fs::path entryBinary, fs::path formerEntry)
-    : entry_(std::move(entryBinary)), former_(std::move(formerEntry)) {
+ShimClassifier::ShimClassifier(fs::path entryBinary, std::vector<fs::path> formerEntries)
+    : entry_(std::move(entryBinary)), formers_(std::move(formerEntries)) {
     entryId_ = luban::platform::file_identity(entry_);
     std::error_code ec;
     if (entryId_) {
@@ -119,10 +119,10 @@ ShimIdentity ShimClassifier::classify(const fs::path& path) {
         std::error_code bec;
         auto b = fs::weakly_canonical(entry_, bec);
         if (!nec && !bec && a == b) return { .state = ShimState::Current };
-        // A link to the entry the home had before, there or gone: written by this home.
-        if (!former_.empty()) {
+        // A link to an entry the home had before, there or gone: written by this home.
+        for (const auto& former : formers_) {
             std::error_code fec;
-            auto f = fs::weakly_canonical(former_, fec);
+            auto f = fs::weakly_canonical(former, fec);
             if (!nec && !fec && a == f) return { .state = ShimState::Stale };
         }
         // A symlink to anything else is not a shim this home wrote, whatever
@@ -140,6 +140,10 @@ ShimIdentity ShimClassifier::classify(const fs::path& path) {
     // `create_shim` writes where hard links are unavailable, and calling it
     // stale would make every rebuild rewrite it forever.
     if (same_bytes_as_entry_(path, *id)) return { .state = ShimState::Current };
+    // A copy of an entry the home had before (a system that makes no link copies the runner):
+    // written by this home, and stale.
+    for (const auto& former : formers_)
+        if (same_bytes(path, former)) return { .state = ShimState::Stale };
 
     switch (content_of_(path, *id)) {
         case Content::Unreadable: return { .state = ShimState::Unknown };
