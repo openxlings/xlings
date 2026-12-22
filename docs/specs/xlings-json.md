@@ -14,7 +14,7 @@ decides its role: the home's configuration, a project's, or a SubOS workspace.
 | a project | `<project>/.xlings.json` | the project's tools, its SubOS binding |
 | a SubOS workspace | `$XLINGS_HOME/subos/<name>/.xlings.json` | what the SubOS has installed and active |
 
-A project's `mirror`, `lang`, `uiMode`, `theme` and `tui` override the home's.
+A project's `mirror`, `lang`, `uiMode`, `theme`, `icons` and `tui` override the home's.
 
 ### Writing and reading it while others do
 
@@ -38,6 +38,7 @@ FILE_SHARE_DELETE` and close it promptly.
 | `lang` | `string` | the interface language: `"auto"` (default, follows the system) / `"zh"` / `"en"` |
 | `uiMode` | `string` | the front end: `"auto"` (default) / `"cli"` / `"tui"` ([diagnostics](diagnostics.md), §7) |
 | `theme` | `string` | a **path reference** to a colour theme, or a shipped theme's name ([themes](themes.md)) |
+| `icons` | `string` | the icon set: `"auto"` (default, the theme's) / `"line"` / `"block"` / `"ascii"` ([terminal output](terminal-output.md), §4) *(2026.12.22.2+)* |
 | `tui` | `object` | the tui front end's own settings; for now only `interactive` (bool, default `false`) |
 | `hintsSeen` | `array` | the one-time hints already shown; maintained by xlings |
 | `activeSubos` | `string` | the active global SubOS |
@@ -416,6 +417,7 @@ and `res_servers` are still read.
 | `lang` | `string` | overrides the home's |
 | `uiMode` | `string` | overrides the home's |
 | `theme` | `string` | overrides the home's; a relative path is relative to the **project root**, so a project can bring its colours |
+| `icons` | `string` | overrides the home's *(2026.12.22.2+)* |
 | `tui` | `object` | overrides the home's |
 | `index_repos` | `array` | the project's index repositories (the home's format) |
 | `XLINGS_RES` | `object \| string \| array` | the project's resource servers (the home's format) |

@@ -51,4 +51,13 @@ E2E CliGrammar__TheStatedHomeWinsOverTheEntrysHome{"CliGrammar.TheStatedHomeWins
     expect(eq(second.exit_code, 0)) << second.transcript();
     expect(static_cast<bool>(std::filesystem::exists(joined / ".xlings.json"))) << second.transcript();
     expect(eq(own(), before)) << "the entry's home was written by a run that stated another";
+    // Two homes in one line are refused in either spelling of the command's own flag, and nothing is made.
+    const auto one = entry.root() / "one", other = entry.root() / "other";
+    for (const std::vector<std::string>& own_flag : {std::vector<std::string>{"--home", other.string()}, {"--home=" + other.string()}}) {
+        std::vector<std::string> line{"--home", one.string(), "self", "init"};
+        line.insert(line.end(), own_flag.begin(), own_flag.end());
+        const auto both = entry.xlings(line);
+        expect(eq(both.exit_code, 2)) << both.transcript();
+        expect(!std::filesystem::exists(one / "home.json") && !std::filesystem::exists(other / ".xlings.json")) << both.transcript();
+    }
 }};

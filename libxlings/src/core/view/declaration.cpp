@@ -21,11 +21,12 @@ constexpr std::array<std::string_view, 9> kTables{
 
 // The keys of `[xlings]` (a person's settings, the home's file only), and the key `.xlings.json`
 // gives each.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 7> kSettings{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 8> kSettings{{
     {"mirror", "mirror"},
     {"lang", "lang"},
     {"ui_mode", "uiMode"},
     {"theme", "theme"},
+    {"icons", "icons"},
     {"tui", "tui"},
     {"resource_servers", "XLINGS_RES"},
     {"default_index", "xim"},
@@ -353,10 +354,10 @@ std::expected<Json, ReadError> xlings_(const Reader& r, const toml::node& node) 
         const auto k = std::string(key.str());
         const auto own = std::ranges::find(kSettings, k, &std::pair<std::string_view, std::string_view>::first);
         if (own == kSettings.end()) {
-            std::array<std::string_view, 7> names;
+            std::array<std::string_view, kSettings.size()> names;
             std::ranges::transform(kSettings, names.begin(), &std::pair<std::string_view, std::string_view>::first);
             return std::unexpected(r.fail(value, "xlings." + k, std::format(
-                "'{}' is not a setting of [xlings] (mirror, lang, ui_mode, theme, tui, resource_servers, default_index)", k),
+                "'{}' is not a setting of [xlings] (mirror, lang, ui_mode, theme, icons, tui, resource_servers, default_index)", k),
                 nearest(k, names)));
         }
         out[std::string(own->second)] = to_json_(value);

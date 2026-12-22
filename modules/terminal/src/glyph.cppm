@@ -4,23 +4,15 @@ import std;
 
 // The glyph table. This is the ONLY place a glyph is chosen.
 //
-// Every character here is a BMP-region character that ships in the default
-// monospace fonts of every mainstream terminal we care about: Cascadia
-// Code/Mono (Windows Terminal default), Consolas (conhost), Lucida Console
-// (legacy conhost), DejaVu Sans Mono / Liberation Mono / Noto Mono (Linux),
-// and SF Mono / Menlo (macOS). There is no platform-conditional ASCII
-// fallback — a single glyph set is what makes Linux / macOS / Windows look
-// the same, which is the whole point.
+// Two things are kept here. The SYMBOLS (✓ ✗ ⚠ ▸ ...) are what a pipe, a file, a log and an agent
+// read: they are in the text itself, and stay what they have been. The ICONS are what a person sees
+// on a terminal: three sets that say the same six things (docs/specs/terminal-output.md §4), each
+// icon two columns wide, so that a line's text never moves when its state changes.
 //
-// Avoid: U+27D0 ⟐, U+2699 ⚙, U+27F0 ⟰ — spotty in older console fonts and
-// the main offenders behind Windows mojibake. U+24D8 ⓘ is the same bet
-// (Enclosed Alphanumerics); `note` uses U+2022 • instead.
-//
-// This table lives in core rather than in the UI layer for one reason:
-// `self doctor` composes its finding labels in core and used to spell ⚠ / ⓘ
-// / · / → inline. A curated set with no single home is not a curated set —
-// the policy above had no force over the module that produced most of the
-// glyphs on screen. `ui::theme::icon` is defined in terms of this table.
+// The dot sets are drawn with braille patterns (U+2800..U+28FF): one icon is a grid of four by four
+// dots over two characters. Their East Asian width is N, one column everywhere, where `↓ ○ █` are A
+// and take two in a terminal set up for Chinese, and `⚠` may come out as a colour picture. Whether a
+// font has them cannot be asked, so a person can choose `ascii` (`xlings config --icons`).
 export namespace xlings::glyph {
 
 inline constexpr auto pending     = "\xe2\x97\x8b";   // ○ U+25CB
@@ -50,6 +42,62 @@ inline constexpr auto active      = "\xe2\x96\xb8";   // ▸ U+25B8
 // a glyph literal themselves.
 inline auto mark(std::string_view g, std::string_view text) -> std::string {
     return std::string(g) + " " + std::string(text);
+}
+
+// ─── Icons for a terminal ──────────────────────────────────
+
+enum class Set { Line, Block, Ascii, Symbols };   // Symbols: the plain text's own, off a terminal
+enum class Icon { Wait, Busy, Done, Failed, Warn, Next };
+
+[[nodiscard]] constexpr std::string_view name(Set s) {
+    return s == Set::Line ? "line" : s == Set::Block ? "block" : s == Set::Ascii ? "ascii" : "symbols";
+}
+
+[[nodiscard]] constexpr std::optional<Set> set_from_name(std::string_view n) {
+    for (const auto s : {Set::Line, Set::Block, Set::Ascii})
+        if (n == name(s)) return s;
+    return std::nullopt;
+}
+
+// The frames of `Busy`; none of them is the icon of another state, so a still picture says the same.
+inline constexpr std::array<std::string_view, 8> line_busy{"⢆⡱", "⢎⡰", "⢎⡡", "⢎⡑", "⢎⠱", "⠎⡱", "⢊⡱", "⢌⡱"};
+inline constexpr std::array<std::string_view, 6> block_busy{"⣤⣀", "⣶⣤", "⣿⣶", "⣶⣿", "⣤⣶", "⣀⣤"};
+
+// `tick` counts tenths of a second.
+[[nodiscard]] constexpr std::string_view icon(Set set, Icon what, std::uint64_t tick = 0) {
+    if (what == Icon::Busy && set == Set::Line) return line_busy[tick % line_busy.size()];
+    if (what == Icon::Busy && set == Set::Block) return block_busy[tick % block_busy.size()];
+    constexpr std::array<std::array<std::string_view, 6>, 4> table{{
+        // wait   busy  done  failed warn  next
+        {"⢎⡱", "⢎⡡", "⢄⠎", "⡱⢎", "⢘⡃", "⡷ "},
+        {"⣀⣀", "⣿⣶", "⣿⣿", "⡱⢎", "⢘⡃", "⡇ "},
+        {"..", "->", "ok", "xx", "!!", "> "},
+        {pending, downloading, done, failed, warn, arrow},
+    }};
+    return table[static_cast<std::size_t>(set)][static_cast<std::size_t>(what)];
+}
+
+// A bar of `width` columns: what is done and what is left, which are coloured apart.
+struct Bar { std::string done, left; };
+[[nodiscard]] inline Bar bar(Set set, double fraction, int width) {
+    struct Parts { std::string_view full, left; std::array<std::string_view, 7> steps; std::size_t count; };
+    constexpr std::array<Parts, 3> table{{
+        {"⠶", "⠤", {"⠦"}, 1},
+        {"⣿", "⣀", {"⡀", "⡄", "⡆", "⡇", "⣇", "⣧", "⣷"}, 7},
+        {"#", "-", {}, 0},
+    }};
+    const auto& p = table[std::min<std::size_t>(static_cast<std::size_t>(set), 2)];
+    const double filled = std::clamp(fraction, 0.0, 1.0) * width;
+    const int whole = static_cast<int>(filled);
+    Bar out;
+    for (int i = 0; i < whole; ++i) out.done += p.full;
+    int used = whole;
+    if (const auto step = static_cast<std::size_t>((filled - whole) * static_cast<double>(p.count + 1)); step > 0 && used < width) {
+        out.done += p.steps[step - 1];
+        ++used;
+    }
+    for (; used < width; ++used) out.left += p.left;
+    return out;
 }
 
 } // namespace xlings::glyph

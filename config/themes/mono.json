@@ -4,6 +4,7 @@
 
   "_selector_note": "plain: no glyph and no accent colour. Both are things a monochrome terminal or a colour-vision-deficient reader cannot use, and not decorating is what this theme is for.",
   "selector": "plain",
+  "icons": "line",
 
   "dark": {
     "accent":  "#E6EDF3",

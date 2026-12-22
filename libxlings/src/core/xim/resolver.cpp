@@ -261,6 +261,19 @@ void scope_evidence_(InstallPlan& plan) {
     }
 }
 
+void judge_configured(PlanNode& node) {
+    if (!node.alreadyInstalled) return;
+    const auto identity =
+        configured_identity(node.namespaceName, node.name, node.version);
+    node.configuredHere = configured_verdict(
+        Config::configured_revision(identity),
+        node.revision, Config::versions_mut(),
+        Config::workspace_installed(),
+        Config::paths().homeDir.string(),
+        node.namespaceName, node.name, node.version,
+        node.hostFacts, Config::host_facts_record(identity)).configured;
+}
+
 std::expected<InstallPlan, std::string>
 resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std::string& platform, const SubosVersionFn& subosVersionOf, const std::string& hostArch) {
 
@@ -440,17 +453,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             // scope's own DB and installed[]: the scope is what config writes.
             if (auto facts = pkg->host_facts.find(platform); facts != pkg->host_facts.end())
                 node.hostFacts = facts->second;
-            if (node.alreadyInstalled) {
-                const auto identity = configured_identity(
-                    match.namespaceName, match.name, match.version);
-                node.configuredHere = configured_verdict(
-                    Config::configured_revision(identity),
-                    node.revision, Config::versions_mut(),
-                    Config::workspace_installed(),
-                    Config::paths().homeDir.string(),
-                    match.namespaceName, match.name, match.version,
-                    node.hostFacts, Config::host_facts_record(identity)).configured;
-            }
+            judge_configured(node);
             const auto compatibility = check_target_compatibility(
                 *pkg, entry, platform, hostArch);
             if (!compatibility.supported) {

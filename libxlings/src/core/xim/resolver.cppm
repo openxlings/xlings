@@ -69,6 +69,11 @@ std::string pin_target_to_subos(const std::string& target,
                                 const SubosVersionFn& subosVersionOf,
                                 const ExactKeyFn& exactKey = {});
 
+// Whether an installed node is configured in the scope this process writes
+// now (`PlanNode::configuredHere`). resolve() asks it for every node; a caller
+// that changes the scope after it (`install -g` in a project) asks it again.
+void judge_configured(PlanNode& node);
+
 // Resolve targets into a full install plan.
 //
 // platform: "linux", "windows", "macosx"

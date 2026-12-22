@@ -86,6 +86,20 @@ def run(args, rest):
         return run_engine(args, rest)
 
 
+def say_failures(run, lines=60):
+    """What each failed program wrote, its last lines, in the job's own log: mtest says there that a
+    script ended with 1, and keeps why in its store."""
+    for failure in sorted(Path('.mtest/runs', run, 'failures').glob('*/program.json')) if run else []:
+        said = [(name, (failure.parent / name).read_text(encoding='utf-8', errors='replace').splitlines())
+                for name in ('out.txt', 'err.txt') if (failure.parent / name).is_file()]
+        program = json.loads(failure.read_text(encoding='utf-8')).get('name', failure.parent.name)
+        print(f'::group::what {program} wrote', flush=True)
+        for name, text in said:
+            if text:
+                print(f'--- {name}, the last {min(lines, len(text))} of {len(text)} lines', *text[-lines:], sep='\n')
+        print('::endgroup::', flush=True)
+
+
 def run_engine(args, rest):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -101,7 +115,9 @@ def run_engine(args, rest):
     if not report.exists():
         print(f'::error::mtest wrote no report ({report})')
         return status or 1
-    cases = json.loads(report.read_text(encoding='utf-8')).get('cases', [])
+    record = json.loads(report.read_text(encoding='utf-8'))
+    say_failures(record.get('id', ''))
+    cases = record.get('cases', [])
     problems = []
     caps = [c for c in (args.caps or '').split(',') if c]
     for c in cases:

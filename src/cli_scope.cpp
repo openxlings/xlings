@@ -134,7 +134,7 @@ void bring_project_forward_() {
         std::vector<diag::Fact> facts;
         if (key == "projectScope")
             facts.push_back({ "instead", "a list of tools that is not a project is a home SubOS's file: <home>/subos/<name>/xlings.toml" });
-        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "tui", "XLINGS_RES", "xim"}.contains(key))
+        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "icons", "tui", "XLINGS_RES", "xim"}.contains(key))
             facts.push_back({ "instead", "a person's setting: `xlings config`, or [xlings] in the home's xlings.toml" });
         diag::emit({
             .level   = diag::Level::Note,
@@ -207,6 +207,33 @@ void bring_project_forward_() {
         .summary = "xlings.toml is written from .xlings.json; it is this project's declaration now",
         .source  = Config::display_path(toml),
         .facts   = { { ".xlings.json", "no longer read; delete it once nobody on the project uses an older xlings" } },
+    });
+}
+
+void note_shell_elsewhere_(const std::vector<std::string>& packages) {
+    if (!Config::has_project_config()) return;
+    const auto environment = Config::workspace_config_path().parent_path();
+    const auto stated = [](const char* name) { const char* v = std::getenv(name); return std::string(v ? v : ""); };
+    const auto entered = stated("XLINGS_ENTERED_DIR"), shell = stated("XLINGS_ACTIVE_SUBOS");
+    std::error_code ec;
+    std::string where;
+    if (!entered.empty()) {
+        if (std::filesystem::equivalent(entered, environment, ec)) return;   // the project's own SubOS
+        where = Config::display_path(entered);
+    } else {
+        // The home's current SubOS holds the shims of the projects' programs; another one does not.
+        if (shell.empty() || shell == Config::recorded_active_subos()) return;
+        where = std::format("SubOS {}", shell);
+    }
+    std::string line = "xlings install";
+    for (const auto& p : packages) line += " " + p;
+    std::vector<diag::Action> ways{{"enter it", "xlings subos use"}};
+    if (!packages.empty()) ways.push_back({"or install here", line + " -g"});
+    diag::emit({
+        .level   = diag::Level::Note,
+        .code    = "scope.shell_elsewhere",
+        .summary = std::format("installed into this project's SubOS; this shell is in {}", where),
+        .actions = std::move(ways),
     });
 }
 

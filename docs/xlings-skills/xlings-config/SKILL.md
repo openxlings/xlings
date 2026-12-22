@@ -32,7 +32,7 @@ xlings config --envs                            # its own and its packages', wit
 - A recipe added with `--add-xpkg` is installed as `local:<name>`; `--remove-xpkg <name>` drops one.
 - `--rm-index-repo <name>` and `--rm-archives <dir>` undo `--index-repo` and `--add-archives`.
 - `--runtime <libc@version>` pins the home's default runtime (`glibc@latest` follows the newest installed).
-- `--ui-mode cli|tui|auto`, `--theme <name|path|list>`, `--interactive <bool>` (inline prompts in `tui`) and
+- `--ui-mode cli|tui|auto`, `--theme <name|path|list>`, `--icons auto|line|block|ascii`, `--interactive <bool>` (inline prompts in `tui`) and
   `--update-notice <bool>` (say when a newer xlings is published) are display settings.
 - `--env`, `--prepend-env`, `--unset-env` write the SubOS's variables (`--subos <n>`, `-g`/`--global`):
   a value set here wins over the shell's, a package's only fills what is unset, a prepend goes in

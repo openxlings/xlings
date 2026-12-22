@@ -376,7 +376,7 @@ log "N10: subos use with no name lists without blocking"
 rc="$(rc_of RUN subos use)"
 [[ "$rc" == "0" ]] || fail "N10: expected exit 0 for a listing, got $rc"
 out="$(RUN subos use 2>&1 || true)"
-grep -qiE "SubOSes|SubOS 列表" <<<"$out" \
+grep -qE "^▸ +default " <<<"$out" \
   || fail "N10: the subos list was not printed:\n$out"
 if grep -qi "\[error\]" <<<"$out"; then
   fail "N10: a listing was rendered as an error:\n$out"

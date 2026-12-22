@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
 # tests/e2e/tui_utf8_test.sh
 #
-# Cross-platform companion to tui_utf8_test.ps1: assert xlings emits the
-# canonical theme glyphs (◆, ─, │, ✓, ✗ ...) as well-formed UTF-8 byte
-# sequences when its TUI rendering path runs. `xlings config` is the
-# stable carrier — it always renders an ftxui info_panel.
-#
-# This catches:
-#   - theme.cppm regressing back to a #ifdef _WIN32 ASCII fallback
-#   - locale / encoding stripping high bytes during pipe redirect
-#   - ftxui rendering path producing replacement chars '?' for what
-#     should be a single icon row.
-#
-# What it does not check: whether the user's terminal *font* has glyphs
-# for those code points. That's a font config issue, not something the
-# binary controls.
+# The symbols xlings writes to a pipe arrive as the UTF-8 they are, on every
+# platform: no code page, no replacement character in between. `xlings config
+# --theme list` always marks the theme in effect with one (▸, U+25B8).
+# Whether a terminal's font has the character is not this test's subject.
 
 set -euo pipefail
 
@@ -27,18 +17,17 @@ BIN="$(find_xlings_bin)"
 log()  { echo "[tui-utf8] $*"; }
 fail() { echo "[tui-utf8] FAIL: $*" >&2; exit 1; }
 
-# Run xlings config and capture stdout+stderr as raw bytes.
+# Run it and capture stdout+stderr as raw bytes.
 out_file=$(mktemp)
 trap 'rm -f "$out_file"' EXIT
-"$BIN" config > "$out_file" 2>&1 || true
-[[ -s "$out_file" ]] || fail "'xlings config' produced no output"
+"$BIN" config --theme list > "$out_file" 2>&1 || true
+[[ -s "$out_file" ]] || fail "'xlings config --theme list' produced no output"
 
 bytes=$(wc -c < "$out_file")
-log "'xlings config' emitted $bytes bytes (stdout+stderr)"
+log "'xlings config --theme list' emitted $bytes bytes (stdout+stderr)"
 
-# Look for any of the canonical multi-byte UTF-8 sequences.
-labels=("U+25C6 ◆ package" "U+2500 ─ box-h" "U+2502 │ box-v" "U+2713 ✓ done" "U+25CB ○ pending")
-markers=("e2 97 86" "e2 94 80" "e2 94 82" "e2 9c 93" "e2 97 8b")
+labels=("U+25B8 ▸ the one in effect")
+markers=("e2 96 b8")
 
 found=()
 hex=$(od -An -tx1 "$out_file" | tr -s ' \n' ' ')
@@ -51,7 +40,7 @@ done
 if [[ ${#found[@]} -eq 0 ]]; then
     log "First 200 bytes (hex):"
     head -c 200 "$out_file" | od -An -tx1 | head -5
-    fail "no canonical UTF-8 byte sequences found in 'xlings config' output"
+    fail "no UTF-8 symbol found in 'xlings config --theme list' output"
 fi
 
 log "Found UTF-8 glyphs: ${found[*]}"
@@ -62,4 +51,4 @@ if grep -qE '\?\?\?\?' "$out_file"; then
     log "WARN: long question-mark run found, may indicate partial encoding loss"
 fi
 
-log "PASS: xlings emits well-formed UTF-8 icon glyphs"
+log "PASS: xlings emits its symbols as well-formed UTF-8"

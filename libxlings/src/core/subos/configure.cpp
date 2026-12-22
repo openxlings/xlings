@@ -502,16 +502,16 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
         std::println(std::cout, "{}", report.dump());
         return errors ? 1 : 0;
     }
-    std::println(std::cout, "this host:");
+    log::report("this host:");
     for (auto& g : report["gates"])
-        std::println(std::cout, "  {:<14} {:<9} {}", g.value("gate", ""),
+        log::report("  {:<14} {:<9} {}", g.value("gate", ""),
                      g.value("supported", false) ? g.value("enforced", "") : "no", g.value("reason", ""));
     for (auto& inst : report["instances"]) {
-        std::println(std::cout, "subos {}", inst.value("instance", ""));
+        log::report("subos {}", inst.value("instance", ""));
         for (auto& f : inst["findings"]) {
             const auto level = f.value("level", "");
             const char* mark = level == "ok" ? "✓" : level == "warn" ? "!" : "✗";
-            std::println(std::cout, "  {} {:<9} {}{}", mark, f.value("check", ""), f.value("detail", ""),
+            log::report("  {} {:<9} {}{}", mark, f.value("check", ""), f.value("detail", ""),
                          f.value("fix", "").empty() ? "" : "\n              -> " + f.value("fix", ""));
         }
     }
@@ -628,37 +628,37 @@ int run_status_(int argc, char* argv[], EventStream& stream,
         return 0;
     }
     const auto& eff = out["effective"];
-    std::println(std::cout, "subos {}  ({})", name, out.value("policy_source", "invalid policy"));
+    log::report("subos {}  ({})", name, out.value("policy_source", "invalid policy"));
     if (const auto& r = out["root"]; r.value("kind", "view") == "rootfs") {
-        std::println(std::cout, "  root       generation {} of {}{}{}  ({})", r.value("generation", 0),
+        log::report("  root       generation {} of {}{}{}  ({})", r.value("generation", 0),
                      r["generations"].size(), r.value("host", false) ? ", the running host" : "",
                      r.value("boot_entry", false) ? ", a boot entry" : "", r.value("tree", ""));
         for (auto& c : r.value("conflicts", nlohmann::json::array()))
-            std::println(std::cout, "  ! /{}: {} kept, {} dropped", c.value("path", ""), c.value("kept", ""),
+            log::report("  ! /{}: {} kept, {} dropped", c.value("path", ""), c.value("kept", ""),
                          c.value("dropped", ""));
     }
-    if (out.contains("policy_error")) std::println(std::cout, "  policy: {}", out["policy_error"].get<std::string>());
-    std::println(std::cout, "  requested  preset={} net={} fetch={} observe={} identity={}",
+    if (out.contains("policy_error")) log::report("  policy: {}", out["policy_error"].get<std::string>());
+    log::report("  requested  preset={} net={} fetch={} observe={} identity={}",
                  luban::subos::policy::to_string(pol.preset), luban::subos::policy::to_string(pol.net),
                  luban::subos::policy::to_string(pol.fetch), luban::subos::policy::to_string(pol.observe),
                  pol.identity == luban::subos::policy::Identity::Neutral ? "neutral" : "host");
     if (eff.value("enters", false)) {
         const auto& sp = eff["spec"];
-        std::println(std::cout, "  effective  backend={} pid={} net={} hostname={}", sp.value("backend", "?"),
+        log::report("  effective  backend={} pid={} net={} hostname={}", sp.value("backend", "?"),
                      sp["unshare"].value("pid", false) ? "private" : "host",
                      sp["unshare"].value("net", false) ? "private" : "host",
                      sp.value("hostname", "host"));
         for (auto& d : sp["degraded"])
-            std::println(std::cout, "  ! {} not in effect: {}", d.value("dimension", ""), d.value("reason", ""));
+            log::report("  ! {} not in effect: {}", d.value("dimension", ""), d.value("reason", ""));
     } else {
-        std::println(std::cout, "  cannot enter on this host:");
+        log::report("  cannot enter on this host:");
         for (auto& m : eff["missing"])
-            std::println(std::cout, "  \u2717 {}: {}{}", m.value("dimension", ""), m.value("reason", ""),
+            log::report("  \u2717 {}: {}{}", m.value("dimension", ""), m.value("reason", ""),
                          m.value("fix", "").empty() ? "" : "  (" + m.value("fix", "") + ")");
     }
-    std::println(std::cout, "  platform:");
+    log::report("  platform:");
     for (auto& g : eff["gates"]) {
-        std::println(std::cout, "    {:<14} {:<9} {}{}", g.value("gate", ""),
+        log::report("    {:<14} {:<9} {}{}", g.value("gate", ""),
                      g.value("supported", false) ? g.value("enforced", "") : "no",
                      g.value("reason", ""),
                      g.value("route", "").empty() || g.value("supported", false) ? "" : "  -> " + g.value("route", ""));
@@ -667,18 +667,18 @@ int run_status_(int argc, char* argv[], EventStream& stream,
         const auto& id = out["identity"];
         std::string tz = id.value("tz", "UTC");
         if (id.contains("tz_resolved")) tz += " -> " + id["tz_resolved"].value("zone", "");
-        std::println(std::cout, "  identity   hostname={} tz={}", id.value("hostname", "(made on first entry)"), tz);
-        std::println(std::cout, "  not hidden on a shared kernel: the kernel version, the CPU model, the host "
+        log::report("  identity   hostname={} tz={}", id.value("hostname", "(made on first entry)"), tz);
+        log::report("  not hidden on a shared kernel: the kernel version, the CPU model, the host "
                                 "paths of what is bound in -- {}", id.value("route", ""));
     }
     {
         const auto& cb = out["clipboard"];
-        std::println(std::cout, "  clipboard  copy: {}, paste: {}{}", cb.value("copy", ""), cb.value("paste", ""),
+        log::report("  clipboard  copy: {}, paste: {}{}", cb.value("copy", ""), cb.value("paste", ""),
                      cb.value("copy", "") == "host" && cb.value("paste", "") == "host" ? std::string{}
                          : "  (the host's: " + cb.value("grant", "") + ")");
     }
     if (out.contains("session"))
-        std::println(std::cout, "  session    {} ({})", out["session"].value("id", ""),
+        log::report("  session    {} ({})", out["session"].value("id", ""),
                      out["session"].value("detached", false) ? "detached" : "attached");
     return 0;
 }

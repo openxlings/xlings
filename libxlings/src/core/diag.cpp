@@ -12,9 +12,12 @@ namespace xlings::diag {
 namespace {
 bool gShowCodes_ = false;
 std::function<void(const Diagnostic&)> gObserver_;
+std::function<bool(const Diagnostic&)> gFront_;
 }  // namespace
 
 void set_observer(std::function<void(const Diagnostic&)> observer) { gObserver_ = std::move(observer); }
+
+void set_front(std::function<bool(const Diagnostic&)> front) { gFront_ = std::move(front); }
 
 void show_codes(bool shown) { gShowCodes_ = shown; }
 
@@ -46,14 +49,10 @@ void emit(const Diagnostic& d) {
     luban::journal::ops::event("diagnostic", to_json(d));
 
     const auto text = gShowCodes_ && !d.code.empty() ? d.code + ": " + render(d) : render(d);
-    switch (d.level) {
-        case Level::Error: log::error("{}", text); break;
-        case Level::Warn:  log::warn("{}",  text); break;
-        // Note is deliberately info-level: it must not be amber, and it must
-        // vanish under `-q` like any other courtesy. The whole point of the
-        // level is that it is NOT a warning.
-        case Level::Note:  log::info("{}",  text); break;
-    }
+    // Note is deliberately info-level: it must not be amber, and it must vanish under `-q` like any
+    // other courtesy. The whole point of the level is that it is NOT a warning.
+    const auto level = d.level == Level::Error ? log::Level::Error : d.level == Level::Warn ? log::Level::Warn : log::Level::Info;
+    log::record(level, text, [&] { return gFront_ && gFront_(d); });
     if (gObserver_) gObserver_(d);
 }
 

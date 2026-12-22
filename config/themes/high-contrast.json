@@ -4,6 +4,7 @@
 
   "_selector_note": "framed: a heavy border in `accent`, selected row inverted. In sunlight or through a projector the boundary is what keeps the widget legible, and the noise it costs elsewhere is what this theme is willing to pay.",
   "selector": "framed",
+  "icons": "block",
 
   "dark": {
     "accent":  "#00FFFF",

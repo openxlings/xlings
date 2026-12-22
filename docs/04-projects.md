@@ -44,7 +44,7 @@ range (`"16"`, `"^16.1"`, `">=16 <17"`), or a table of those per platform (`linu
 Every table and key is in the [`xlings.toml` specification](specs/xlings-toml.md). A
 table or key this xlings does not know stops the commands that act on the project,
 with the line and the nearest name: it is never ignored. A person's settings
-(`mirror`, `lang`, `theme`) are not a project's: they are `[xlings]` in the home's file.
+(`mirror`, `lang`, `theme`, `icons`) are not a project's: they are `[xlings]` in the home's file.
 
 ## `install` adds, `xlings.lock` records
 

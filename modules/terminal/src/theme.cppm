@@ -1,6 +1,7 @@
 export module xlings.terminal.theme;
 
 import std;
+import xlings.terminal.glyph;
 
 // The colour scheme, named by ROLE rather than by colour.
 //
@@ -113,6 +114,9 @@ struct Theme {
     std::array<Rgb, kSlotCount> dark {};
     std::array<Rgb, kSlotCount> light {};
     SelectorStyle selector { SelectorStyle::Inline };
+    // The icon set this scheme is drawn with (`"icons"`: line, block or ascii), so that choosing a
+    // theme chooses both; `xlings config --icons` overrides it.
+    glyph::Set icons { glyph::Set::Line };
 };
 
 // Compiled into the binary. Works with no files on disk at all, which is what

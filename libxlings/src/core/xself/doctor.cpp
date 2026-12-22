@@ -1029,8 +1029,8 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             (void)admin_steps::settle(Config::paths().homeDir, {}, false, stream);
         } else {
             log::println("{} step(s) wait for administrator rights:", waiting.size());
-            for (const auto& w : waiting) log::println("  {}: {}", w.why, admin_steps::command(w));
-            log::println("  take them: xlings self doctor --fix (at a terminal)");
+            for (const auto& w : waiting) log::detail("{}: {}", w.why, admin_steps::command(w));
+            log::next("xlings self doctor --fix", "at a terminal, to take them");
         }
     }
 

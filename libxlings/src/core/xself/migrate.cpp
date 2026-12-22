@@ -26,10 +26,9 @@ int cmd_migrate(bool dry_run) {
             if (step.writes)
                 for (const auto& f : step.writes(home))
                     files += (files.empty() ? "" : ", ") + Config::display_path(f);
-            log::println("{}", glyph::mark(glyph::bullet, std::format("{}{}", step.name,
-                                                                      files.empty() ? "" : " · writes " + files)));
+            log::println("{}{}", step.name, files.empty() ? "" : " · writes " + files);
         }
-        log::println("{}", glyph::mark(glyph::bullet, "command routes of every SubOS"));
+        log::println("command routes of every SubOS");
         if (!any) log::println("the home's format is this client's; only the routes would be rebuilt");
         return 0;
     }
@@ -39,18 +38,18 @@ int cmd_migrate(bool dry_run) {
         return 1;
     }
     const auto report = home::format::run(home, steps, {.from = "migrate", .to = std::string(Info::VERSION)});
-    for (const auto& [step, what] : report.done) log::println("{}", glyph::mark(glyph::done, what));
+    for (const auto& [step, what] : report.done) log::done("{}", what);
     for (const auto& [step, why] : report.failed)
-        log::println("{}", glyph::mark(glyph::failed, std::format("{}: {} (put back as it was)", step, why)));
+        log::failed("{}: {} (put back as it was)", step, why);
     if (!report.backup.empty())
-        log::println("  the files as they were: {}", Config::display_path(report.backup));
+        log::detail("the files as they were: {}", Config::display_path(report.backup));
     Config::reload_state();
     int rc = report.failed.empty() ? 0 : 1;
     for (const auto& [name, why] : rebuild_routes_all()) {
-        log::println("{}", glyph::mark(glyph::failed, std::format("routes of subos '{}': {}", name, why)));
+        log::failed("routes of subos '{}': {}", name, why);
         rc = 1;
     }
-    if (rc == 0) log::println("{}", glyph::mark(glyph::done, std::format("home    the format of xlings {}", Info::VERSION)));
+    if (rc == 0) log::done("home    the format of xlings {}", Info::VERSION);
     return rc;
 }
 

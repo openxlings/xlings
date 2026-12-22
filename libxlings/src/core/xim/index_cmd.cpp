@@ -131,23 +131,21 @@ int cmd_index_list(const std::string& filter, bool asJson, EventStream& stream) 
     }
 
     for (const auto& view : views) {
-        log::println("");
-        log::println("  ◆ {}{}", view.name,
-                     view.pin.empty() ? "" : std::format("  (pinned: {})", view.pin));
+        log::println("{}{}", view.name, view.pin.empty() ? "" : std::format("  (pinned: {})", view.pin));
         for (std::size_t i = 0; i < view.artifactBases.size(); ++i) {
             const auto& ab = view.artifactBases[i];
-            log::println("    {} {}{}", i == 0 ? "artifact:" : "    then:",
+            log::detail("{} {}{}", i == 0 ? "artifact:" : "then:    ",
                          ab.url, ab.region.empty() ? "" : "  [" + ab.region + "]");
         }
         if (view.gitManaged) {
-            log::println("    git-managed — no published snapshots{}",
+            log::detail("git-managed — no published snapshots{}",
                          view.installed.empty()
                              ? std::string(" (not synced yet)")
                              : std::format(" (on disk: {})", view.installed));
             continue;
         }
         if (!view.error.empty()) {
-            log::println("    {}", view.error);
+            log::detail("{}", view.error);
             continue;
         }
         for (const auto& s : view.snapshots) {
@@ -158,30 +156,26 @@ int cmd_index_list(const std::string& filter, bool asJson, EventStream& stream) 
                 if (!req->max.empty()) note += (note.empty() ? "" : " ") + std::string("< ") + req->max;
                 note = "  requires xlings " + note;
             }
-            // `*` is the tree on disk -- the packages this client resolves
-            // against right now. `>` is what the next `update` would fetch.
+            // The tree on disk is the packages this client resolves against right now; the current one is
+            // what the next `update` would fetch.
             // They differ whenever the pointer moved since the last update, and
             // reporting only the second would answer a question the user did
             // not ask while looking like it answered theirs.
             const bool onDisk = !view.installed.empty()
                                 && s.index_version == view.installed;
-            log::println("    {} {}{}{}",
-                         onDisk ? "*" : (s.index_version == view.current ? ">" : " "),
-                         s.index_version,
-                         s.generated_at.empty() ? "" : "  " + s.generated_at,
-                         note);
+            log::detail("{}{}{}{}", s.index_version, s.generated_at.empty() ? "" : "  " + s.generated_at, note,
+                        onDisk ? "  on disk" : s.index_version == view.current ? "  what `xlings update` would fetch" : "");
         }
         if (view.truncated) {
-            log::println("      … older snapshots exist but are not listed");
+            log::detail("… older snapshots exist but are not listed");
         }
         if (view.installed.empty()) {
-            log::println("      (no index on disk yet — run `xlings update`)");
+            log::detail("(no index on disk yet — run `xlings update`)");
         } else if (!view.current.empty() && view.current != view.installed) {
-            log::println("      on disk: {} — run `xlings update` to move to {}",
+            log::detail("on disk: {} — run `xlings update` to move to {}",
                          view.installed, view.current);
         }
     }
-    log::println("");
     return 0;
 }
 
@@ -263,11 +257,11 @@ int cmd_index_use(const std::string& name, const std::string& version,
         return 1;
     }
     if (clearing) {
-        log::println("index '{}' follows the newest compatible snapshot", name);
+        log::result("index '{}' follows the newest compatible snapshot", name);
     } else {
-        log::println("index '{}' pinned to {}", name, version);
+        log::result("index '{}' pinned to {}", name, version);
     }
-    log::println("  run `xlings update` to apply");
+    log::next("xlings update", "to apply it");
     return 0;
 }
 

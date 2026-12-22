@@ -128,7 +128,8 @@ E2E DeclarationWrite__AConstraintIsWrittenAsTypedAndServedByTheHighestInstalled{
     // What `list` and `info` say is active is that version, and where it comes from is the declaration.
     const auto listed = in_(home, project, {"--agent", "list"});
     expect(eq(listed.exit_code, 0)) << listed.transcript();
-    expect(!has_(listed.transcript(), "inactive")) << listed.transcript();
+    expect(has_(listed.out, "xim:demo@1.0.0 [declared]")) << listed.transcript();
+    expect(has_(listed.out, "xim:demo@2.0.0 [inactive]")) << listed.transcript();
     const auto info = in_(home, project, {"info", "demo"});
     expect(has_(info.out, "1.0.0 (active)")) << info.transcript();
     expect(has_(info.out, "[dependencies] demo")) << info.transcript();

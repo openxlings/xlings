@@ -13,7 +13,7 @@ import xlings.core.view.scope;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.22.1";
+    static constexpr std::string_view VERSION = "2026.12.22.2";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -259,6 +259,7 @@ private:
     // look tidier would cost a compat layer and buy nothing.
     std::string uiMode_;        // "cli" | "tui" | "auto"/"" 
     std::string theme_;         // path reference, or a shipped theme's name
+    std::string icons_;         // "line" | "block" | "ascii" | "auto"/"" (the theme's)
     std::optional<bool> tuiInteractive_;
     std::optional<bool> updateNotice_;
     std::optional<int>  indexRefreshTtl_;
@@ -647,6 +648,9 @@ public:
     // A path reference to a theme file, or a shipped theme's bare name.
     // Empty means the built-in default compiled into the binary.
     [[nodiscard]] static const std::string& theme();
+
+    // The icon set a person chose over the theme's; "auto" or empty: the theme's.
+    [[nodiscard]] static const std::string& icons();
 
     // The theme file `theme()` points at, or empty for the built-in default.
     //
@@ -1132,7 +1136,6 @@ public:
     // Save current subos workspace (project-local if project config exists)
     static void save_workspace();
 
-    static void print_paths();
 };
 
 } // namespace xlings

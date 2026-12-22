@@ -587,8 +587,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }
             if (provided.size() == requestedMatches.size()) {
                 for (const auto i : provided)
-                    log::println("{} {} is provided by the system -- another version: xlings install {}@<version>",
-                                 requestedMatches[i].name, requestedMatches[i].version, requestedMatches[i].name);
+                    log::result("{} {} is provided by the system; another version: `xlings install {}@<version>`",
+                                requestedMatches[i].name, requestedMatches[i].version, requestedMatches[i].name);
                 return 0;
             }
             if (!missing.empty()) {
@@ -671,6 +671,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             log::warn("-g disabled: cannot globally register project-only packages (uninstall would fail)");
         } else {
             Config::set_force_global_scope(true);
+            // The plan was made in the project's scope, and it is that scope's
+            // record that said "configured".
+            for (auto& node : plan.nodes) judge_configured(node);
         }
     }
 
@@ -793,13 +796,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         stream.emit(DataEvent{"install_notices", nlohmann::json{{"packages", std::move(event)}}.dump()});   // 1.20
         constexpr std::size_t kNoticeLines = 8;
-        log::println("  notes from the packages:");
+        log::println("notes from the packages:");
         for (const auto& p : notices) {
-            log::println("    {}", p.package);
+            log::detail("{}", p.package);
             for (std::size_t i = 0; i < p.lines.size() && i < kNoticeLines; ++i)
-                log::println("      {}: {}", p.lines[i].level, p.lines[i].text);
+                log::detail("{}: {}", p.lines[i].level, p.lines[i].text);
             if (p.lines.size() > kNoticeLines)
-                log::println("      ... {} more{}", p.lines.size() - kNoticeLines,
+                log::detail("... {} more{}", p.lines.size() - kNoticeLines,
                              p.logs.empty() ? std::string{} : " in " + Config::display_path(p.logs.front()));
         }
     };
@@ -868,11 +871,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 // silent one: `install llvm@20.1.7` printed nothing but
                 // success while `clang++` stayed on 22.1.8, so the version
                 // the user asked for was installed and unreachable.
-                log::println(
-                    "{}@{} installed, but '{}' still resolves to {} "
-                    "— `xlings use {} {}` to switch",
-                    match.canonicalName, match.version, match.name, active,
-                    match.name, match.version);
+                log::println("{}@{} installed, but '{}' still resolves to {}", match.canonicalName, match.version, match.name, active);
+                log::next(std::format("xlings use {} {}", match.name, match.version), "to switch");
             }
             log::debug("version: {}", match.version);
             if (requestedAlreadyInstalled[plan_key(match)]) {
@@ -895,9 +895,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // both were true, so the store is named for what it is.
         for (auto& m : requestedMatches) {
             if (useAfterInstall)
-                log::println("{}@{} is in the store{}", m.canonicalName, m.version, scope_said);
+                log::result("{}@{} is in the store{}", m.canonicalName, m.version, scope_said);
             else
-                log::println("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
+                log::result("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
         }
     }
 
@@ -963,9 +963,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // libc++ under `import std` deduces a wide format string for that
             // argument and the build fails (macOS / Windows).
             const std::string scopeFlag = forceGlobal ? " -g" : "";
-            log::println("  its configuration is current here; to run it again: "
-                         "xlings install{}{} --reconfig",
-                         coords, scopeFlag);
+            log::next(std::format("xlings install{}{} --reconfig", coords, scopeFlag), "its configuration is current here; to run it again");
         }
         record_report();
         activate_requested_targets();
@@ -1041,7 +1039,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     if (now >= it->second.next) {
                         const auto secs = std::chrono::duration_cast<std::chrono::seconds>(
                             now - it->second.start).count();
-                        log::println("  … {} {} ({}s)", what, status.message, secs);
+                        log::pulse("{} {} ({}s)", what, status.message, secs);
                         it->second.next = now + std::chrono::seconds(30);
                     }
                     break;
@@ -1065,7 +1063,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                                  / static_cast<float>(total),
                         .message = std::format("{} {}", what, status.message),
                     });
-                    log::println("  … {} {}", what, status.message);
+                    log::pulse("{} {}", what, status.message);
                     break;
                 }
                 case InstallPhase::Configuring:
@@ -1087,7 +1085,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                             .message = std::format("{} {}", verb, what),
                         });
                         if (!gNodeLinesQuiet)
-                            log::println("  [{}/{}] {} {}", doneNow, total, verb, what);
+                            log::step(doneNow, total, verb, what);
                     }
                     // A node whose payload was present and current also ends
                     // in Done (its config hook runs again); it is recorded as
@@ -1201,10 +1199,11 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
 
     if (!result) {
         // #374: structured error on the wire (was a swallowed log::error)
+        const bool cancelled = result.error() == "cancelled";
         stream.emit(ErrorEvent{
-            .code = ErrorCode::Internal,
-            .message = "install failed: " + result.error(),
-            .recoverable = false,
+            .code = cancelled ? ErrorCode::Cancelled : ErrorCode::Internal,
+            .message = cancelled ? std::string("cancelled; the packages installed so far are kept") : "install failed: " + result.error(),
+            .recoverable = cancelled,
         });
         show_notices();
         return 1;
@@ -1230,7 +1229,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         stream.emit(DataEvent{"install_summary", summaryPayload.dump()});
         // One line, after the summary: the details are -v and the log.
         if (findings > 0)
-            log::println("  {} finding(s) about the installed payloads: `-v`, or {}", findings,
+            log::detail("{} finding(s) about the installed payloads: `-v`, or {}", findings,
                          Config::display_path(Config::paths().homeDir / "logs" / "findings.ndjson"));
     }
     // What the packages said, after the summary (design 2026-11-27 §9.2).

@@ -1517,34 +1517,34 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
 
     auto print = [&] {
         if (json) { std::println(std::cout, "{}", report.dump()); return; }
-        std::println(std::cout, "isolation on this host ({})", report["platform"].get<std::string>());
+        log::report("isolation on this host ({})", report["platform"].get<std::string>());
         if (report.contains("sysctl"))
             for (auto it = report["sysctl"].begin(); it != report["sysctl"].end(); ++it)
-                std::println(std::cout, "  {:<46} {}", it.key(), it.value().get<std::string>());
+                log::report("  {:<46} {}", it.key(), it.value().get<std::string>());
         if (report.contains("apparmor_label")) {
             const auto label = report["apparmor_label"].get<std::string>();
-            std::println(std::cout, "  {:<46} {}", "apparmor label of this process", label);
+            log::report("  {:<46} {}", "apparmor label of this process", label);
             if (label != "unconfined")
-                std::println(std::cout, "    (inherited from what started it: a shell started normally is "
+                log::report("    (inherited from what started it: a shell started normally is "
                                         "`unconfined`, and the probes below may differ there)");
         }
         if (report.contains("bwrap")) {
-            if (report["bwrap"].empty()) std::println(std::cout, "  bwrap: none found");
+            if (report["bwrap"].empty()) log::report("  bwrap: none found");
             for (auto& b : report["bwrap"])
-                std::println(std::cout, "  bwrap {:<10} {} -- {}", b["source"].get<std::string>(),
+                log::report("  bwrap {:<10} {} -- {}", b["source"].get<std::string>(),
                              b["path"].get<std::string>(), b["probe"].get<std::string>());
         }
-        std::println(std::cout, "  backend: {}", report["backend"].is_null() ? std::string("none")
+        log::report("  backend: {}", report["backend"].is_null() ? std::string("none")
             : report["backend"]["name"].get<std::string>() + " " + report["backend"]["path"].get<std::string>());
-        std::println(std::cout, "  pasta (net=nat): {}", report["pasta"].get<std::string>());
+        log::report("  pasta (net=nat): {}", report["pasta"].get<std::string>());
         for (auto& g : report["gates"])
-            std::println(std::cout, "    {:<14} {}", g["gate"].get<std::string>(),
+            log::report("    {:<14} {}", g["gate"].get<std::string>(),
                          g["supported"].get<bool>() ? g["enforced"].get<std::string>() : "no -- " + g["reason"].get<std::string>());
     };
     print();
     if (ok || !fix) {
         if (!ok && !json)
-            std::println(std::cout, "\n  fix: xlings self doctor --isolation --fix   {}",
+            log::report("  fix: xlings self doctor --isolation --fix   {}",
                          luban::platform::on_windows() ? "(once, administrator: WSL from the index and the Virtual Machine Platform)"
                                               : "(one sudo: a root-owned bwrap with a narrow AppArmor profile)");
         return ok ? 0 : 1;
@@ -1638,9 +1638,9 @@ int prepare_root_host(bool yes, EventStream& stream) {
     // here: lifted once, for this machine, by one narrow profile -- before
     // anything is fetched.
     log::println("this machine needs a one-time setup before it can run a root:");
-    log::println("  AppArmor keeps programs without a profile from making the sandbox a root runs in.");
-    log::println("  The setup installs a root-owned bwrap and one AppArmor profile that allows it");
-    log::println("  exactly that -- once, for every user of this machine.");
+    log::detail("AppArmor keeps programs without a profile from making the sandbox a root runs in.");
+    log::detail("The setup installs a root-owned bwrap and one AppArmor profile that allows it");
+    log::detail("exactly that -- once, for every user of this machine.");
     return repair_isolation_(home, ports, candidates, yes, stream, "do it now? (sudo)");
 }
 

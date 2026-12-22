@@ -507,12 +507,10 @@ int cmd_remove_resolved_(const std::string& target,
             const auto active = xvm::get_active_version(Config::effective_workspace(), "xlings");
             const bool running = match->version == Info::VERSION;
             if (running || match->version == active) {
-                log::error("{}@{} {}; it is not removed.", match->canonicalName, match->version,
+                log::error("{}@{} {}; it is not removed", match->canonicalName, match->version,
                            running ? "is the running xlings" : "is the version the home's entry starts");
-                log::println(
-                    "  choose another version first: `xlings use xlings <version>`, then remove this one;");
-                log::println(
-                    "  or remove xlings itself: `xlings self uninstall`");
+                log::next("xlings use xlings <version>", "choose another version first, then remove this one");
+                log::next("xlings self uninstall", "or remove xlings itself");
                 return 2;
             }
         }
@@ -571,25 +569,24 @@ int cmd_remove_resolved_(const std::string& target,
                        displayName, displayVersion, check.blockers.size(), subos);
             for (const auto& d : check.blockers) {
                 if (d.reason == "runner") {
-                    log::println("    {}@{}  is a program of format {} it runs, and no other installed runner does",
+                    log::detail("{}@{}  is a program of format {} it runs, and no other installed runner does",
                                  d.name, d.version, d.detail);
                 } else if (d.reason == "unsatisfied") {
-                    log::println("    {}@{}  runs it, and no other installed version meets {}",
+                    log::detail("{}@{}  runs it, and no other installed version meets {}",
                                  d.name, d.version, d.detail);
                 } else if (d.reason == "bound") {
-                    log::println("    {}@{}  is bound to it: it runs on exactly this version",
+                    log::detail("{}@{}  is bound to it: it runs on exactly this version",
                                  d.name, d.version);
                 } else if (d.reason == "unreadable") {
-                    log::println("    {}@{}  has a record that cannot be read ({}), so what it runs on is unknown",
+                    log::detail("{}@{}  has a record that cannot be read ({}), so what it runs on is unknown",
                                  d.name, d.version, d.detail);
                 } else if (!d.detail.empty()) {
-                    log::println("    {}@{}  links it ({})", d.name, d.version, d.detail);
+                    log::detail("{}@{}  links it ({})", d.name, d.version, d.detail);
                 } else {
-                    log::println("    {}@{}", d.name, d.version);
+                    log::detail("{}@{}", d.name, d.version);
                 }
             }
-            log::println("  remove those first, or re-run with --force to break the link "
-                         "anyway.");
+            log::detail("remove those first, or run it again with --force to break the link anyway");
 
             nlohmann::json blockedPayload;
             blockedPayload["subos"] = subos;
@@ -604,7 +601,7 @@ int cmd_remove_resolved_(const std::string& target,
             return 2;
         }
         for (const auto& a : check.allowed) {
-            log::println("  {}@{} runs {} from PATH; {} remains", a.name, a.version,
+            log::detail("{}@{} runs {} from PATH; {} remains", a.name, a.version,
                          targetBare, a.remaining);
         }
     }
@@ -903,10 +900,12 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         });
                         return 1;
                     }
-                    // warn-ok: no version was named and nothing is registered: nothing would be removed either way
-                    log::warn("xlings: cannot inspect an uninstall recipe for "
-                              "'{}' ({}); treating it as absent",
-                              target, reason);
+                    // No version was named and nothing is registered: nothing would be removed either way.
+                    // That no index has the name is said below, by the one line about it.
+                    if (selected)   // warn-ok: see above
+                        log::warn("the uninstall recipe of {} could not be read, so it counts as absent: {}", target, reason);
+                    else
+                        log::debug("no uninstall recipe for {}: {}", target, reason);
                 }
                 if (executable && *executable) {
                     payloadlessUninstallProven = true;
@@ -1076,12 +1075,8 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                             "'{}' has {} versions installed in subos '{}' and "
                             "none is active; say which one",
                             bareName, versions.size(), subos);
-                        for (const auto& v : versions) {
-                            log::println("  xlings remove {}@{}", target, v);
-                        }
-                        log::println(
-                            "  or remove all of them: xlings remove {} --all",
-                            target);
+                        for (const auto& v : versions) log::next(std::format("xlings remove {}@{}", target, v));
+                        log::next(std::format("xlings remove {} --all", target), "or remove all of them");
                         return 2;
                     }
                 }
@@ -1329,9 +1324,9 @@ int cmd_remove_unused(const std::string& name, const std::string& threshold,
                      destructive_log::human_bytes(plan.bytes));
     }
     for (const auto& g : plan.remove) {
-        log::println("  remove  {:<20} {}", g.version, destructive_log::human_bytes(g.bytes));
+        log::detail("remove  {:<20} {}", g.version, destructive_log::human_bytes(g.bytes));
     }
-    for (const auto& [v, why] : plan.keep) log::println("  keep    {:<20} {}", v, why);
+    for (const auto& [v, why] : plan.keep) log::detail("keep    {:<20} {}", v, why);
     if (plan.remove.empty() || dryRun) return 0;
 
     if (!yes) {

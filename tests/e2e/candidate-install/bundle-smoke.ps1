@@ -93,7 +93,7 @@ try {
     $machine = [System.BitConverter]::ToUInt16($bytes, $pe + 4)
     $want = if ($arm) { 0xAA64 } else { 0x8664 }
     if ($machine -ne $want) { throw ("the home's entry is a program of machine 0x{0:X4}, not 0x{1:X4}" -f $machine, $want) }
-    foreach ($theme in @("mono", "high-contrast")) {
+    foreach ($theme in @("mono", "high-contrast", "indigo")) {
         if (-not (Test-Path (Join-Path $homeDir "config\themes\$theme.json"))) { throw "shipped theme $theme.json is missing" }
     }
     if (-not (Test-Path (Join-Path $homeDir "data\xim-pkgindex\pkgs"))) { throw "the bundled index snapshot is missing" }

@@ -12,20 +12,24 @@
 # `xlings install` (a package payload over HTTP):
 #   P1  off a terminal, each download prints exactly two lines: one when it
 #       starts and one when it finishes;
-#   P2  on a pseudo-terminal, the number of frames drawn is at most the
-#       command's elapsed time over 100 ms, plus two (the first and the last),
-#       and the last one is followed by a blank line; an index artifact draws
-#       no frame at all (its start and finish lines only), and neither does
-#       anything under `--ui-mode cli`;
+#   P2  on a pseudo-terminal the downloads are one region at the bottom, drawn at
+#       most once in 100 ms, which leaves nothing behind: the results stay, one for
+#       each package. An index artifact has no region, and `--ui-mode cli` writes
+#       what a pipe gets;
 #   P3  on the NDJSON interface, one stream's events number at most its elapsed
-#       time over 100 ms plus two, and every event names its stream.
+#       time over 100 ms plus two, and every event names its stream;
+#   P4  twenty packages in a window that changes its size meanwhile: never two
+#       copies of the region, never more rows than the window has room for, no row
+#       wider than the window, and one line for all packages at the end;
+#   P5  Ctrl-C while downloads run: the command ends, the region is gone, the
+#       cursor was never hidden and the terminal's modes are what they were.
 #
 # Hermetic: both files are served by a local HTTPS server on 127.0.0.1 with a
 # certificate made for the run (the downloader speaks HTTPS only, and reads the
 # trust anchor from SSL_CERT_FILE), and each file is several megabytes of
-# incompressible bytes, so a transfer arrives in many chunks. P2 needs `script` (util-linux or BSD); where it is missing the leg
-# reports NOT RUN and the test fails, because a criterion that did not run did
-# not pass.
+# incompressible bytes, so a transfer arrives in many chunks; what is asked for
+# under /slow/ takes about three seconds. What a person sees is the text that
+# tests/e2e/terminal.py has left on its screen.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,8 +61,18 @@ openssl req -config "$WORK/openssl.cnf" -x509 -newkey rsa:2048 -nodes -days 1 \
   || fail "openssl could not make the fixture certificate: $(tail -2 "$WORK/openssl.log")"
 export SSL_CERT_FILE="$WORK/cert.pem"
 python3 - "$SERVE" "$WORK/cert.pem" "$WORK/key.pem" > "$WORK/port" 2> "$WORK/server.log" <<'PY' &
-import functools, http.server, socketserver, ssl, sys
-handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+import functools, http.server, socketserver, ssl, sys, time
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        return super().translate_path("/region.tar.gz" if path.startswith("/slow/") else path)
+    def copyfile(self, source, target):
+        if not self.path.startswith("/slow/"):
+            return super().copyfile(source, target)
+        while chunk := source.read(16384):
+            target.write(chunk)
+            target.flush()
+            time.sleep(0.045)
+handler = functools.partial(Handler, directory=sys.argv[1])
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
 with Server(("127.0.0.1", 0), handler) as srv:
@@ -85,6 +99,12 @@ head -c 6291456 /dev/urandom > "$WORK/payload/progress-fixture/bin/blob.bin"
 tar -czf "$SERVE/progress-fixture-1.0.0.tar.gz" -C "$WORK/payload" progress-fixture
 PAYLOAD_SHA="$(sha256_of "$SERVE/progress-fixture-1.0.0.tar.gz")"
 
+# The packages of P4 and P5: 1 MiB each, the same archive under twenty names.
+mkdir -p "$WORK/region"
+head -c 1048576 /dev/urandom > "$WORK/region/blob.bin"
+tar -czf "$SERVE/region.tar.gz" -C "$WORK" region
+REGION_SHA="$(sha256_of "$SERVE/region.tar.gz")"
+
 # ── the index: one package, plus 6 MiB that makes the artifact large ──
 SRC="$WORK/index-src"
 mkdir -p "$SRC/pkgs/p" "$SRC/assets"
@@ -105,6 +125,24 @@ package = {
 }
 function install() return true end
 LUA
+REGION_PACKAGES=()
+for n in $(seq -w 1 20); do
+  name="region-fixture-$n"
+  REGION_PACKAGES+=("$name@1.0.0")
+  resource="{ [\"1.0.0\"] = { url = \"$BASE/slow/$name-1.0.0.tar.gz\", sha256 = \"$REGION_SHA\" } }"
+  cat > "$SRC/pkgs/p/$name.lua" <<LUA
+package = {
+    spec = "1",
+    name = "$name",
+    description = "Fixture for tests/e2e/download_progress_frames_test.sh",
+    type = "package",
+    archs = {"x86_64", "aarch64"},
+    status = "stable",
+    xpm = { linux = $resource, macosx = $resource, windows = $resource },
+}
+function install() return true end
+LUA
+done
 bash "$ROOT_DIR/tools/build_xim_index_artifact.sh" --version 9.9.9 --out "$SERVE" --src "$SRC" >/dev/null
 python3 - "$SERVE"/xim-index-9.9.9.manifest.json "$SERVE/xim-index-pointers.json" <<'PY'
 import sys, json
@@ -165,84 +203,44 @@ n="$(count_milestones "$WORK/p1-install.log" 'xim:progress-fixture@1\.0\.0')"
 [[ "$n" -eq 2 ]] || { cat "$WORK/p1-install.log"; fail "P1: the package download printed $n progress lines off a terminal, expected 2"; }
 log "  ok: two lines per download, for update and for install"
 
-# ── P2: on a pseudo-terminal, frames bounded by elapsed time ────────
-frames_bound_ok() {  # $1=transcript $2=elapsed ms $3=label
-  local frames bound
-  frames="$(LC_ALL=C grep -o $'\033\\[J' "$1" | wc -l | tr -d ' ')"
-  bound=$(( $2 / 100 + 2 ))
-  [[ "$frames" -ge 1 ]] || fail "P2 ($3): no progress frame was drawn on the terminal"
-  [[ "$frames" -le "$bound" ]] \
-    || fail "P2 ($3): $frames frames in ${2} ms; at most $bound allowed (one per 100 ms, plus the first and the last)"
-  log "  ok: $3 drew $frames frame(s) in ${2} ms (bound $bound)"
+# ── P2: on a terminal, one region, and its results ──────────────────
+on_terminal() {  # $1=report $2=home, then terminal.py's options, `--` and the command's words
+  local report="$1" home="$2"; shift 2
+  local options=()
+  while [[ "$1" != "--" ]]; do options+=("$1"); shift; done
+  shift
+  python3 "$SCRIPT_DIR/terminal.py" ${options[@]+"${options[@]}"} -- env -u AI_AGENT -u CLAUDE_CODE_CHILD_SESSION -u CODEX_SANDBOX_NETWORK_DISABLED \
+    -u CURSOR_AGENT -u GEMINI_CLI XLINGS_HOME="$home" XLINGS_INDEX_BASE_URL="$BASE" XLINGS_INDEX_REFETCH=1 XLINGS_NON_INTERACTIVE=1 \
+    TERM=xterm-256color LANG=C.UTF-8 "$XLINGS_BIN" "$@" > "$report" || fail "terminal.py did not run: $*"
 }
-in_pty() {  # $1=transcript, rest=command
-  local out="$1"; shift
-  local cmd
-  cmd="$(printf '%q ' "$@")"
-  if script -qfec true /dev/null >/dev/null 2>&1; then
-    script -qfec "$cmd" /dev/null > "$out" 2>&1
-  elif script -q /dev/null true >/dev/null 2>&1; then
-    script -q /dev/null sh -c "$cmd" > "$out" 2>&1
-  else
-    return 127
-  fi
-}
-log "P2: update and install on a pseudo-terminal draw a bounded number of frames"
-if ! command -v script >/dev/null 2>&1; then
-  fail "P2 NOT RUN: no 'script' command to provide a pseudo-terminal"
-fi
-H="$(fresh_home p2)"
-t0="$(now_ms)"
-in_pty "$WORK/p2-update.log" env XLINGS_HOME="$H" XLINGS_INDEX_BASE_URL="$BASE" XLINGS_INDEX_REFETCH=1 \
-  XLINGS_NON_INTERACTIVE=1 TERM=xterm-256color "$XLINGS_BIN" update \
-  || { cat "$WORK/p2-update.log"; fail "P2: update failed on a pseudo-terminal"; }
-t1="$(now_ms)"
-no_frames_ok() {  # $1=transcript $2=label $3=milestone name
-  local frames n
-  # `|| true`: no match is the expected answer here, and under pipefail a
-  # failing grep in an assignment ends the script without a word.
-  frames="$( { LC_ALL=C grep -o $'\033\\[J' "$1" || true; } | wc -l | tr -d ' ')"
-  [[ "$frames" -eq 0 ]] || { cat "$1"; fail "P2 ($2): $frames frame(s) drawn, expected none"; }
-  n="$(count_milestones "$1" "$3")"
-  [[ "$n" -eq 2 ]] || { cat "$1"; fail "P2 ($2): $n start/finish line(s), expected 2"; }
-  log "  ok: $2 drew no frame, and said when it started and finished"
-}
-# An index artifact is a few kilobytes, announced again by "[index] updated
-# from artifact" right after: no frame for it, on a terminal either.
-no_frames_ok "$WORK/p2-update.log" "update (index artifact)" xim
-t0="$(now_ms)"
-in_pty "$WORK/p2-install.log" env XLINGS_HOME="$H" XLINGS_INDEX_BASE_URL="$BASE" \
-  XLINGS_NON_INTERACTIVE=1 TERM=xterm-256color "$XLINGS_BIN" install progress-fixture@1.0.0 -y \
-  || { cat "$WORK/p2-install.log"; fail "P2: install failed on a pseudo-terminal"; }
-t1="$(now_ms)"
-frames_bound_ok "$WORK/p2-install.log" $(( t1 - t0 )) "install"
-# What follows the progress block starts a paragraph of its own: the frame
-# that finishes the block shows the cursor again and then ends one blank line.
-python3 - "$WORK/p2-install.log" <<'PY' || fail "P2 (install): no blank line after the last frame"
-import sys
-data = open(sys.argv[1], "rb").read()
-# The LAST frame, then the cursor-show that closes it. Not simply the last
-# cursor-show in the transcript: an exit handler writes one more at the very
-# end, with nothing after it.
-last_frame = data.rfind(b"\x1b[J")
-if last_frame < 0:
-    sys.exit("no frame in the transcript")
-at = data.find(b"\x1b[?25h", last_frame)
-if at < 0:
-    sys.exit("the cursor was never shown again")
-tail = data[at + len(b"\x1b[?25h"):]
-if not (tail.startswith(b"\n") or tail.startswith(b"\r\n")):
-    sys.exit("after the last frame: %r" % tail[:40])
+seen() {  # $1=report $2=label, then conditions over the report's names, each a Python expression
+  python3 - "$@" <<'PY' || fail "$2: see above"
+import json, sys
+report = json.load(open(sys.argv[1]))
+names = dict(report, text="\n".join(report["screen"]))
+wrong = [c for c in sys.argv[3:] if not eval(c, {}, names)]
+if wrong:
+    print(names.pop("text")[-2000:])
+    del names["screen"]
+    sys.exit(f"{names}\nnot so: " + "; ".join(wrong))
 PY
-log "  ok: a blank line follows the last frame"
-# `--ui-mode cli` is plain text: the same download, no frame (`self update`
+}
+log "P2: on a terminal the downloads are one region, which leaves its results"
+H="$(fresh_home p2)"
+on_terminal "$WORK/p2-update.json" "$H" -- update
+seen "$WORK/p2-update.json" "P2 (update)" "exit == 0" "frames == 0" "'%' not in text" "not cursor"
+on_terminal "$WORK/p2-install.json" "$H" -- install progress-fixture@1.0.0 region-fixture-01@1.0.0 -y
+seen "$WORK/p2-install.json" "P2 (install)" "exit == 0" "1 <= frames <= ms // 100 + 2" "regions == 1" "'%' not in text" "over == 0" "not cursor" \
+  "text.count('xim:progress-fixture@1.0.0 installed') == 1" "text.count('xim:region-fixture-01@1.0.0 installed') == 1"
+log "  ok: one region while they ran, one result for each package"
+# `--ui-mode cli` is plain text: the same download, no region (`self update`
 # runs its child installs this way).
 H="$(fresh_home p2cli)"
 run_in "$H" update >/dev/null 2>&1 || fail "P2: update failed (p2cli)"
-in_pty "$WORK/p2-cli.log" env XLINGS_HOME="$H" XLINGS_INDEX_BASE_URL="$BASE" \
-  XLINGS_NON_INTERACTIVE=1 TERM=xterm-256color "$XLINGS_BIN" --ui-mode cli install progress-fixture@1.0.0 -y \
-  || { cat "$WORK/p2-cli.log"; fail "P2: --ui-mode cli install failed on a pseudo-terminal"; }
-no_frames_ok "$WORK/p2-cli.log" "install --ui-mode cli" 'xim:progress-fixture@1\.0\.0'
+on_terminal "$WORK/p2-cli.json" "$H" --size 200x24 -- --ui-mode cli install progress-fixture@1.0.0 -y
+seen "$WORK/p2-cli.json" "P2 (--ui-mode cli)" "exit == 0" "frames == 0" "text.count('    \u2193 xim:progress-fixture@1.0.0') == 1" \
+  "text.count('    \u2713 xim:progress-fixture@1.0.0') == 1"
+log "  ok: --ui-mode cli drew no region, and said when the download started and finished"
 
 # ── P3: the interface stream is bounded and names its streams ───────
 log "P3: interface update_packages sends a bounded, named stream"
@@ -278,4 +276,21 @@ for name, evs in streams.items():
 print(f"[project-e2e]   ok: {len(events)} event(s) in {len(streams)} stream(s) within {elapsed} ms")
 PY
 
-log "PASS: download progress frames (P1, P2, P3)"
+# ── P4: many packages, a window that changes ────────────────────────
+log "P4: twenty packages, the window changing its size while they come"
+H="$(fresh_home p4)"
+run_in "$H" update >/dev/null 2>&1 || fail "P4: update failed"
+on_terminal "$WORK/p4.json" "$H" --size 120x24 --at 1.5:100x12 --at 2.5:110x9 -- install "${REGION_PACKAGES[@]}" -y
+seen "$WORK/p4.json" "P4" "exit == 0" "frames >= 10" "frames <= ms // 100 + 2" "regions == 1" "2 <= rows <= 8" "over == 0" "'%' not in text" "not cursor" \
+  "'20 packages installed' in text" "'region-fixture-07@1.0.0 installed' not in text"
+log "  ok: one region of at most eight rows, and one line for the twenty"
+
+# ── P5: Ctrl-C ──────────────────────────────────────────────────────
+log "P5: Ctrl-C while the downloads run leaves nothing behind"
+H="$(fresh_home p5)"
+run_in "$H" update >/dev/null 2>&1 || fail "P5: update failed"
+on_terminal "$WORK/p5.json" "$H" --at "1.5:^C" -- install "${REGION_PACKAGES[@]}" -y
+seen "$WORK/p5.json" "P5" "exit != 0" "frames >= 1" "'%' not in text" "not cursor" "modes"
+log "  ok: the region is gone, the cursor stands, the modes are unchanged"
+
+log "PASS: download progress (P1 to P5)"

@@ -1150,6 +1150,8 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
         uiMode_ = json["uiMode"].get<std::string>();
     if (json.contains("theme") && json["theme"].is_string())
         theme_ = json["theme"].get<std::string>();
+    if (json.contains("icons") && json["icons"].is_string())
+        icons_ = json["icons"].get<std::string>();
     // Nested under `tui` because it is that frontend's own setting -- it means
     // nothing in `cli` mode. Contrast `uiMode`/`theme`/`lang`, which are
     // global choices and stay flat.
@@ -1170,6 +1172,8 @@ void Config::load_ui_prefs_from_json_(const nlohmann::json& json) {
 [[nodiscard]] const std::string& Config::ui_mode() { return instance_().uiMode_; }
 
 [[nodiscard]] const std::string& Config::theme() { return instance_().theme_; }
+
+[[nodiscard]] const std::string& Config::icons() { return instance_().icons_; }
 
 [[nodiscard]] std::optional<bool> Config::tui_interactive() {
     return instance_().tuiInteractive_;
@@ -1956,23 +1960,6 @@ bool Config::forget_configured_binding(std::string_view binding) {
 
 std::filesystem::path Config::home_locator_path(const std::filesystem::path& raw) {
     return raw / "home.json";
-}
-
-void Config::print_paths() {
-    auto& p = paths();
-    std::println(stdout(), "XLINGS_HOME:     {}", p.homeDir.string());
-    if (p.rawHomeDir != p.homeDir)
-        std::println(stdout(), "  selected by:   {}", home_locator_path(p.rawHomeDir).string());
-    if (!p.previousHome.empty())
-        std::println(stdout(), "  previous home: {}", p.previousHome.string());
-    std::println(stdout(), "XLINGS_DATA:     {}", display_path(p.dataDir));
-    if (has_project_config() && !project_index_repos().empty()) {
-        std::println(stdout(), "XLINGS_DATA_PROJECT: {}", display_path(project_data_dir()));
-    }
-    std::println(stdout(), "XLINGS_SUBOS:    {}", display_path(p.subosDir));
-    std::println(stdout(), "  activeSubos:   {}", p.activeSubos);
-    std::println(stdout(), "  selfContained: {}", p.selfContained);
-    std::println(stdout(), "  bin:           {}", display_path(p.binDir));
 }
 
 } // namespace xlings

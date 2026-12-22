@@ -104,7 +104,7 @@ int run_requests_(std::string_view sub, int argc, char* argv[], EventStream& str
         for (auto& r : reqs) {
             std::string line;
             for (auto& a : r.argv) line += " " + a;
-            std::println(std::cout, "{}  {}  xlings{}   ({})", r.id, r.created, line, r.reason);
+            log::report("{}  {}  xlings{}   ({})", r.id, r.created, line, r.reason);
         }
         return 0;
     }
@@ -311,35 +311,35 @@ int run_report_(int argc, char* argv[], EventStream& stream,
         std::println(std::cout, "{}", out.dump());
         return 0;
     }
-    std::println(std::cout, "subos {}: {} session(s)", name, order.size());
+    log::report("subos {}: {} session(s)", name, order.size());
     for (auto& id : order) {
         auto& s = sessions[id];
-        std::println(std::cout, "\n  session {}  {}  {}  {}", s.id, s.started, s.backend,
+        log::report("  session {}  {}  {}  {}", s.id, s.started, s.backend,
                      s.exit ? std::format("exit {} after {} ms", *s.exit, s.ms) : std::string("running"));
-        std::println(std::cout, "    commands joined: {}", s.commands);
+        log::report("    commands joined: {}", s.commands);
         if (s.trace) {
             std::vector<std::pair<int, std::string>> top;
             for (auto& [p, n] : s.programs) top.emplace_back(n, p);
             std::ranges::sort(top, std::greater<>{});
-            std::println(std::cout, "    programs executed: {}", s.execs);
+            log::report("    programs executed: {}", s.execs);
             for (std::size_t i = 0; i < std::min<std::size_t>(10, top.size()); ++i)
-                std::println(std::cout, "      {:>5}  {}", top[i].first, top[i].second);
+                log::report("      {:>5}  {}", top[i].first, top[i].second);
         } else {
-            std::println(std::cout, "    programs executed: not traced (observe < full)");
+            log::report("    programs executed: not traced (observe < full)");
         }
         if (!s.perm.empty()) {
             std::string line;
             for (auto& [a, n] : s.perm) line += std::format(" {}={}", a, n);
-            std::println(std::cout, "    permission decisions:{}", line);
-            for (auto& d : s.denied) std::println(std::cout, "      denied  {}", d);
+            log::report("    permission decisions:{}", line);
+            for (auto& d : s.denied) log::report("      denied  {}", d);
         }
         if (!s.changed.empty()) {
-            std::println(std::cout, "    files changed in rw mounts: {}", s.changed.size());
+            log::report("    files changed in rw mounts: {}", s.changed.size());
             for (std::size_t i = 0; i < std::min<std::size_t>(20, s.changed.size()); ++i)
-                std::println(std::cout, "      {}", s.changed[i]);
+                log::report("      {}", s.changed[i]);
         }
     }
-    for (auto& c : policy_changes) std::println(std::cout, "\n  policy  {}", c);
+    for (auto& c : policy_changes) log::report("  policy  {}", c);
     return 0;
 }
 
@@ -413,7 +413,7 @@ int run_log_(int argc, char* argv[], EventStream& stream,
             if (!e.contains(k)) continue;
             detail += std::format(" {}={}", k, e[k].is_string() ? e[k].get<std::string>() : e[k].dump());
         }
-        std::println(std::cout, "{} {:<9} {:<14} {}{}", e.value("ts", ""), e.value("kind", ""),
+        log::report("{} {:<9} {:<14} {}{}", e.value("ts", ""), e.value("kind", ""),
                      e.value("event", ""), e.value("session", ""), detail);
     };
     std::vector<nlohmann::json> shown;

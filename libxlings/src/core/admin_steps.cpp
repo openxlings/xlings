@@ -67,16 +67,16 @@ std::size_t settle(const fs::path& home, std::vector<Step> steps, bool yes, Even
     if (!luban::subos::door::can_ask()) {
         record(home, waiting);
         log::println("{} step(s) need administrator rights; nothing was asked here:", waiting.size());
-        for (const auto& s : waiting) log::println("  {}: {}", s.why, command(s));
-        log::println("  at a terminal: xlings self doctor --fix (or run them as root)");
+        for (const auto& s : waiting) log::detail("{}: {}", s.why, command(s));
+        log::next("xlings self doctor --fix", "at a terminal, or run them as root");
         return waiting.size();
     }
     log::println("{} step(s) need administrator rights:", waiting.size());
-    for (const auto& s : waiting) log::println("  {}: {}", s.why, command(s));
+    for (const auto& s : waiting) log::detail("{}: {}", s.why, command(s));
     auto asked = confirm::ask(stream, "admin_steps", "run them now (sudo)?", yes, "-y");
     if (asked.outcome != confirm::Outcome::Confirmed) {
         record(home, waiting);
-        log::println("  kept for later: xlings self doctor --fix");
+        log::next("xlings self doctor --fix", "kept for later");
         return waiting.size();
     }
     std::vector<Step> failed;

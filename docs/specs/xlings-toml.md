@@ -170,6 +170,7 @@ goes, so a setting never travels with a repository.
 | `lang` | `lang` | `auto`, `zh`, `en` |
 | `ui_mode` | `uiMode` | `auto`, `cli`, `tui` |
 | `theme` | `theme` | a path reference or a shipped theme's name; relative to the declaring file |
+| `icons` | `icons` | the icons a terminal shows: `auto` (the theme's), `line`, `block`, `ascii` |
 | `tui` | `tui` | the tui front end's settings |
 | `resource_servers` | `XLINGS_RES` | resource servers, same forms |
 | `default_index` | `xim` | where the default index comes from |
@@ -218,7 +219,7 @@ goes, so a setting never travels with a repository.
 | XT-25 | With `xlings.toml` present, a person-written `.xlings.json` in the same directory is not read as a declaration | `SCOPE-LEGACY-FILE` |
 | XT-26 | With only `.xlings.json`, the project works as before: the keys of the table below are read; `"subos": "<n>"` (or `projectSubos`) is the project's own SubOS, which resolves nothing from the shell's, its state from `<project>/.xlings/subos/<n>/` | `SCOPE-LEGACY-FILE` |
 | XT-27 | The first command that writes the scope (`install`, `use`, `remove`, `config --env`) generates `xlings.toml` from `.xlings.json`, says so in one line, and brings the state to `<project>/.xlings/` once (idempotent, recorded in the state's `schema`). Read-only commands and the dispatch never write the project directory. `self doctor --fix` does the same. The generated project resolves ambiently (XT-34); `XLINGS_CLOSED=1` closes it as the legacy file's own SubOS was | `SCOPE-LEGACY-FILE` |
-| XT-28 | A key that the table below does not map is not converted: no file is generated and the key is named (nothing is lost). A person's setting (`mirror`, `lang`, `uiMode`, `theme`, `tui`, `XLINGS_RES`, `xim`) and `projectScope` are such keys: the first belong in the home's file or `xlings config`, the second has no table, since a file that lists dependencies without being a project root is a home SubOS's file | `SCOPE-LEGACY-FILE` |
+| XT-28 | A key that the table below does not map is not converted: no file is generated and the key is named (nothing is lost). A person's setting (`mirror`, `lang`, `uiMode`, `theme`, `icons`, `tui`, `XLINGS_RES`, `xim`) and `projectScope` are such keys: the first belong in the home's file or `xlings config`, the second has no table, since a file that lists dependencies without being a project root is a home SubOS's file | `SCOPE-LEGACY-FILE` |
 | XT-29 | With both files present, writing commands say once that `.xlings.json` is no longer read and can be deleted when nobody on the team uses an older xlings; when the two `workspace`s differ the note names the difference. xlings does not write or synchronise `.xlings.json`. doctor's finding is `legacy_project_file` | `SCOPE-LEGACY-FILE` |
 
 Mapping of a project's `.xlings.json`:

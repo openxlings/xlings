@@ -6,6 +6,7 @@ import nlohmann.json;
 import luban.platform;
 import luban.subos.manifest;
 import xlings.core.config;
+import xlings.core.log;
 import xlings.core.view.scope;
 
 namespace xlings::view::envs {
@@ -140,8 +141,8 @@ void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& en
             v.value += k;
         }
         for (const auto& d : dropped) {
-            std::println(std::cerr,
-                "[xlings]   {} — dropped {} (declared by {}): it holds a libc, "
+            log::aside(
+                "  {} — dropped {} (declared by {}): it holds a libc, "
                 "and this variable is inherited by host binaries running under "
                 "the host loader",
                 v.var, d,
@@ -218,7 +219,7 @@ std::vector<Env> user_(const nlohmann::json& envs, std::string_view where, const
                        const fs::path& projectRoot) {
     auto parsed = parse(envs, where);
     if (!parsed) {
-        std::println(std::cerr, "[xlings] {}", parsed.error());
+        log::aside("{}", parsed.error());
         return {};
     }
     for (auto& v : *parsed) v.value = expand_(v.value, subosDir, projectRoot);
@@ -273,7 +274,7 @@ std::expected<void, std::string> write_env(const fs::path& subosDir, std::string
 std::vector<Env> table_of_env(const fs::path& subosDir) {
     std::vector<Env> out;
     if (auto envs = read_env(subosDir)) out = user_(*envs, content_file_(subosDir).string(), subosDir, {});
-    else std::println(std::cerr, "[xlings] {}", envs.error());
+    else log::aside("{}", envs.error());
     append_packages_(out, subosDir);
     return out;
 }

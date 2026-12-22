@@ -506,28 +506,6 @@ UTest CmdlineTest__UnknownOptionIsError{"CmdlineTest.UnknownOptionIsError", [] {
 }};
 
 // ============================================================
-// UI tests (non-interactive only)
-// ============================================================
-UTest UiTest__PrintProgressNocrash{"UiTest.PrintProgressNocrash", [] {
-    using namespace xlings::ui;
-    std::vector<StatusEntry> entries = {
-        { "glibc@2.39",    Phase::Done,        1.0f, "" },
-        { "gcc@15.1.0",    Phase::Downloading, 0.45f, "" },
-        { "binutils@2.42", Phase::Pending,     0.0f, "" },
-    };
-    // Should not crash
-    print_progress(entries);
-}};
-
-UTest UiTest__PhaseLabels{"UiTest.PhaseLabels", [] {
-    using namespace xlings::ui;
-    expect(eq(phase_label(Phase::Pending), "pending"));
-    expect(eq(phase_label(Phase::Done), "done"));
-    expect(eq(phase_label(Phase::Failed), "failed"));
-    expect(eq(phase_label(Phase::Downloading), "downloading"));
-}};
-
-// ============================================================
 // display_path — `@xlings` in place of the home prefix
 //
 // Output is full of these: doctor lists payload and shim paths, config

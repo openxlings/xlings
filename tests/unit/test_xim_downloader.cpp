@@ -40,6 +40,7 @@ import xlings.core.profile;
 import xlings.subos.gpu;
 import xlings.core.xim.downloader;
 import xlings.runtime;
+import luban.runtime.cancellation;
 import xlings.capabilities;
 import luban.http;
 import luban.sha.sha256;
@@ -181,6 +182,22 @@ UTest XimDownloaderTest__DownloadAllEmpty{"XimDownloaderTest.DownloadAllEmpty", 
     xlings::xim::DownloaderConfig config;
     auto results = xlings::xim::download_all(tasks, config, nullptr, nullptr);
     expect(static_cast<bool>(results.empty()));
+}};
+
+// More downloads than run at once, cancelled: those still waiting for their turn end too, each with its
+// answer. One that waited took the batch's lock a second time and never came back.
+UTest XimDownloaderTest__ACancelledBatchEndsWhatWaits{"XimDownloaderTest.ACancelledBatchEndsWhatWaits", [] {
+    const auto dir = std::filesystem::temp_directory_path() / "xim_cancelled_batch";
+    std::vector<xlings::xim::DownloadTask> tasks;
+    for (int i = 0; i < 4; ++i)
+        tasks.push_back({.name = std::format("package-{}", i), .url = "https://example.invalid/a.tar.gz", .sha256 = "", .destDir = dir});
+    xlings::xim::DownloaderConfig config;
+    config.maxConcurrency = 1;
+    luban::runtime::CancellationToken token;
+    token.cancel();
+    const auto results = xlings::xim::download_all(tasks, config, nullptr, nullptr, &token);
+    expect(fatal(eq(results.size(), tasks.size())));
+    for (const auto& r : results) expect(!r.success && !r.error.empty()) << r.name;
 }};
 
 // HEAD-based cache sidecar (used when sha256 is unset). Round-trips a

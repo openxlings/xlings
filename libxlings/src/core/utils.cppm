@@ -45,8 +45,5 @@ void embed_environment();
 [[nodiscard]] std::vector<std::string> split_string(const std::string& str, char delimiter);
 
 
-std::string ask_input(const std::string& prompt, const std::string& defaultValue = "");
-
-void print_separator(const std::string& title);
 
 } // export namespace xlings::utils

@@ -170,7 +170,7 @@ if (-not (Test-Path "$OUT_DIR\subos\current")) { Fail "subos\current junction mi
 if (-not (Test-Path "$OUT_DIR\subos\default\bin\xlings.exe")) { Fail "subos/default/bin/xlings.exe missing after self init" }
 # Assert the themes are IN the artifact. A plain copy fails by producing fewer
 # files, not by erroring, and there was no check here at all before.
-foreach ($t in @("mono", "high-contrast")) {
+foreach ($t in @("mono", "high-contrast", "indigo")) {
   $tp = "$OUT_DIR\config\themes\$t.json"
   if (-not (Test-Path $tp)) { Fail "config/themes/$t.json missing from the package" }
   try { Get-Content $tp -Raw | ConvertFrom-Json | Out-Null }

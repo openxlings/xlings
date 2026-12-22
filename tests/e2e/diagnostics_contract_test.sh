@@ -271,7 +271,7 @@ grep -q "is not a theme this home has" <<<"$out" \
 # And it must not have been written -- refusing while storing is worse than
 # either.
 out="$(RUN config --theme list 2>&1)"
-grep -q "active: default" <<<"$out" \
+grep -qE "^▸ +default " <<<"$out" \
   || fail "S9: the refused value was stored anyway:
 $out"
 

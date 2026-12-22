@@ -178,7 +178,9 @@ promise**, made by the person who will be at the keyboard.
 | Value | Meaning |
 |---|---|
 | `cli` | plain text: pipes, CI, `--agent` |
-| `tui` | ftxui, rendered **inline**. **Never full screen** |
+| `tui` | drawn for a terminal, **inline**. **Never full screen** |
+
+What each one gets is [Terminal output](terminal-output.md).
 
 `xlings interface` (NDJSON, another entry point) is not a `--ui-mode` value; a graphical frontend
 (Luban OS's) drives xlings through it.
@@ -199,6 +201,7 @@ one → echoed by `xlings config`):
   "lang":   "auto",
   "uiMode": "auto",
   "theme":  "config/themes/mono.json",
+  "icons":  "auto",
   "tui":    { "interactive": false }
 }
 ```
@@ -210,6 +213,7 @@ it means nothing.
 xlings config --lang        en|zh|auto
 xlings config --ui-mode     cli|tui|auto
 xlings config --theme       <name>|<path>|default|list
+xlings config --icons       auto|line|block|ascii
 xlings config --interactive true|false
 ```
 
