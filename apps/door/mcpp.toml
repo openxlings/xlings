@@ -34,7 +34,7 @@ linkage = "static"
 
 [dependencies]
 mcpplibs.os         = "0.4.19"
-mcpplibs.openkal-run = "0.8.3"
+mcpplibs.openkal-run = "0.8.6"
 nlohmann.json       = "3.12.0"
 xlings.entry        = { path = "../entry" }
 luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
