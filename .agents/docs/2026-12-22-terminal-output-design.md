@@ -1,6 +1,6 @@
 # 终端输出：人视角的显示模型、布局与统一模块
 
-- 日期：2026-12-22。状态：待评审，尚未实现。决策 D182 到 D199，验证 V121 到 V130。
+- 日期：2026-12-22。状态：待评审，尚未实现。决策 D182 到 D201，验证 V121 到 V131。
 - 范围：`xlings` 命令行写给人看的输出，即标准输出或标准错误是终端时的文字、颜色、图标、进度、空行与换行。
   不改变 `interface` 的 NDJSON、`--json`、`--agent` 与日志文件。
 - 关系：颜色槽位沿用 `docs/specs/themes.md`；诊断的字段沿用 `docs/specs/diagnostics.md`；前端的选择沿用
@@ -29,11 +29,11 @@
 ## 2. 原则
 
 1. **结论在前，下一步在后。** 每条命令最少只需一行；细节缩进且颜色减弱。
-2. **不丢失可复制的内容。** 包名、版本、命令从不省略；其他内容省略时以 `…` 标明。
+2. **重要信息不省略。** 放不下时换行；只有列表的说明文字与进行中的进度可以缩短或去除，缩短处以 `…` 标明。
 3. **颜色与图标各有唯一含义。** 去掉颜色后，含义仍由图标或文字表达。
 4. **布局由可用宽度计算，不设断点。** 任何内容不超出窗口，由程序换行，不由终端折断。
 5. **只有写出者决定位置、空行与换行。** 调用处只说明内容是什么。
-6. **非终端的输出不受影响。** 管道、文件与 CI 得到完整文字，不换行、不省略、没有颜色与光标控制。
+6. **宽度只影响给人看的画面。** 管道、文件、CI 与 agent 得到完整文字，不换行、不省略、没有颜色与光标控制。
 
 ## 3. 统一模块
 
@@ -93,11 +93,11 @@ modules/terminal    xlings.terminal：怎样写到终端
 | 角色 | 含义 | 使用处 |
 |---|---|---|
 | `text` 加粗 | 本行的主语 | 列表中的包名、摘要中的对象 |
-| `accent` | 可以输入或当前选中的内容 | 命令、`▸`、进度条 |
+| `accent` | 可以输入或当前选中的内容 | 命令、当前项图标、进行中的圆环、进度条 |
 | `alt` | 句子中的包坐标 | `xim:ninja@1.12.1` |
-| `success` | 已完成 | 只用于 `✓` |
-| `warn` | 需要注意 | 只用于 `⚠` 与 `degraded` 状态 |
-| `error` | 失败 | 只用于 `✗` |
+| `success` | 已完成 | 只用于完成图标 |
+| `warn` | 需要注意 | 只用于警告图标与 `degraded` 状态 |
+| `error` | 失败 | 只用于失败图标 |
 | `muted` | 次要信息 | 标签、说明、路径、版本来源、普通状态 |
 
 - 成功、警告与失败只给标记着色，正文保持默认色。整行着色会使多条结果难以阅读。
@@ -106,29 +106,36 @@ modules/terminal    xlings.terminal：怎样写到终端
 
 ### 4.2 图标
 
-- **D188**：图标缩减为八个，每个含义唯一；列表的 `◆`、`•`、`›` 不再使用。
+- **D188（点阵图标）**：图标以盲文点阵字符（U+2800 到 U+28FF）自行绘制。每个图标占两个字符，即同一个 4×4 点格，因此线条粗细、
+  大小与位置一致。
 
-| 图标 | 含义 | 无 Unicode 时 |
-|---|---|---|
-| `✓` | 完成 | `ok` |
-| `✗` | 失败，错误 | `x` |
-| `⚠` | 警告 | `!` |
-| `▸` | 当前项，或下一步的命令 | `>` |
-| `↓` | 正在下载 | `v` |
-| `○` | 等待 | `o` |
-| `·` | 分隔同一行的次要信息 | `-` |
-| `…` | 此处有省略 | `...` |
+| 图标 | 含义 | 点格 | ASCII |
+|---|---|---|---|
+| `⢎⡱` | 等待 | 圆环 | `..` |
+| `⢆⡱ ⢎⡰ ⢎⡡ ⢎⡑ ⢎⠱ ⠎⡱ ⢊⡱ ⢌⡱` | 进行中 | 圆环的缺口转动，八帧 | `->` |
+| `⢄⠎` | 完成 | 勾 | `ok` |
+| `⡱⢎` | 失败，错误 | 叉 | `xx` |
+| `⢘⡃` | 警告 | 叹号 | `!!` |
+| `⡷ ` | 当前项，下一步的命令 | 三角 | `> ` |
 
-解压、安装、配置不再各有图标，以文字说明阶段。`TERM=linux` 或字符集不是 UTF-8 时使用第三列，由 `glyph` 一处决定。
+  一项操作在同一位置由圆环变为转动的圆环，再变为勾或叉，文字不移动。进度条使用同一套点：`⣿` 为已完成，`⣀` 为剩余，交界处的字符以
+  `⡀⡄⡆⡇⣇⣧⣷` 表示八分之一的进度。原有的 `✓ ✗ ⚠ ▸ ↓ ○ ◆ • ›` 在终端上不再使用；`·`、`→`、`…` 是标点，不是图标。
 
-- **D189（级别标记）**：终端上 `[error]`、`[warn]` 显示为 `✗`、`⚠`，普通消息不带 `[xlings]`；`[debug]` 保留。管道与日志文件中的
+  采用点阵的依据：盲文字符的 East Asian Width 为 N，在中文终端中恒为一列，而 `↓`、`○`、`█` 为 A，宽度取决于终端设置；`⚠` 在部分终端中
+  以彩色表情绘制。
+
+- **D201（字形缺失）**：程序无法查询字体是否含有某个字形。实测 DejaVu Sans Mono 不含盲文区，显示依赖终端的字体回退。因此保留 ASCII
+  一套，由 `xlings config --icons auto|dots|ascii` 选择，默认 `auto`：字符集不是 UTF-8 或 `TERM=linux` 时为 `ascii`，其余为 `dots`。
+  Windows 传统控制台的默认值由 V130 的截图确定。图标的两套字形都只在 `glyph` 中定义。
+
+- **D189（级别标记）**：终端上 `[error]`、`[warn]` 显示为失败与警告图标，普通消息不带 `[xlings]`；`[debug]` 保留。管道与日志文件中的
   标签不变，因此脚本中的 `grep '\[error\]'` 继续有效。
 
 ## 5. 布局
 
 ### 5.1 位置与空行
 
-- **D190（缩进）**：一级内容在第 0 列，从属内容在第 2 列，不再有更深的层级。续行与所续内容对齐，没有对齐目标时缩进 2 列。
+- **D190（缩进）**：图标在第 0 列，文字从第 3 列开始；没有图标的从属行同样从第 3 列开始。续行与所续内容对齐，因此左边界只有一条。
 - **D191（空行）**：
   1. 命令的输出没有首尾空行；
   2. 同一块内部没有空行，连续的 `Result` 之间没有空行；
@@ -140,18 +147,23 @@ modules/terminal    xlings.terminal：怎样写到终端
 
 ### 5.2 宽度
 
-- **D193（列的溢出方式）**：每一列声明一种方式。空间不足时按优先级由低到高处理，直到全部放下。
+- **D193（放不下时的处理）**：每一列声明一种方式。
 
 | 方式 | 行为 | 适用 |
 |---|---|---|
-| `Keep` | 从不缩短；放不下时独占一行 | 包坐标、版本、命令 |
-| `Wrap` | 换行，续行对齐 | 摘要、原因、字段的值 |
-| `End` | 尾部省略：`a small build system wi…` | 说明文字 |
-| `Middle` | 中间省略：`/home/…/subos/develop` | 路径、URL，保留首段与末段 |
-| `Drop` | 整列去除 | 大小、速度、说明在剩余不足 12 列时 |
+| `Keep` | 不缩短、不断开；放不下时独占一行 | 包坐标、版本、命令 |
+| `Wrap` | 换行，续行对齐；路径在 `/` 之后换行 | 摘要、原因、字段的值、路径、数量 |
+| `End` | 尾部省略：`a small build system wi…` | 仅 `list` 与 `search` 的说明文字，`info` 给出全文 |
+| `Drop` | 整列去除 | 仅实时区的速度、剩余时间、总量，它们随后消失 |
 
-  规则：在错误与下一步中不省略任何内容；一处内容只有在另一条命令能完整给出时才可省略（`list` 的说明见 `info`）；同一列在所有行中
-  采用相同的方式，因此列始终对齐。
+  除 `End` 与 `Drop` 的两处之外，画面中没有任何内容被缩短或去除，窄窗口只增加行数。同一列在所有行中采用相同的方式，因此列始终对齐。
+  `list` 在说明不足 12 列时把说明移除，其余列不变。
+
+- **D200（agent 与程序）**：
+  - 标准输出不是终端、`--agent` 或 `XLINGS_AGENT_MODE=1` 时没有宽度限制：说明文字也是全文，没有实时区、换行与图标点阵。
+  - agent 在伪终端中运行而没有声明时，终端判定会把它当作人。`uimode` 增加一张数据表，列出各 agent 设置的环境变量；命中时按
+    `--agent` 的方式绘制。表中的变量名在实现时逐个依官方文档核实，不凭推测加入。它只决定绘制，不改变是否询问确认，后者仍只由显式声明决定。
+  - 未被识别的情况由 D193 兜底：除列表说明与实时区外没有信息丢失。
 
 - **D194（上限与下限）**：正文每行最多 100 列，窗口更宽时不再加长；表格使用实际需要的宽度，最多 120 列。下限为 24 列，更窄时按
   24 列计算。标签与值并排时值列至少 24 列，否则值移到下一行并缩进。
@@ -161,13 +173,13 @@ modules/terminal    xlings.terminal：怎样写到终端
 ### 5.3 实时区
 
 - **D196（形态）**：实时区是屏幕底部一块可以重写的行，由 `screen` 独占。
-  - **高度**：最多 `min(窗口高度 − 4, 8)` 行，且恒有一行合计。只列出正在进行的项；已完成与等待的项计入合计。
-  - **刷新**：每秒最多 10 次，内容不变时不写。操作在 300 毫秒内完成时不出现实时区。
+  - **高度**：最多 `min(窗口高度 − 4, 8)` 行，且恒有一行合计。圆环每 100 毫秒前进一帧，表示程序仍在运行。只列出正在进行的项；已完成与等待的项计入合计。
+  - **刷新**：每秒最多 10 次。操作在 300 毫秒内完成时不出现实时区。
   - **日志**：先擦除实时区，写日志，再重画，因此日志在上方累积，进度只有一份。
   - **窗口变化**：每帧读取尺寸；按新宽度计算上一帧实际占用的行数后再擦除，不足以确定时另起一帧，不覆盖已有内容。
   - **结束**：擦除实时区，留下 `Result` 行。成功的包不超过 8 个时各占一行，更多时只留一行合计；失败的包总是逐个列出。
   - **光标**：由对象的生存期管理，正常结束、异常与信号均恢复。
-- **D197（内容）**：每行为图标、包名、进度、速度；合计行为进度条、百分比、已下载与总量、剩余时间。百分比不带小数。取消包名逐字变色与
+- **D197（内容）**：每行为转动的圆环、包名、进度、速度；合计行为进度条、百分比、已下载与总量、剩余时间。百分比不带小数。取消包名逐字变色与
   闪烁，它们与进度条表达同一信息。宽度不足时依次去除剩余时间、速度、总量，进度条最短 10 列，再不足时去除。
 - **等待**：没有字节数的步骤（检查索引、连接镜像）使用一行状态行，超过 3 秒后显示已用秒数，由下一次输出替换。
 
@@ -177,80 +189,80 @@ modules/terminal    xlings.terminal：怎样写到终端
 
 ```text
 $ xlings update
-↓ index  awesome  412 KB                              （状态行，完成后被替换）
-✓ index up to date
-  xim 887cf8d2 · awesome 2026.12.22.1 · scode 2026.12.22.1 · d2x 2026.12.22.1
+⢎⡡ index awesome  412 KB                             （状态行，完成后被替换）
+⢄⠎ index up to date
+   xim 887cf8d2 · awesome 2026.12.22.1 · scode 2026.12.22.1 · d2x 2026.12.22.1
 
 $ xlings install jq ninja node -y                     （进行中）
-↓ xim:node@24.21.0    45%   8.2 MB/s
-↓ xim:ninja@1.12.1    80%   1.1 MB/s
-▸ ████████████░░░░░░░░░░░░░░░░  42%  21.4 / 50.9 MB  1/3  4 s left
+⢎⡡ xim:node@24.21.0    45%   8.2 MB/s
+⢎⡡ xim:ninja@1.12.1    80%   1.1 MB/s
+⡷  ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀  42%  21.4 / 50.9 MB  1/3  4 s left
 
 $ xlings install jq ninja node -y                     （完成后）
-✓ xim:jq@1.8.2        1.0 MB
-✓ xim:ninja@1.12.1    0.3 MB
-✓ xim:node@24.21.0   49.6 MB
+⢄⠎ xim:jq@1.8.2        1.0 MB
+⢄⠎ xim:ninja@1.12.1    0.3 MB
+⢄⠎ xim:node@24.21.0   49.6 MB
 
-3 packages installed in 6 s · declared in subos/default/xlings.toml
+   3 packages installed in 6 s · declared in subos/default/xlings.toml
 
 $ xlings install jq -y
-✓ xim:jq@1.8.2 is already installed
-  ▸ xlings install xim:jq@1.8.2 --reconfig   run its configuration again
+⢄⠎ xim:jq@1.8.2 is already installed
+⡷  xlings install xim:jq@1.8.2 --reconfig   run its configuration again
 
 $ xlings remove jq -y
-✓ xim:jq@1.8.2 removed from SubOS default
-  its files are kept: SubOS box9 uses them
+⢄⠎ xim:jq@1.8.2 removed from SubOS default
+   its files are kept: SubOS box9 uses them
 
 $ xlings list
-  xim:cmake@4.5.1                 A Powerful Software Build System
-  xim:fontconfig@2.15.0.1         Library for configuring and customizing font…
-  xim:glibc@2.44.3      inactive  The GNU C Library
-▸ xim:ninja@1.12.1      declared  a small build system with a focus on speed
+   xim:cmake@4.5.1                A Powerful Software Build System
+   xim:fontconfig@2.15.0.1        Library for configuring and customizing font…
+   xim:glibc@2.44.3     inactive  The GNU C Library
+   xim:ninja@1.12.1     declared  a small build system with a focus on speed
 
-15 packages · 4 inactive · SubOS default
+   15 packages · 4 inactive · SubOS default
 
 $ xlings use ninja 1.10.0
-✗ ninja is 1.12.1 in this project's declaration, so 1.10.0 would not run here
-  from  ./xlings.toml → [dependencies] ninja
-  nothing was changed
-  ▸ xlings install ninja@1.10.0   change the declaration and install it
-  ▸ xlings use ninja 1.10.0 -g    use it in the shell's SubOS instead
+⡱⢎ ninja is 1.12.1 in this project's declaration, so 1.10.0 would not run here
+   from  ./xlings.toml → [dependencies] ninja
+   nothing was changed
+⡷  xlings install ninja@1.10.0   change the declaration and install it
+⡷  xlings use ninja 1.10.0 -g    use it in the shell's SubOS instead
 
 $ xlings subos list
-▸ default   3 packages  16 commands  ~/.xlings/subos/default
-  develop   3 packages  14 commands  ~/.xlings/subos/develop
+⡷  default   3 packages  16 commands  ~/.xlings/subos/default
+   develop   3 packages  14 commands  ~/.xlings/subos/develop
 ```
 
-`list` 中的 `▸` 标出本项目或当前 SubOS 的声明所选中的项，不再同时需要颜色。
-
-同样的内容在 40 列：
+同样的内容在 40 列，只有列表说明与进度的次要数字被去除：
 
 ```text
-✗ ninja is 1.12.1 in this project's
-  declaration, so 1.10.0 would not run
-  here
-  from  ./xlings.toml → [dependencies]
-        ninja
-  nothing was changed
-  ▸ xlings install ninja@1.10.0
-    change the declaration and install it
-  ▸ xlings use ninja 1.10.0 -g
-    use it in the shell's SubOS instead
+⡱⢎ ninja is 1.12.1 in this project's
+   declaration, so 1.10.0 would not run
+   here
+   from  ./xlings.toml → [dependencies]
+         ninja
+   nothing was changed
+⡷  xlings install ninja@1.10.0
+   change the declaration and install it
+⡷  xlings use ninja 1.10.0 -g
+   use it in the shell's SubOS instead
 
-  xim:fontconfig@2.15.0.1
-  xim:glibc@2.44.3      inactive
+   xim:fontconfig@2.15.0.1
+   xim:glibc@2.44.3     inactive
 
-▸ default   3 packages  16 commands
-  develop   3 packages  14 commands
+⡷  default   3 packages  16 commands
+   ~/.xlings/subos/default
+   develop   3 packages  14 commands
+   ~/.xlings/subos/develop
 
-↓ xim:node@24.21.0    45%
-▸ ██████████░░░░░░░░░░░░░░  42%  1/3
+⢎⡡ xim:node@24.21.0    45%
+⡷  ⣿⣿⣿⣿⣿⣿⣿⣿⣷⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀  42%  1/3
 ```
 
 - **D198（文案）**：摘要是一个小写开头的完整陈述，不带句号；下一步给出可以直接运行的命令，说明在命令之后且以动词开头；路径在主目录下时写作
   `~`；不使用「please」、感叹号与括号中的长句。全部界面文字进入 `en` 与 `zh` 两份目录，测试检查两者的键一致。
-  诊断 `scope.shell_elsewhere` 按此写为：`✓ xim:ninja@1.12.1 installed into this project's SubOS`，
-  从属行 `this shell is in SubOS develop`，下一步 `▸ xlings subos use`。
+  诊断 `scope.shell_elsewhere` 按此写为：结果行 `xim:ninja@1.12.1 installed into this project's SubOS`，
+  从属行 `this shell is in SubOS develop`，下一步 `xlings subos use`。
 
 ## 7. 兼容
 
@@ -259,23 +271,24 @@ $ xlings subos list
   - `list`、`search`、`info`、`subos list` 的数据行内容与顺序不变，按去除行首空格与空行后比较；标题、合计与分隔线可以变化，在发布说明中列出；
   - `--agent`、`--ui-mode cli`、`--json`、NDJSON 逐字节不变；
   - `NO_COLOR` 只去除颜色，布局与图标不变；`XLINGS_TERM_WIDTH` 的含义不变。
-- 主题文件、`xlings config --theme` 与诊断代码不变。
+- 主题文件、`xlings config --theme` 与诊断代码不变；新增配置键 `icons`。
 - Windows：控制台的长输出按写入上限分段（openkal-windows 0.24.5 已修正丢失的问题），绘制层不需要平台分支。
 
-不在范围内：边框与表格线、动画、分页器、终端超链接、主题对布局的控制。它们增加机制，而不增加信息。
+不在范围内：边框与表格线、圆环以外的动画、分页器、终端超链接、主题对布局的控制。它们增加机制，而不增加信息。
 
 ## 8. 验证
 
 | 编号 | 内容 | 判据 |
 |---|---|---|
 | V121 | 每个 `view` 在 24、40、60、80、120 列，`en` 与 `zh` 下的文字 | 与样本文件一致；每一行的显示宽度不超过窗口，单独的长标识除外 |
-| V122 | 省略 | 包坐标、版本与命令在所有宽度下完整；其他缩短处均有 `…` |
+| V122 | 省略 | 包坐标、版本与命令在所有宽度下完整；缩短只出现在 `list`、`search` 的说明中并有 `…`；24 列画面去除换行后，其余文字与管道中的内容一致 |
 | V123 | 空行 | 任意块序列中没有首尾空行与连续空行 |
 | V124 | 颜色 | 含颜色的输出去除 SGR 后与 `NO_COLOR` 的输出相同；内置主题在深、浅背景下对比度不低于 4.5:1 |
 | V125 | 非终端 | 与 2026.12.22.1 的输出按 D199 比较 |
 | V126 | 进度 | 伪终端 80×24 与 40×12，90 个包，进行中写日志并改变窗口尺寸；由终端仿真得到的屏幕中进度区只有一份，日志完整 |
 | V127 | 光标 | 正常结束、失败与 Ctrl-C 之后光标可见 |
-| V128 | 字符集 | `TERM=linux` 下没有 ASCII 以外的图标 |
+| V128 | 图标 | `TERM=linux` 与 `icons = ascii` 下没有盲文字符；两套图标的宽度均为两列 |
+| V131 | agent | 40 列伪终端中带 `--agent`、`XLINGS_AGENT_MODE=1` 或识别表中的变量时，输出与管道中的相同 |
 | V129 | 检查脚本 | 两个模块之外没有直接写终端的调用；对每类违例各有一个反例 |
 | V130 | 平台 | Linux、macOS 与 Windows 的 CI 运行 V121 到 V128；Windows Terminal 与传统控制台的截图各一份 |
 
@@ -292,16 +305,16 @@ $ xlings subos list
 | T5 | `view`：诊断、结果、列表、字段、计划、进度、帮助；删除旧渲染文件 | T3、T4 |
 | T6 | 其余直接写终端的调用改用 T4、T5；`tools/lint_terminal_output.sh` | T4、T5 |
 | T7 | 文案与 `en`、`zh` 目录；`docs/specs/terminal-output.md`、`themes.md` 的链接、诊断代码表 | T5 |
-| T8 | V121 到 V130 | T5、T6 |
+| T8 | V121 到 V131 | T5、T6 |
 
 ## 10. 多角度检查
 
 | 角度 | 结论 |
 |---|---|
 | 架构 | 库产生内容，`ui` 决定形态，`terminal` 写出；每一层只有一个实现 |
-| 简洁 | 写终端的途径由六种减为一种，图标由 17 个减为 8 个，静态内容不再经过 ftxui |
+| 简洁 | 写终端的途径由六种减为一种，图标由 17 个减为 6 个，同一点格绘制，静态内容不再经过 ftxui |
 | 稳定性 | 实时区的高度有上限，日志与进度由同一写出者排序 |
-| 用户体验 | 每条命令先给结论；下一步可以直接复制；窄窗口去除次要信息而不是截断重要信息 |
+| 用户体验 | 每条命令先给结论；下一步可以直接复制；窄窗口以换行容纳重要信息 |
 | 兼容与升级 | 脚本读取的标签与数据行不变（D199）；主题与配置不变；嵌入 libxlings 的程序不受影响（D183） |
 | 跨平台 | 绘制是纯函数；平台差异只在 `luban.platform` 的终端查询中 |
 | 一致性 | 颜色、图标、缩进与空行各有一张表，由检查脚本约束 |
