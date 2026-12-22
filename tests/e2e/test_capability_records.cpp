@@ -83,9 +83,9 @@ E2E CapabilityRecords__ListEmitsInstalledPackagesAndPrintsItWithJson{"Capability
     expect(fatal(ne(row, packages.end()))) << doc.dump();
     expect(eq(row->value("package", ""), "xim:fixture-tool"));
     expect(eq(row->value("version", ""), "1.0.0"));
-    // `active` is said of a package with programs; one that declares none has no version to serve.
-    if ((*row)["programs"].empty()) expect(!static_cast<bool>(row->contains("active"))) << row->dump();
-    else expect(eq(row->value("active", false), true)) << row->dump();
+    // Its recipe declares no `programs`; the program it registers is its own, and says it is active (#766).
+    expect(static_cast<bool>(std::ranges::contains((*row)["programs"], nlohmann::json("fixture-tool")))) << row->dump();
+    expect(eq(row->value("active", false), true)) << row->dump();
     expect(static_cast<bool>(std::ranges::contains((*row)["subos"], nlohmann::json("default")))) << row->dump();
 }};
 

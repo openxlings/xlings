@@ -79,7 +79,7 @@ grep -q "^xlings $version" <<<"$version_out" || fail "the installed entry answer
 [[ ! -e "$home/libexec" ]] || fail "the bundle's libexec was copied into the home"
 [[ -f "$home/data/xpkgs/xim-x-xlings/$version/lib/x86_64/xlings.oke" || -f "$home/data/xpkgs/xim-x-xlings/$version/lib/aarch64/xlings.oke" ]] \
   || fail "the xlings image is not in the home's store"
-for theme in mono high-contrast; do
+for theme in mono high-contrast indigo; do
   [[ -f "$home/config/themes/$theme.json" ]] || fail "shipped theme $theme.json is missing"
 done
 [[ -d "$home/data/xim-pkgindex/pkgs" ]] || fail "the bundled index snapshot is missing"

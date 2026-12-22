@@ -16,6 +16,8 @@ constexpr auto Elsewhere = Reach::Elsewhere;
 const std::vector<Row>& rows_() {
     static const std::vector<Row> rows = [] {
         std::vector<Row> r {
+            { "cli.bad_icons", {Error}, "the value given to --icons is not an icon set",
+              {{"set one", "xlings config --icons auto"}}, "DiagActions.Settings" },
             { "cli.bad_interactive", {Error}, "the value given to --interactive is not true or false",
               {{"set one", "xlings config --interactive false"}}, "DiagActions.Settings" },
             { "cli.bad_theme", {Error}, "the theme named is neither a theme of this home nor a file",
@@ -144,6 +146,9 @@ const std::vector<Row>& rows_() {
               {{"resolve again and write the lock", "xlings install"}}, "DiagActions.Scope" },
             { "scope.lock_unreproducible", {Error}, "--locked, and a recipe now names another checksum than the one the lock recorded for an archive; the lock stays as it is",
               {{"take the current archive and write the lock again", "xlings update {package}"}}, "DiagActions.Scope" },
+            { "scope.shell_elsewhere", {Note}, "an install went into the project's SubOS from a shell that is in another one, whose PATH does not lead to it",
+              {{"enter the project's SubOS", "xlings subos use"},
+               {"install into this shell's SubOS instead", "xlings install {package} -g"}}, "DiagActions.Scope" },
             { "scope.lock_created", {Note}, "xlings.lock is written for the first time; it goes into version control with xlings.toml",
               {}, "DiagActions.Scope" },
             { "xvm.pinned_version_missing", {Error, Warn}, "the version a declaration selects is not installed",

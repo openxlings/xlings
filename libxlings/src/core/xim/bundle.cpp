@@ -363,7 +363,7 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
     if (failed > 0) return 1;
     std::string asked;
     for (const auto& t : targets) asked += " " + t;
-    log::println("  on the machine it is carried to: xlings install --from {}{}", to.string(), asked);
+    log::next(std::format("xlings install --from {}{}", to.string(), asked), "on the machine it is carried to");
     return 0;
 }
 

@@ -407,12 +407,12 @@ int cmd_why(const std::string& target, const std::string& dep,
     for (const auto& r : resolutions) {
         log::println("{}", r.value("package", std::string{}));
         for (const auto& d : r["deps"]) {
-            log::println("  {}", d.value("spec", std::string{}));
-            log::println("    resolved  {}   (source: {})", d.value("version", std::string{}),
+            log::detail("{}", d.value("spec", std::string{}));
+            log::detail("resolved  {}   (source: {})", d.value("version", std::string{}),
                          d.value("source", std::string{}));
-            log::println("    payload   {}", Config::display_path(d.value("install_dir", std::string{})));
+            log::detail("payload   {}", Config::display_path(d.value("install_dir", std::string{})));
             for (const auto& l : d.value("libdirs", nlohmann::json::array()))
-                log::println("    libdir    {}", Config::display_path(l.get<std::string>()));
+                log::detail("libdir    {}", Config::display_path(l.get<std::string>()));
         }
     }
     return 0;
@@ -545,7 +545,7 @@ void report_unsupported_(const std::vector<UnsupportedNode>& nodes, EventStream&
             if (verbose) {
                 std::string supported;
                 for (const auto& t : n->supported) supported += (supported.empty() ? "" : ", ") + t;
-                log::println("  {}: has {}", n->chain, supported.empty() ? "no artifact" : supported);
+                log::detail("{}: has {}", n->chain, supported.empty() ? "no artifact" : supported);
             }
         }
         data.push_back({{"requested", requested}, {"target", target}, {"packages", std::move(packages)}});
@@ -972,7 +972,7 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
         });
         return 2;
     }
-    log::println("add xpkg - {}", luaFile.string());
+    log::result("add xpkg - {}", luaFile.string());
     return 0;
 }
 
@@ -985,8 +985,8 @@ int cmd_list_xpkg() {
     // an overlay full of exactly what this command exists to show.
     auto discovered = overlay::load_with_files(dir);
     if (discovered.empty()) {
-        log::println("no local recipes (add one with "
-                     "`xlings config --add-xpkg <file>`)");
+        log::println("no local recipes");
+        log::next("xlings config --add-xpkg <file>", "add one");
         return 0;
     }
     std::ranges::sort(discovered, {},
@@ -1026,7 +1026,7 @@ int cmd_list_xpkg() {
                      kind_label(status.kind), source);
     }
     for (const auto& [name, why] : refusals)
-        log::println("{} is refused: {} -- `xlings config --clear-xpkg refused` removes it", name, why);
+        log::caution("{} is refused: {} -- `xlings config --clear-xpkg refused` removes it", name, why);
     return 0;
 }
 
@@ -1057,7 +1057,7 @@ int cmd_remove_xpkg(const std::string& name) {
         overlay::save(dir, entries);
     }
 
-    log::println("removed local recipe '{}'", name);
+    log::result("removed local recipe '{}'", name);
     get_catalog().rebuild();
     return 0;
 }
@@ -1111,7 +1111,7 @@ int cmd_clear_xpkg(const std::string& what) {
         if (!joined.empty()) joined += ", ";
         joined += name;
     }
-    log::println("removed {} local recipe(s): {}", removed.size(), joined);
+    log::result("removed {} local recipe(s): {}", removed.size(), joined);
     get_catalog().rebuild();
     return 0;
 }
@@ -1294,13 +1294,10 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
     // What the indexes did, once: the conclusion of the step, and the data an interface client reads.
     stream.emit(DataEvent{"index_synced", index_report_json_(report, fresh, fresh ? checkedAge : 0).dump()});
     if (fresh)
-        log::println("{}", glyph::mark(glyph::done, std::format("index   up to date (checked {} ago)",
-                                                                 humanize_seconds_(checkedAge))));
+        log::done("index   up to date (checked {} ago)", humanize_seconds_(checkedAge));
     else
-        log::println("{}", glyph::mark(report.any_failed() || std::ranges::any_of(report.repos, [](const RepoOutcome& r) {
-                                           return r.state == RepoOutcome::State::Skipped; })
-                                       ? glyph::warn : glyph::done,
-                                       "index   " + index_summary_(report)));
+        log::status(report.any_failed() || std::ranges::any_of(report.repos, [](const RepoOutcome& r) { return r.state == RepoOutcome::State::Skipped; })
+                        ? log::Form::Caution : log::Form::Done, "index   " + index_summary_(report));
     // A newer xlings, as an event for whoever reads them (1.20); a person's
     // terminal gets the line at the end of the command (#425).
     if (const auto newer = update_notice::pending())
@@ -1351,7 +1348,7 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
     }
 
     if (currentActive == latest) {
-        log::println("{}@{} is already the latest{}", match->canonicalName, currentActive,
+        log::result("{}@{} is already the latest{}", match->canonicalName, currentActive,
                      following.empty() ? std::string{} : " " + following);
         return 0;
     }
@@ -1398,11 +1395,10 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
     // command; only the active version moved, and the line says exactly that
     // after "is in the store".
     if (inStore)
-        log::println("active: {} -> {}", currentActive, latest);
+        log::result("active: {} -> {}", currentActive, latest);
     else
-        log::println("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest);
-    log::println("  old version retained — remove with: xlings remove {}@{}",
-                 bareName, currentActive);
+        log::result("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest);
+    log::next(std::format("xlings remove {}@{}", bareName, currentActive), "the old version is kept; remove it with");
     return 0;
 }
 

@@ -16,6 +16,9 @@ namespace xlings::cli {
 
 export int run(int argc, char* argv[]);
 
+// A tool's shim speaks seldom, and then as xlings does.
+export void prepare_tool_front();
+
 // The native entry's first-run hand-off and the stale record refresh (design 2026-12-14 E7, E9).
 export void bootstrap_carried_home(const std::filesystem::path& staging, const std::string& version);
 export void refresh_shim_record_if_stale(const std::string& program_name, const std::filesystem::path& invoked);
@@ -33,6 +36,9 @@ int project_refusal_(const std::vector<std::string>& words);
 int environment_refusal_(const std::vector<std::string>& words);
 // After a command wrote a project declared by a person's .xlings.json (XT-27 to XT-29).
 void bring_project_forward_();
+// After an install into the project from a shell that is in another SubOS: where it went, since that
+// shell's PATH does not lead there (#764). `packages`: what the command named.
+void note_shell_elsewhere_(const std::vector<std::string>& packages);
 
 // What `install` and `remove` write into the declaration and the lock (design 2026-12-15 D117, D118):
 // the environment they act on, its files, and the words that say where. cli_scope.cpp.
@@ -81,6 +87,12 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
 // The parts of the command line by responsibility, for cli.cpp; not exported.
 // cli_render.cpp: data events to the terminal, questions, the notices told once.
 void dispatch_data_event(const DataEvent& e);
+// front.cpp: how what the library says reaches a person.
+void install_front_();
+std::optional<int> resolve_frontend_(const std::string& uiModeFlag, bool agent_mode, bool home);
+void load_configured_look_();        // the theme and the icons
+void show_error_(const ErrorEvent& e);
+int say_usage_error_(const std::string& message, const std::string& command);   // 2
 void handle_prompt(EventStream& stream, const PromptEvent& p);
 void show_update_notice_once_(bool agent, bool asked);
 void show_upgrade_notice_once_();

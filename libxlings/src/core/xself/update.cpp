@@ -32,13 +32,20 @@ Step run_step_(const std::string& command) {
     return {rc, std::move(out)};
 }
 
-// The last line of `out` that begins with a done or warning mark: what the child concluded.
+// The last line of `out` that begins with a done or warning mark: what the child concluded, in the
+// plain text a captured child writes. Said again as this program says it.
 std::string conclusion_(const std::string& out) {
     std::string last;
     std::istringstream in(out);
     for (std::string line; std::getline(in, line);)
         if (line.starts_with(glyph::done) || line.starts_with(glyph::warn)) last = line;
     return last;
+}
+
+void say_conclusion_(const std::string& out) {
+    const auto line = conclusion_(out);
+    const auto space = line.find(' ');
+    if (space != std::string::npos) log::status(line.starts_with(glyph::warn) ? log::Form::Caution : log::Form::Done, line.substr(space + 1));
 }
 
 void show_failure_(const Step& step) {
@@ -117,7 +124,7 @@ int cmd_update(bool user) {
     int rc = indexStep.rc;
     xlings::utils::set_env("XLINGS_INDEX_PIN", "");
     if (rc == 0) {
-        if (const auto line = conclusion_(indexStep.out); !line.empty()) std::println("{}", line);
+        say_conclusion_(indexStep.out);
     }
     if (rc != 0) {
         show_failure_(indexStep);
@@ -157,11 +164,9 @@ int cmd_update(bool user) {
     // the child it owns the activation is what makes its statement true --
     // suppressing the message instead would leave two processes both deciding
     // whether to activate, which is the shape this whole change removes.
-    if (luban::platform::stdout_is_terminal())
-        std::print("{}\r", glyph::mark(glyph::downloading, "xlings  the latest version: downloading, verifying, switching"));
+    if (luban::platform::stdout_is_terminal()) log::pulse("xlings  the latest version: downloading, verifying, switching");
     std::fflush(nullptr);
     const auto installStep = run_step_("xlings --ui-mode cli install xlings@latest -y --use");
-    if (luban::platform::stdout_is_terminal()) std::print("\x1b[2K\r");
     rc = installStep.rc;
     xlings::utils::set_env("XLINGS_INDEX_PIN", "");
     if (rc != 0) {
@@ -273,10 +278,9 @@ int cmd_update(bool user) {
             xvm::get_active_version(Config::effective_workspace(), "xlings");
         !active.empty()) {
         if (active == activeBefore)
-            std::println("{}", glyph::mark(glyph::done, std::format("xlings  {} is the latest", active)));
+            log::done("xlings  {} is the latest", active);
         else
-            std::println("{}", glyph::mark(glyph::done, std::format("xlings  {} -> {}",
-                                                                     activeBefore.empty() ? "none" : activeBefore, active)));
+            log::done("xlings  {} -> {}", activeBefore.empty() ? "none" : activeBefore, active);
     }
 
     // Did the SHIMS land on it too? (#615)

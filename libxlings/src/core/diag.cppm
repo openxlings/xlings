@@ -17,6 +17,10 @@ using luban::diag::validate;
 using luban::diag::to_json;
 
 
+// Who shows a diagnostic to a person, as the object it is (xlings: src/front.cpp); false, or none:
+// its text is written as a log line of its level.
+void set_front(std::function<bool(const Diagnostic&)> front);
+
 // Render and hand to `log::` at the matching level; the observer, when one is set, is given the
 // object itself.
 void emit(const Diagnostic& d);

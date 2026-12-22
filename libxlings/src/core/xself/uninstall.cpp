@@ -128,15 +128,13 @@ int print_summary_(const fs::path& home,
                           const UninstallOpts& opts,
                           std::uintmax_t dataSize,
                           std::uintmax_t totalSize) {
-    log::println("");
     log::println("This will permanently remove your xlings installation:");
-    log::println("");
-    log::println("  XLINGS_HOME:    {}", home.string());
-    log::println("  total size:     {}", format_bytes_(totalSize));
+    log::detail("XLINGS_HOME:    {}", home.string());
+    log::detail("total size:     {}", format_bytes_(totalSize));
     if (opts.keepData) {
-        log::println("  data:           KEEP ({}) — pkgs preserved", format_bytes_(dataSize));
+        log::detail("data:           KEEP ({}) — pkgs preserved", format_bytes_(dataSize));
     } else {
-        log::println("  data:           remove ({})", format_bytes_(dataSize));
+        log::detail("data:           remove ({})", format_bytes_(dataSize));
     }
     // The subos homes are named separately and first-class. They are where
     // work lives -- an agent's clone, a shell's history -- and this summary
@@ -156,19 +154,16 @@ int print_summary_(const fs::path& home,
         otherFiles += c.otherFiles;
     }
     if (subosCount > 0) {
-        log::println("  subos:          {} {} subos — their homes hold {} in {} file(s){}",
+        log::detail("subos:          {} {} subos — their homes hold {} in {} file(s){}",
                      std::string(opts.keepData ? "KEEP" : "remove"), subosCount,
                      format_bytes_(homeBytes), homeFiles,
                      otherFiles > 0 ? std::format(", plus {} other file(s)", otherFiles)
                                     : std::string{});
     }
-    log::println("");
     log::println("The following will NOT be touched:");
-    log::println("  - shell init lines in ~/.bashrc / ~/.zshrc / ~/.profile");
-    log::println("    (you can clean those manually after uninstall)");
-    log::println("  - project-local .xlings/ directories under your projects");
-    log::println("");
-    if (opts.dryRun) log::println("[DRY RUN] no changes will be made.");
+    log::detail("shell init lines in ~/.bashrc / ~/.zshrc / ~/.profile (you can clean those manually after uninstall)");
+    log::detail("project-local .xlings/ directories under your projects");
+    if (opts.dryRun) log::println("dry run: no changes will be made");
     return 0;
 }
 
@@ -231,11 +226,10 @@ void emit_shell_advisory_(const fs::path& home) {
             if (line.find(homeGeneric) != std::string::npos ||
                 line.find(homeNative) != std::string::npos) {
                 if (!found_any) {
-                    log::println("");
-                    log::println("[info] shell startup files reference XLINGS_HOME — you may want to remove these lines manually:");
+                    log::println("shell startup files reference XLINGS_HOME; you may want to remove these lines:");
                     found_any = true;
                 }
-                log::println("  {}: {}", rc.string(), line);
+                log::detail("{}: {}", rc.string(), line);
             }
         }
     }
@@ -273,13 +267,13 @@ int cmd_uninstall(UninstallOpts opts) {
     print_summary_(home, opts, dataSize, totalSize);
 
     if (opts.dryRun) {
-        log::println("(dry-run: nothing removed)");
+        log::println("dry run: nothing was removed");
         return 0;
     }
 
     if (!opts.yes) {
         if (!prompt_yes_no_("Proceed with full uninstall?")) {
-            log::println("cancelled.");
+            log::println("cancelled");
             return 1;
         }
     }
@@ -363,21 +357,19 @@ int cmd_uninstall(UninstallOpts opts) {
     }
 
     if (failures > 0) {
-        log::println("");
         log::error("self uninstall completed with {} failure(s).", failures);
         log::error("  inspect {} for leftover content", home.string());
         log::error("  you may need to remove the rest manually: rm -rf {}", home.string());
         return 1;
     }
 
-    log::println("");
     if (opts.keepData) {
-        log::println("xlings uninstalled. data/ and subos/ preserved under {} (packages and subos homes kept).", home.string());
+        log::done("xlings uninstalled; data/ and subos/ preserved under {} (packages and subos homes kept)", home.string());
     } else {
-        log::println("xlings uninstalled. {} removed.", home.string());
+        log::done("xlings uninstalled; {} removed", home.string());
     }
     if (luban::platform::on_windows())
-        log::println("the launcher binary will be cleaned up on next system restart.");
+        log::detail("the launcher binary will be cleaned up on the next system restart");
     return 0;
 }
 

@@ -2,11 +2,10 @@ module xlings.ui;
 
 import std;
 import ftxui;
-import mcpplibs.mwrap.libc.macros;
-import xlings.terminal.palette;
+import xlings.terminal.glyph;
+import xlings.terminal.prose;
+import xlings.terminal.screen;
 import xlings.i18n;
-
-using mcpplibs::mwrap::libc::macros::stderr;
 
 namespace xlings::ui {
 
@@ -33,70 +32,17 @@ ftxui::Element selector_frame_(std::string_view title, ftxui::Element rows) {
     if (style == theme::SelectorStyle::Plain) {
         // No glyph in the title either: `mono` is asking for text.
         return vbox({
-            text("  " + std::string(title)) | bold,
+            text("   " + std::string(title)) | bold,
             std::move(rows),
-            text("    " + std::string(i18n::tr("ui.select_keys"))),
+            text("   " + std::string(i18n::tr("ui.select_keys"))),
         });
     }
 
     return vbox({
-        hbox({
-            text("  " + std::string(theme::icon::package) + " ")
-                | color(theme::accent()),
-            text(std::string(title)) | theme::style::title(),
-        }),
+        text("   " + std::string(title)) | bold,
         std::move(rows),
-        text("    " + std::string(i18n::tr("ui.select_keys")))
-            | color(theme::muted()),
+        text("   " + std::string(i18n::tr("ui.select_keys"))) | color(theme::muted()),
     });
-}
-
-std::optional<std::string>
-select_package(std::span<const std::pair<std::string, std::string>> items) {
-    using namespace ftxui;
-
-    if (items.empty()) return std::nullopt;
-    if (items.size() == 1) return std::string { items[0].first };
-
-    int selected { 0 };
-    bool confirmed { false };
-
-    std::vector<std::string> labels;
-    labels.reserve(items.size());
-    int nameW = 20;
-    for (auto& [name, desc] : items) {
-        nameW = std::max(nameW, layout::display_width(name));
-    }
-    for (auto& [name, desc] : items) {
-        labels.push_back(layout::pad_to_width(name, nameW) + " " + desc);
-    }
-
-    auto menu = Menu(&labels, &selected);
-    auto screen = ScreenInteractive::TerminalOutput();
-
-    auto component = CatchEvent(menu, [&](Event event) {
-        if (event == Event::Return) {
-            confirmed = true;
-            screen.Exit();
-            return true;
-        }
-        if (event == Event::Escape || event == Event::Character('q')) {
-            screen.Exit();
-            return true;
-        }
-        return false;
-    });
-
-    screen.Loop(Renderer(component, [&] {
-        return selector_frame_(i18n::tr("ui.select_package"),
-            component->Render() | vscroll_indicator | frame
-                | size(HEIGHT, LESS_THAN, 20));
-    }));
-
-    if (confirmed && selected >= 0 && selected < (int)items.size()) {
-        return std::string { items[selected].first };
-    }
-    return std::nullopt;
 }
 
 std::optional<int>
@@ -104,6 +50,7 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
     using namespace ftxui;
 
     if (items.empty()) return std::nullopt;
+    screen::release();
 
     int selected = (default_idx >= 0 && default_idx < static_cast<int>(items.size()))
         ? default_idx : 0;
@@ -114,10 +61,10 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
     labels.reserve(items.size() + (done_label.empty() ? 0 : 1));
     int nameW = 24;
     for (auto& [name, desc] : items) {
-        nameW = std::max(nameW, layout::display_width(name));
+        nameW = std::max(nameW, prose::columns(name));
     }
     for (auto& [name, desc] : items) {
-        labels.push_back(layout::pad_to_width(name, nameW) + desc);
+        labels.push_back(prose::pad(name, nameW) + desc);
     }
     if (!done_label.empty()) {
         labels.push_back(std::string(done_label));
@@ -138,7 +85,7 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
             case theme::SelectorStyle::Plain: {
                 // No glyph, no accent: on a monochrome terminal neither
                 // survives, and `mono` exists precisely for those.
-                auto e = text((state.focused ? "  > " : "    ") + state.label);
+                auto e = text((state.focused ? " > " : "   ") + state.label);
                 return state.focused ? (e | bold) : e;
             }
             case theme::SelectorStyle::Framed: {
@@ -149,9 +96,8 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
             }
             case theme::SelectorStyle::Inline:
             default: {
-                auto e = text((state.focused
-                                   ? "  " + std::string(theme::icon::active) + " "
-                                   : "    ") + state.label);
+                const auto here = std::string(glyph::icon(screen::room().icons, glyph::Icon::Next)) + " ";
+                auto e = text((state.focused ? here : "   ") + state.label);
                 return state.focused ? (e | bold | color(theme::accent()))
                                      : (e | color(theme::text()));
             }
@@ -167,13 +113,13 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
     // untouched.
     auto screen = ScreenInteractive::TerminalOutput();
 
-    auto component = CatchEvent(menu, [&](Event event) {
-        if (event == Event::Return) {
+    auto component = CatchEvent(menu, [&](ftxui::Event event) {
+        if (event == ftxui::Event::Return) {
             confirmed = true;
             screen.Exit();
             return true;
         }
-        if (event == Event::Escape || event == Event::Character('q')) {
+        if (event == ftxui::Event::Escape || event == ftxui::Event::Character('q')) {
             screen.Exit();
             return true;
         }
@@ -199,47 +145,19 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
     return std::nullopt;
 }
 
-std::string read_line(std::string_view prompt) {
-    std::print("{}  {} {}", palette::fg(palette::cyan()), prompt, palette::off());
-    std::cout.flush();
-    std::string line;
-    std::getline(std::cin, line);
-    while (!line.empty() && (line.back() == ' ' || line.back() == '\n' || line.back() == '\r'))
-        line.pop_back();
-    while (!line.empty() && line.front() == ' ')
-        line.erase(line.begin());
-    return line;
-}
-
 std::optional<bool> confirm(std::string_view message, bool defaultYes) {
-    std::string prompt = defaultYes ? "[Y/n] " : "[y/N] ";
-    // STDERR, not stdout.
-    //
-    // A question is not output. Written to stdout, `xlings install foo > log`
-    // puts the question in the file and shows the user a process that appears
-    // to have hung -- with a terminal on stdin, so it really is waiting for
-    // them. This matters now in a way it did not before: confirmations were
-    // effectively never asked until the gate moved off the picker preference.
-    //
-    // Inline (not an ftxui document), so it writes SGR directly — from the
-    // shared palette, which also turns it off under NO_COLOR / a pipe.
-    std::print(stderr(), "{}  {} {}{}{}{}{}",
-               palette::fg(palette::cyan()), theme::icon::arrow, palette::off(),
-               message,
-               palette::fg(palette::dim()), prompt, palette::off());
-    std::fflush(stderr());
-
+    // stderr, not stdout: a question is not output. In `xlings install foo > log` it would stand in the
+    // file, and the terminal would show a process that appears to hang.
+    using screen::Stream;
+    const auto room = screen::room(Stream::Err);
+    const std::string choice = defaultYes ? " [Y/n] " : " [y/N] ";
+    screen::ask(Stream::Err, prose::paint(lead(Mark::Next, room), room.color)
+                                 + prose::paint({{std::string(message)}, {choice, Role::Muted}}, room.color));
     std::string input;
-    // EOF is NOT the default.
-    //
-    // Returning `defaultYes` here is the same guess `NobodyToAsk` exists to
-    // stop, smuggled onto the interactive path: stdin ended, nobody said
-    // anything, and answering on their behalf would install or refuse
-    // something silently. `nullopt` lets the caller report that nothing
-    // happened.
+    // The end of input is not the default: nobody said anything, and answering for them would install
+    // or refuse something in silence. The caller reports that nothing happened.
     if (!std::getline(std::cin, input)) return std::nullopt;
     if (input.empty()) return defaultYes;
-
     return input[0] == 'y' || input[0] == 'Y';
 }
 

@@ -4,6 +4,7 @@ import std;
 import mcpplibs.os;
 import xlings.core.xself.init;
 import xlings.core.xself.shell_profile;
+import xlings.core.xself.theme_resources;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home_config;
@@ -301,7 +302,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
         luban::platform::write_string_to_file(prof.string(), content + appendStr);
         // If we ran via sudo, hand the rc file back to its real owner.
         luban::subos::door::give_to_invoker(prof, /*tree=*/false);
-        log::println("[xlings:self] added profile ({})", prof.filename().string());
+        log::result("[xlings:self] added profile ({})", prof.filename().string());
         added = true;
         break;
     }
@@ -317,7 +318,7 @@ void setup_posix_profiles_(const fs::path& homeDir) {
         if (fishContent.find("xlings-profile") == std::string::npos) {
             luban::platform::write_string_to_file(fishConfig.string(),
                                            fishContent + "\n# xlings\n" + fishSourceLine + "\n");
-            log::println("[xlings:self] added profile (config.fish)");
+            log::result("[xlings:self] added profile (config.fish)");
         } else {
             log::debug("[xlings:self] profile ok (fish)");
         }
@@ -352,11 +353,11 @@ void setup_posix_profiles_(const fs::path& homeDir) {
             }
         }
         if (created) {
-            log::println("[xlings:self] created profile ({})", prof.filename().string());
+            log::result("[xlings:self] created profile ({})", prof.filename().string());
             log::println("[xlings:self] open a new shell or: source \"{}\"", profileSh.string());
         } else {
-            std::println("[xlings:self] no shell profile found, add manually:");
-            std::println("  {}", sourceLine);
+            log::println("[xlings:self] no shell profile found, add manually:");
+            log::detail("{}", sourceLine);
         }
     }
 }
@@ -414,7 +415,7 @@ void setup_windows_profiles_(const fs::path& homeDir) {
         switch (shell_profile::hook(p.path, snippet)) {
         case shell_profile::HookResult::Added:
             ++hooked;
-            log::println("[xlings:self] added profile ({})", p.host);
+            log::result("[xlings:self] added profile ({})", p.host);
             log::debug("[xlings:self]   {}", p.path.string());
             break;
         case shell_profile::HookResult::AlreadyHooked:
@@ -432,8 +433,8 @@ void setup_windows_profiles_(const fs::path& homeDir) {
     }
 
     if (hooked == 0) {
-        std::println("[xlings:self] no PowerShell host was configured, add manually to $PROFILE:");
-        std::println("  {}", snippet);
+        log::println("[xlings:self] no PowerShell host was configured, add manually to $PROFILE:");
+        log::detail("{}", snippet);
     }
 }
 
@@ -579,6 +580,12 @@ bool confirm_(EventStream& stream, std::string id, std::string question,
     }, stream.prompt(std::move(req)));
 }
 
+void say_installed_(const fs::path& home, std::string_view version) {
+    log::result("[xlings:self] install: {} ({}) - ok", utils::native_path_string(home), version);
+    log::next("xlings -h", "to get started");
+    log::detail("{}", luban::platform::on_posix() ? "restart the shell or: source ~/.bashrc" : "restart the terminal to refresh PATH");
+}
+
 int cmd_install(EventStream& stream) {
     warn_root_context_();
     auto srcDir = detect_source_dir();
@@ -638,11 +645,11 @@ int cmd_install(EventStream& stream) {
     auto existingMirror = read_mirror_from_json_(targetHome / ".xlings.json");
 
     // Install header: show existing (if any) and install target; paths may differ
-    std::println("\n[xlings:self] install");
+    log::println("[xlings:self] install");
     if (!installedVersion.empty()) {
-        std::println("  existing: v{} -> {}", installedVersion, existingPath.string());
+        log::detail("existing: v{} -> {}", installedVersion, existingPath.string());
     }
-    std::println("  install:  v{} -> {}", pkgVersion, utils::native_path_string(targetHome));
+    log::detail("install:  v{} -> {}", pkgVersion, utils::native_path_string(targetHome));
 
     // An explicit XLINGS_HOME that this command is NOT going to honour.
     //
@@ -676,7 +683,7 @@ int cmd_install(EventStream& stream) {
 
     // Skip if source == target and not temp — "fix links" in place (e.g. dev from source).
     if (!cmp_ec && sameDir && !fromTempExtract) {
-        log::println("\n[xlings:self] already in target dir, fixing links");
+        log::println("[xlings:self] already in target dir, fixing links");
         auto lock = xvm::acquire_state_lock(targetHome);
         if (!lock) {
             log::error("[xlings:self] {}", lock.error());
@@ -689,7 +696,7 @@ int cmd_install(EventStream& stream) {
         setup_shell_profiles(targetHome);
         if (home::describe(targetHome, home::Source::Env).user_owned())
             luban::subos::door::give_to_invoker(targetHome);
-        log::println("[xlings:self] {} ({}) - ok\n", targetHome.string(), pkgVersion);
+        log::result("[xlings:self] {} ({}) - ok", targetHome.string(), pkgVersion);
         return 0;
     }
 
@@ -704,7 +711,7 @@ int cmd_install(EventStream& stream) {
             if (!confirm_(stream, "self_reinstall",
                           "same version installed, reinstall?", "n",
                           IfNobodyAnswers::Proceed)) {
-                std::println("[xlings:self] cancelled\n");
+                log::println("[xlings:self] cancelled");
                 return 0;
             }
             if (fs::exists(targetHome / "data") || fs::exists(luban::subos::HomeView{targetHome}.subos_root())) {
@@ -774,7 +781,7 @@ int cmd_install(EventStream& stream) {
                           downgrade ? "n" : "y",
                           downgrade ? IfNobodyAnswers::Refuse
                                     : IfNobodyAnswers::Proceed)) {
-                std::println("[xlings:self] cancelled\n");
+                log::println("[xlings:self] cancelled");
                 return 0;
             }
         }
@@ -822,12 +829,7 @@ int cmd_install(EventStream& stream) {
         }
         if (home::describe(targetHome, home::Source::Env).user_owned())
             luban::subos::door::give_to_invoker(targetHome);
-        std::println("\n[xlings:self] install: {} ({}) - ok", utils::native_path_string(targetHome), pkgVersion);
-        std::println("");
-        std::println("  run 'xlings -h' to get started");
-        if (luban::platform::on_posix()) std::println("  restart shell or: source ~/.bashrc");
-        else std::println("  restart terminal to refresh PATH");
-        std::println("");
+        say_installed_(targetHome, pkgVersion);
         return 0;
     }
 
@@ -981,7 +983,7 @@ int cmd_install(EventStream& stream) {
     if (fs::exists(srcDir / "config" / "themes")) {
         std::error_code tec;
         fs::create_directories(targetHome / "config" / "themes", tec);
-        for (const auto& name : { "mono.json", "high-contrast.json" }) {
+        for (const auto& [name, content] : theme_resources::files) {
             const auto from = srcDir / "config" / "themes" / name;
             if (!fs::exists(from, tec)) continue;
             if (auto copied = mcpplibs::os::fs::copy_file(from, targetHome / "config" / "themes" / name); !copied)
@@ -1015,12 +1017,7 @@ int cmd_install(EventStream& stream) {
     if (home::describe(targetHome, home::Source::Env).user_owned())
         luban::subos::door::give_to_invoker(targetHome);
 
-    std::println("\n[xlings:self] install: {} ({}) - ok", utils::native_path_string(targetHome), pkgVersion);
-    std::println("");
-    std::println("  run 'xlings -h' to get started");
-    if (luban::platform::on_posix()) std::println("  restart shell or: source ~/.bashrc");
-    else std::println("  restart terminal to refresh PATH");
-    std::println("");
+    say_installed_(targetHome, pkgVersion);
     return 0;
 }
 

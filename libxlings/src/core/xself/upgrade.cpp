@@ -1,6 +1,7 @@
 module xlings.core.xself.upgrade;
 
 import std;
+import xlings.core.log;
 import xlings.core.utils;
 import xlings.terminal.glyph;
 import nlohmann.json;
@@ -343,23 +344,20 @@ std::optional<Outcome> on_first_command() {
 int finish() {
     const auto outcome = on_first_command();
     if (!outcome) {
-        std::println("{}", glyph::mark(glyph::done, "home    current"));
+        log::done("home    current");
         return 0;
     }
     if (outcome->downgrade) {
-        std::println("{}", glyph::mark(glyph::warn, std::format("home    last upgraded by xlings {}; this is {}",
-                                                                outcome->from, outcome->to)));
+        log::caution("home    last upgraded by xlings {}; this is {}", outcome->from, outcome->to);
         return 0;
     }
     const auto kept = outcome->backup.empty() ? std::string{} : std::string(" · backup kept");
     if (outcome->pending.empty()) {
-        std::println("{}", glyph::mark(glyph::done, std::format("home    brought forward{}", kept)));
+        log::done("home    brought forward{}", kept);
         return 0;
     }
-    std::println("{}", glyph::mark(glyph::warn, std::format("home    brought forward{} · {} item(s) need you", kept,
-                                                            outcome->pending.size())));
-    for (const auto& p : outcome->pending)
-        std::println("  {} {} {} {}", glyph::bullet, p.what, glyph::remedy, p.command);
+    log::caution("home    brought forward{} · {} item(s) need you", kept, outcome->pending.size());
+    for (const auto& p : outcome->pending) log::next(p.command, p.what);
     return 0;
 }
 

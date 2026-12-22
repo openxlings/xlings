@@ -62,7 +62,7 @@ fi
 # The common home seed at the bundle root (same sources as the platform single-file templates).
 bash "$ROOT/tools/ci/bundle_seed.sh" "$bundle" "$VER"
 [[ -d "$bundle/data/xim-pkgindex/pkgs" ]] || fail "bundle seed has no index snapshot"
-for t in mono high-contrast; do
+for t in mono high-contrast indigo; do
   [[ -f "$bundle/config/themes/$t.json" ]] || fail "bundle seed has no $t theme"
 done
 [[ -f "$bundle/data/xim-index-repos/xim-indexrepos.json" ]] \

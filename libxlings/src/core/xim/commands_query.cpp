@@ -117,6 +117,7 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
     searchPayload["items"] = std::move(itemsJson);
     searchPayload["numbered"] = true;
     stream.emit(DataEvent{"styled_list", searchPayload.dump()});
+    if (const auto n = packages.size(); n > 1) log::total("{} packages", n);
     return 0;
 }
 
@@ -190,7 +191,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             log::println("no installed packages found");
         } else {
             log::println("no packages installed in current subos");
-            log::println("  hint: `xlings list --all` to see globally-installed packages");
+            log::next("xlings list --all", "every SubOS's packages");
         }
         return 0;
     }
@@ -207,6 +208,29 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     // the missing command and never names xlings.
     const auto& ws = Config::effective_workspace();
     const auto& db = Config::versions();
+
+    // A recipe that declares no `programs` (ninja, node, cmake) still registers what it installs, and
+    // the registration names its package: those are its programs here. Without them the row could not
+    // say whether it is active, and "the active packages" left them out (#766). A library registers a
+    // name of its own for its files to belong to, with nothing behind it to run: that is no program.
+    std::map<std::string, std::vector<std::string>> registered;
+    const auto homeDir = Config::paths().homeDir.string();
+    const auto runs = [&](const std::string& target, const xvm::VData& data) {
+        return !data.alias.empty() || !data.file.empty() || !xvm::resolve_executable(target, data.path, homeDir).empty();
+    };
+    std::set<std::string> undeclared;
+    for (const auto& match : installed)
+        if (match.programs.empty()) undeclared.insert(match.canonicalName + "@" + match.version);
+    for (const auto& [target, info] : db) {
+        if (info.type != "program") continue;
+        for (const auto& [release, data] : info.versions) {
+            const auto owner = xvm::recorded_owner(db, target, release);
+            if (owner && undeclared.contains(owner->canonical()) && runs(target, data)) registered[owner->canonical()].push_back(target);
+        }
+    }
+    for (auto& match : installed)
+        if (const auto it = registered.find(match.canonicalName + "@" + match.version); it != registered.end())
+            match.programs = it->second;
 
     // Does this ROW's version serve the name, or does some other version?
     //
@@ -231,6 +255,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     };
 
     nlohmann::json listItems = nlohmann::json::array();
+    std::size_t inactive = 0;
     for (auto& match : installed) {
         std::string desc = match.description;
         // Asked of the programs the recipe declares, not of the package name:
@@ -239,13 +264,6 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         // that declares nothing runnable (a library, a release anchor) has no
         // active version to lack, so it is never flagged — the same
         // `package.programs` promise installer.cppm:1847 verifies.
-        //
-        // LIMIT: a recipe that declares no `programs` is never marked, because
-        // nothing records which xvm targets a package version registered —
-        // that mapping exists only in the recipe. Measured: `binutils` and
-        // `gcc` declare theirs and are marked; `llvm` declares none and is
-        // not, though `self doctor` reports it by release. This is a floor,
-        // not full coverage, and the fix is in the recipe.
         std::string status;
         if (!match.degradedReason.empty()) {
             status = "degraded: " + match.degradedReason;
@@ -255,6 +273,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
                     return served_by_this_row(program, match.version);
                 })) {
             status = "inactive";
+            ++inactive;
         }
         // Which subos a row belongs to is the whole reason `--all` exists, and
         // the inventory has always carried it. Without it the wider listing is
@@ -315,8 +334,12 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     listPayload["items"] = std::move(listItems);
     listPayload["numbered"] = true;
     stream.emit(DataEvent{"styled_list", listPayload.dump()});
-    if (systemRows.empty()) log::println("total: {} installed", installed.size());
-    else log::println("total: {} installed, {} of them the system's", installed.size() + systemRows.size(), systemRows.size());
+    const auto count = installed.size() + systemRows.size();
+    std::string total = std::format("{} package{}", count, count == 1 ? "" : "s");
+    if (inactive > 0) total += std::format(" · {} inactive", inactive);
+    if (!systemRows.empty()) total += std::format(" · {} the system's", systemRows.size());
+    if (!all) total += std::format(" · SubOS {}", Config::subos_scope().name);
+    log::total("{}", total);
     return 0;
 }
 

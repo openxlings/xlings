@@ -114,11 +114,11 @@ int show_(const fs::path& file, bool json, int nested = 0) {
         auto& d = depth[proc];
         const std::string indent(static_cast<std::size_t>(2 * std::max(d, 0)), ' ');
         if (kind == "op" || kind == "child") {
-            std::println("{}{}  {}{} {}  [{}]", pad, ts, indent, kind == "op" ? "▸" : "↳", display_(command_of_(l)),
+            log::report("{}{}  {}{} {}  [{}]", pad, ts, indent, kind == "op" ? "▸" : "↳", display_(command_of_(l)),
                          l.value("actor", "cli"));
         } else if (kind == "span") {
             if (l.value("at", "") == "begin") {
-                std::println("{}{}  {}  ▸ {}", pad, ts, indent, l.value("span", ""));
+                log::report("{}{}  {}  ▸ {}", pad, ts, indent, l.value("span", ""));
                 open.insert({proc, l.value("span", "")});
                 ++d;
             } else {
@@ -128,41 +128,41 @@ int show_(const fs::path& file, bool json, int nested = 0) {
                 d = std::max(d - 1, 0);
                 const std::string ind(static_cast<std::size_t>(2 * d), ' ');
                 const auto failed = l.value("failed", "");
-                std::println("{}{}  {}  {} {} ({} ms){}", pad, ts, ind, failed.empty() ? "✓" : "✗", l.value("span", ""),
+                log::report("{}{}  {}  {} {} ({} ms){}", pad, ts, ind, failed.empty() ? "✓" : "✗", l.value("span", ""),
                              l.value("ms", 0), failed.empty() ? "" : ": " + failed);
             }
         } else if (kind == "end") {
-            std::println("{}{}  {}exit {}", pad, ts, indent, l.value("exit", 0));
+            log::report("{}{}  {}exit {}", pad, ts, indent, l.value("exit", 0));
         } else if (kind == "link") {
             // Where the rest of it was recorded, shown in place.
             if (const auto inner = linked_(l); inner && nested < 4) {
-                std::println("{}{}  {}  ↳ in {}", pad, ts, indent, display_(l.value("home", std::string{})));
+                log::report("{}{}  {}  ↳ in {}", pad, ts, indent, display_(l.value("home", std::string{})));
                 show_(*inner, false, nested + 1);
             } else {
-                std::println("{}{}  {}  ↳ in {} (no record there)", pad, ts, indent, display_(l.value("home", std::string{})));
+                log::report("{}{}  {}  ↳ in {} (no record there)", pad, ts, indent, display_(l.value("home", std::string{})));
             }
         } else if (kind == "declaration") {
             // What a command wrote into an environment's file: the key, from what to what.
             const auto before = l.value("before", ""), after = l.value("after", "");
-            std::println("{}{}  {}  · declared {}  {} {}{} ({})", pad, ts, indent, l.value("file", ""), l.value("key", ""),
+            log::report("{}{}  {}  · declared {}  {} {}{} ({})", pad, ts, indent, l.value("file", ""), l.value("key", ""),
                          before.empty() ? "" : before + " -> ", after.empty() ? "removed" : after, l.value("change", ""));
         } else if (kind == "lock") {
-            std::println("{}{}  {}  · locked {}  +{} -{} ~{}", pad, ts, indent, l.value("file", ""), l.value("added", 0),
+            log::report("{}{}  {}  · locked {}  +{} -{} ~{}", pad, ts, indent, l.value("file", ""), l.value("added", 0),
                          l.value("removed", 0), l.value("changed", 0));
         } else if (kind == "resolution") {
             const auto constraint = l.value("constraint", "");
-            std::println("{}{}  {}  · resolved {}  {}{} ({})", pad, ts, indent, l.value("package", ""),
+            log::report("{}{}  {}  · resolved {}  {}{} ({})", pad, ts, indent, l.value("package", ""),
                          constraint.empty() ? "" : constraint + " -> ", l.value("version", ""), l.value("index", ""));
         } else {
             Json rest = l;
             for (const auto* k : {"ts", "trace", "proc", "line"}) rest.erase(k);
-            std::println("{}{}  {}  · {} {}", pad, ts, indent, kind, display_(rest.dump()));
+            log::report("{}{}  {}  · {} {}", pad, ts, indent, kind, display_(rest.dump()));
         }
     }
     std::error_code ec;
     const auto side = file.parent_path() / (file.stem().string() + ".d");
     for (fs::directory_iterator it(side, ec), end; !ec && it != end; it.increment(ec))
-        std::println("{}side file  {}", pad, Config::display_path(it->path()));
+        log::report("{}side file  {}", pad, Config::display_path(it->path()));
     return 0;
 }
 
@@ -180,7 +180,7 @@ int bundle_(const fs::path& file, std::optional<std::string> out) {
     text = redact_for_bundle(std::move(text), Config::paths().homeDir, home ? home : "", user ? user : "");
     const fs::path target = out ? fs::path(*out) : fs::current_path() / std::format("xlings-{}.bundle.ndjson", file.stem().string());
     luban::platform::write_file_atomic(target.string(), text);
-    std::println("{}", target.string());
+    log::report("{}", target.string());
     return 0;
 }
 
@@ -222,12 +222,12 @@ int cmd_log(const std::vector<std::string>& args) {
                 break;
             }
         }
-        if (!trace) { std::println("no operation on '{}' recorded ({})", *subos, Config::display_path(ops_root_())); return 0; }
+        if (!trace) { log::report("no operation on '{}' recorded ({})", *subos, Config::display_path(ops_root_())); return 0; }
     }
     if (!trace) {
         if (bundle) { log::error("`xlings self log <trace> --bundle`: which operation?"); return 2; }
         const auto files = all_ops_();
-        if (files.empty()) { std::println("no operations recorded yet ({})", Config::display_path(ops_root_())); return 0; }
+        if (files.empty()) { log::report("no operations recorded yet ({})", Config::display_path(ops_root_())); return 0; }
         std::size_t shown = 0;
         for (const auto& f : files) {
             if (++shown > 20) break;
@@ -238,11 +238,11 @@ int cmd_log(const std::vector<std::string>& args) {
                 std::println("{}", row.dump());
                 continue;
             }
-            std::println("{}  {}  {:>4}  {}{}", op.first_ts.empty() ? "?" : op.first_ts.substr(0, 19), op.trace.substr(0, 12),
+            log::report("{}  {}  {:>4}  {}{}", op.first_ts.empty() ? "?" : op.first_ts.substr(0, 19), op.trace.substr(0, 12),
                          op.exit ? std::to_string(*op.exit) : "...", display_(command_of_(op.header)),
                          op.declared.empty() ? "" : "  [declared " + joined_(op.declared) + "]");
         }
-        if (!json) std::println("one of them: xlings self log <trace>");
+        if (!json) log::next("xlings self log <trace>", "one of them");
         return 0;
     }
     auto file = find_(*trace);

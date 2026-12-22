@@ -4,6 +4,7 @@ import xlings.cli;
 import xlings.ui.i18n;
 import xlings.core.config;
 import xlings.core.log;
+import xlings.terminal.screen;
 import luban.platform;
 import xlings.core.xvm.shim;
 import xlings.core.home_identity;
@@ -202,14 +203,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // Restore terminal cursor visibility on exit (safety net for TUI download progress)
-    // Only emit when stdout is a TTY to avoid polluting captured output
-    std::atexit([]() {
-        if (luban::platform::stdout_is_terminal()) {
-            std::cout << "\033[?25h" << std::flush;
-        }
-    });
-
     luban::platform::init_console_output();
 
     // Multicall: check argv[0] to determine mode.
@@ -263,14 +256,17 @@ int main(int argc, char* argv[]) {
         if (global) {
             std::error_code ec;
             const auto absolute = std::filesystem::absolute(*global, ec).lexically_normal();
-            for (std::size_t i = 1; initArgs && i + 1 < kept.size(); ++i)
-                if (std::string_view(kept[i]) == "--home"
-                    && std::filesystem::absolute(kept[i + 1], ec).lexically_normal() != absolute) {
-                    std::cerr << "xlings: --home names " << absolute.string()
-                              << " and `self init --home` names " << kept[i + 1]
-                              << "; give one of them\n";
-                    return 2;
-                }
+            for (std::size_t i = 1; initArgs && i < kept.size(); ++i) {
+                const std::string_view a = kept[i];
+                std::string selected;   // the command's own flag, in either of its spellings
+                if (a.starts_with("--home=")) selected = std::string(a.substr(7));
+                else if (a == "--home" && i + 1 < kept.size()) selected = kept[i + 1];
+                if (selected.empty() || std::filesystem::absolute(selected, ec).lexically_normal() == absolute) continue;
+                std::cerr << "xlings: --home names " << absolute.string()
+                          << " and `self init --home` names " << selected
+                          << "; give one of them\n";
+                return 2;
+            }
             // The stated home is this run's (#790). `--home` names a raw home, as XLINGS_HOME does, whose
             // locator is followed; the home the single-file entry handed over (`__entry-home`), an
             // override read before the variable, gives way to it. The variable names the run's home here
@@ -434,6 +430,7 @@ int main(int argc, char* argv[]) {
             if (rc == 0) xlings::cli::after_command(argc, argv);
         } else {
             xlings::cli::refresh_shim_record_if_stale(program_name, argc > 0 ? std::filesystem::path(argv[0]) : std::filesystem::path{});
+            xlings::cli::prepare_tool_front();
             rc = xlings::xvm::shim_dispatch(program_name, argc, argv);
         }
     } catch (const std::exception& e) {
@@ -446,16 +443,14 @@ int main(int argc, char* argv[]) {
 
     // A request to end that came while the command ran: the program ends as it asked (130 at a shell),
     // after the command finished in order.
+    xlings::screen::release();
     if (is_cli && !interface_call) {
-        if (luban::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
         luban::platform::end_as_requested();
     }
 
     if constexpr (luban::platform::is_macos) {
         // On macOS, static libc++ linked with dynamic libc++abi causes SIGABRT
         // during static destruction. Skip destructors — CLI tool needs no cleanup.
-        // _Exit skips atexit handlers, so restore cursor explicitly here.
-        if (luban::platform::stdout_is_terminal()) std::cout << "\033[?25h" << std::flush;
         std::cerr.flush();
         std::_Exit(rc);
     }

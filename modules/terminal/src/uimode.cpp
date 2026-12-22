@@ -20,6 +20,13 @@ UiCapabilities gCaps_ {};
     return std::nullopt;
 }
 
+[[nodiscard]] bool started_by_agent() {
+    return std::ranges::any_of(agent_variables, [](std::string_view name) {
+        const char* v = std::getenv(std::string(name).c_str());
+        return v != nullptr && *v != '\0' && std::string_view(v) != "0";
+    });
+}
+
 [[nodiscard]] Detected detect() {
     // Every question routed through palette, which already owns the terminal
     // probes and their reasoning (NO_COLOR asks for no colour, not for no
@@ -36,6 +43,8 @@ UiCapabilities gCaps_ {};
         // what may be DRAWN, and all of those are about the output side.
         .stdinIsTerminal  = luban::platform::stdin_is_terminal() && foreground,
         .colorAllowed     = palette::colors_enabled(),
+        .stderrIsTerminal = luban::platform::stderr_is_terminal() && foreground,
+        .byAgent          = started_by_agent(),
     };
 }
 
@@ -67,6 +76,8 @@ UiCapabilities gCaps_ {};
         return { UiMode::Cli, {} };
     }
 
+    if (env.byAgent && !preferred) return { UiMode::Cli, {} };
+
     // A terminal with no explicit preference gets the rendered form; that is
     // what xlings has always done and what most users see.
     return { preferred.value_or(UiMode::Tui), {} };
@@ -81,6 +92,10 @@ UiCapabilities gCaps_ {};
     // Redrawing in place needs a terminal AND a frontend that draws frames.
     c.cursorRewrite = (mode == UiMode::Tui) && env.stdoutIsTerminal;
 
+    c.drawOut = c.cursorRewrite;
+    // stderr on its own terminal while stdout is a pipe: the mode is `cli` for want of a terminal to
+    // draw on, and the errors still reach a person.
+    c.drawErr = !agentMode && !env.byAgent && env.stderrIsTerminal && (mode == UiMode::Tui || !env.stdoutIsTerminal);
     // A confirmation may be asked whenever there is an input side to answer on
     // and the caller has not declared itself a program. NOT gated on the
     // stored preference: `-y` documents that a question exists, so whether it

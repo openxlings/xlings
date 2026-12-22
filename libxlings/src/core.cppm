@@ -13,7 +13,6 @@ export import xlings.core.notice;
 export import xlings.compat;
 export import xlings.core.profile;
 export import xlings.core.subos;
-export import xlings.core.cmdprocessor;
 export import xlings.core.xself;
 export import xlings.core.xim;
 export import xlings.core.xvm;

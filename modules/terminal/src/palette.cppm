@@ -142,41 +142,8 @@ inline void set_background(Background bg)      { detail::cached_() = bg; }
 // incompatible type.
 using Rgb = theme::Rgb;
 
-namespace dark_ {
-    inline constexpr Rgb cyan    {  34, 211, 238 };  // cyan-400
-    inline constexpr Rgb green   {  34, 197,  94 };  // green-500
-    inline constexpr Rgb amber   { 245, 158,  11 };  // amber-500
-    inline constexpr Rgb red     { 239,  68,  68 };  // red-500
-    inline constexpr Rgb magenta { 168,  85, 247 };  // purple-500
-    inline constexpr Rgb dim     { 148, 163, 184 };  // slate-400
-    inline constexpr Rgb text    { 248, 250, 252 };  // slate-50
-    inline constexpr Rgb surface {  30,  41,  59 };  // slate-800
-    inline constexpr Rgb border  {  51,  65,  85 };  // slate-700
-}
-
-namespace light_ {
-    inline constexpr Rgb cyan    {   8, 145, 178 };  // cyan-700
-    inline constexpr Rgb green   {  21, 128,  61 };  // green-700
-    inline constexpr Rgb amber   { 180,  83,   9 };  // amber-700
-    inline constexpr Rgb red     { 185,  28,  28 };  // red-700
-    inline constexpr Rgb magenta { 126,  34, 206 };  // purple-700
-    inline constexpr Rgb dim     { 100, 116, 139 };  // slate-500
-    inline constexpr Rgb text    {  15,  23,  42 };  // slate-900
-    inline constexpr Rgb surface { 241, 245, 249 };  // slate-100
-    inline constexpr Rgb border  { 203, 213, 225 };  // slate-300
-}
-
-inline auto pick_(const Rgb& d, const Rgb& l) -> Rgb {
-    return current_background() == Background::Light ? l : d;
-}
-
-// Resolved through the active theme, not from the table above.
-//
-// The `dark_`/`light_` constants are kept as the reference values the built-in
-// default is asserted against (test_theme), but nothing reads them at runtime
-// any more -- otherwise `xlings config --theme mono` would change the ftxui
-// panels and leave `log::`'s own prefixes on the old colours, which is exactly
-// the kind of half-applied setting this round is about.
+// Resolved through the active theme, so that `xlings config --theme mono` changes the log's own
+// prefixes with everything else.
 inline auto slot_(theme::Slot s) -> Rgb {
     return theme::color(s, current_background() == Background::Light
                               ? theme::Background::Light

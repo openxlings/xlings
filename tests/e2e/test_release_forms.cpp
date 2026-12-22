@@ -46,6 +46,7 @@ fs::path write_bundle_(const fs::path& root, std::string_view version, bool brok
                     | fs::perms::others_read | fs::perms::others_exec);
     tk::write_file(bundle / "config" / "themes" / "mono.json", "{\"name\":\"mono\"}\n");
     tk::write_file(bundle / "config" / "themes" / "high-contrast.json", "{\"name\":\"high-contrast\"}\n");
+    tk::write_file(bundle / "config" / "themes" / "indigo.json", "{\"name\":\"indigo\"}\n");
     tk::write_file(bundle / "data" / "xim-pkgindex" / "pkgs" / "x" / "x.lua", "-- seed index\n");
     tk::write_file(bundle / "data" / "xim-index-repos" / "xim-indexrepos.json", "{}\n");
     tk::write_file(bundle / "lib" / "x86_64" / "xlings.oke", "image-v1");
@@ -146,7 +147,7 @@ E2E ReleaseForms__BundleBootstrapMigratesAnOldNativeHomeAndKeepsItsPackages{"Rel
     expect(eq(subos["workspace"]["userpkg"].value("active", std::string{}), std::string("1.0.0")));
     expect(eq(tk::read_file(home.dir() / "subos" / "default" / "home" / "keep.txt"), "user-data\n"));
     expect(eq(tk::read_file(home.dir() / "config" / "themes" / "mine.json"), "{\"name\":\"mine\"}\n"));
-    for (const auto theme : {"mono.json", "high-contrast.json"})
+    for (const auto theme : {"mono.json", "high-contrast.json", "indigo.json"})
         expect(fs::exists(home.dir() / "config" / "themes" / theme));
     expect(eq(tk::read_file(home.dir() / "data" / "xpkgs" / "xim-x-xlings" / version
                             / "lib" / host_arch_() / "xlings.oke"), "image-v1"));

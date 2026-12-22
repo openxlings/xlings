@@ -120,20 +120,4 @@ bool environment_embedded() { return embedded_().load(); }
     return result;
 }
 
-
-std::string ask_input(const std::string& prompt, const std::string& defaultValue) {
-    std::string displayDefault = defaultValue.empty() ? "(empty)" : defaultValue;
-    std::print("{} [{}]: ", prompt, displayDefault);
-    std::cout.flush();
-
-    std::string input;
-    if (!std::getline(std::cin, input)) return defaultValue;
-
-    return input.empty() ? defaultValue : input;
-}
-
-void print_separator(const std::string& title) {
-    std::println("\n=== {} ===", title);
-}
-
 }

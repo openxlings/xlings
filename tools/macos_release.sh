@@ -241,12 +241,12 @@ info "OK: self init materialized bootstrap home"
 # chain silently dropped them. Now they are a plain copy, and a plain copy is
 # exactly the kind of step that fails by producing fewer files rather than an
 # error.
-for t in mono high-contrast; do
+for t in mono high-contrast indigo; do
   [[ -f "$OUT_DIR/config/themes/$t.json" ]] \
     || fail "config/themes/$t.json missing from the package"
 done
 python3 -c "import json,sys; [json.load(open(p)) for p in sys.argv[1:]]" \
-  "$OUT_DIR/config/themes/mono.json" "$OUT_DIR/config/themes/high-contrast.json" \
+  "$OUT_DIR/config/themes/mono.json" "$OUT_DIR/config/themes/high-contrast.json" "$OUT_DIR/config/themes/indigo.json" \
   || fail "a shipped theme is not valid JSON"
 info "OK: shipped themes present and parseable"
 

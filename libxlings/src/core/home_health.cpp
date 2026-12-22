@@ -32,6 +32,7 @@ constexpr Field kFields[] = {
     {"hintsSeen", nlohmann::json::value_t::array, "one-time notes are shown again"},
     {"lang", nlohmann::json::value_t::string, "the default language is used"},
     {"theme", nlohmann::json::value_t::string, "the default theme is used"},
+    {"icons", nlohmann::json::value_t::string, "the theme's icons are used"},
 };
 
 bool same_kind(const nlohmann::json& value, nlohmann::json::value_t want) {

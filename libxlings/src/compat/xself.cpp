@@ -76,12 +76,8 @@ void cleanup_legacy_alias_shims(const fs::path& bin_dir,
 bool report_deprecated_alias_if_match(std::string_view program_name) {
     for (auto& [alias, suggestion] : DEPRECATED_ALIASES) {
         if (alias == program_name) {
-            std::println(std::cerr,
-                "[error] `{}` was removed in 0.4.8. Use `{}` instead.",
-                alias, suggestion);
-            std::println(std::cerr,
-                "        Run `xlings self doctor --fix` to clean up "
-                "leftover shortcuts.");
+            log::error("`{}` was removed in 0.4.8. Use `{}` instead.\n"
+                       "Run `xlings self doctor --fix` to clean up leftover shortcuts.", alias, suggestion);
             return true;
         }
     }

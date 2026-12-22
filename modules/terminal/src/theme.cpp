@@ -12,13 +12,8 @@ constexpr std::string_view kSlotNames[kSlotCount] = {
     "text", "muted", "border", "surface",
 };
 
-// The built-in default carries the values `core/palette` shipped, slot for
-// slot.
-//
-// Deliberate and load-bearing: this change renames HOW colours are addressed,
-// so the pixels must not move. Any visual difference after it lands is a bug in
-// the rename -- and test_theme asserts these numbers against palette's own
-// table, so the two cannot drift apart silently.
+// The built-in default. Every colour that carries text stands at 4.5:1 or more
+// against the usual backgrounds (#1E1E1E, #FFFFFF); test_theme measures it.
 Theme make_default_() {
     Theme t;
     t.name = "default";
@@ -26,16 +21,16 @@ Theme make_default_() {
     const auto set = [](auto& arr, S s, Rgb c) { arr[static_cast<int>(s)] = c; };
 
     set(t.dark, S::Accent,  Rgb{  34, 211, 238 });  // cyan-400
-    set(t.dark, S::Alt,     Rgb{ 168,  85, 247 });  // purple-500
+    set(t.dark, S::Alt,     Rgb{ 192, 132, 252 });  // purple-400
     set(t.dark, S::Success, Rgb{  34, 197,  94 });  // green-500
     set(t.dark, S::Warn,    Rgb{ 245, 158,  11 });  // amber-500
-    set(t.dark, S::Error,   Rgb{ 239,  68,  68 });  // red-500
+    set(t.dark, S::Error,   Rgb{ 248, 113, 113 });  // red-400
     set(t.dark, S::Text,    Rgb{ 248, 250, 252 });  // slate-50
     set(t.dark, S::Muted,   Rgb{ 148, 163, 184 });  // slate-400
     set(t.dark, S::Border,  Rgb{  51,  65,  85 });  // slate-700
     set(t.dark, S::Surface, Rgb{  30,  41,  59 });  // slate-800
 
-    set(t.light, S::Accent,  Rgb{   8, 145, 178 });  // cyan-700
+    set(t.light, S::Accent,  Rgb{  14, 116, 144 });  // cyan-700
     set(t.light, S::Alt,     Rgb{ 126,  34, 206 });  // purple-700
     set(t.light, S::Success, Rgb{  21, 128,  61 });  // green-700
     set(t.light, S::Warn,    Rgb{ 180,  83,   9 });  // amber-700
@@ -195,6 +190,12 @@ void apply_section_(const nlohmann::json& section,
         } else {
             out.issues.push_back({ LoadIssue::Kind::BadColor, "selector", {} });
         }
+    }
+    // `icons` -- the same rule: unstated inherits, unknown is reported.
+    if (doc.contains("icons")) {
+        const auto name = doc["icons"].is_string() ? doc["icons"].get<std::string>() : std::string{};
+        if (const auto set = glyph::set_from_name(name)) out.theme.icons = *set;
+        else out.issues.push_back({ LoadIssue::Kind::UnknownSlot, "icons = " + name, "line, block or ascii" });
     }
     if (doc.contains("dark"))  apply_section_(doc["dark"],  out.theme.dark,  "dark",  out.issues);
     if (doc.contains("light")) apply_section_(doc["light"], out.theme.light, "light", out.issues);

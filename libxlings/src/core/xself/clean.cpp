@@ -26,10 +26,10 @@ int cmd_clean(bool dryRun, std::vector<profile::Collected>* collected) {
     const bool looksLikeHome = fs::exists(cachedir / ".xlings.json")
         || fs::exists(luban::subos::HomeView{cachedir}.subos_root()) || fs::exists(cachedir / "data");
     if (fs::is_directory(cachedir) && (isUserHome || looksLikeHome)) {
-        log::println("  kept {}: it is an xlings home, not a cache", cachedir.string());
+        log::detail("kept {}: it is an xlings home, not a cache", cachedir.string());
     } else if (fs::exists(cachedir) && fs::is_directory(cachedir)) {
         if (dryRun) {
-            log::println("  would remove cache: {}", cachedir.string());
+            log::detail("would remove cache: {}", cachedir.string());
         } else {
             std::error_code ec;
             fs::remove_all(cachedir, ec);

@@ -21,6 +21,7 @@ inline constexpr std::string_view mono = R"THEME({
 
   "_selector_note": "plain: no glyph and no accent colour. Both are things a monochrome terminal or a colour-vision-deficient reader cannot use, and not decorating is what this theme is for.",
   "selector": "plain",
+  "icons": "line",
 
   "dark": {
     "accent":  "#E6EDF3",
@@ -48,12 +49,46 @@ inline constexpr std::string_view mono = R"THEME({
 }
 )THEME";
 
+inline constexpr std::string_view indigo = R"THEME({
+  "_comment": "shipped by xlings as an example of the theme format. Copy it and point `xlings config --theme <path>` at your copy -- this file is replaced on upgrade. Slots left out inherit the built-in default, which is why each file states only what it changes.",
+  "name": "indigo",
+
+  "_icons_note": "block: filled dots carry the softer colours better than thin lines do.",
+  "icons": "block",
+
+  "dark": {
+    "accent":  "#A5B4FC",
+    "alt":     "#7DD3FC",
+    "success": "#4ADE80",
+    "warn":    "#FBBF24",
+    "error":   "#FB7185",
+    "text":    "#E7E5E4",
+    "muted":   "#A8A29E",
+    "border":  "#44403C",
+    "surface": "#292524"
+  },
+
+  "light": {
+    "accent":  "#4338CA",
+    "alt":     "#0369A1",
+    "success": "#15803D",
+    "warn":    "#A16207",
+    "error":   "#BE123C",
+    "text":    "#1C1917",
+    "muted":   "#57534E",
+    "border":  "#D6D3D1",
+    "surface": "#F5F5F4"
+  }
+}
+)THEME";
+
 inline constexpr std::string_view high_contrast = R"THEME({
   "_comment": "shipped by xlings as an example of the theme format. Copy it and point `xlings config --theme <path>` at your copy -- this file is replaced on upgrade. Slots left out inherit the built-in default, which is why each file states only what it changes.",
   "name": "high-contrast",
 
   "_selector_note": "framed: a heavy border in `accent`, selected row inverted. In sunlight or through a projector the boundary is what keeps the widget legible, and the noise it costs elsewhere is what this theme is willing to pay.",
   "selector": "framed",
+  "icons": "block",
 
   "dark": {
     "accent":  "#00FFFF",
@@ -84,6 +119,7 @@ inline constexpr std::string_view high_contrast = R"THEME({
 inline constexpr File files[] = {
     {"mono.json", mono},
     {"high-contrast.json", high_contrast},
+    {"indigo.json", indigo},
 };
 
 // Writes the files xlings owns under <home>/config/themes when they are absent or differ; files a

@@ -170,6 +170,7 @@ goes, so a setting never travels with a repository.
 | `lang` | `lang` | `auto`, `zh`, `en` |
 | `ui_mode` | `uiMode` | `auto`, `cli`, `tui` |
 | `theme` | `theme` | a path reference or a shipped theme's name; relative to the declaring file |
+| `icons` | `icons` | the icons a terminal shows: `auto` (the theme's), `line`, `block`, `ascii` |
 | `tui` | `tui` | the tui front end's settings |
 | `resource_servers` | `XLINGS_RES` | resource servers, same forms |
 | `default_index` | `xim` | where the default index comes from |

@@ -4,6 +4,7 @@ import std;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
 import xlings.terminal.console;
+import xlings.terminal.glyph;
 import xlings.terminal.palette;
 
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -24,6 +25,7 @@ bool gStdoutReserved_{ false };
 // Read by every thread that logs, set by the one call that runs an operation as a library.
 std::mutex gSinkMutex_;
 Sink gSink_;
+Front gFront_;   // set once, by the program, before any thread
 
 Sink current_sink_() {
     std::lock_guard guard(gSinkMutex_);
@@ -34,6 +36,8 @@ void set_sink(Sink sink) {
     std::lock_guard guard(gSinkMutex_);
     gSink_ = std::move(sink);
 }
+
+void set_front(Front front) { gFront_ = std::move(front); }
 
 void reserve_stdout(bool on) { gStdoutReserved_ = on; }
 
@@ -81,25 +85,6 @@ void enable_color(bool enabled) {
     gColor_ = enabled;
 }
 
-// Colors come from xlings.terminal.palette, so these prefixes follow the
-// terminal background like the rendered panels do and go quiet under
-// NO_COLOR / TERM=dumb / a pipe. They used to be dark-palette SGR literals
-// spelled out here, which is why a light terminal kept getting the
-// low-contrast text the palette exists to avoid.
-bool color_on_()     { return gColor_ && palette::colors_enabled(); }
-
-bool color_on_err_() { return gColor_ && palette::colors_enabled_err(); }
-
-std::string colored_(palette::Rgb c, const char* text) {
-    if (!color_on_()) return text;
-    return palette::sgr_fg(c) + text + palette::reset;
-}
-
-std::string colored_err_(palette::Rgb c, const char* text) {
-    if (!color_on_err_()) return text;
-    return palette::sgr_fg(c) + text + palette::reset;
-}
-
 std::string timestamp_() {
     auto now = std::chrono::system_clock::now();
     auto tt = std::chrono::system_clock::to_time_t(now);
@@ -122,99 +107,92 @@ void write_to_file_(std::string_view prefix, std::string_view msg) {
     }
 }
 
-// One log line, composed in memory and written with a single call.
-//
-// THE THREE THINGS THIS FIXES, all of which were one bug from outside:
-//
-// 1. ATOMICITY. This used to be `print(prefix)`, `print(context)`,
-//    `println(msg)`. Three writes, no lock, while download workers and a
-//    200ms progress redraw were writing to the same console -- so a frame
-//    could land between the prefix and the message and strand `[xlings] ` at
-//    the start of somebody else's line. That is the "stray indent".
-//
-// 2. CONTINUATION LINES. A message containing newlines got the prefix on its
-//    first line only; the rest started at column 0, so a multi-line warning
-//    read as ragged garbage. They are now indented to the prefix width, which
-//    is what the one hand-indented call site (downloader's mirror candidate
-//    list) was already doing by hand.
-//
-// 3. STREAM MIXING. Everything terminal-bound now goes through `stdout`/
-//    `stderr` as FILE*, and holds console::output_mutex while doing it. That
-//    matters most on Windows: MSVC's `std::print` writes to a console via
-//    WriteConsoleW, bypassing the FILE* buffer that `std::cout` fills, so the
-//    two are genuinely different sinks there and can emerge out of order.
-//    One sink plus one lock removes the question.
-//
-// The width is computed from the PLAIN tag, not the coloured one: the
-// coloured string carries SGR escapes that occupy no columns, and indenting by
-// its byte length would push continuations a dozen characters too far right.
-void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
-                bool bold, std::string_view msg) {
-    if (const auto sink = current_sink_()) {
-        const auto level = tag == "[debug]" ? Level::Debug : tag == "[warn]" ? Level::Warn
-                         : tag == "[error]" ? Level::Error : Level::Info;
-        sink(level, msg);
-        return;
-    }
-    const bool toErr = (stream == stderr());
-    const bool colored = gColor_
-        && (toErr ? palette::colors_enabled_err() : palette::colors_enabled());
+void emit_raw_(std::FILE* stream, std::string_view text, bool newline) {
+    std::lock_guard guard(console::output_mutex());
+    std::fwrite(text.data(), 1, text.size(), stream);
+    if (newline) std::fputc('\n', stream);
+    std::fflush(stream);
+    // Whoever draws a region again learns that its lines moved.
+    console::note_foreign_output();
+}
 
+// One line is composed in memory and written with a single call, under the terminal's lock: download
+// workers, a region drawn again and the main thread share one terminal, and a line written in parts
+// was cut in the middle by the others. The width of the tag is that of its text, not of its colours.
+void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color, bool bold, std::string_view msg) {
+    const bool colored = gColor_ && (stream == stderr() ? palette::colors_enabled_err() : palette::colors_enabled());
     std::string line;
-    line.reserve(tag.size() + gContext_.size() + msg.size() + 16);
-
     std::size_t width = 0;
-    const auto appendTag = [&](std::string_view text) {
-        if (colored) {
-            if (bold) line += palette::bold;
-            line += palette::sgr_fg(color);
-            line += text;
-            line += palette::reset;
-        } else {
-            line += text;
-        }
-        line += ' ';
+    const auto tagged = [&](std::string_view text) {
+        line += colored ? std::format("{}{}{}{} ", bold ? palette::bold : "", palette::sgr_fg(color), text, palette::reset)
+                        : std::format("{} ", text);
         width += text.size() + 1;
     };
+    tagged(tag);
+    if (!gContext_.empty()) tagged(std::format("[{}]", gContext_));
 
-    appendTag(tag);
-    std::string contextTag;
-    if (!gContext_.empty()) {
-        contextTag = std::format("[{}]", gContext_);
-        appendTag(contextTag);
-    }
-
-    // Indent after every newline EXCEPT a trailing one. A message that already
-    // ends in '\n' would otherwise get a final line made entirely of spaces --
-    // invisible in a terminal, and trailing whitespace in a log file or a
-    // captured CI transcript.
+    // The lines after the first stand under the first; the end of a message is not one of them.
     const std::string indent(width, ' ');
     for (std::size_t i = 0; i < msg.size(); ++i) {
         line += msg[i];
         if (msg[i] == '\n' && i + 1 < msg.size()) line += indent;
     }
-    if (line.empty() || line.back() != '\n') line += '\n';
+    emit_raw_(stream, line, !line.ends_with('\n'));
+}
 
-    {
-        std::lock_guard guard(console::output_mutex());
-        std::fwrite(line.data(), 1, line.size(), stream);
-        // A log line is a complete unit of output; leaving half of it in a
-        // buffer is how it ends up interleaved with the next writer's bytes.
-        // MSVC in particular does not line-buffer stdout at all.
-        std::fflush(stream);
-        // The progress renderer's cursor arithmetic is now wrong. Telling it
-        // so is what stops the next frame being painted over this line.
-        console::note_foreign_output();
+// What a line is without a front: the words of its call, and what its form adds to them.
+std::string plain_(const Line& line) {
+    switch (line.form) {
+        case Form::Detail:  return std::format("  {}", line.text);
+        case Form::Done:    return glyph::mark(glyph::done, line.text);
+        case Form::Failed:  return glyph::mark(glyph::failed, line.text);
+        case Form::Caution: return glyph::mark(glyph::warn, line.text);
+        case Form::Current: return glyph::mark(glyph::active, line.text);
+        case Form::Pulse:   return std::format("  … {}", line.text);
+        case Form::Step:    return std::format("  [{}/{}] {} {}", line.step, line.of, line.note, line.text);
+        case Form::Next:    return line.note.empty() ? std::format("  {} {}", glyph::remedy, line.text)
+                                                     : std::format("  {}: {}", line.note, line.text);
+        default:            return std::string(line.text);
     }
 }
 
-void emit_raw_(std::FILE* stream, std::string_view text, bool newline) {
-    if (const auto sink = current_sink_()) { sink(Level::Info, text); return; }
-    std::lock_guard guard(console::output_mutex());
-    std::fwrite(text.data(), 1, text.size(), stream);
-    if (newline) std::fputc('\n', stream);
-    std::fflush(stream);
-    console::note_foreign_output();
+void write_plain_(const Line& line, std::string_view plain) {
+    if (line.form != Form::Log) { emit_raw_(line.err ? stderr() : out_(), plain, true); return; }
+    switch (line.level) {
+        case Level::Debug: emit_line_(line.err ? stderr() : out_(), "[debug]", palette::dim(), false, plain); break;
+        case Level::Info:  emit_line_(line.err ? stderr() : out_(), "[xlings]", palette::cyan(), false, plain); break;
+        case Level::Warn:  emit_line_(stderr(), "[warn]", palette::amber(), false, plain); break;
+        case Level::Error: emit_line_(stderr(), "[error]", palette::red(), true, plain); break;
+    }
 }
 
+void say_(const Line& given, std::string_view fileTag) {
+    Line line = given;
+    line.context = gContext_;
+    line.err = given.err || gStdoutReserved_;
+    const auto plain = plain_(line);
+    if (!luban::platform::is_tui_mode()) {
+        if (const auto sink = current_sink_()) sink(line.level, plain);
+        else if (!gFront_ || !gFront_(line)) write_plain_(line, plain);
+    }
+    write_to_file_(fileTag, plain);
 }
+
+void record(Level level, std::string_view plain, const std::function<bool()>& shown) {
+    if (level < gLevel_ && level != Level::Error) return;
+    if (!luban::platform::is_tui_mode()) {
+        if (const auto sink = current_sink_()) sink(level, plain);
+        else if (!shown || !shown()) write_plain_({.form = Form::Log, .level = level}, plain);
+    }
+    write_to_file_(level == Level::Error ? "[error] " : level == Level::Warn ? "[warn] " : "[xlings] ", plain);
+}
+
+void status(Form form, std::string_view text, std::string_view note) {
+    if (gLevel_ <= Level::Info) say_({.form = form, .text = text, .note = note}, "[status] ");
+}
+
+void step(std::size_t n, std::size_t of, std::string_view verb, std::string_view what) {
+    if (gLevel_ <= Level::Info) say_({.form = Form::Step, .text = what, .note = verb, .step = n, .of = of}, "[status] ");
+}
+
+}  // namespace xlings::log

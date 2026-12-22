@@ -53,6 +53,8 @@ enum class UiMode {
 struct UiCapabilities {
     bool color          { false };
     bool cursorRewrite  { false };  // may redraw in place
+    bool drawOut        { false };  // stdout is a person's terminal: icons, wrapped rows, a live region
+    bool drawErr        { false };  // stderr is, whatever stdout is (`xlings list | grep x`)
     bool canConfirm     { false };  // y/n, has a default: ask whenever stdin is a tty
     bool canSelect      { false };  // pick-from-list, blocks: opt-in via config
 };
@@ -82,7 +84,23 @@ struct Detected {
     // terminal says nothing about whether anything will ever arrive on stdin.
     bool stdinIsTerminal  { false };
     bool colorAllowed     { false };  // terminal AND not NO_COLOR/TERM=dumb
+    bool stderrIsTerminal { false };
+    // A coding agent started this process and gave it a pty without saying so. What is drawn is then
+    // what a pipe gets, whole and unwrapped; whether a question may be asked does not change, which
+    // stays with what was declared (`--agent`, XLINGS_AGENT_MODE).
+    bool byAgent          { false };
 };
+
+// The variables coding agents set in the commands they start, each from its maker's documentation.
+// Not CLAUDECODE: the IDE extensions set it in their integrated terminals, where a person types.
+inline constexpr std::array<std::string_view, 5> agent_variables{
+    "AI_AGENT",                         // the general declaration
+    "CLAUDE_CODE_CHILD_SESSION",        // Claude Code: its Bash, PowerShell and Monitor tools, its hooks
+    "CODEX_SANDBOX_NETWORK_DISABLED",   // Codex: its shell tool
+    "CURSOR_AGENT",                     // Cursor: its terminal tool
+    "GEMINI_CLI",                       // Gemini CLI: run_shell_command
+};
+[[nodiscard]] bool started_by_agent();
 
 [[nodiscard]] Detected detect();
 

@@ -877,6 +877,18 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     expect(fatal(eq(s.run({"install"}).exit_code, 0)));
     tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[envs]\nGREETING = \"two\"\n");
     s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "scope.declaration_pending"));
+    // An install into the project from a shell that is in another SubOS, one of the project's own name
+    // among them (#764): it says where the package went. A shell of the home's SubOS is told nothing.
+    expect(fatal(eq(home.xlings({"subos", "new", "develop"}).exit_code, 0)));
+    tk::write_file(project / "xlings.toml", "[subos]\nname = \"develop\"\n\n[dependencies]\ndemo = \"1.0.0\"\n");
+    const auto plain = s.run({"install", "demo@1.0.0"});
+    expect(eq(plain.exit_code, 0) && !plain.transcript().contains("scope.shell_elsewhere")) << plain.transcript();
+    s.env["XLINGS_ACTIVE_SUBOS"] = "develop";
+    s.take(s.raised(s.run({"install", "demo@1.0.0"}), "scope.shell_elsewhere"), [&](std::string_view label, const tk::RunResult& r) {
+        expect(eq(r.exit_code, 0) && !r.transcript().contains("scope.shell_elsewhere")) << label << "\n" << r.transcript();
+    });
+    expect(fs::exists(home.dir() / "subos" / "develop" / "bin" / "demo")) << "`-g` installs into the shell's SubOS";
+    s.env.erase("XLINGS_ACTIVE_SUBOS");
     expect(fatal(eq(home.xlings({"subos", "new", "sys"}).exit_code, 0)));
     tk::write_file(home.dir() / "config" / "subos" / "sys" / "instance.json", R"({"kind": "rootfs"})");
     // A root's operation is its owner's: the luban command, and luban to install where the home has

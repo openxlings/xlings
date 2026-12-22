@@ -72,6 +72,7 @@ int cmd_config(EventStream& stream) {
 
     addField(L("config.ui_mode"), std::string(ui::to_string(ui::current_mode())));
     addField(L("config.theme"), shown(Config::theme(), "default"));
+    if (!Config::icons().empty()) addField(L("config.icons"), Config::icons());
     addField(L("config.interactive"),
              Config::tui_interactive()
                  ? std::string(*Config::tui_interactive() ? "true" : "false")
@@ -100,6 +101,7 @@ int cmd_config(EventStream& stream) {
                           {"ui_mode", std::string(ui::to_string(ui::current_mode()))},
                           {"theme", Config::theme()}, {"index_repos", nlohmann::json::array()},
                           {"archives", nlohmann::json::array()}};
+    if (!Config::icons().empty()) record["icons"] = Config::icons();
     if (Config::tui_interactive()) record["interactive"] = *Config::tui_interactive();
     for (const auto& dir : Config::archives()) record["archives"].push_back(shownPath(dir));
     for (const auto& repo : repos) record["index_repos"].push_back({{"name", repo.name}, {"url", repo.url}});

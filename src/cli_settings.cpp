@@ -27,6 +27,8 @@ import xlings.core.diag;
 import xlings.core.diag.codes;
 import xlings.terminal.uimode;
 import xlings.terminal.theme;
+import xlings.terminal.glyph;
+import xlings.terminal.screen;
 import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
@@ -191,7 +193,7 @@ int config_envs_(const mcpplibs::cmdline::ParsedArgs& args) {
             log::error("{}", done.error());
             return 1;
         }
-        log::println("{} {} in subos {}", front ? "prepended to" : "set", name, subos);
+        log::result("{} {} in subos {}", front ? "prepended to" : "set", name, subos);
         return 0;
     };
     if (set) if (const int rc = write(*set, false); rc != 0) return rc;
@@ -201,7 +203,7 @@ int config_envs_(const mcpplibs::cmdline::ParsedArgs& args) {
             log::error("{}", done.error());
             return 1;
         }
-        log::println("unset {} in subos {}", *unset, subos);
+        log::result("unset {} in subos {}", *unset, subos);
     }
     if (list) {
         const auto table = inProject ? view::envs::table() : view::envs::table_of_env(dir);
@@ -228,7 +230,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
     // A setting the home's xlings.toml declares comes before the one this would write (XT-3, XT-7):
     // written, it would not take effect, so nothing is.
     for (const auto& [flag, key] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"lang", "lang"}, {"mirror", "mirror"}, {"ui-mode", "uiMode"}, {"theme", "theme"}, {"interactive", "tui"}}) {
+             {"lang", "lang"}, {"mirror", "mirror"}, {"ui-mode", "uiMode"}, {"theme", "theme"}, {"icons", "icons"}, {"interactive", "tui"}}) {
         if (!args.value(flag)) continue;
         if (const auto file = Config::home_declares(key)) {
             diag::emit({
@@ -257,7 +259,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             value = *picked;
         }
         edits.push_back([value](nlohmann::json& j) { j["lang"] = value; });
-        log::println("lang = {}", value);
+        log::result("lang = {}", value);
     }
 
     // --mirror
@@ -274,7 +276,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             value = *picked;
         }
         edits.push_back([value](nlohmann::json& j) { j["mirror"] = value; });
-        log::println("mirror = {}", value);
+        log::result("mirror = {}", value);
     }
 
     // --ui-mode / --theme / --interactive
@@ -305,7 +307,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             return 2;
         }
         edits.push_back([value](nlohmann::json& j) { j["uiMode"] = value; });
-        log::println("uiMode = {}", value);
+        log::result("uiMode = {}", value);
     }
     if (auto themeArg = args.value("theme")) {
         std::string value(*themeArg);
@@ -375,8 +377,35 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                 }
             }
             edits.push_back([value](nlohmann::json& j) { j["theme"] = value; });
-            log::println("theme = {}", value);
+            log::result("theme = {}", value);
         }
+    }
+
+    // --icons <SET>: over the theme's own (docs/specs/themes.md §10).
+    if (auto icons = args.value("icons")) {
+        std::string value(*icons);
+        if (value == kValueOmitted) {
+            int rc = 0;
+            auto picked = choose_setting_value_(stream, {
+                .key = "icons", .label = "icons",
+                .values = { "auto", "line", "block", "ascii" },
+                .current = Config::icons().empty() ? "auto" : Config::icons(),
+            }, &rc);
+            if (!picked) return rc;
+            value = *picked;
+        }
+        if (value != "auto" && !glyph::set_from_name(value)) {
+            diag::emit({
+                .code    = "cli.bad_icons",
+                .summary = std::format("'{}' is not an icon set", value),
+                .facts   = { { "valid", "auto, line, block, ascii" } },
+                .actions = { { "set one", "xlings config --icons auto" } },
+                .nothingChanged = true,
+            });
+            return 2;
+        }
+        edits.push_back([value](nlohmann::json& j) { j["icons"] = value; });
+        log::result("icons = {}", value);
     }
 
     if (auto inter = args.value("interactive")) {
@@ -403,7 +432,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         }
         const bool on = (value == "true");
         edits.push_back([on](nlohmann::json& j) { j["tui"]["interactive"] = on; });
-        log::println("tui.interactive = {}", value);
+        log::result("tui.interactive = {}", value);
     }
 
     // --update-notice <BOOL>: the line that names a newer xlings at the end of
@@ -430,7 +459,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         }
         const bool on = (value == "true");
         edits.push_back([on](nlohmann::json& j) { j["updateNotice"] = on; });
-        log::println("updateNotice = {}", value);
+        log::result("updateNotice = {}", value);
     }
 
     // --index-ttl <SECONDS>: how long after an index check `update <package>` and an install's
@@ -448,7 +477,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             return 2;
         }
         edits.push_back([seconds](nlohmann::json& j) { j["indexRefreshTtl"] = seconds; });
-        log::println("indexRefreshTtl = {}", seconds);
+        log::result("indexRefreshTtl = {}", seconds);
     }
 
     // --runtime <glibc@VERSION|glibc@latest>: the home's default runtime
@@ -485,24 +514,19 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         // Edits collected alongside it land first: `xlings config --mirror CN
         // --theme list` must not print the list and drop the mirror.
         if (!commit_edits()) return 1;
-        log::println("themes:");
-        log::println("  default            (built in)");
+        const auto listed = [](std::string_view name, std::string_view where) {
+            log::status(name == theme::current().name ? log::Form::Current : log::Form::Detail, std::format("{:<18} {}", name, where));
+        };
+        listed("default", "(built in)");
         const auto dir = Config::paths().homeDir / "config" / "themes";
         std::error_code lec;
         if (std::filesystem::is_directory(dir, lec)) {
-            for (const auto& e : luban::platform::dir_entries(dir)) {
-                if (e.path().extension() != ".json") continue;
-                log::println("  {:<18} {}", e.path().stem().string(),
-                             Config::display_path(e.path()));
-            }
+            for (const auto& e : luban::platform::dir_entries(dir))
+                if (e.path().extension() == ".json") listed(e.path().stem().string(), Config::display_path(e.path()));
         }
-        log::println("");
-        log::println("  active: {}", theme::current().name);
-        // Said explicitly because the shipped files are overwritten on
-        // upgrade -- editing one in place looks like it works right up until
-        // the next release.
-        log::println("  to customise: copy a file, then "
-                     "`xlings config --theme ./my-theme.json`");
+        // Said explicitly because the shipped files are overwritten on upgrade: editing one in place
+        // looks like it works until the next release.
+        log::next("xlings config --theme ./my-theme.json", "to customise, copy a file");
         return 0;
     }
 
@@ -597,7 +621,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             entry["url"] = url;
             json["index_repos"].push_back(entry);
         });
-        log::println("index-repo {} = {}", name, url);
+        log::result("index-repo {} = {}", name, url);
     }
 
     // --rm-index-repo <NAME>
@@ -627,9 +651,9 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             log::error("  `xlings index` lists the configured sources");
             return 1;
         }
-        log::println("index-repo {} removed", name);
+        log::result("index-repo {} removed", name);
         if (name == Config::DEFAULT_INDEX_REPO_NAME) {
-            log::println("  the default index stays configured with its built-in source");
+            log::detail("the default index stays configured with its built-in source");
         }
         return 0;
     }
@@ -652,7 +676,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                 if (entry.is_string() && entry.get<std::string>() == value) return;
             json["archives"].push_back(value);
         });
-        log::println("archives += {}", value);
+        log::result("archives += {}", value);
     }
     if (auto dir = args.value("rm-archives")) {
         const auto raw = std::string(*dir);
@@ -673,7 +697,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             log::error("{} is not an archive directory of this home (xlings config lists them)", value);
             return 1;
         }
-        log::println("archives -= {}", value);
+        log::result("archives -= {}", value);
         return 0;
     }
 
@@ -748,7 +772,7 @@ int run_profile_(int argc, char* argv[], EventStream& stream) {
         }
         profile::commit(envDir, packages, reason);
         auto current = profile::load_current(envDir);
-        std::println("[xlings:profile] recorded generation {} ({} package(s))",
+        log::result("[xlings:profile] recorded generation {} ({} package(s))",
                      current.number, packages.size());
         return 0;
     }
@@ -776,7 +800,7 @@ int run_profile_(int argc, char* argv[], EventStream& stream) {
         for (const auto& [name, version] : *packages) {
             if (xvm::cmd_use(name, version, stream) != 0) ++failed;
         }
-        std::println("[xlings:profile] rolled back to generation {}", target);
+        log::result("[xlings:profile] rolled back to generation {}", target);
         return failed == 0 ? 0 : 1;
     }
 

@@ -106,6 +106,8 @@ std::vector<completion::Candidate> completion_live_values_(
             for (auto value : {"GLOBAL", "CN"}) add(value);
         } else if (option == "--ui-mode") {
             for (auto value : {"auto", "cli", "tui"}) add(value);
+        } else if (option == "--icons") {
+            for (auto value : {"auto", "line", "block", "ascii"}) add(value);
         } else if (option == "--interactive" || option == "--update-notice") {
             for (auto value : {"true", "false"}) add(value);
         } else if (option == "--storage") {
@@ -614,7 +616,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
 // library until that support exists.
 std::vector<std::string> inject_omitted_values_(int argc, char* argv[]) {
     static constexpr std::string_view kOptional[] = {
-        "--lang", "--mirror", "--ui-mode", "--theme", "--interactive", "--update-notice",
+        "--lang", "--mirror", "--ui-mode", "--theme", "--icons", "--interactive", "--update-notice",
     };
     std::vector<std::string> out;
     out.reserve(static_cast<std::size_t>(argc) + 2);
@@ -745,8 +747,7 @@ int print_records_(EventStream& stream, int renderer, std::span<const std::strin
             got[d->kind].push_back(nlohmann::json::parse(d->json, nullptr, false));
         // An error is said on stderr, as without --json.
         if (const auto* er = std::get_if<ErrorEvent>(&e)) {
-            log::error("{}", er->message);
-            if (!er->hint.empty()) log::error("  hint: {}", er->hint);
+            show_error_(*er);
         }
     });
     stream.set_enabled(renderer, false);
@@ -774,9 +775,7 @@ int print_records_(EventStream& stream, int renderer, std::span<const std::strin
 // the words (a surplus word, an option's value missing before another
 // option): said as the parser says its own, and exit 2.
 int usage_error_(const spec::CliError& error) {
-    std::println(std::cerr, "xlings: {}", error.message);
-    std::println(std::cerr, "xlings: see '{} --help'", error.command.empty() ? "xlings" : error.command);
-    return 2;
+    return say_usage_error_(error.message, error.command.empty() ? "xlings" : error.command);
 }
 
 // The xlings selection belongs to the home (design 2026-12-17 D143): a command whose target is
@@ -831,13 +830,13 @@ int self_update_check_(EventStream& stream) {
                                               return a;
                                           }()}}.dump()});
     if (newer)
-        log::println("{}", glyph::mark(glyph::arrow, std::format("xlings  {} is available (this is {})", *newer, Info::VERSION)));
+        log::println("xlings  {} is available (this is {})", *newer, Info::VERSION);
     else if (rc == 0)
-        log::println("{}", glyph::mark(glyph::done, std::format("xlings  {} is the latest", Info::VERSION)));
+        log::done("xlings  {} is the latest", Info::VERSION);
     for (const auto& a : advisories)
         log::println("{}", glyph::mark(glyph::warn, std::format("advisory {}{}", a.summary,
                                                                a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));
-    if (newer || !advisories.empty()) log::println("  {} xlings self update", glyph::remedy);
+    if (newer || !advisories.empty()) log::next("xlings self update");
     return rc;
 }
 
@@ -997,6 +996,35 @@ int dispatch_(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) allWords.emplace_back(argv[i]);
     const int ownEnd = 1 + static_cast<int>(spec::passthrough_from(spec::root(), allWords));
 
+    // Scan for global flags (--verbose, -v, --quiet, -q, --agent) anywhere
+    // in argv so they work regardless of position.
+    // The audience is DECLARED, never inferred from a terminal (design §13):
+    // `--agent` for one command, XLINGS_AGENT_MODE=1 for a whole process tree
+    // (0 declares a human). Exported below so every xlings this one starts --
+    // including the one inside a sandbox, where the variable is allow-listed
+    // -- keeps the same contract.
+    bool agent_mode = [] {
+        const char* v = std::getenv("XLINGS_AGENT_MODE");
+        return v != nullptr && std::string_view(v) == "1";
+    }();
+    std::string uiModeFlag;
+    for (int i = 1; i < ownEnd; ++i) {
+        std::string_view a { argv[i] };
+        if (a == "--verbose" || a == "-v") log::set_level(log::Level::Debug);
+        else if (a == "--quiet" || a == "-q") log::set_level(log::Level::Error);
+        else if (a == "--agent") agent_mode = true;
+        else if (a.starts_with("--ui-mode=")) {
+            uiModeFlag = std::string(a.substr(std::string_view{"--ui-mode="}.size()));
+        }
+        else if (a == "--ui-mode" && i + 1 < ownEnd) {
+            uiModeFlag = std::string(argv[i + 1]);
+        }
+    }
+
+    // Who reads this is known before the home is: a usage error is answered without one.
+    install_front_();
+    (void)resolve_frontend_(uiModeFlag, agent_mode, false);
+
     // Answered before the home is read (design 2026-11-27 §22.3 item 3): a
     // usage error (with the closest name and the help to read, exit 2) and
     // the agent's sheet. The declared tree is the parser's (xlings.cli.cmdline).
@@ -1031,24 +1059,13 @@ int dispatch_(int argc, char* argv[]) {
             if (group && !group->children.empty() && !(path.size() == 1 && path[0] == "index")) {
                 std::string typed = "xlings";
                 for (const auto part : path) typed += " " + std::string(part);
-                std::println(std::cerr, "{}: a subcommand is required", typed);
+                std::string message = std::format("{}: a subcommand is required", typed);
                 std::size_t width = 0;
                 for (const auto& child : group->children) width = std::max(width, child.name.size());
-                for (const auto& child : group->children)
-                    std::println(std::cerr, "  {:<{}}  {}", child.name, width, child.description);
-                std::println(std::cerr, "xlings: see '{} --help'", typed);
-                return 2;
+                for (const auto& child : group->children) message += std::format("\n  {:<{}}  {}", child.name, width, child.description);
+                return say_usage_error_(message, typed);
             }
         }
-    }
-
-    // Bare `xlings` (no args) used to silently exit 0 because the
-    // help branch below requires fargc >= 2 (i.e. at least one arg).
-    // Treat it as `xlings --help` instead — much friendlier for first
-    // contact and matches what most modern package managers do.
-    if (argc <= 1) {
-        print_root_help_(false);
-        return 0;
     }
 
     // Create EventStream for core→UI decoupling
@@ -1065,43 +1082,10 @@ int dispatch_(int argc, char* argv[]) {
             handle_prompt(stream, *p);
         }
         else if (auto* er = std::get_if<ErrorEvent>(&e)) {
-            // Wrapped here, not at the call sites. An ErrorEvent's message is
-            // composed by whichever command raised it, and some of them carry
-            // a list of candidates or a full command line -- the width
-            // contract has to be a property of the renderer, or every command
-            // re-derives it and one of them gets it wrong. log:: itself
-            // cannot do this: core does not depend on ui.
-            // Wrapped into ONE message with embedded newlines, not one
-            // `log::error` per wrapped line.
-            //
-            // The per-line form turned a single sentence into several
-            // independent-looking errors: a message wrapping at 100 columns
-            // produced `[error] package 'x' not found in the synced index
-            // (xim@...,` followed by `[error] dsh@..., +3 more)` -- the second
-            // half of a clause, wearing its own severity marker. `log::` already
-            // indents continuation lines to the tag width; it just had no
-            // callers using that.
-            const auto wrapped = [](std::string_view text,
-                                    std::string_view indent) {
-                const int prefix = 8  // "[error] "
-                    + ui::layout::display_width(indent);
-                const int width = std::max(1,
-                    ui::layout::fit_width(
-                        prefix + ui::layout::display_width(text)) - prefix);
-                std::string out;
-                for (auto& line : ui::layout::wrap_to_width(text, width)) {
-                    if (!out.empty()) out += '\n';
-                    out += indent;
-                    out += line;
-                }
-                return out;
-            };
-            auto block = wrapped(er->message, "");
-            if (!er->hint.empty()) {
-                block += '\n';
-                block += wrapped(er->hint, "  ");
-            }
-            log::error("{}", block);
+            show_error_(*er);
+        }
+        else if (auto* step = std::get_if<ProgressEvent>(&e)) {
+            ui::show_progress(*step);
         }
         else if (auto* l = std::get_if<LogEvent>(&e)) {
             switch (l->level) {
@@ -1119,92 +1103,20 @@ int dispatch_(int argc, char* argv[]) {
     // called this. It was a setting users could set, xlings would echo, and
     // that changed no output at all.
     i18n::set_language(Config::lang());
-    load_configured_theme_();
+    load_configured_look_();
 
     // Build Capability Registry (for Agent/MCP use — CLI keeps direct dispatch)
     auto registry = capabilities::build_registry();
 
-    // Scan for global flags (--verbose, -v, --quiet, -q, --agent) anywhere
-    // in argv so they work regardless of position.
-    // The audience is DECLARED, never inferred from a terminal (design §13):
-    // `--agent` for one command, XLINGS_AGENT_MODE=1 for a whole process tree
-    // (0 declares a human). Exported below so every xlings this one starts --
-    // including the one inside a sandbox, where the variable is allow-listed
-    // -- keeps the same contract.
-    bool agent_mode = [] {
-        const char* v = std::getenv("XLINGS_AGENT_MODE");
-        return v != nullptr && std::string_view(v) == "1";
-    }();
-    std::string uiModeFlag;
-    for (int i = 1; i < ownEnd; ++i) {
-        std::string_view a { argv[i] };
-        if (a == "--verbose" || a == "-v") log::set_level(log::Level::Debug);
-        else if (a == "--quiet" || a == "-q") log::set_level(log::Level::Error);
-        else if (a == "--agent") agent_mode = true;
-        else if (a.starts_with("--ui-mode=")) {
-            uiModeFlag = std::string(a.substr(std::string_view{"--ui-mode="}.size()));
-        }
-        else if (a == "--ui-mode" && i + 1 < ownEnd) {
-            uiModeFlag = std::string(argv[i + 1]);
-        }
-    }
+    if (const auto refused = resolve_frontend_(uiModeFlag, agent_mode, true)) return *refused;
 
-    // Resolve the frontend ONCE, here, from flag > config > auto -- the same
-    // precedence `mirror` uses. Before this the answer was assembled
-    // independently by `--agent` and by `interface`, so a third caller had to
-    // assemble a third.
-    {
-        std::optional<ui::UiMode> preferred;
-        auto origin = ui::PreferenceOrigin::Config;
-        if (!uiModeFlag.empty() && uiModeFlag != "auto") {
-            origin = ui::PreferenceOrigin::Flag;
-            preferred = ui::parse_mode(uiModeFlag);
-            if (!preferred) {
-                diag::emit({
-                    .code    = "cli.bad_ui_mode",
-                    .summary = std::format("'{}' is not a UI mode", uiModeFlag),
-                    .facts   = { { "valid", "cli, tui, auto" } },
-                    .actions = { { "set one", "xlings config --ui-mode tui" },
-                                 { "for one command", "xlings --ui-mode tui list" } },
-                });
-                return 2;
-            }
-        } else if (uiModeFlag.empty()) {
-            preferred = ui::parse_mode(Config::ui_mode());
-        }
-
-        const auto env = ui::detect();
-        const auto resolved = ui::resolve(preferred, origin, agent_mode, env);
-        // Degrading in silence is how a user concludes a setting does nothing.
-        if (!resolved.degradedReason.empty()) {
-            diag::emit({
-                .level   = diag::Level::Note,
-                .code    = "ui.mode_degraded",
-                .summary = std::format("using the {} frontend instead of {}",
-                                       ui::to_string(resolved.mode),
-                                       preferred ? ui::to_string(*preferred)
-                                                 : "tui"),
-                .facts   = { { "why", resolved.degradedReason } },
-            });
-        }
-        // Interactive prompting is OPT-IN, not on by default.
-        //
-        // The obvious default is "on for terminals", and it is wrong. E2E-48
-        // (non_interactive_contract_test.sh, N3) locks down the reason: a pty
-        // is not evidence that a human is there. Agents and automation
-        // routinely allocate one, so "is this a terminal" selects the
-        // BLOCKING branch for exactly the callers that cannot answer. That
-        // picker was removed on purpose in 2026.7.30 and `--pick`, its
-        // explicit door, was removed with it.
-        //
-        // A stored preference is different in kind: `xlings config
-        // --interactive true` is a promise that somebody will be at the
-        // keyboard, made once, by the person who would be. That is the signal
-        // a tty never was.
-        ui::set_current(resolved.mode,
-                        ui::capabilities_of(resolved.mode,
-                                            Config::tui_interactive().value_or(false),
-                                            agent_mode, env));
+    // Bare `xlings` (no args) used to silently exit 0 because the
+    // help branch below requires fargc >= 2 (i.e. at least one arg).
+    // Treat it as `xlings --help` instead — much friendlier for first
+    // contact and matches what most modern package managers do.
+    if (argc <= 1) {
+        print_root_help_(false);
+        return 0;
     }
 
     // Is there anyone to answer a question?
@@ -1229,7 +1141,7 @@ int dispatch_(int argc, char* argv[]) {
         stream.set_enabled(tui_listener, false);
         log::enable_color(false);
         // One switch for every writer, not just log's own prefixes.
-        ui::layout::set_plain(true);
+        palette::set_plain(true);
         renderer = stream.on_event([&stream](const Event& e) {
             if (auto* d = std::get_if<DataEvent>(&e)) {
                 agent::render_data_event(*d);
@@ -1703,16 +1615,22 @@ int dispatch_(int argc, char* argv[]) {
             return usage_error_({.message = "--locked installs what xlings.lock says, so it takes no package: "
                                             "`xlings install --locked`, or `xlings install <package>` to add one",
                                  .command = "xlings install"});
-        if (targets.empty()) return install_from_project_config_(stream, reconfig, locked, noDeclare);
+        if (targets.empty()) {
+            const int rc = install_from_project_config_(stream, reconfig, locked, noDeclare);
+            if (rc == 0) note_shell_elsewhere_({});
+            return rc;
+        }
 
         bool yes = args.is_flag_set("yes");
         bool global = args.is_flag_set("global");
         bool useAfter = args.is_flag_set("use");
         const std::string subos(args.value("subos").value_or(""));
-        return install_declaring_(declaring_(global, subos, noDeclare, false), targets, /*edit_declaration=*/true, false, nullptr,
+        const int rc = install_declaring_(declaring_(global, subos, noDeclare, false), targets, /*edit_declaration=*/true, false, nullptr,
                                   [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, global, useAfter, reconfig, out); },
                                   set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                   verbose_());
+        if (rc == 0 && !global && !xlingsOfHome && (subos.empty() || Config::names_project_subos(subos))) note_shell_elsewhere_(targets);
+        return rc;
     };
     // download -- what an install needs, into a directory a machine
     // without a network installs from (install --from)

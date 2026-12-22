@@ -49,6 +49,7 @@ inline constexpr Entry kEntries[] = {
     { "config.lang",             "lang" },
     { "config.ui_mode",          "ui mode" },
     { "config.theme",            "theme" },
+    { "config.icons",            "icons" },
     { "config.interactive",      "interactive" },
     { "config.index_repo",       "index-repo" },
     { "config.archives",         "archives" },

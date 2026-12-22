@@ -269,14 +269,14 @@ inline void report_injected_env_(const std::string& subosName,
         providers.insert(v.providers.begin(), v.providers.end());
 
     if (summary)
-        std::println(std::cerr, "[xlings] subos {}: {} env var(s) from {} package(s)",
+        log::aside("subos {}: {} env var(s) from {} package(s)",
                      subosName, vars.size(), providers.size());
     for (const auto& v : vars) {
         if (v.unresolved) {
-            std::println(std::cerr, "[xlings]   {} — unresolved path, skipped "
+            log::aside("  {} — unresolved path, skipped "
                                  "(run `xlings self doctor`)", v.var);
         } else if (v.conflicted) {
-            std::println(std::cerr, "[xlings]   {} — declared by {} packages, "
+            log::aside("  {} — declared by {} packages, "
                                  "conflicting", v.var, v.providers.size());
         }
     }

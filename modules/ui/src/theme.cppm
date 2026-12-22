@@ -2,7 +2,6 @@ export module xlings.ui:theme;
 
 import std;
 import ftxui;
-import xlings.terminal.glyph;
 import xlings.terminal.palette;
 import xlings.terminal.theme;
 
@@ -70,46 +69,5 @@ auto highlight() -> Decorator;
 auto label()     -> Decorator;
 auto body()      -> Decorator;
 }  // namespace style
-
-// ─── Icons ─────────────────────────────────────────────────
-//
-// The glyph table itself lives in `xlings.terminal.glyph`, because `self doctor`
-// composes marked labels in core and must draw from the same table — see the
-// rationale there. This is the UI-facing name for it.
-namespace icon {
-    inline constexpr auto pending     = glyph::pending;
-    inline constexpr auto downloading = glyph::downloading;
-    inline constexpr auto extracting  = glyph::extracting;
-    inline constexpr auto installing  = glyph::installing;
-    inline constexpr auto configuring = glyph::configuring;
-    inline constexpr auto done        = glyph::done;
-    inline constexpr auto failed      = glyph::failed;
-    inline constexpr auto info        = glyph::info;
-    inline constexpr auto arrow       = glyph::arrow;
-    inline constexpr auto package     = glyph::package;
-    inline constexpr auto warn        = glyph::warn;
-    inline constexpr auto note        = glyph::note;
-    inline constexpr auto bullet      = glyph::bullet;
-    inline constexpr auto remedy      = glyph::remedy;
-    inline constexpr auto ellipsis    = glyph::ellipsis;
-    inline constexpr auto divider     = glyph::divider;
-    inline constexpr auto active      = glyph::active;
-} // namespace icon
-
-// Height for a document we intend to print in full.
-//
-// ftxui's Dimension::Fit(doc) takes extend_beyond_screen = false by default,
-// which clamps the fitted height to the terminal's. When stdout is not a tty
-// ftxui reports a default 80x24, so every row past 24 was dropped -- silently,
-// with no marker. `xlings list` on a home with 246 targets printed 25 lines;
-// `self doctor` printed its findings and lost the summary underneath them,
-// which is the one line saying how bad it is.
-//
-// A report is not a viewport. Print all of it and let the terminal scroll.
-// The redraw-in-place progress bars in :progress deliberately do NOT use this
-// -- they overwrite a known number of lines and must stay inside the screen.
-inline ftxui::Dimensions fit_full_height(ftxui::Element& doc) {
-    return ftxui::Dimension::Fit(doc, /*extend_beyond_screen=*/true);
-}
 
 } // namespace xlings::ui::theme
