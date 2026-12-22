@@ -21,6 +21,11 @@ import xlings.core.xim.trust;
 
 namespace xlings::xim {
 
+// A transfer ends for its caller's token, and for a request to end this program (Ctrl-C, SIGTERM).
+bool ended_(const luban::runtime::CancellationToken* cancel) {
+    return luban::runtime::stop_requested() || (cancel && !cancel->is_active());
+}
+
 bool is_git_url(const std::string& url) {
     return url.ends_with(".git");
 }
@@ -551,9 +556,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
     lockPath += ".lock";
     luban::platform::FileLock cacheLock;
     std::string lockError;
-    auto cancelled = [cancel] {
-        return cancel && (cancel->is_paused() || cancel->is_cancelled());
-    };
+    auto cancelled = [cancel] { return ended_(cancel); };
     if (!cacheLock.acquire(
             lockPath, std::chrono::minutes{10}, cancelled, lockError)) {
         result.error = std::move(lockError);
@@ -771,9 +774,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         opts.onProgress = onProgress;
         opts.onUrlAttempt = onSource;
         if (testHooks) opts.transferOverride = testHooks->transferOverride;
-        if (cancel) {
-            opts.isCancelled = [cancel] { return cancel->is_paused() || cancel->is_cancelled(); };
-        }
+        opts.isCancelled = cancelled;
         opts.loopbackHttp = [&opts](const std::string& url, const fs::path& destination) {
             namespace http = luban::platform::loopback_http;
             auto wire = http::download(url, destination, std::chrono::seconds(opts.maxTimeSec),
@@ -992,8 +993,7 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
         if (!onProgressState) return;
 
         const auto still_running = [&] {
-            return !stoken.stop_requested() && !allDone.load()
-                && !(cancel && (cancel->is_paused() || cancel->is_cancelled()));
+            return !stoken.stop_requested() && !allDone.load() && !ended_(cancel);
         };
         auto snapshot_key = [&] {
             // What a consumer can see change: bytes and the three flags.
@@ -1046,10 +1046,9 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
             {
                 std::unique_lock lock(mutex);
                 cv.wait(lock, [&] {
-                    return activeCount < maxConcur || (cancel && (cancel->is_paused() || cancel->is_cancelled()));
+                    return activeCount < maxConcur || ended_(cancel);
                 });
-                if (cancel && (cancel->is_paused() || cancel->is_cancelled())) {
-                    std::lock_guard lk(mutex);
+                if (ended_(cancel)) {
                     results[i].name = tasks[i].name;
                     results[i].error = "cancelled";
                     progState[i].finished = true;

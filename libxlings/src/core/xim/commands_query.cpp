@@ -338,7 +338,10 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     std::string total = std::format("{} package{}", count, count == 1 ? "" : "s");
     if (inactive > 0) total += std::format(" · {} inactive", inactive);
     if (!systemRows.empty()) total += std::format(" · {} the system's", systemRows.size());
-    if (!all) total += std::format(" · SubOS {}", Config::subos_scope().name);
+    if (!all) {
+        const auto scope = Config::subos_scope();
+        total += scope.project.empty() ? std::format(" · SubOS {}", scope.name) : std::string(" · this project's SubOS");
+    }
     log::total("{}", total);
     return 0;
 }

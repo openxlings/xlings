@@ -127,7 +127,7 @@ xlings config --mirror GLOBAL   # GitHub first
 | GLOBAL | github.com/xlings-res | 全球 |
 | CN | gitcode.com/xlings-res | 中国大陆 |
 
-home 可以在 `~/.xlings/xlings.toml`（可选）里声明它的设置：`mirror`、`lang`、`ui_mode`、`theme`、`[tui]`、
+home 可以在 `~/.xlings/xlings.toml`（可选）里声明它的设置：`mirror`、`lang`、`ui_mode`、`theme`、`icons`、`[tui]`、
 `index_repos`、`resource_servers`、`default_index`。声明的设置先于 `xlings config` 写的，所以 `config` 不改它
 （`cli.setting_declared`）；`xlings config` 显示这个文件。在项目里，项目自己的值仍然优先。
 

@@ -900,10 +900,12 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         });
                         return 1;
                     }
-                    // warn-ok: no version was named and nothing is registered: nothing would be removed either way
-                    log::warn("xlings: cannot inspect an uninstall recipe for "
-                              "'{}' ({}); treating it as absent",
-                              target, reason);
+                    // No version was named and nothing is registered: nothing would be removed either way.
+                    // That no index has the name is said below, by the one line about it.
+                    if (selected)   // warn-ok: see above
+                        log::warn("the uninstall recipe of {} could not be read, so it counts as absent: {}", target, reason);
+                    else
+                        log::debug("no uninstall recipe for {}: {}", target, reason);
                 }
                 if (executable && *executable) {
                     payloadlessUninstallProven = true;

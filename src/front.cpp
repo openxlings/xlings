@@ -5,6 +5,7 @@ module xlings.cli;
 
 import std;
 import ftxui;
+import mcpplibs.cmdline;
 import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
@@ -97,6 +98,17 @@ void show_error_(const ErrorEvent& e) {
 int say_usage_error_(const std::string& message, const std::string& command) {
     if (drawn_(Stream::Err)) ui::show_message(Stream::Err, {.mark = ui::Mark::Failed, .summary = message, .next = {{command + " --help", "how it is used"}}});
     else screen::write(Stream::Err, screen::Kind::Message, std::format("{}{}\nxlings: see '{} --help'", message.starts_with("xlings") ? "" : "xlings: ", message, command));
+    return 2;
+}
+
+std::optional<int> show_parse_error_(const mcpplibs::cmdline::ParseError& e) {
+    if (!drawn_(Stream::Err)) return std::nullopt;
+    const auto command = e.command.empty() ? std::string("xlings") : e.command;
+    ui::Message m{.mark = ui::Mark::Failed, .summary = e.message};
+    if (!e.hint.empty()) m.next.emplace_back(e.hint, "does that");
+    else for (const auto& name : e.suggestions) m.next.emplace_back(e.code == "unknown-option" ? name : std::format("{} {}", command, name), "the closest name");
+    m.next.emplace_back(command + " --help", "how it is used");
+    ui::show_message(Stream::Err, m);
     return 2;
 }
 

@@ -1,5 +1,9 @@
 import std;
 import xlings.ui;
+import xlings.runtime.event;
+import xlings.terminal.glyph;
+import xlings.terminal.prose;
+import xlings.terminal.screen;
 import xlings.terminal.palette;
 import xlings.terminal.uimode;
 import luban.platform;
@@ -73,21 +77,6 @@ UTest ProgressOutput__NoColorSuppressesColourButNotProgress{"ProgressOutput.NoCo
     luban::platform::set_env_variable("TERM", saved_term);
 }};
 
-UTest ProgressOutput__RedirectedRenderingHasNoControlBytes{"ProgressOutput.RedirectedRenderingHasNoControlBytes", [] {
-    const std::vector<xlings::ui::DownloadProgressEntry> entries{{
-        .name = "fixture",
-        .totalBytes = 100,
-        .downloadedBytes = 50,
-        .started = true,
-    }};
-    luban::testkit::capture_stdout();
-    xlings::ui::render_download_progress(entries, 20, 1.0, true, 0);
-    const auto output = luban::testkit::captured_stdout();
-    expect(eq(output.find('\033'), std::string::npos));
-    expect(eq(output.find('\0'), std::string::npos));
-    expect(eq(output.find('\r'), std::string::npos));
-}};
-
 // Protocol 1.3: the producer bounds what it sends. The first event and then at
 // most one per interval, the final event always and exactly once, nothing
 // after it. Measured against a clock the test controls, not the wall clock.
@@ -123,27 +112,47 @@ UTest ProgressOutput__CoalescerBoundsAChunkStorm{"ProgressOutput.CoalescerBounds
 }};
 
 UTest ProgressOutput__BytesAreFormattedWithOneDecimal{"ProgressOutput.BytesAreFormattedWithOneDecimal", [] {
-    expect(eq(xlings::ui::format_bytes(0), "0 B"));
-    expect(eq(xlings::ui::format_bytes(512), "512 B"));
-    expect(eq(xlings::ui::format_bytes(1536), "1.5 KB"));
-    expect(eq(xlings::ui::format_bytes(6291456), "6.0 MB"));
-    expect(eq(xlings::ui::format_bytes(3.5 * 1024 * 1024 * 1024), "3.5 GB"));
+    expect(eq(xlings::ui::size_text(0), "0 B"));
+    expect(eq(xlings::ui::size_text(512), "512 B"));
+    expect(eq(xlings::ui::size_text(1536), "1.5 KB"));
+    expect(eq(xlings::ui::size_text(6291456), "6.0 MB"));
+    expect(eq(xlings::ui::size_text(3.5 * 1024 * 1024 * 1024), "3.5 GB"));
 }};
 
-// A destination that cannot be rewritten gets plain lines: no cursor control
-// and no carriage return, one line per call.
+// A destination that is no person's terminal gets plain lines: no cursor control and no carriage
+// return, one line when a download starts and one when it ends, however many events tell of it.
 UTest ProgressOutput__MilestonesArePlainLines{"ProgressOutput.MilestonesArePlainLines", [] {
-    const xlings::ui::DownloadProgressEntry done{
-        .name = "fixture", .totalBytes = 2048, .downloadedBytes = 2048,
-        .started = true, .finished = true, .success = true,
+    const auto event = [](int have, bool finished, double seconds) {
+        return xlings::DataEvent{"download_progress", std::format(
+            R"({{"stream":"packages","elapsedSec":{},"files":[{{"name":"fixture","totalBytes":2048,"downloadedBytes":{},"started":true,"finished":{},"success":{}}}]}})",
+            seconds, have, finished, finished)};
     };
     luban::testkit::capture_stdout();
-    xlings::ui::print_download_milestone(done, /*finished=*/false, 0.0);
-    xlings::ui::print_download_milestone(done, /*finished=*/true, 1.25);
+    for (const auto& e : {event(0, false, 0.0), event(512, false, 0.5), event(1024, false, 0.8), event(2048, true, 1.25)})
+        expect(xlings::ui::show_event(e, {}));
     const auto output = luban::testkit::captured_stdout();
     expect(eq(output.find('\033'), std::string::npos));
     expect(eq(output.find('\r'), std::string::npos));
-    expect(eq(std::ranges::count(output, '\n'), 2));
-    expect(ne(output.find("fixture  2.0 KB\n"), std::string::npos));
-    expect(ne(output.find("fixture  2.0 KB  1.2s\n"), std::string::npos));
+    expect(eq(std::ranges::count(output, '\n'), 2)) << output;
+    expect(ne(output.find("fixture  2.0 KB\n"), std::string::npos)) << output;
+    expect(ne(output.find("fixture  2.0 KB  1.2s\n"), std::string::npos)) << output;
+}};
+
+// The region a terminal draws again counts its own lines to take them away, so none may be wider
+// than the window, and they may not be more than it has (design 2026-12-22 V126).
+UTest ProgressOutput__TheRegionFitsTheWindow{"ProgressOutput.TheRegionFitsTheWindow", [] {
+    using namespace xlings;
+    std::vector<ui::Download> items;
+    for (int i = 0; i < 90; ++i)
+        items.push_back({.name = std::format("xim:package-with-a-long-name-{}@2026.12.22.{}", i, i), .total = 40e6, .have = i * 4e5, .started = i < 40, .finished = i < 7, .success = true});
+    for (const auto set : {glyph::Set::Line, glyph::Set::Block, glyph::Set::Ascii})
+        for (const auto [width, height] : {std::pair{24, 12}, {40, 12}, {60, 24}, {80, 24}, {120, 50}, {80, 4}}) {
+            const screen::Room room{.width = width, .height = height, .terminal = true, .icons = set};
+            const auto drawn = ui::draw_downloads(items, 12.0, room, 7);
+            const auto lines = std::ranges::count(drawn, '\n');
+            expect(le(lines, std::max(height - 2, 2))) << width << "x" << height;
+            for (const auto part : std::views::split(drawn, '\n'))
+                expect(le(prose::columns(std::string_view(part)), width)) << width << "x" << height << ": " << std::string_view(part);
+            expect(drawn.contains("7/90")) << drawn;
+        }
 }};

@@ -9,7 +9,7 @@ namespace xlings::ui {
 namespace {
 
 constexpr int kGap = 2;             // between two columns
-constexpr int kValue = 24;          // a value column under this stands under its label instead
+constexpr int kValue = 24;          // a value that does not fit in a column under this stands under its label
 constexpr int kDescription = 12;    // a description cut to less says nothing
 
 int limit_(const Room& room, int most) { return room.width == 0 ? 0 : std::min(room.width, most); }
@@ -58,9 +58,9 @@ int labels_(std::span<const Field> fields) {
 }
 
 std::string field_(const Field& f, int labels, const Room& room) {
-    const int limit = limit_(room, screen::kProse), column = kText + labels + kGap;
+    const int limit = limit_(room, screen::kProse), column = kText + labels + kGap, left = limit - column;
     auto head = lead(f.mark, room);
-    if (limit > 0 && limit - column < kValue) {
+    if (limit > 0 && prose::columns(f.value) > left && (left < kValue || prose::widest(f.value) > left)) {
         std::string out = hung_(std::move(head), {{f.label, Role::Muted}}, kText, limit, room);
         return out + hung_(spaces_(kText + kGap), f.value, kText + kGap, limit, room);
     }
@@ -103,8 +103,13 @@ std::string draw(const Fields& block, const Room& room) {
 std::string draw(const Message& block, const Room& room) {
     std::string out;
     auto head = lead(block.mark, room);
-    for (const auto part : std::views::split(block.summary, '\n'))
-        out += line(std::exchange(head, spaces_(kText)), prose::read(std::string_view(part)), room);
+    for (const auto part : std::views::split(block.summary, '\n')) {
+        std::string_view text(part);
+        const auto indent = static_cast<int>(std::min(text.find_first_not_of(' '), text.size()));
+        text.remove_prefix(static_cast<std::size_t>(indent));
+        head.append_range(spaces_(indent));
+        out += line(std::exchange(head, spaces_(kText)), prose::read(text), room, indent);
+    }
     const int labels = labels_(block.facts);
     for (const auto& f : block.facts) out += field_(f, labels, room);
     for (const auto& r : block.remarks) out += line(spaces_(kText), {{r, Role::Muted}}, room);

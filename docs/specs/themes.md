@@ -1,11 +1,12 @@
 # Themes
 
 > Status: in force since 2026.8.22.1.
-> Implemented in `modules/ui/src/theme.cppm`; the shipped samples are `config/themes/*.json`;
+> The `icons` key, `indigo` and three colours of `default` since 2026.12.22.2.
+> Implemented in `modules/terminal/src/theme.cppm`; the shipped samples are `config/themes/*.json`;
 > asserted by `tests/unit/test_theme.cpp`.
 
 xlings's terminal colours are decided by nine **role slots**. A theme is a JSON
-file that gives colours to those slots.
+file that gives colours to those slots, and names the icons that go with them.
 
 ## 1. Choosing one
 
@@ -48,7 +49,8 @@ already means "inherited".
 {
   "name": "my-theme",
   "dark":  { "accent": "#4FC1FF", "muted": "#6A737D" },
-  "light": { "accent": "#0969DA" }
+  "light": { "accent": "#0969DA" },
+  "icons": "block"
 }
 ```
 
@@ -56,7 +58,10 @@ already means "inherited".
 - `dark` and `light` are for dark and light terminal backgrounds;
 - `dark` and `light` **fall back independently**. A theme that writes only
   `dark` is exactly the default on a light terminal: not written means no
-  opinion, and guessing a palette its author never looked at is worse.
+  opinion, and guessing a palette its author never looked at is worse;
+- `icons` is `line`, `block` or `ascii` ([Terminal output §4](terminal-output.md)); not written, it is
+  `line`. Choosing a theme so chooses both, and `xlings config --icons` overrides the theme's.
+- `selector` is `inline`, `plain` or `framed`: how the picker is drawn; not written, it is `inline`.
 
 ## 3. Nine slots, closed
 
@@ -94,24 +99,22 @@ remapping roles could change nothing.
 Grouped by purpose, those 119 matched the palette's nine colours **one to one**:
 the cardinality was right, the vocabulary was wrong.
 
-So the built-in `default` has **byte-identical** values to the ones before the
-rename (`tests/unit/test_theme.cpp` asserts it against `palette`): the rename
-changed no pixel.
-
 **Rule**: no colour-named accessor in `ui/`. One appearing is a regression.
 
 ## 5. What is shipped
 
-| Name | Where | For |
-|---|---|---|
-| `default` | compiled into the binary | everyday use |
-| `mono` | `config/themes/` | no reliance on hue: colour blindness, monochrome terminals, "nothing fancy" |
-| `high-contrast` | `config/themes/` | hard conditions: bright light, projectors, poor terminal palettes |
+| Name | Icons | Where | For |
+|---|---|---|---|
+| `default` | `line` | compiled into the binary | everyday use |
+| `indigo` | `block` | `config/themes/` | softer colours and heavier icons |
+| `mono` | `line` | `config/themes/` | no reliance on hue: colour blindness, monochrome terminals, "nothing fancy" |
+| `high-contrast` | `block` | `config/themes/` | hard conditions: bright light, projectors, poor terminal palettes |
 
-**Only these three.** Each shipped theme has been looked at by someone in all 9
-slots on both backgrounds; a fourth is maintenance cost, not freedom of choice.
+**Only these four.** Every colour of text in a shipped theme has a contrast of
+4.5:1 or more against `#1E1E1E` and `#FFFFFF`, which the tests measure; `border`
+and `surface` carry no text.
 
-`default` is not on disk — it is compiled in, which is what makes the other two
+`default` is not on disk — it is compiled in, which is what makes the others
 **optional**: with the configuration directory deleted, read-only or not yet
 initialised, xlings still has colours. A build from source has no release
 package, so `config/themes/` may be empty and `--theme list` shows only
@@ -119,7 +122,7 @@ package, so `config/themes/` may be empty and `--theme list` shows only
 
 ## 6. Ownership
 
-`$XLINGS_HOME/config/themes/` **belongs to xlings**: the two shipped files are
+`$XLINGS_HOME/config/themes/` **belongs to xlings**: the shipped files are
 rewritten on upgrade by their version marker (as `config/shell/` is). Their
 header says so:
 
@@ -157,6 +160,7 @@ back to something that works.
 | invalid JSON | a warning; the built-in default |
 | a misspelt slot | a warning, with a suggestion when one is close; the other slots apply |
 | an invalid colour | a warning; **only that slot** keeps the default |
+| an unknown `icons` value | a warning; `line` |
 | slots not written | inherited from the built-in default (by design, not a failure) |
 
 The key property: **a local mistake affects only its slot**. Discarding the whole

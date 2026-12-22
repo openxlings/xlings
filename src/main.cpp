@@ -425,6 +425,7 @@ int main(int argc, char* argv[]) {
             // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
             luban::platform::take_over_stop(interface_call
                 ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
+            const std::stop_callback on_stop(luban::platform::stop_token(), [] { xlings::screen::close(); });
             luban::journal::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);

@@ -1045,7 +1045,10 @@ int dispatch_(int argc, char* argv[]) {
         auto early = make_app_();
         auto words = inject_omitted_values_(argc, argv);
         auto parsed = early.parse_silent(std::span<const std::string>(words));
-        if (!parsed && parsed.error().is_error()) return early.run(std::span<const std::string>(words));
+        if (!parsed && parsed.error().is_error()) {
+            if (const auto shown = show_parse_error_(parsed.error())) return *shown;
+            return early.run(std::span<const std::string>(words));
+        }
         if (parsed) {
             if (const auto answered = early.answer_flags(*parsed)) return *answered;
             // A command group named alone (`xlings subos`): its commands,

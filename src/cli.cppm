@@ -93,6 +93,7 @@ std::optional<int> resolve_frontend_(const std::string& uiModeFlag, bool agent_m
 void load_configured_look_();        // the theme and the icons
 void show_error_(const ErrorEvent& e);
 int say_usage_error_(const std::string& message, const std::string& command);   // 2
+std::optional<int> show_parse_error_(const mcpplibs::cmdline::ParseError& e);    // nullopt: the parser's plain text says it
 void handle_prompt(EventStream& stream, const PromptEvent& p);
 void show_update_notice_once_(bool agent, bool asked);
 void show_upgrade_notice_once_();

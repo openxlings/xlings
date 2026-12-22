@@ -28,8 +28,8 @@ struct Result {
     std::vector<Text> details;
 };
 
-// A label and its value. The values stand in one column; in a window too narrow for that, each stands
-// under its label.
+// A label and its value. The values stand in one column; in a narrow window, one that does not fit
+// beside its label stands under it.
 struct Field {
     std::string label;
     Text value;

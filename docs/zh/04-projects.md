@@ -37,7 +37,7 @@ llvm  = { macosx = "20.1.7", windows = "19.1.0" }
 | `[[index]]` | 项目自己的配方来源 |
 
 全部的表与键见 [`xlings.toml` 规范](../specs/xlings-toml.md)。这个 xlings 不认识的表或键会让作用在这个项目上的命令停下，
-并指出那一行和最近的合法名字：从不忽略。个人设置（`mirror`、`lang`、`theme`）不属于项目：它们是 home 的文件里的 `[xlings]`。
+并指出那一行和最近的合法名字：从不忽略。个人设置（`mirror`、`lang`、`theme`、`icons`）不属于项目：它们是 home 的文件里的 `[xlings]`。
 
 ## `install` 即添加，`xlings.lock` 记录解析
 

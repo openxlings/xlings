@@ -153,7 +153,7 @@ write_pointer "9999.1.1.1" ""
 run update >/dev/null || fail "G: update failed"
 out="$(run index list xim)"
 grep -q "mid0002" <<<"$out" || fail "G: list did not mention the routed snapshot: $out"
-grep -qE '^\s*\*\s*mid0002' <<<"$out" \
+grep -qE '^\s*mid0002 .*on disk$' <<<"$out" \
   || fail "G: list did not mark the CURRENT snapshot: $out"
 grep -q "new0003" <<<"$out" || fail "G: list hid the newer snapshot: $out"
 
@@ -236,8 +236,8 @@ pass "I: a moving head does not churn the cache key of a routed-back client"
 write_pointer "" ""            # newest reachable again; disk still holds mid0002
 [[ "$(marker)" == "mid0002" ]] || fail "J: precondition, disk should hold mid0002"
 out="$(run index list xim)"
-grep -qE '^\s*\*\s*mid0002' <<<"$out" || fail "J: did not mark the tree on disk: $out"
-grep -qE '^\s*>\s*new0003' <<<"$out" || fail "J: did not mark what update would fetch: $out"
+grep -qE '^\s*mid0002 .*on disk$' <<<"$out" || fail "J: did not mark the tree on disk: $out"
+grep -qE '^\s*new0003 .*update. would fetch$' <<<"$out" || fail "J: did not mark what update would fetch: $out"
 grep -q 'xlings update' <<<"$out" || fail "J: did not say the two differ: $out"
 python3 - "$(run index list xim --json)" <<'PYJ'
 import json, sys
@@ -247,7 +247,7 @@ assert xim["current"] == "new0003", xim["current"]
 PYJ
 run update >/dev/null || fail "J: update failed"
 out="$(run index list xim)"
-grep -qE '^\s*\*\s*new0003' <<<"$out" || fail "J: disk did not follow after update: $out"
+grep -qE '^\s*new0003 .*on disk$' <<<"$out" || fail "J: disk did not follow after update: $out"
 grep -q 'run `xlings update` to move' <<<"$out" && fail "J: still nagging after update: $out"
 pass "J: index list distinguishes the tree on disk from the next selection"
 

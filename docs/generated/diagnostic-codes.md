@@ -10,6 +10,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 
 | Code | Level | Meaning | Ways out |
 |---|---|---|---|
+| `cli.bad_icons` | error | the value given to --icons is not an icon set | set one: `xlings config --icons auto` |
 | `cli.bad_index_ttl` | error | the value given to --index-ttl is not a number of seconds | set one: `xlings config --index-ttl 600` |
 | `cli.bad_interactive` | error | the value given to --interactive is not true or false | set one: `xlings config --interactive false` |
 | `cli.bad_theme` | error | the theme named is neither a theme of this home nor a file | see them: `xlings config --theme list` |
@@ -29,6 +30,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 | `scope.lock_stale` | error | --locked, or a program that reads the files without writing them (install_declared), and xlings.lock does not satisfy xlings.toml (a declared package without a row, a constraint the locked version no longer meets, or no rows for this platform); nothing resolves again | resolve again and write the lock: `xlings install` |
 | `scope.lock_unreproducible` | error | --locked, and a recipe now names another checksum than the one the lock recorded for an archive; the lock stays as it is | take the current archive and write the lock again: `xlings update {package}` |
 | `scope.not_in_subos` | error | a program this SubOS does not declare is run while it takes nothing from the shell's SubOS (a declared [policy], XLINGS_CLOSED=1, an entered SubOS); the home has it | declare it in this SubOS: `xlings install {package}`<br>or in the shell's home SubOS: `xlings install -g {package}` |
+| `scope.shell_elsewhere` | note | an install went into the project's SubOS from a shell that is in another one, whose PATH does not lead to it | enter it: `xlings subos use`<br>or install here: `xlings install {package} -g` |
 | `scope.state_rebuilt` | note | a project's state (its .xlings/.xlings.json, what its installs registered) could not be read: it is kept beside itself as .unreadable and rebuilt, each install registering its package again from the store | — |
 | `self.downgraded` | note | the home was last upgraded by a newer xlings than this one | back to it: `xlings use xlings {version}`<br>the newest: `xlings self update` (elsewhere) |
 | `self.upgrade_pending` | warn | the upgrade of the home left problems it could not fix by itself | fix: `xlings self doctor --fix`<br>details: `xlings self doctor`<br>or go back: `xlings use xlings {version}` |

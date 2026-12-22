@@ -19,7 +19,8 @@ Specifications are in English only.
 | [Bundles](bundle.md) | a directory of archives and index snapshots for a machine without a network: `bundle.toml`, `download --to`, `install --from` |
 | [NDJSON interface v1](interface-ndjson-v1.md) | `xlings interface`: transport, events, capabilities, errors |
 | [Diagnostics](diagnostics.md) | how a problem is reported: one marker, its evidence and its way out; severities and stable codes |
-| [Themes](themes.md) | colour themes: nine role slots, the file format, failure behaviour |
+| [Terminal output](terminal-output.md) | what a person sees and what everything else gets: the two destinations, blocks, width and breaking, icons, the region that is drawn again |
+| [Themes](themes.md) | colour themes: nine role slots, the icon set, the file format, failure behaviour |
 | [Index distribution](index-distribution.md) | how an index reaches a machine: artefacts, pointers, regions, bounds, self-hosting |
 | [Index version contract](index-version-contract.md) | how a snapshot declares the clients it needs, and how clients are routed |
 | [Operation journal](operation-journal.md) | what a command did: one file per operation, its lines, the trace its processes share, what is never written |

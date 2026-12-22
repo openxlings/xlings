@@ -53,6 +53,9 @@ void status(std::string text);
 // Before another program takes the terminal, and at the end: the region is gone and nothing draws.
 void release();
 
+// The program was asked to end (Ctrl-C): the region is gone and none comes again.
+void close();
+
 // ─── What the program states once ──────────────────────────
 
 void set_size(std::function<std::pair<int, int>()> probe);   // columns, rows

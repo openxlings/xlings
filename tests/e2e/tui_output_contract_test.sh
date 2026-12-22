@@ -1,33 +1,22 @@
 #!/usr/bin/env bash
-# E2E: the terminal output contract.
+# E2E: the terminal output contract (docs/specs/terminal-output.md).
 #
-# Every renderer used to pick its own width and its own answer to "what if it
-# does not fit", and no two agreed. `print_info_panel` widened the canvas past
-# the terminal and let the terminal hard-wrap every line (the reported "ragged
-# output in a small window"); everything else drew at the full terminal width
-# and let ftxui shrink each hbox child proportionally, which eats a package
-# name as readily as a description — `xim:binutils@2.42` rendered as
-# `xim:binutils@2`, a version number that looks valid and is wrong. Nothing
-# asked whether stdout was a terminal, so a pipe got true color, a CR per
-# line, trailing padding and a NUL byte.
-#
-# The invariants asserted here:
-#   S1. No rendered line exceeds the terminal width, at any width.
-#   S2. A package name is never truncated; the description is.
-#   S3. A pipe gets no NUL, no CR, no trailing spaces and no ANSI.
-#   S4. NO_COLOR silences color even on a terminal.
-#   S5. The active version is marked by a glyph, not by color alone, and the
+#   S1. No row a command writes for a terminal is wider than it, at any width; a
+#       name, a version or a command that is wider stands alone on its row.
+#   S2. A package coordinate is whole on one row at every width; a description
+#       gives way.
+#   S3. A pipe gets no NUL, no CR, no trailing spaces and no ANSI, and so does an
+#       agent that runs the command on a terminal: byte for byte what a pipe gets.
+#   S4. NO_COLOR takes the colour away on a terminal, and nothing else.
+#   S5. The active version is marked by a symbol, not by colour alone, and the
 #       command says what to do next.
-#   S6. Glyphs come from the single table in modules/terminal/src/glyph.cppm.
+#   S6. The symbols come from the one table in modules/terminal/src/glyph.cppm.
+#   S7. TERM=linux and `--icons ascii` show nothing a console's font lacks.
 #
-# Widths are measured in display columns, never bytes — measuring in bytes is
-# the bug, so a test that measured in bytes would pass over it.
-#
-# The checkers are files rather than heredocs on purpose. `python3 - <<'PY'`
-# feeds the heredoc to python as its *program*, so a piped-in payload never
-# arrives and `sys.stdin.read()` returns "" — a width check written that way
-# passes on every input, including a broken one. That is the same
-# looks-like-it-ran-and-did-nothing failure this suite exists to catch.
+# Widths are measured in display columns, never bytes. The checkers are files
+# rather than heredocs: `python3 - <<'PY'` feeds the heredoc to python as its
+# program, so a piped-in payload never arrives, and a check written that way
+# passes on every input.
 
 set -euo pipefail
 
@@ -63,6 +52,15 @@ RUN() {
       "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
 }
 
+# What the command writes for a terminal of $1 columns, before a terminal breaks a row that is too long.
+ON_TERMINAL() {
+  local width="$1"; shift
+  xlings_args_ "$@"
+  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 TERM="${TERMINAL:-xterm-256color}" ${NO_COLOR:+NO_COLOR=1} \
+      XLINGS_HOME="$HOME_DIR" XLINGS_TERM_WIDTH="$width" \
+      python3 "$ROOT_DIR/tests/e2e/terminal.py" --size 400x50 ${RAW:+--raw "$RAW"} --screen -- "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )
+}
+
 mkdir -p "$BIN_DIR"
 
 # ── checkers ────────────────────────────────────────────────────────
@@ -92,7 +90,7 @@ def read_stdin():
     return data
 PY
 
-# Fails if any line of stdin is wider than $1 display columns.
+# Fails if a row of stdin is wider than $1 display columns. One word that is too wide by itself stands alone and whole, and so does a command to run.
 cat > "$BIN_DIR/check_width.py" <<'PY'
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -100,7 +98,8 @@ from common import plain, cols, read_stdin
 
 limit = int(sys.argv[1])
 text = plain(read_stdin().decode("utf-8", "replace"))
-bad = [(cols(l), l) for l in text.split("\n") if cols(l) > limit]
+words = lambda l: [w for w in l.split() if len(w) > 1 or w.isalnum()]
+bad = [(cols(l), l) for l in text.split("\n") if cols(l) > limit and len(words(l)) != 1 and not l.startswith("⡷  xlings ")]
 if bad:
     w, l = bad[0]
     print(f"{len(bad)} line(s) exceed {limit} columns; first is {w}: {l!r}")
@@ -127,21 +126,6 @@ if problems:
     sys.exit(1)
 PY
 
-# Fails unless $1 appears in stdin once whitespace is ignored. A wrapped
-# identifier keeps every character and splits across lines; a truncated one
-# loses characters. Comparing whitespace-free tells those two apart.
-cat > "$BIN_DIR/check_contains.py" <<'PY'
-import sys, os, re
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import plain, read_stdin
-
-want = re.sub(r"\s+", "", sys.argv[1])
-got = re.sub(r"\s+", "", plain(read_stdin().decode("utf-8", "replace")))
-if want not in got:
-    print(f"{want!r} is missing or was cut")
-    sys.exit(1)
-PY
-
 # Fails if the SUBCOMMANDS rows of `--help` do not share a description column.
 cat > "$BIN_DIR/check_help_align.py" <<'PY'
 import sys, os, re
@@ -150,7 +134,7 @@ from common import plain, read_stdin
 
 lines = plain(read_stdin().decode("utf-8", "replace")).split("\n")
 try:
-    start = lines.index("  SUBCOMMANDS") + 1
+    start = lines.index("   SUBCOMMANDS") + 1
 except ValueError:
     print("no SUBCOMMANDS section found")
     sys.exit(1)
@@ -159,7 +143,7 @@ starts, rows = set(), 0
 for l in lines[start:]:
     if not l.strip():
         break
-    m = re.match(r"^(\s{4}\S+\s{2,})\S", l)
+    m = re.match(r"^(\s{3}\S+\s{2,})\S", l)
     if m:
         rows += 1
         starts.add(len(m.group(1)))
@@ -188,43 +172,12 @@ if len(marked) != 1:
     sys.exit(1)
 PY
 
-# Runs xlings on a real pty so the color decision is exercised for real.
-cat > "$BIN_DIR/run_pty.py" <<'PY'
-import os, pty, fcntl, termios, struct, select, subprocess, sys
-
-nocolor, home, binary, *args = sys.argv[1:]
-env = {"HOME": os.environ.get("HOME", "/tmp"), "PATH": "/usr/bin:/bin",
-       "XLINGS_HOME": home, "TERM": "xterm-256color"}
-if nocolor == "1":
-    env["NO_COLOR"] = "1"
-mfd, sfd = pty.openpty()
-fcntl.ioctl(sfd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
-p = subprocess.Popen([binary, *args], stdin=subprocess.DEVNULL,
-                     stdout=sfd, stderr=sfd, env=env, close_fds=True)
-os.close(sfd)
-out = b""
-while True:
-    r, _, _ = select.select([mfd], [], [], 20)
-    if not r:
-        break
-    try:
-        d = os.read(mfd, 65536)
-    except OSError:
-        break
-    if not d:
-        break
-    out += d
-p.wait()
-sys.stdout.buffer.write(out)
-PY
-
 check_width()    { python3 "$BIN_DIR/check_width.py" "$@"; }
 check_pipe()     { python3 "$BIN_DIR/check_pipe.py"; }
-check_contains() { python3 "$BIN_DIR/check_contains.py" "$@"; }
 
 # The checkers refuse an empty payload, so prove the plumbing before relying
 # on it: a deliberately over-wide line must be reported.
-printf 'x%.0s' $(seq 1 50) | check_width 40 >/dev/null 2>&1 \
+printf "%s %s\n" "$(printf "x%.0s" $(seq 1 25))" "$(printf "x%.0s" $(seq 1 25))" | check_width 40 >/dev/null 2>&1 \
   && fail "S0: the width checker accepted a 50-column line at limit 40"
 log "S0: checkers are wired to their input"
 
@@ -306,65 +259,81 @@ COMMANDS=(
 )
 
 # ── S1: nothing exceeds the terminal width ──────────────────────────
-log "S1: no rendered line exceeds the terminal width"
-for width in 40 60 100 200; do
+log "S1: no row is wider than the terminal"
+for width in 24 40 60 100 200; do
   for cmd in "${COMMANDS[@]}"; do
     # shellcheck disable=SC2086
-    out="$(RUN "$width" $cmd 2>&1 || true)"
+    out="$(ON_TERMINAL "$width" $cmd || true)"
     msg="$(printf '%s\n' "$out" | check_width "$width")" \
       || fail "S1: \`xlings $cmd\` at $width cols: $msg"
   done
 done
 
 # ── S2: identifiers survive, descriptions give way ──────────────────
-log "S2: the package name is never truncated"
-# Below a width that fits it the identifier wraps rather than being cut, so
-# the assertion is on the characters and not on them being contiguous.
-for width in 40 60 100; do
-  out="$(RUN "$width" list --all 2>&1 || true)"
-  msg="$(printf '%s\n' "$out" | check_contains "$PKG@2.0.0")" \
-    || fail "S2: at $width cols, $msg
+log "S2: the package name is never cut or broken"
+for width in 24 40 60 100; do
+  out="$(ON_TERMINAL "$width" list --all || true)"
+  grep -qF "$PKG@2.0.0" <<<"$out" || fail "S2: at $width cols the coordinate is not whole:
 $out"
 done
 
-# S1 already proved the line fits, so the remaining risk is that it fits
+# S1 already proved the row fits, so the remaining risk is that it fits
 # because the *name* gave way and the description survived whole.
-out="$(RUN 60 list --all 2>&1 || true)"
+out="$(ON_TERMINAL 60 list --all || true)"
 if grep -qF "while the name above must survive intact" <<<"$out"; then
   fail "S2: the full description fit at 60 cols — the fixture is not exercising the case"
 fi
 
 log "S2: the name column stays a column (help rows align)"
-out="$(RUN 60 --help 2>&1 || true)"
+out="$(ON_TERMINAL 60 --help || true)"
 msg="$(printf '%s\n' "$out" | python3 "$BIN_DIR/check_help_align.py")" \
   || fail "S2: $msg
 $out"
 
-# ── S3: a pipe is a pipe ────────────────────────────────────────────
+# ── S3: a pipe is a pipe, and so is an agent's terminal ─────────────
 log "S3: piped output carries no NUL / CR / trailing space / ANSI"
 for cmd in "${COMMANDS[@]}"; do
   # shellcheck disable=SC2086
   RUN 0 $cmd > "$RUNTIME_DIR/out.bin" 2>/dev/null || true
   msg="$(check_pipe < "$RUNTIME_DIR/out.bin")" || fail "S3: \`xlings $cmd\`: $msg"
 done
+log "S3: an agent on a terminal of 40 columns gets what a pipe gets"
+agent_env() { env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=C.UTF-8 TERM=xterm-256color XLINGS_HOME="$HOME_DIR" "$@"; }
+for cmd in "list --all" "info $PKG" "search widthfixture"; do
+  for how in "XLINGS_AGENT_MODE=1" "CLAUDE_CODE_CHILD_SESSION=1" "GEMINI_CLI=1"; do
+    # shellcheck disable=SC2086
+    ( cd /tmp && agent_env "$how" "$XLINGS_BIN" $cmd ) > "$RUNTIME_DIR/pipe.txt" 2>/dev/null || true
+    # shellcheck disable=SC2086
+    ( cd /tmp && agent_env "$how" python3 "$ROOT_DIR/tests/e2e/terminal.py" --size 40x24 --raw "$RUNTIME_DIR/agent.raw" --screen \
+        -- "$XLINGS_BIN" $cmd ) >/dev/null || true
+    [[ -s "$RUNTIME_DIR/pipe.txt" ]] || fail "S3: \`xlings $cmd\` with $how wrote nothing — the check would prove nothing"
+    tr -d '\r' < "$RUNTIME_DIR/agent.raw" > "$RUNTIME_DIR/agent.txt"
+    diff "$RUNTIME_DIR/pipe.txt" "$RUNTIME_DIR/agent.txt" || fail "S3: \`xlings $cmd\` with $how on a terminal is not what a pipe gets"
+  done
+done
 
 # ── S4: NO_COLOR is honored on a real terminal ──────────────────────
-log "S4: NO_COLOR silences color on a terminal"
-# SGR specifically, not "any escape": restoring cursor visibility on exit is
-# a cursor control and stays, NO_COLOR governs color.
-has_color() { grep -qE $'\033\[[0-9;]*m'; }
+log "S4: NO_COLOR takes the colour away on a terminal, and nothing else"
+has_color() { grep -qE $'\033\\[[0-9;]*m' "$1"; }
+RAW="$RUNTIME_DIR/colour.raw" ON_TERMINAL 80 config > "$RUNTIME_DIR/colour.txt" || true
+has_color "$RUNTIME_DIR/colour.raw" || fail "S4: a terminal got no colour at all — the check would prove nothing"
+NO_COLOR=1 RAW="$RUNTIME_DIR/plain.raw" ON_TERMINAL 80 config > "$RUNTIME_DIR/plain.txt" || true
+! has_color "$RUNTIME_DIR/plain.raw" || fail "S4: NO_COLOR=1 still emitted colour"
+diff "$RUNTIME_DIR/colour.txt" "$RUNTIME_DIR/plain.txt" || fail "S4: NO_COLOR changed more than the colour"
 
-colored="$(python3 "$BIN_DIR/run_pty.py" 0 "$HOME_DIR" "$XLINGS_BIN" config || true)"
-printf '%s' "$colored" | has_color \
-  || fail "S4: a terminal got no color at all — the check would prove nothing"
-plain_out="$(python3 "$BIN_DIR/run_pty.py" 1 "$HOME_DIR" "$XLINGS_BIN" config || true)"
-if printf '%s' "$plain_out" | has_color; then
-  fail "S4: NO_COLOR=1 still emitted color:
-$plain_out"
-fi
+# ── S7: a terminal that lacks the patterns ──────────────────────────
+log "S7: TERM=linux and --icons ascii show no dot pattern"
+dots() { python3 -c 'import sys; sys.exit(0 if any(0x2800 <= ord(c) <= 0x28ff for c in open(sys.argv[1], encoding="utf-8").read()) else 1)' "$1"; }
+dots "$RUNTIME_DIR/colour.txt" || fail "S7: config on a terminal shows no icon at all — the check would prove nothing"
+TERMINAL=linux ON_TERMINAL 80 config > "$RUNTIME_DIR/console.txt" || true
+! dots "$RUNTIME_DIR/console.txt" || fail "S7: TERM=linux got a dot pattern"
+RUN 0 config --icons ascii >/dev/null 2>&1 || fail "S7: --icons ascii was refused"
+ON_TERMINAL 80 config > "$RUNTIME_DIR/ascii.txt" || true
+! dots "$RUNTIME_DIR/ascii.txt" || fail "S7: icons = ascii still shows a dot pattern"
+RUN 0 config --icons auto >/dev/null 2>&1 || fail "S7: --icons auto was refused"
 
 # ── S5: active version is a glyph, and the next step is stated ──────
-log "S5: the active version is marked without color, and a hint follows"
+log "S5: the active version is marked without colour, and a hint follows"
 out="$(RUN 100 use widthfixture 2>&1 || true)"
 grep -q 'xlings use widthfixture <version>' <<<"$out" \
   || fail "S5: no next-step hint:

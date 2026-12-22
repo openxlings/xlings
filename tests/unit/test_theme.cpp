@@ -1,16 +1,9 @@
-// Colours addressed by role, and a rename that moves no pixels.
-//
-// The change these guard: 119 call sites named a COLOUR (`theme::cyan()`),
-// 7 named a ROLE. A theme file remapping roles therefore changed almost
-// nothing -- the semantic layer existed and the call sites went around it.
-//
-// Renaming 119 sites is only safe if the default theme is byte-identical to
-// the table those sites used to read, so `DefaultThemeMatchesThePaletteItReplaced`
-// is the load-bearing test here: it is what turns "a big rename" into "a
-// refactor with no user-visible effect".
+// Colours addressed by role: a theme file changes the roles it names and no other, what it gets wrong
+// is reported, and every colour of text in a shipped theme can be read.
 import std;
 import xlings.terminal.theme;
-import xlings.terminal.palette;
+import xlings.terminal.glyph;
+import xlings.core.xself.theme_resources;
 
 import mcpplibs.mtest;
 import luban.testkit;
@@ -23,7 +16,7 @@ using xlings::theme::Slot;
 
 namespace {
 
-bool same_(xlings::theme::Rgb a, xlings::palette::Rgb b) {
+bool same_(xlings::theme::Rgb a, xlings::theme::Rgb b) {
     return a.r == b.r && a.g == b.g && a.b == b.b;
 }
 
@@ -34,33 +27,57 @@ xlings::theme::Rgb slot_(const xlings::theme::Theme& t, Slot s, Background bg) {
 
 }  // namespace
 
-// ─── The rename moves no pixels ────────────────────────────
-UTest Theme__DefaultThemeMatchesThePaletteItReplaced{"Theme.DefaultThemeMatchesThePaletteItReplaced", [] {
-    const auto& d = xlings::theme::builtin_default();
-    namespace pd = xlings::palette::dark_;
-    namespace pl = xlings::palette::light_;
+// ─── What is read is readable ──────────────────────────────
 
-    // Role <- the colour that role used to be spelled as. If these ever
-    // disagree, somebody changed the look while claiming to rename.
-    expect(static_cast<bool>(same_(slot_(d, Slot::Accent,  Background::Dark), pd::cyan)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Alt,     Background::Dark), pd::magenta)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Success, Background::Dark), pd::green)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Warn,    Background::Dark), pd::amber)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Error,   Background::Dark), pd::red)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Text,    Background::Dark), pd::text)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Muted,   Background::Dark), pd::dim)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Border,  Background::Dark), pd::border)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Surface, Background::Dark), pd::surface)));
+namespace {
 
-    expect(static_cast<bool>(same_(slot_(d, Slot::Accent,  Background::Light), pl::cyan)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Alt,     Background::Light), pl::magenta)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Success, Background::Light), pl::green)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Warn,    Background::Light), pl::amber)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Error,   Background::Light), pl::red)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Text,    Background::Light), pl::text)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Muted,   Background::Light), pl::dim)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Border,  Background::Light), pl::border)));
-    expect(static_cast<bool>(same_(slot_(d, Slot::Surface, Background::Light), pl::surface)));
+double luminance_(xlings::theme::Rgb c) {
+    const auto channel = [](unsigned char v) {
+        const double x = v / 255.0;
+        return x <= 0.03928 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+}
+
+double contrast_(xlings::theme::Rgb a, xlings::theme::Rgb b) {
+    const auto [lo, hi] = std::minmax(luminance_(a), luminance_(b));
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+// Every theme a home is given, and the one built in.
+std::vector<xlings::theme::Theme> shipped_() {
+    std::vector<xlings::theme::Theme> all{xlings::theme::builtin_default()};
+    for (const auto& [name, text] : xlings::xself::theme_resources::files) {
+        auto r = xlings::theme::load_from_json(text, xlings::theme::builtin_default());
+        expect(r.issues.empty()) << name;
+        all.push_back(std::move(r.theme));
+    }
+    return all;
+}
+
+}  // namespace
+
+// 4.5:1 is WCAG AA for text. The colours are written on the terminal's own background, so they are
+// measured against the usual ones, not against the theme's.
+UTest Theme__EveryColourOfTextIsReadable{"Theme.EveryColourOfTextIsReadable", [] {
+    constexpr xlings::theme::Rgb black{0x1E, 0x1E, 0x1E}, white{0xFF, 0xFF, 0xFF};
+    for (const auto& t : shipped_())
+        for (const auto s : {Slot::Accent, Slot::Alt, Slot::Success, Slot::Warn, Slot::Error, Slot::Text, Slot::Muted}) {
+            expect(ge(contrast_(slot_(t, s, Background::Dark), black), 4.5)) << t.name << " dark " << xlings::theme::slot_name(s);
+            expect(ge(contrast_(slot_(t, s, Background::Light), white), 4.5)) << t.name << " light " << xlings::theme::slot_name(s);
+        }
+}};
+
+// Choosing a theme chooses its icons (design 2026-12-22 D202).
+UTest Theme__EachShippedThemeHasItsIcons{"Theme.EachShippedThemeHasItsIcons", [] {
+    using xlings::glyph::Set;
+    std::map<std::string, Set> got;
+    for (const auto& t : shipped_()) got[t.name] = t.icons;
+    const std::map<std::string, Set> want{{"default", Set::Line}, {"indigo", Set::Block}, {"mono", Set::Line}, {"high-contrast", Set::Block}};
+    expect(got == want);
+    const auto odd = xlings::theme::load_from_json(R"({"name":"x","icons":"emoji"})", xlings::theme::builtin_default());
+    expect(!odd.issues.empty()) << "a set nobody draws is reported";
+    expect(odd.theme.icons == Set::Line);
 }};
 
 UTest Theme__EverySlotHasAName{"Theme.EverySlotHasAName", [] {
@@ -84,11 +101,11 @@ UTest Theme__UnmentionedSlotsKeepTheBaseColour{"Theme.UnmentionedSlotsKeepTheBas
     expect(eq(r.theme.name, "mono"));
     // The one that was stated moved...
     expect(static_cast<bool>(same_(slot_(r.theme, Slot::Accent, Background::Dark),
-                      xlings::palette::Rgb{0xC9, 0xD1, 0xD9})));
+                      xlings::theme::Rgb{0xC9, 0xD1, 0xD9})));
     // ...and everything else is untouched. This is why there is no `extends`:
     // "not mentioned" already means "inherit".
     expect(static_cast<bool>(same_(slot_(r.theme, Slot::Error, Background::Dark),
-                      xlings::palette::dark_::red)));
+                      slot_(base, Slot::Error, Background::Dark))));
 }};
 
 UTest Theme__DarkAndLightFallBackIndependently{"Theme.DarkAndLightFallBackIndependently", [] {
@@ -101,7 +118,7 @@ UTest Theme__DarkAndLightFallBackIndependently{"Theme.DarkAndLightFallBackIndepe
     // Mirroring the value into `light` would hand the user a scheme its author
     // never looked at.
     expect(static_cast<bool>(same_(slot_(r.theme, Slot::Accent, Background::Light),
-                      xlings::palette::light_::cyan)));
+                      slot_(base, Slot::Accent, Background::Light))));
 }};
 
 UTest Theme__ShortHexFormExpands{"Theme.ShortHexFormExpands", [] {
@@ -109,7 +126,7 @@ UTest Theme__ShortHexFormExpands{"Theme.ShortHexFormExpands", [] {
         R"({"dark":{"accent":"#abc"}})", xlings::theme::builtin_default());
     expect(fatal(static_cast<bool>(r.issues.empty())));
     expect(static_cast<bool>(same_(slot_(r.theme, Slot::Accent, Background::Dark),
-                      xlings::palette::Rgb{0xAA, 0xBB, 0xCC})));
+                      xlings::theme::Rgb{0xAA, 0xBB, 0xCC})));
 }};
 
 // ─── Nothing fails silently ────────────────────────────────
@@ -144,7 +161,7 @@ UTest Theme__BadColourIsReportedAndLeavesTheSlotAlone{"Theme.BadColourIsReported
         expect(fatal(eq(r.issues.size(), 1u))) << bad;
         expect(eq(r.issues[0].kind, LoadIssue::Kind::BadColor)) << bad;
         expect(static_cast<bool>(same_(slot_(r.theme, Slot::Accent, Background::Dark),
-                          xlings::palette::dark_::cyan))) << bad;
+                          slot_(xlings::theme::builtin_default(), Slot::Accent, Background::Dark)))) << bad;
     }
 }};
 
@@ -154,7 +171,7 @@ UTest Theme__BadJsonIsReportedAndYieldsAUsableTheme{"Theme.BadJsonIsReportedAndY
     expect(eq(r.issues[0].kind, LoadIssue::Kind::BadJson));
     // Still complete: the caller renders SOMETHING while reporting the problem.
     expect(static_cast<bool>(same_(slot_(r.theme, Slot::Accent, Background::Dark),
-                      xlings::palette::dark_::cyan)));
+                      slot_(xlings::theme::builtin_default(), Slot::Accent, Background::Dark))));
 }};
 
 // ─── The active theme actually reaches the colour lookup ───
@@ -169,8 +186,8 @@ UTest Theme__SettingAThemeChangesWhatColorReturns{"Theme.SettingAThemeChangesWha
     // is stored, echoed, and changes nothing.
     auto d = xlings::theme::color(Slot::Accent, Background::Dark);
     auto l = xlings::theme::color(Slot::Accent, Background::Light);
-    expect(static_cast<bool>(same_(d, xlings::palette::Rgb{1, 2, 3})));
-    expect(static_cast<bool>(same_(l, xlings::palette::Rgb{4, 5, 6})));
+    expect(static_cast<bool>(same_(d, xlings::theme::Rgb{1, 2, 3})));
+    expect(static_cast<bool>(same_(l, xlings::theme::Rgb{4, 5, 6})));
 
     xlings::theme::set_current(saved);
 }};

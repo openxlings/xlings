@@ -67,7 +67,7 @@ std::string time_text(std::chrono::seconds t) {
 // again by counting its lines -- so its secondary numbers leave first: the time left, the speed, the
 // sizes. They are gone with the region; what stays is said by the result lines.
 std::string draw_downloads(std::span<const Download> items, double seconds, const Room& room, std::uint64_t tick) {
-    double total = 0, have = 0;
+    double total = 0, have = 0, parts = 0;   // parts: of each item, how much of it
     std::size_t ended = 0;
     bool sized = true;
     std::vector<const Download*> active;
@@ -75,6 +75,7 @@ std::string draw_downloads(std::span<const Download> items, double seconds, cons
         total += d.total;
         have += d.finished ? d.total : d.have;
         ended += d.finished ? 1 : 0;
+        parts += d.finished ? 1 : d.total > 0 ? std::min(d.have / d.total, 1.0) : 0;
         sized = sized && (d.total > 0 || d.finished);
         if (d.started && !d.finished) active.push_back(&d);
     }
@@ -96,7 +97,8 @@ std::string draw_downloads(std::span<const Download> items, double seconds, cons
         out += prose::paint(text, room.color) + "\n";
     }
 
-    const double fraction = sized && total > 0 ? have / total : items.empty() ? 0 : static_cast<double>(ended) / static_cast<double>(items.size());
+    // By bytes where every size is known, by items until then.
+    const double fraction = sized && total > 0 ? have / total : items.empty() ? 0 : parts / static_cast<double>(items.size());
     const double speed = seconds > 0.5 ? have / seconds : 0;
     const std::string percent = std::format("  {}%", static_cast<int>(std::min(fraction, 1.0) * 100));
     const std::string count = std::format("  {}/{}", ended, items.size());

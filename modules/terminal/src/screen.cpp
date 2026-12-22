@@ -25,6 +25,7 @@ struct State {
     // The region. Its lines are held so that a block written above it does not wait for a frame.
     Draw draw;
     bool transient { false };            // the next output ends it (`status`)
+    bool closed { false };               // none comes again (`close`)
     Clock::time_point since {}, due {};
     std::string shown;                   // the frame on the terminal; empty: none
     int widest { 0 };
@@ -107,6 +108,7 @@ void live_(Draw draw, std::chrono::milliseconds delay, bool transient) {
     auto& s = state_();
     if (!ui::current_capabilities().drawOut) return;
     std::lock_guard guard(console::output_mutex());
+    if (s.closed) return;
     if (!s.draw) {
         s.since = Clock::now();
         s.due = s.since + delay;
@@ -213,6 +215,13 @@ void release() {
         s.ticker.join();
         s.ticker = {};
     }
+}
+
+void close() {
+    std::lock_guard guard(console::output_mutex());
+    auto& s = state_();
+    s.closed = true;
+    put_(stdout(), ended_(s));
 }
 
 void set_size(std::function<std::pair<int, int>()> probe) { state_().size = std::move(probe); }

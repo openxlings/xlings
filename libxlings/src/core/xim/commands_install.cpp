@@ -1199,10 +1199,11 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
 
     if (!result) {
         // #374: structured error on the wire (was a swallowed log::error)
+        const bool cancelled = result.error() == "cancelled";
         stream.emit(ErrorEvent{
-            .code = ErrorCode::Internal,
-            .message = "install failed: " + result.error(),
-            .recoverable = false,
+            .code = cancelled ? ErrorCode::Cancelled : ErrorCode::Internal,
+            .message = cancelled ? std::string("cancelled; the packages installed so far are kept") : "install failed: " + result.error(),
+            .recoverable = cancelled,
         });
         show_notices();
         return 1;

@@ -374,6 +374,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     onStatus(status);
                 }
             }, cancel);
+        // Said once by the caller, not as a failure of each package.
+        if (luban::runtime::stop_requested() || (cancel && cancel->is_cancelled())) return std::unexpected(std::string("cancelled"));
 
         // What no source had, once and together, before each node's failure.
         archives::report_unavailable(dlTasks, results);
@@ -430,7 +432,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // than there is what keeps the refusal per-package: the rest of the
         // plan installs normally.
         if (refusedNodes.contains(currentPlanKey) || failedThisRun.contains(currentPlanKey)) continue;
-        if (cancel && cancel->is_cancelled()) {
+        if (luban::runtime::stop_requested() || (cancel && cancel->is_cancelled())) {
             return std::unexpected(std::string("cancelled"));
         }
         // A dependency failed earlier in this run (the plan is in topological

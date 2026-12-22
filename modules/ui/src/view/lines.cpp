@@ -56,7 +56,7 @@ void show_message(Stream stream, const Message& message) {
 
 void print_note(std::string_view message) {
     const auto room = screen::room();
-    if (room.terminal) show_total(Stream::Out, message);
+    if (room.terminal) show_detail(Stream::Out, message);
     else screen::write(Stream::Out, Kind::Total, std::format("  {}", message));
 }
 

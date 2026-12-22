@@ -198,6 +198,13 @@ std::vector<Text> wrap(const Text& text, int first, int rest) {
     return rows;
 }
 
+int widest(const Text& text) {
+    int most = 0;
+    for (const auto& word : words_(text))
+        if (!path_(word)) most = std::max(most, word.width);
+    return most;
+}
+
 std::vector<std::string> wrap(std::string_view text, int width) {
     std::vector<std::string> out;
     for (const auto line : std::views::split(text, '\n'))

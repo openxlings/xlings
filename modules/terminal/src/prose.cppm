@@ -36,7 +36,10 @@ using Text = std::vector<Span>;
 // is wider than a row. A word that is wider and is no path stays whole, so that it can be copied.
 [[nodiscard]] std::vector<Text> wrap(const Text& text, int first, int rest);
 
-// The same for plain text; a newline in it is a break.
+// The columns of the widest word that `wrap` would keep whole.
+[[nodiscard]] int widest(const Text& text);
+
+// `wrap` for plain text; a newline in it is a break.
 [[nodiscard]] std::vector<std::string> wrap(std::string_view text, int width);
 
 // A sentence with its parts named: a package coordinate (`ns:name@version`) and what stands in

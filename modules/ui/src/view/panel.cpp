@@ -39,11 +39,18 @@ std::pair<Mark, std::string> marked_(std::string_view label) {
     return {Mark::None, std::string(label)};
 }
 
+// The words of a value stand one space apart, whatever the library put between them.
+std::string value_(std::string text) {
+    const auto [first, last] = std::ranges::unique(text, [](char a, char b) { return a == ' ' && b == ' '; });
+    text.erase(first, last);
+    return text;
+}
+
 std::vector<Field> fields_(const json& list, bool terminal) {
     std::vector<Field> out;
     if (!list.is_array()) return out;
     for (const auto& f : list) {
-        const auto label = f.value("label", ""), value = f.value("value", "");
+        const auto label = f.value("label", ""), value = value_(f.value("value", ""));
         const bool notable = f.value("highlight", false), alert = f.value("alert", false);
         auto [mark, text] = terminal ? marked_(label) : std::pair{Mark::None, label};
         if (alert) mark = Mark::Warn;
@@ -58,7 +65,9 @@ std::vector<Field> fields_(const json& list, bool terminal) {
 
 void show_panel_(const json& j) {
     const auto room = screen::room();
-    Fields block{.title = j.value("title", ""),
+    auto title = j.value("title", "");
+    if (room.terminal && title.starts_with("xlings ")) title.clear();   // the command just typed
+    Fields block{.title = std::move(title),
                  .groups = {fields_(j.value("fields", json::array()), room.terminal),
                             fields_(j.value("extra_fields", json::array()), room.terminal)}};
     screen::write(screen::Stream::Out, screen::Kind::Fields, draw(block, room));
