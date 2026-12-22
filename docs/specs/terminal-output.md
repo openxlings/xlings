@@ -47,7 +47,7 @@ The library says what a line is and never how it looks:
 | `log::done`, `failed`, `caution`, `result` | what was done, with its verdict | the verdict's symbol |
 | `log::next` | a command to run, and what for | `▸` |
 | `log::total` | closes a report | after a blank line |
-| `log::pulse` | still working | nothing |
+| `log::pulse` | still working; a terminal shows the last one only | `…` before it |
 | `log::step` | one of several alike is done | one line |
 | `diag::emit` | a problem or a remark ([Diagnostics](diagnostics.md)) | its text form |
 

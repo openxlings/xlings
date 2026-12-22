@@ -139,7 +139,7 @@ def main():
     start = time.monotonic()
     child = subprocess.Popen(command, stdin=term_fd, stdout=term_fd, stderr=term_fd, preexec_fn=own_the_terminal)
     received, pending, decoder = b"", "", codecs.getincrementaldecoder("utf-8")("replace")
-    ended = None
+    ended = size = settles = None
     while True:
         now = time.monotonic() - start
         while events and events[0][0] <= now:
@@ -147,9 +147,15 @@ def main():
             if what == "^C":
                 os.write(main_fd, b"\x03")
                 continue
-            cols, rows = map(int, what.split("x"))
-            screen.resize(cols, rows)
-            fcntl.ioctl(term_fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+            # A frame composed for the old size may still be on its way: until it has come the screen is as
+            # large as the larger of the two.
+            size = tuple(map(int, what.split("x")))
+            screen.resize(max(screen.cols, size[0]), max(screen.height, size[1]))
+            fcntl.ioctl(term_fd, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0))
+            settles = now + 0.25
+        if settles is not None and now >= settles:
+            screen.resize(*size)
+            settles = None
         ready, _, _ = select.select([main_fd], [], [], 0.05)
         if ready:
             data = os.read(main_fd, 65536)

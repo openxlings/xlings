@@ -40,7 +40,7 @@ double luminance_(xlings::theme::Rgb c) {
 }
 
 double contrast_(xlings::theme::Rgb a, xlings::theme::Rgb b) {
-    const auto [lo, hi] = std::minmax(luminance_(a), luminance_(b));
+    const auto [lo, hi] = std::minmax({luminance_(a), luminance_(b)});
     return (hi + 0.05) / (lo + 0.05);
 }
 
