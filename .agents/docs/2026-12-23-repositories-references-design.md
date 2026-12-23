@@ -57,11 +57,13 @@ ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回�
 文件读取。以 okrun 为入口的 home 取其载荷的版本。没有标记的入口按 0.8.0 处理，即入口所链接过的最低版本。入口的 okrun 不满足
 条件的程序由已安装的 okrun 启动。
 
-入口链接 openkal-run 0.9.0：以 openkal 0.18 到 0.26 构建的镜像在其上运行（openkal-image 0.9.0）。
+入口链接 openkal-run 0.9.1（openkal 0.27.4）：以 openkal 0.18 及以后构建的镜像在其上运行。
 
 **名字 `okrun`（D226）。** 入口以 `okrun` 之名被调用时，一直由它自己链接的 okrun 回答，与所安装、所选择的版本无关。镜像被拒绝时给出的
 补救是 `xlings install okrun`，安装之后运行的仍是入口的旧版本。改为：SubOS 中的 `okrun` 与其他名字一样是其包的程序，运行该处选择的版本；
 只有没有包提供它、或入口被复制到 home 之外时，才由入口自己回答。
+加载器的命令 `okrun --argv0=<名字> -- <镜像>` 不在此列，由入口回答：镜像启动另一个镜像时使用运行着它的加载器，openkal-run 0.9.1
+以 `okrun` 之名启动该加载器，与其文件名无关。
 
 ## 6. Windows 上的仓库（D227）
 
@@ -155,3 +157,4 @@ door 携带；在此之前的 door 由装载协议 `XLINGS_DOOR_LOADER_V1` 识�
 | V160 | `HomeHealth.*`，`FaultIsolation.AChangeMendsABrokenHomeConfigAndGoesOn`：多余的逗号、没有引号的值、类型不符的登记、空文件，各经过 `config`、`subos new`、`subos remove`、`self init` | 命令成功，一行说明，原文件留存，其余设置不变；修改之前这些命令写入只含自身设置的新文件 |
 | V161 | `HomeHealth.UnknownRecordsStopTheChange`，`FaultIsolation.UnknownRecordsStopAChangeWithALog` | 文件不变，一行说明与日志；日志中有 `home.config.unrepaired` |
 | V162 | `EntryProbe.TheNextVersionIsLoadedByTheEntryTheHomeWillHave`，`RootProgramEnv.WhatTheSystemCannotStartKeepsItsShim` | 通过 |
+| V163 | `ShimArgv.TheLoadersCommandIsTheEntrysUnderTheNameOkrun`：home 选择了另一版本的 okrun，加载器的命令仍由入口回答，其余命令由所选择的版本回答 | 通过 |
