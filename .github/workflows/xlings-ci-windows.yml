@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # openkal 0.27.4's family, reviewed here before it is released (tools/ci/unreleased.sh); removed once it is.
+  UNRELEASED: units-names-apart
   GIT_TERMINAL_PROMPT: 0
   # CI runs on github.com; force GLOBAL mirror so xim doesn't try gitee
   # endpoints (which need auth and aren't reachable in CI).
@@ -128,9 +130,9 @@ jobs:
           # though it was not what caused this.
           # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
           # (and the xlings it brings) laid out is refused by a newer one's materializer.
-          key: mcpp-v4-ci-windows-${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+          key: mcpp-v4-ci-windows-${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
           restore-keys: |
-            mcpp-v4-ci-windows-${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
+            mcpp-v4-ci-windows-${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
       # An inexact restore (the `restore-keys` fallback) brings BMIs built
       # under a different dependency set. Mixing them with anything rebuilt
       # here fails as `import 'std' has CRC mismatch` — which reads like a
@@ -262,6 +264,11 @@ jobs:
           mcpp index status
           $global:LASTEXITCODE = 0
 
+      # The openkal family under review (UNRELEASED), listed in the index just refreshed.
+      - name: The unreleased openkal family
+        shell: bash
+        run: bash tools/ci/unreleased.sh
+
       - name: Prepare unit fixture index repo
         shell: bash
         run: |
@@ -312,7 +319,7 @@ jobs:
       # perfectly able to run past.
 
       # The ok package as the program under test (convergence D80): the Linux workflow's package for
-      # this commit, this system's host door, okrun 0.8.0 installed through xlings.
+      # this commit, this system's host door, okrun 0.9.1 installed through xlings.
       - name: E2E with the ok package
         shell: bash
         env:

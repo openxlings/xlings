@@ -28,20 +28,14 @@ export module xlings.core.xvm.shim_identity;
 import std;
 
 import luban.platform;
+import xlings.entry.resolve;
 
 export namespace xlings::xvm {
 
 namespace fs = std::filesystem;
 
-// Embedded in every xlings build that contains this module. Its presence is
-// the proof that a file is an xlings multicall binary, whatever version, and
-// that it performs the startup handoff (`caps=handoff`), so a stale copy of it
-// still runs the entry's code.
-//
-// Never reword it: a build is recognised by these exact bytes. A future ABI
-// adds a second marker rather than changing this one.
-inline constexpr std::string_view kMulticallMarker =
-    "xlings:multicall-shim:abi=1:caps=handoff:f615c0de";
+// The marker every xlings program carries, the door with the client (xlings.entry.resolve).
+using xlings::entry::resolve::kMulticallMarker;
 
 enum class ShimState {
     Current,   // the entry binary's file object, or byte-identical to it

@@ -5,6 +5,10 @@
 # the temporary unpack is gone.
 #
 #   bundle-smoke.sh <xlings-<ver>-openkal-bundle.tar.gz> <its .sha256>
+#
+# BUNDLE_SMOKE_DOMAIN=1 (Linux, with user namespaces and XDEV_BWRAP naming a bwrap): the installed release
+# also makes a system's home at /xlings, where its launcher is the dispatcher (what `luban new` asks first),
+# and builds a layered home's catalog as inside a system, behind the Landlock write fence.
 set -euo pipefail
 
 fail() { echo "candidate-bundle: $*" >&2; exit 1; }
@@ -83,4 +87,30 @@ for theme in mono high-contrast indigo; do
   [[ -f "$home/config/themes/$theme.json" ]] || fail "shipped theme $theme.json is missing"
 done
 [[ -d "$home/data/xim-pkgindex/pkgs" ]] || fail "the bundled index snapshot is missing"
+if [[ "${BUNDLE_SMOKE_DOMAIN:-}" == 1 ]]; then
+  checked=$("${clean_run[@]}" XDEV_BWRAP="${XDEV_BWRAP:?}" "$entry" subos __domain-check /xlings 2>&1) \
+    || fail "the installed release cannot make a system's home at /xlings: $checked"
+  # Inside a system nested user namespaces are forbidden and bwrap cannot start: a home of its own
+  # there, layered on the system's, builds its catalog behind a Landlock write fence, which the door
+  # puts up for the image. A recipe that writes outside its worker is refused. Its user is root, the
+  # system's administrator, as its own is.
+  layered="$work/layered"
+  index="$work/fence-index"
+  system="$work/system"   # what a system home declares: a store its users share
+  mkdir -p "$system" "$layered" "$index/pkgs/f"
+  echo '{"mode":"multi"}' > "$system/.xlings-home"
+  echo '{}' > "$system/.xlings.json"
+  cat > "$index/pkgs/f/fence.lua" <<EOF
+local f = io.open("$work/written-by-a-recipe", "w")
+if f then f:write("x"); f:close() end
+package = { spec = "1", name = "fence", description = "probe", type = "package", xpm = { linux = { ["1.0.0"] = {} } } }
+EOF
+  printf '{"index_repos":[{"name":"xim","url":"%s"}]}\n' "$index" > "$layered/.xlings.json"
+  fenced=$("$XDEV_BWRAP" --unshare-user --uid 0 --gid 0 --disable-userns --bind / / --dev-bind /dev /dev --proc /proc -- \
+    env -i PATH="$PATH" HOME="$fakehome" XLINGS_HOME="$layered" XLINGS_SYSTEM_LAYER="$system" \
+    XLINGS_ROOT_INSTANCE=smoke "$entry" update -v 2>&1) \
+    || fail "a layered home inside a system does not build its catalog: $fenced"
+  grep -q 'Landlock write fence' <<<"$fenced" || fail "the catalog was not built behind the fence: $fenced"
+  [[ ! -e "$work/written-by-a-recipe" ]] || fail "a recipe wrote outside its worker: $fenced"
+fi
 echo "candidate-bundle: ok ($name)"

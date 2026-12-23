@@ -26,6 +26,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # openkal 0.27.4's family, reviewed here before it is released (tools/ci/unreleased.sh); removed once it is.
+  UNRELEASED: units-names-apart
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
   # while both PRs are in flight; the repository variable is unset when the
   # index PR merges): what CI installs its tools from (tools/ci/xlings_tools.sh)
@@ -177,6 +179,8 @@ jobs:
           # exists to catch cross-build breakage against the current client.
           xlings install mcpp -y
           mcpp --version
+          mcpp index update || true
+          bash tools/ci/unreleased.sh   # the openkal family under review (UNRELEASED)
 
       - name: The ok images for the single-file entry
         env:
