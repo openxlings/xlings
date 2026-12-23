@@ -20,7 +20,9 @@ junit.xml), and then holds the run to what the job promised:
 
 The step summary gets mtest's markdown. The exit status is mtest's, or 1 when a promise fails.
 
-Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`). `gate` takes each job's store
+Every run joins the group of this CI run (`--group $GITHUB_RUN_ID`), and a program has twenty minutes
+(`--timeout`): one C++ program is hundreds of cases, four minutes on CI's faster machines and half as
+long again on its slower ones, where mtest's five ended it. `gate` takes each job's store
 in (`mtest ci collect`), writes the group's report (`mtest ci report`), and judges the group:
 failures, budgets and the requirement ledgers (`mtest gate --group`: a ledger is met by any passing
 case of the group; one whose `hosts` or `tags` no run of the group had is noted, not judged), and
@@ -107,6 +109,8 @@ def run_engine(args, rest):
            '--md', str(out / 'report.md'), '--junit', str(out / 'junit.xml')]
     if os.environ.get('GITHUB_RUN_ID') and '--group' not in rest:
         cmd += ['--group', os.environ['GITHUB_RUN_ID']]
+    if '--timeout' not in rest:
+        cmd += ['--timeout', '20m']
     print('+', ' '.join(cmd), flush=True)
     status = subprocess.call(cmd)
     report = out / 'report.json'

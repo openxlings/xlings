@@ -12,12 +12,11 @@ name: xlings-ci-aarch64
 # bootstrap mcpp. The artifact is a fully static musl aarch64 ELF — runnable
 # natively in Termux on an Android phone (no bionic dependency).
 
-# Release-train integration branches (release/**) run the same matrix as
-# main: PRs land on the integration branch first and only reach main once
-# the whole train is green, so CI must gate them there, not at merge time.
+# A pull request runs it, a release's among them; a push runs it on main. A branch named release/** has
+# both events, and the push's run repeated the pull request's jobs.
 on:
   push:
-    branches: [ main, 'release/**' ]
+    branches: [ main ]
   pull_request:
     branches: [ main, 'release/**' ]
   workflow_dispatch:

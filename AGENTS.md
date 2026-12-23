@@ -26,7 +26,7 @@ neither. xlings' functional code never names a program of luban (`tools/lint_no_
 ```
 src/       the xlings binary (the root package): the command line, the machine interface, the entry
 libxlings/ libxlings: the package manager as a library (its own package; sources `libxlings/src`; public surface `libxlings.*`)
-modules/   xlings' own libraries (home, i18n, runtime, ui, subos: the SubOS, confine: the hook sandbox)
+modules/   xlings' own libraries (home, i18n, runtime, terminal, ui, dots: a screen of dots and what plays on it, subos: the SubOS)
 apps/      the host door an xlings image starts
 tests/     unit/, e2e/ and libxlings/ (C++, mcpplibs.mtest; libxlings/ uses only the public modules, a program of its own), support/ (xlings' home contract), e2e/*.sh, ledgers/
 ```
@@ -34,7 +34,7 @@ tests/     unit/, e2e/ and libxlings/ (C++, mcpplibs.mtest; libxlings/ uses only
 What xlings and Luban OS both use is **base's** (`luban-os/base`, by git and a commit of its
 main, D84): the platform layer (`luban.platform`), the SubOS subsystem (`luban.subos.*`: an instance's
 model, a root's format, the sandbox, sessions, images, carriers), the host door (`luban.hostdoor`), and
-the libraries (`luban.sha`, `.okelf`, `.http`, `.runtime`, `.journal`, `.guard`, `.climodel`,
+the libraries (`luban.sha`, `.okelf`, `.http`, `.git`, `.runtime`, `.journal`, `.guard`, `.climodel`,
 `.diag`, `.i18n`, `.testkit`). A change there is a pull request merged into base's main, then this
 repository's `rev`. Imports go downward only (`tools/lint_layer_deps.sh`): `modules/` never imports
 libxlings (`libxlings/`), and `libxlings/` never imports the binary's modules (`src/`); nothing imports Luban OS's system, desktop or devices. A package's name is its modules' root (`luban.subos`,

@@ -21,12 +21,6 @@ extern Level gLevel_;
 extern std::string gContext_;
 // Terminal output is suppressed when platform::is_tui_mode() is true
 
-// Where the lines go instead of the terminal (a program that uses xlings as a library: libxlings): each
-// log line and each status line, with its level, the text as the call wrote it. An empty sink puts the
-// terminal back. The log file, when one is set, is written either way.
-export using Sink = std::function<void(Level, std::string_view)>;
-export void set_sink(Sink sink);
-
 // ─── What a line is, and who shows it ──────────────────────
 //
 // The library says what a line is and never how it looks. A program that shows its lines to a person
@@ -54,10 +48,17 @@ export struct Line {
     std::string_view text;
     std::string_view note;
     std::size_t step { 0 }, of { 0 };
+    std::string_view shown;        // `text` in a person's words, where programs read `text`; `note` is quiet after it
 };
 
 export using Front = std::function<bool(const Line&)>;   // true: shown
 export void set_front(Front front);
+
+// Where the lines go instead of the terminal (a program that uses xlings as a library: libxlings): each
+// line, and its plain text. An empty sink puts the terminal back. The log file, when one is set, is
+// written either way.
+export using Sink = std::function<void(const Line&, std::string_view plain)>;
+export void set_sink(Sink sink);
 
 export void set_level(Level level);
 
@@ -75,8 +76,8 @@ export void clear_context();
 
 export void enable_color(bool enabled);
 
-// A command whose stdout is its record (`--json`): what would be written to stdout -- progress,
-// status lines -- goes to stderr instead, so stdout carries the one JSON document.
+// A command whose stdout is its record (`--json`), and a program that uses xlings as a library: what
+// would be written to stdout -- progress, status lines -- goes to stderr instead.
 export void reserve_stdout(bool on);
 std::FILE* out_();
 
@@ -150,6 +151,10 @@ void pulse(std::format_string<Args...> fmt, Args&&... args) { status(Form::Pulse
 export void step(std::size_t n, std::size_t of, std::string_view verb, std::string_view what);
 // The command that follows, whole as it is typed, and what it is for.
 export inline void next(std::string_view command, std::string_view why = {}) { status(Form::Next, command, why); }
+
+// What a change came to: `plain` is the form programs read (`mcpp -> 1.2.0  (...)`), `now` and `remark` what
+// a person is shown (`mcpp 1.2.0   was 1.1.0`).
+export void changed(std::string_view plain, std::string_view now, std::string_view remark, Form form = Form::Result);
 
 // A line that is the command's whole answer (`self log`, `subos status`): said whatever the level.
 export template<typename... Args>

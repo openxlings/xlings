@@ -65,19 +65,15 @@ VersionDB without(const VersionDB& db, std::string_view package, std::string_vie
 std::vector<std::string> command_line(const RunsCommand& command, std::string_view program,
                                       std::string_view file, std::string_view argv0);
 
-
-// The libokrun version the native entry (the door) links.
-inline constexpr std::string_view entry_okrun_version = "0.8.0";
-
-// Whether the entry's built-in libokrun (`version`) satisfies an `ok` runner condition; an empty
-// condition names the built-in row (xim:okrun, any version).
+// Whether the okrun the home's entry carries (`version`, xself::entry_okrun) satisfies an `ok` runner condition; an
+// empty condition names the built-in row (xim:okrun, any version).
 bool entry_okrun_meets(std::string_view condition, std::string_view version);
 
 // Whether the entry runs an `ok` program itself: the scope's `ok` runner, when its configuration
 // names one, and the program's condition both admit the entry's libokrun. One decision for the
 // shim record and for the image's start of a program that has none.
 bool entry_runs_ok(const std::map<std::string, std::string>& configured, std::string_view condition,
-                   std::string_view version = entry_okrun_version);
+                   std::string_view version);
 
 // The entry's okrun role as a runner's command (the okrun command line, xpkg §3.6):
 // `${program} --argv0=${argv0} -- ${file}`.

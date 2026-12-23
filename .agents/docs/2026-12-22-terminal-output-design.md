@@ -3,6 +3,7 @@
 - 日期：2026-12-22。状态：已评审，随 xlings 2026.12.22.2 实现。决策 D182 到 D202，验证 V121 到 V131。
 - 范围：`xlings` 命令行写给人看的输出，即标准输出或标准错误是终端时的文字、颜色、图标、进度、空行与换行。
   不改变 `interface` 的 NDJSON、`--json`、`--agent` 与日志文件。
+- 修订：位置、宽度、图标、实时区与文案由 `2026-12-23-command-line-look-design.md`（D203 到 D217）修订，随 2026.12.23.1 实现。
 - 关系：颜色槽位沿用 `docs/specs/themes.md`；诊断的字段沿用 `docs/specs/diagnostics.md`；前端的选择沿用
   `xlings.terminal.uimode`。实现时新增规范 `docs/specs/terminal-output.md`，本文是它的依据。
 

@@ -21,6 +21,9 @@ ENTRY-OK-PROGRAM
 # the entry moves only forward: a door replaces it only when the release its marker names is later; a
 # switch to an older version keeps the newer door (design 2026-12-17 D150)
 ENTRY-FORWARD
+# the okrun a home's entry carries is read from the entry: the marker XLINGS_DOOR_OKRUN of a door, the version
+# of a runner entry's payload; a door without the marker answers 0.8.0, the least one links (2026.12.23.1)
+ENTRY-OKRUN
 # a payload's door, placed now or found in place, is executable: owner rwx, group and others r-x
 # (xlings#780)
 ENTRY-DOOR-MODE
@@ -1046,6 +1049,10 @@ SCOPE-ENVS
 SCOPE-ENVS-PROJECT-INSTALL
 SCOPE-DECLARATION-EDIT
 SCOPE-LOCK
+# an index kept as a repository and a package whose source is one are read by xlings itself, submodules
+# included: no git is needed on the machine, which is asked for what the library does not serve and where
+# a person states one (design 2026-12-23 D221)
+GIT-SOURCE
 # a project's SubOSes beside one another: xlings.<name>.toml is built on xlings.toml unless it names a base
 # by { path }, what it is built on contributes its packages, variables, runners, bindings and indexes, every
 # constraint holds at once, a conflict or a cycle stops with the files named; the variant has its own lock

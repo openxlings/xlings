@@ -118,29 +118,19 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
     std::error_code ec;
     std::filesystem::create_directories(home, ec);
 
-    // The wait is announced, and the holder is named when it can be.
-    //
-    // The identity is read ONCE, on the first tick: re-reading it every second
-    // would turn a queued command into a file-poller, and the answer cannot
-    // usefully change while we are still waiting for the same holder.
+    // The wait is announced, and the holder is named when it can be: it is read once, since the answer
+    // does not usefully change while the same holder is waited for. A terminal keeps the line and counts
+    // the time beside it; a log has it again each time the wait has doubled.
     std::string holder;
-    bool holderRead = false;
+    std::chrono::seconds due{4};
+    bool announced = false;
     const auto onWait = [&](std::chrono::milliseconds elapsed) {
-        if (!holderRead) {
-            holderRead = true;
+        if (!std::exchange(announced, true)) {
             holder = lock_holder_hint(home);
-        }
-        const auto seconds =
-            std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
-        if (seconds <= 0) {
-            log::info("waiting for another xlings to finish with this home{}",
-                      holder.empty() ? std::string{}
-                                     : std::format(" ({})", holder));
-        } else {
-            log::info("still waiting for another xlings{} — {}s",
-                      holder.empty() ? std::string{}
-                                     : std::format(" ({})", holder),
-                      seconds);
+            log::pulse("waiting for another command in this home{}", holder.empty() ? "" : std::format(" ({})", holder));
+        } else if (elapsed >= due && !luban::platform::stdout_is_terminal()) {
+            log::pulse("waiting for another command in this home{}, {} s so far", holder.empty() ? "" : std::format(" ({})", holder), due.count());
+            due *= 2;
         }
     };
 

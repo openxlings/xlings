@@ -32,16 +32,16 @@ ftxui::Element selector_frame_(std::string_view title, ftxui::Element rows) {
     if (style == theme::SelectorStyle::Plain) {
         // No glyph in the title either: `mono` is asking for text.
         return vbox({
-            text("   " + std::string(title)) | bold,
+            text("    " + std::string(title)) | bold,
             std::move(rows),
-            text("   " + std::string(i18n::tr("ui.select_keys"))),
+            text("    " + std::string(i18n::tr("ui.select_keys"))),
         });
     }
 
     return vbox({
-        text("   " + std::string(title)) | bold,
+        text("    " + std::string(title)) | bold,
         std::move(rows),
-        text("   " + std::string(i18n::tr("ui.select_keys"))) | color(theme::muted()),
+        text("    " + std::string(i18n::tr("ui.select_keys"))) | color(theme::muted()),
     });
 }
 
@@ -50,7 +50,7 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
     using namespace ftxui;
 
     if (items.empty()) return std::nullopt;
-    screen::release();
+    screen::ask(screen::Stream::Out);
 
     int selected = (default_idx >= 0 && default_idx < static_cast<int>(items.size()))
         ? default_idx : 0;
@@ -85,19 +85,19 @@ select_option(std::string_view title, std::span<const std::pair<std::string, std
             case theme::SelectorStyle::Plain: {
                 // No glyph, no accent: on a monochrome terminal neither
                 // survives, and `mono` exists precisely for those.
-                auto e = text((state.focused ? " > " : "   ") + state.label);
+                auto e = text((state.focused ? "  > " : "    ") + state.label);
                 return state.focused ? (e | bold) : e;
             }
             case theme::SelectorStyle::Framed: {
                 // Inverted, which paints the full row -- deliberately, here:
                 // a bar is exactly what stays legible on a projector.
-                auto e = text("  " + state.label + " ");
+                auto e = text("   " + state.label + " ");
                 return state.focused ? (e | bold | inverted) : (e | color(theme::text()));
             }
             case theme::SelectorStyle::Inline:
             default: {
-                const auto here = std::string(glyph::icon(screen::room().icons, glyph::Icon::Next)) + " ";
-                auto e = text((state.focused ? here : "   ") + state.label);
+                const auto here = " " + std::string(glyph::icon(screen::room().icons, glyph::Icon::Next)) + " ";
+                auto e = text((state.focused ? here : "    ") + state.label);
                 return state.focused ? (e | bold | color(theme::accent()))
                                      : (e | color(theme::text()));
             }

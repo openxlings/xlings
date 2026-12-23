@@ -41,7 +41,7 @@ void show_entries_(std::span<const Entry> entries) {
     const auto room = screen::room();
     Rows block{.columns = {{Overflow::Keep}, {Overflow::Keep, true}, {Overflow::Keep, true}, {Overflow::Wrap}}};
     for (const auto& e : entries) {
-        Row row{.mark = e.active ? Mark::Next : Mark::None};
+        Row row{.mark = e.active ? Mark::Current : Mark::None};
         row.cells.push_back({{e.name, Role::Plain, e.active}});
         if (room.terminal) {
             row.cells.push_back({{e.packages < 0 ? "" : plural_(e.packages, "package")}});

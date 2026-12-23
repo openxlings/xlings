@@ -1534,6 +1534,13 @@ std::filesystem::path Config::subos_dir(const std::string& name) {
     return instance_().resolve_subos_scope_();
 }
 
+[[nodiscard]] std::string Config::scope_label() {
+    const auto scope = subos_scope();
+    if (scope.project.empty()) return scope.name.empty() ? "default" : scope.name;
+    const auto& stated = project_name();
+    return "project " + (stated.empty() ? scope.project.filename().string() : stated);
+}
+
 [[nodiscard]] std::string Config::system_instance() {
     auto& self = instance_();
     if (!self.systemInstance_.empty()) return self.systemInstance_;

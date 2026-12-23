@@ -9,6 +9,7 @@ import mcpplibs.cmdline;
 import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
+import luban.journal;
 import xlings.runtime;
 import xlings.terminal.palette;
 import xlings.terminal.screen;
@@ -45,6 +46,7 @@ bool show_line_(const log::Line& line) {
     using enum log::Form;
     const auto text = untagged_(line.text);
     const auto marked = [&](ui::Mark mark) { ui::show_result(stream, mark, line.context.empty() ? std::string(text) : std::format("{}: {}", line.context, text)); };
+    if (!line.shown.empty()) { ui::show_result(stream, ui::Mark::Done, line.shown, line.note); return true; }
     switch (line.form) {
         case Log:
             if (text.starts_with("  ")) { ui::show_detail(stream, text.substr(2)); break; }   // goes on
@@ -88,11 +90,22 @@ bool show_diagnostic_(const diag::Diagnostic& d) {
 void show_error_(const ErrorEvent& e) {
     log::record(log::Level::Error, e.hint.empty() ? e.message : std::format("{}\n  {}", e.message, e.hint), [&] {
         if (!drawn_(Stream::Err)) return false;
-        ui::Message m{.mark = ui::Mark::Failed, .summary = e.message};
-        if (!e.hint.empty()) m.next.emplace_back(std::string(), e.hint);
+        ui::Message m{.mark = ui::Mark::Failed, .summary = e.summary.empty() ? e.message : e.summary, .next = e.next};
+        for (const auto& [label, value] : e.facts) m.facts.push_back({label, prose::read(value)});
+        if (e.facts.empty() && e.next.empty() && !e.hint.empty()) m.next.emplace_back(std::string(), e.hint);
         ui::show_message(Stream::Err, m);
         return true;
     });
+}
+
+void show_log_(const LogEvent& e) {
+    if (e.passing && drawn_(Stream::Out)) { screen::status(e.message); return; }
+    switch (e.level) {
+        case LogLevel::debug: log::debug("{}", e.message); break;
+        case LogLevel::info:  log::info("{}", e.message); break;
+        case LogLevel::warn:  log::warn("{}", e.message); break;
+        case LogLevel::error: log::error("{}", e.message); break;
+    }
 }
 
 int say_usage_error_(const std::string& message, const std::string& command) {
@@ -191,6 +204,11 @@ void install_front_() {
     });
     log::set_front(show_line_);
     diag::set_front(show_diagnostic_);
+    // A phase that goes on is the region's; elsewhere it is said beside the command's output.
+    luban::journal::set_announcer([](std::string_view text) {
+        if (drawn_(Stream::Out)) screen::status(std::string(text));
+        else log::aside("{}...", text);
+    });
 }
 
 }  // namespace xlings::cli

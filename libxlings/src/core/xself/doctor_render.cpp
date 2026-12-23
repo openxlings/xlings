@@ -117,6 +117,7 @@ Counts count_(const Scan& scan) {
             case FindingKind::PayloadForeignMachine:
             case FindingKind::RunnerUnresolved:
             case FindingKind::DeclarationNotSelected:
+            case FindingKind::DeclarationNotInstalled:
                 // A selection, counted as the binding state is, so it reaches the exit code.
                 ++c.binding;
                 break;
@@ -247,6 +248,13 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                           {"value", std::move(value)},
                           {"highlight", hl}});
     };
+    // How many of a kind there are, for a reader of the text: a terminal lists each and is spared the sum.
+    const auto count = [&](std::string_view label, int n) {
+        if (n == 0) return;
+        add(label, std::to_string(n));
+        fields.back()["count"] = true;
+    };
+    std::string repairs;   // the command that repairs what is left
 
     const auto counts = count_(scan);
 
@@ -598,6 +606,7 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                     add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
                 break;
             case FindingKind::DeclarationNotSelected:
+            case FindingKind::DeclarationNotInstalled:
                 add(glyph::mark(glyph::failed, "declaration"), f.detail);
                 if (!f.remedy.empty())
                     add("  " + glyph::mark(glyph::remedy, "run"), f.remedy);
@@ -719,6 +728,7 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
         }
     }
 
+    std::string verdict, notes;   // the same, in one sentence each, for a frontend that shows a healthy home as such
     // Notices that are not defects get one counted line unless asked for.
     // Thirty `release anchor` lines saying "nothing is wrong here" is how the
     // four lines that matter got lost.
@@ -747,23 +757,24 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
             }
         }
         std::string summary;
-        const auto part = [&](int n, std::string_view what) {
+        const auto part = [&](int n, std::string_view one, std::string_view many) {
             if (n == 0) return;
             if (!summary.empty()) {
                 summary += std::format(" {} ", std::string(glyph::bullet));
             }
-            summary += std::format("{} {}", n, what);
+            summary += std::format("{} {}", n, n == 1 ? one : many);
         };
-        part(anchors, "release anchor");
-        part(static_cast<int>(hostAliasTargets.size()), "host alias");
-        part(foreignEntries, "file not ours");
-        part(staleShims, "stale shim table");
-        part(handoffShims, "outdated shim dir (hands off)");
-        part(bindingNotices, "binding notice");
-        part(subosNotices, "other-subos notice");
-        part(unverified, "unverified install");
+        part(anchors, "release anchor", "release anchors");
+        part(static_cast<int>(hostAliasTargets.size()), "host alias", "host aliases");
+        part(foreignEntries, "file not ours", "files not ours");
+        part(staleShims, "stale shim table", "stale shim tables");
+        part(handoffShims, "outdated shim dir (hands off)", "outdated shim dirs (hands off)");
+        part(bindingNotices, "binding notice", "binding notices");
+        part(subosNotices, "other-subos notice", "other-subos notices");
+        part(unverified, "unverified install", "unverified installs");
         if (!summary.empty()) {
             add(glyph::mark(glyph::note, "nothing to do"), summary + "  —  `--all` to list them");
+            notes = summary + ": nothing to do (--all lists them)";
         }
     }
 
@@ -834,53 +845,43 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                 ? std::format("subos {}", scope.name)
                 : std::format("project {} (over {})", Config::display_path(scope.project), scope.base);
             add("status", std::format("OK — {}: workspace, shims, and payloads are all consistent", where), true);
+            verdict = std::format("{} is consistent: its workspace, shims and payloads",
+                                  scope.project.empty() ? "SubOS " + scope.name : Config::scope_label());
         }
     } else {
-        if (counts.missing > 0)
-            add("missing shims", std::to_string(counts.missing));
-        if (counts.orphans > 0)
-            add("orphan shims", std::to_string(counts.orphans));
-        if (counts.staleShims > 0)
-            add("outdated shims", std::to_string(counts.staleShims));
-        if (counts.broken > 0)
-            add("broken payloads", std::to_string(counts.broken));
-        if (counts.subos > 0)
-            add("subos issues", std::to_string(counts.subos));
-        if (counts.binding > 0)
-            add("binding state", std::to_string(counts.binding));
-        if (counts.inactive > 0)
-            add("no active version", std::to_string(counts.inactive));
-        if (counts.aliasBroken > 0)
-            add("unresolvable aliases", std::to_string(counts.aliasBroken));
-        if (counts.warnings > 0)
-            add("warnings", std::to_string(counts.warnings));
+        count("missing shims", counts.missing);
+        count("orphan shims", counts.orphans);
+        count("outdated shims", counts.staleShims);
+        count("broken payloads", counts.broken);
+        count("subos issues", counts.subos);
+        count("binding state", counts.binding);
+        count("no active version", counts.inactive);
+        count("unresolvable aliases", counts.aliasBroken);
+        count("warnings", counts.warnings);
         // Reported apart from the counts above because they are apart from the
         // exit code: they belong to a subos this run is not in.
         if (counts.foreignPayloads > 0)
             add("owned by another subos", std::format(
                 "{} in other subos — --fix repairs them there",
                 counts.foreignPayloads));
-        if (counts.otherSubos > 0)
-            add("other subos findings", std::to_string(counts.otherSubos));
+        count("other subos findings", counts.otherSubos);
     }
 
+    // A declaration, a runner and a follow are answered by the command said with each; `--fix` repairs the rest.
+    const auto answered = std::ranges::count_if(scan.findings, [](const Finding& f) {
+        return f.kind == FindingKind::DeclarationNotSelected || f.kind == FindingKind::DeclarationNotInstalled
+            || f.kind == FindingKind::RunnerUnresolved || f.kind == FindingKind::FollowOutsideRange;
+    });
     if (fix) {
-        if (repair.healed > 0)
-            add("healed", std::to_string(repair.healed), true);
-        if (repair.pruned > 0)
-            add("pruned", std::to_string(repair.pruned), true);
+        count("healed", repair.healed);
+        count("pruned", repair.pruned);
         if (counts.issues() > 0)
             add("hint", "some findings remain — see the reasons above", true);
-    } else if (counts.issues() > 0 || counts.otherSubos > 0) {
+    } else if (counts.issues() > answered || counts.otherSubos > 0) {
         // With outdated shims, `xlings` on PATH IS one of them: the hint has
         // to name the entry binary, or it sends the user to the old client.
-        add("hint",
-            counts.staleShims > 0
-                ? std::format("run `{}` to repair",
-                              entry_command(Config::paths().homeDir,
-                                            "self doctor --fix"))
-                : std::string("run `xlings self doctor --fix` to repair"),
-            true);
+        repairs = counts.staleShims > 0 ? entry_command(Config::paths().homeDir, "self doctor --fix") : "xlings self doctor --fix";
+        add("hint", std::format("run `{}` to repair", repairs), true);
     }
 
     // The nudge, for a home the running client has not yet verified. Last
@@ -905,6 +906,9 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
     nlohmann::json payload;
     payload["title"]  = "xlings self doctor";
     payload["fields"] = std::move(fields);
+    if (!verdict.empty()) payload["verdict"] = verdict;
+    if (!notes.empty()) payload["notes"] = notes;
+    if (!repairs.empty()) payload["repairs"] = repairs;
     stream.emit(DataEvent{"info_panel", payload.dump()});
 }
 

@@ -1091,12 +1091,7 @@ int dispatch_(int argc, char* argv[]) {
             ui::show_progress(*step);
         }
         else if (auto* l = std::get_if<LogEvent>(&e)) {
-            switch (l->level) {
-                case LogLevel::debug: log::debug("{}", l->message); break;
-                case LogLevel::info:  log::info("{}",  l->message); break;
-                case LogLevel::warn:  log::warn("{}",  l->message); break;
-                case LogLevel::error: log::error("{}", l->message); break;
-            }
+            show_log_(*l);
         }
     });
 
@@ -1724,11 +1719,16 @@ int dispatch_(int argc, char* argv[]) {
         } else if (args.is_flag_set("all-subos")) {
             subosScope = "*";
         }
-        // A whole package taken out of the scope is taken out of its declaration (design 2026-12-15 D118);
-        // one version, or a removal that is not of this scope alone, leaves the declaration as it is.
+        // A whole package taken out of the scope is taken out of its declaration (design 2026-12-15 D118); after
+        // one version, or a removal that is not of this scope alone, it depends on what is left (2026-12-23 D219).
         const bool whole = target.find('@') == std::string::npos && !args.is_flag_set("all-subos");
         const std::string subosName(args.value("subos").value_or(""));
-        return remove_declaring_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false), target, whole,
+        const auto admitted = [](const std::string& package, const std::string& constraint) {
+            const auto& installed = Config::workspace_installed();
+            const auto here = installed.find(package);
+            return here != installed.end() && std::ranges::contains(here->second, xvm::match_version(Config::versions(), package, constraint));
+        };
+        return remove_declaring_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false), target, whole, admitted,
                                  [&] { return xim::cmd_remove(target, yes, stream, force, all, subosScope); },
                                  [&](const nlohmann::json& r) { emit_declaration_(stream, r); }, verbose_());
     };
@@ -1740,20 +1740,24 @@ int dispatch_(int argc, char* argv[]) {
             if (!parse_target_spec_(args, target)) return 1;
         }
         bool yes = args.is_flag_set("yes");
-        // A declared package moves to the newest version its constraint admits, and the lock follows (design
-        // 2026-12-15 D117); one the declaration does not name is updated as before.
+        // A declared package moves with its declaration, and the lock follows (design 2026-12-15 D117); one the
+        // declaration does not name is updated as before.
         if (!target.empty() && target.find('@') == std::string::npos) {
             const auto d = declaring_(args.is_flag_set("global"), std::string(args.value("subos").value_or("")), false, false);
             if (const auto constraint = d.active ? declared_constraint_(d, target) : std::nullopt) {
                 // The index is asked first, as a bare `update` asks it, and its answer is said once.
                 if (const int synced = xim::cmd_update(target, yes, stream, /*indexOnly=*/true); synced != 0) return synced;
-                const auto best = xim::newest_within(target, *constraint, stream);
-                if (best.empty()) return 1;
-                const std::vector<std::string> moved{target + "@" + best};
-                return install_declaring_(d, moved, /*edit_declaration=*/false, false, nullptr,
-                                          [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, true, false, out); },
-                                          set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
-                                          verbose_(), target);
+                const auto choice = xim::update_choice(target, *constraint, stream);
+                if (!choice) return 1;
+                const Updating what{.package = choice->package, .name = choice->name, .constraint = *constraint, .active = choice->active,
+                                    .within = choice->within, .newest = choice->newest, .pinned = choice->pinned, .newer = choice->newer()};
+                return update_declaring_(d, target, what, [&](const std::string& to, bool edit) {
+                    const std::vector<std::string> moved{to};
+                    return install_declaring_(d, moved, edit, false, nullptr,
+                                              [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, true, false, out); },
+                                              set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                              verbose_(), target);
+                });
             }
         }
         return xim::cmd_update(target, yes, stream);
@@ -1782,8 +1786,7 @@ int dispatch_(int argc, char* argv[]) {
         apply_global_opts_(args);
         std::string target;
         if (!parse_target_spec_(args, target)) return 1;
-        return xim::cmd_info(target, stream,
-                             args.is_flag_set("all-versions"));
+        return xim::cmd_info(target, stream, args.is_flag_set("all-versions"), {}, args.is_flag_set("all"));
     };
     // why — the resolution record, read back
     actions["why"] = [&stream](const cmdline::ParsedArgs& args) -> int {

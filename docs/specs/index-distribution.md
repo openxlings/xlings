@@ -60,7 +60,7 @@ the candidates for the region (the chosen server first, GitHub always appended)
   -> each candidate in turn (any failure, HTTP 404 included, tries the next)
   -> the pointer -> the artefact it names, verified by sha256
   -> unpacked and swapped in atomically (data/xim-pkgindex)
-  -> on failure: git
+  -> on failure: the repository itself (git, §6)
 ```
 
 Index candidates use **GitCode and GitHub directly**, never GitHub proxies: those
@@ -121,12 +121,31 @@ when git's turn comes, never whether there is one.
 |---|---|---|
 | HTTP connect / one attempt | 10 s connect, 120 s per attempt (index files are small, and there is always another candidate) | `XLINGS_INDEX_HTTP_TIMEOUT=<connect>:<max>`, `off` for the download defaults |
 | an HTTP stall | an average below 10 KB/s for 15 s moves to the next candidate | `XLINGS_DOWNLOAD_LOW_SPEED=off\|<bytes>:<secs>` |
-| a git transfer | `GIT_HTTP_LOW_SPEED_LIMIT=1000`, `GIT_HTTP_LOW_SPEED_TIME=60`, `GIT_TERMINAL_PROMPT=0` | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off`; **values the operator set are kept** |
+| a repository read by xlings (2026.12.23.1) | 30 s to connect to each address of a host; a connection that carries nothing for 60 s is given up | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off` |
+| a repository read by the machine's git | `GIT_HTTP_LOW_SPEED_LIMIT=1000`, `GIT_HTTP_LOW_SPEED_TIME=60`, `GIT_TERMINAL_PROMPT=0` | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off`; **values the operator set are kept** |
 | one `xlings update` | 300 s in total; past it the remaining sources are **skipped** and named (their local copies stay) | `XLINGS_UPDATE_TIMEOUT=<secs>\|off` |
 
 The git bound is needed because a TCP reachability probe passes for a connection
 whose handshake completes and which then goes silent; git's own low-speed pair
 aborts a transfer averaging zero bytes.
+
+**Who reads a repository (2026.12.23.1).** An index kept as a repository, and a
+package whose source is a `.git` URL, are read by xlings itself, over the
+connections of every other download: the same proxy, the same trusted roots, its
+progress shown, a stop honoured. No git is needed on the machine. Of a person's
+git configuration, `url.<base>.insteadOf`, `http.proxy` and `http.sslCAInfo`
+apply, on every system; it is never written. The machine's git is asked where the
+library does not serve:
+
+| What | The machine's git |
+|---|---|
+| an address other than `https`, `http`, `file` and a directory (`ssh://`, `git@host:`) | reads it; a missing one is installed (`xim:git`) unless `XLINGS_NO_AUTO_INSTALL_GIT=1` |
+| a repository that asks for a login, or a certificate git was told to accept | is tried where there is one: it may know the credentials |
+| files of Git LFS | clones the repository where it can; else their pointers are in place, and that is said |
+| anything else that fails (the network, a missing branch, the disk, a stop) | is not asked: it is the same for both |
+
+`XLINGS_COMPACT_GIT_BIN=<path>` states a git that reads every repository in the
+library's place. Clause `GIT-SOURCE`.
 
 ## 7. Self-hosting and offline
 

@@ -9,10 +9,9 @@ namespace xlings::ui {
 namespace {
 
 constexpr int kGap = 2;             // between two columns
+constexpr int kLabelGap = 3;        // between a label and its value
 constexpr int kValue = 24;          // a value that does not fit in a column under this stands under its label
 constexpr int kDescription = 12;    // a description cut to less says nothing
-
-int limit_(const Room& room, int most) { return room.width == 0 ? 0 : std::min(room.width, most); }
 
 Text spaces_(int n) { return {{std::string(static_cast<std::size_t>(std::max(n, 0)), ' ')}}; }
 
@@ -23,8 +22,8 @@ std::string row_(Text text, const Room& room) {
 }
 
 // `text` behind `lead`, its later rows at `hang`.
-std::string hung_(Text lead, const Text& text, int hang, int limit, const Room& room) {
-    const int at = prose::columns(lead);
+std::string hung_(Text lead, const Text& text, int hang, const Room& room) {
+    const int at = prose::columns(lead), limit = room.width;
     std::string out;
     for (auto& cells : prose::wrap(text, limit > 0 ? std::max(limit - at, 1) : 0, limit > 0 ? std::max(limit - hang, 1) : 0)) {
         lead.append_range(cells);
@@ -35,10 +34,11 @@ std::string hung_(Text lead, const Text& text, int hang, int limit, const Room& 
 
 glyph::Icon icon_(Mark m) {
     switch (m) {
-        case Mark::Done:   return glyph::Icon::Done;
-        case Mark::Failed: return glyph::Icon::Failed;
-        case Mark::Warn:   return glyph::Icon::Warn;
-        default:           return glyph::Icon::Next;
+        case Mark::Done:    return glyph::Icon::Done;
+        case Mark::Failed:  return glyph::Icon::Failed;
+        case Mark::Warn:    return glyph::Icon::Warn;
+        case Mark::Current: return glyph::Icon::Current;
+        default:            return glyph::Icon::Next;
     }
 }
 
@@ -57,38 +57,87 @@ int labels_(std::span<const Field> fields) {
     return w;
 }
 
-std::string field_(const Field& f, int labels, const Room& room) {
-    const int limit = limit_(room, screen::kProse), column = kText + labels + kGap, left = limit - column;
-    auto head = lead(f.mark, room);
-    if (limit > 0 && prose::columns(f.value) > left && (left < kValue || prose::widest(f.value) > left)) {
-        std::string out = hung_(std::move(head), {{f.label, Role::Muted}}, kText, limit, room);
-        return out + hung_(spaces_(kText + kGap), f.value, kText + kGap, limit, room);
+// One row of a list, and how many of it are not shown.
+Text folded_(std::span<const Text> list, int width) {
+    Text row;
+    std::size_t shown = 0;
+    const auto rest = [&](std::size_t after) { return after < list.size() ? std::format("  … {} more", list.size() - after) : std::string(); };
+    for (int used = 0; shown < list.size(); ++shown) {
+        used += prose::columns(list[shown]) + (shown > 0 ? kGap : 0);
+        if (shown > 0 && width > 0 && used + prose::columns(rest(shown + 1)) > width) break;
+        if (shown > 0) row.append_range(spaces_(kGap));
+        row.append_range(list[shown]);
     }
-    head.push_back({prose::pad(f.label, labels) + std::string(kGap, ' '), Role::Muted});
-    return hung_(std::move(head), f.value, column, limit, room);
+    if (shown < list.size()) row.push_back({rest(shown), Role::Muted, false, true});
+    return row;
+}
+
+// All of a list in columns, which are read along the rows.
+std::vector<Text> columns_(std::span<const Text> list, int width) {
+    int widest = 0;
+    for (const auto& item : list) widest = std::max(widest, prose::columns(item));
+    const auto across = static_cast<std::size_t>(width > 0 ? std::max((width + kGap) / (widest + kGap), 1) : static_cast<int>(list.size()));
+    std::vector<Text> rows;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (i % across == 0) rows.emplace_back();
+        rows.back().append_range(list[i]);
+        if ((i + 1) % across != 0) rows.back().append_range(spaces_(widest - prose::columns(list[i]) + kGap));
+    }
+    return rows;
+}
+
+std::string field_(const Field& f, int labels, const Room& room) {
+    const int text = text_column(room), column = text + labels + (room.terminal ? kLabelGap : kGap);
+    const int left = room.width > 0 ? room.width - column : 0;
+    auto head = lead(f.mark, room);
+    const Text first = f.list.empty() ? f.value : f.folded ? folded_(f.list, std::max(left, 1)) : f.list.front();
+    const bool beside = room.width == 0 || prose::columns(first) <= left || (left >= kValue && prose::widest(first) <= left);
+    const int at = beside ? column : text + kGap;
+    std::string out;
+    if (beside) head.push_back({prose::pad(f.label, column - text), Role::Muted});
+    else { out = hung_(std::move(head), {{f.label, Role::Muted}}, text, room); head = spaces_(at); }
+    if (f.list.empty()) {
+        const int both = at + prose::columns(f.value) + kLabelGap + prose::columns(f.remark);
+        if (f.remark.empty()) return out + hung_(std::move(head), f.value, at, room);
+        if (room.width > 0 && both > room.width) return out + hung_(std::move(head), f.value, at, room) + hung_(spaces_(at), f.remark, at, room);
+        auto value = f.value;
+        value.append_range(spaces_(kLabelGap));
+        value.append_range(f.remark);
+        return out + hung_(std::move(head), value, at, room);
+    }
+    const int width = room.width > 0 ? std::max(room.width - at, 1) : 0;
+    for (auto& row : f.folded ? std::vector<Text>(1, folded_(f.list, width)) : columns_(f.list, width)) {
+        head.append_range(row);
+        out += row_(std::exchange(head, spaces_(at)), room);
+    }
+    return out;
 }
 
 }  // namespace
 
 Text lead(Mark mark, const Room& room) {
-    if (mark == Mark::None) return spaces_(kText);
+    const int text = text_column(room), margin = room.terminal ? screen::kMargin : 0;
+    if (mark == Mark::None) return spaces_(text);
     const std::string icon(glyph::icon(room.icons, icon_(mark)));
-    return {{icon, role_(mark), mark != Mark::Next}, {std::string(static_cast<std::size_t>(std::max(kText - prose::columns(icon), 1)), ' ')}};
+    auto out = spaces_(margin);
+    out.push_back({icon, role_(mark), mark != Mark::Next && mark != Mark::Current});
+    out.append_range(spaces_(std::max(text - margin - prose::columns(icon), 1)));
+    return out;
 }
 
-std::string line(Text lead, const Text& text, const Room& room, int hang) {
-    return hung_(std::move(lead), text, kText + hang, limit_(room, screen::kProse), room);
-}
+std::string line(Text lead, const Text& text, const Room& room, int hang) { return hung_(std::move(lead), text, text_column(room) + hang, room); }
 
 std::string draw(const Result& block, const Room& room) {
     std::string out = line(lead(block.mark, room), block.text, room);
-    for (const auto& detail : block.details) out += line(spaces_(kText), detail, room);
+    for (const auto& detail : block.details) out += line(lead(Mark::None, room), detail, room);
     return out;
 }
 
 std::string draw(const Fields& block, const Room& room) {
+    const auto indent = lead(Mark::None, room);
     std::string out;
-    if (!block.title.empty()) out += line(spaces_(kText), {{block.title, Role::Plain, true}}, room);
+    if (!block.title.empty()) out += line(indent, block.title, room);
+    if (!block.about.empty()) out += (out.empty() ? "" : "\n") + line(indent, block.about, room);
     int labels = 0;
     for (const auto& group : block.groups) labels = std::max(labels, labels_(group));
     if (!room.terminal) labels = std::max(labels, 12);
@@ -101,29 +150,35 @@ std::string draw(const Fields& block, const Room& room) {
 }
 
 std::string draw(const Message& block, const Room& room) {
+    const auto indent = lead(Mark::None, room);
     std::string out;
     auto head = lead(block.mark, room);
     for (const auto part : std::views::split(block.summary, '\n')) {
         std::string_view text(part);
-        const auto indent = static_cast<int>(std::min(text.find_first_not_of(' '), text.size()));
-        text.remove_prefix(static_cast<std::size_t>(indent));
-        head.append_range(spaces_(indent));
-        out += line(std::exchange(head, spaces_(kText)), prose::read(text), room, indent);
+        const auto hang = static_cast<int>(std::min(text.find_first_not_of(' '), text.size()));
+        text.remove_prefix(static_cast<std::size_t>(hang));
+        head.append_range(spaces_(hang));
+        out += line(std::exchange(head, indent), prose::read(text), room, hang);
     }
     const int labels = labels_(block.facts);
     for (const auto& f : block.facts) out += field_(f, labels, room);
-    for (const auto& r : block.remarks) out += line(spaces_(kText), {{r, Role::Muted}}, room);
+    for (const auto& r : block.remarks) out += line(indent, {{r, Role::Muted}}, room);
+
+    // What to do about it stands apart from what is known. What a command is for stands beside it, in one
+    // column, or under it where a row has no room for both.
+    if (!block.next.empty() && !out.empty() && !(block.facts.empty() && block.remarks.empty())) out += '\n';
+    int commands = 0, reasons = 0;
     for (const auto& [command, why] : block.next) {
-        const Span typed{command, Role::Accent, false, true};
+        if (!command.empty() && !why.empty()) commands = std::max(commands, prose::columns(command));
+        if (!command.empty()) reasons = std::max(reasons, prose::columns(why));
+    }
+    const bool beside = room.width == 0 || text_column(room) + commands + kLabelGap + reasons <= room.width;
+    for (const auto& [command, why] : block.next) {
         if (command.empty()) { out += line(lead(Mark::Next, room), prose::read(why), room); continue; }
-        // What the command is for stands beside it, or under it where the row has no room for both.
-        const int both = kText + prose::columns(command) + 3 + prose::columns(why), limit = limit_(room, screen::kProse);
-        if (why.empty() || (limit > 0 && both > limit)) {
-            out += line(lead(Mark::Next, room), {typed}, room);
-            if (!why.empty()) out += line(spaces_(kText), {{why, Role::Muted}}, room);
-        } else {
-            out += line(lead(Mark::Next, room), {typed, {"   "}, {why, Role::Muted}}, room);
-        }
+        Text text{{command, Role::Accent, false, true}};
+        if (beside && !why.empty()) text.append_range(Text{{std::string(static_cast<std::size_t>(commands - prose::columns(command) + kLabelGap), ' ')}, {why, Role::Muted}});
+        out += line(lead(Mark::Next, room), text, room);
+        if (!beside && !why.empty()) out += line(indent, {{why, Role::Muted}}, room);
     }
     return out;
 }
@@ -136,10 +191,10 @@ std::string draw(const Rows& block, const Room& room) {
 
     // Where each column stands, the same in every row: beside the one before it, or on a new line.
     struct Place { int line { 0 }, at { 0 }, width { 0 }; };
-    const int limit = limit_(room, screen::kTable);
+    const int limit = room.width, text_at = text_column(room);
     std::vector<Place> place(n);
     const bool symbols = block.symbols && !room.terminal;
-    const int begin = symbols ? 4 : kText;
+    const int begin = symbols ? 4 : text_at;
     int line = 0, at = begin;
     for (std::size_t c = 0; c < n; ++c) {
         if (natural[c] == 0) continue;
@@ -158,7 +213,7 @@ std::string draw(const Rows& block, const Room& room) {
     for (const auto& row : block.rows) {
         if (!row.heading.empty()) {
             if (!out.empty()) out += '\n';
-            out += xlings::ui::line(spaces_(kText), {{row.heading, Role::Plain, true}}, room);
+            out += xlings::ui::line(spaces_(text_at), {{row.heading, Role::Plain, true}}, room);
             continue;
         }
         auto text = lead(row.mark, room);
@@ -170,7 +225,7 @@ std::string draw(const Rows& block, const Room& room) {
             const auto& p = place[c];
             const int width = prose::columns(row.cells[c]);
             if (p.width == 0 || width == 0) continue;
-            if (p.line != on && wrote) { end(); text = spaces_(kText); column = kText; }
+            if (p.line != on && wrote) { end(); text = spaces_(text_at); column = text_at; }
             on = p.line;
             const int to = std::max(p.at + (block.columns[c].right ? p.width - width : 0), wrote ? column + kGap : column);
             text.append_range(spaces_(to - column));

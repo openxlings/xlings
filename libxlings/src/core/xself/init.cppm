@@ -100,6 +100,12 @@ export bool entry_supports_loader(const std::filesystem::path& entry);
 // xlings' start words; its programs start through the image and the entry's okrun role.
 export bool entry_starts_programs(const std::filesystem::path& entry);
 
+// The okrun a home's entry carries: what the door's marker names (`XLINGS_DOOR_OKRUN`), or the version of the payload
+// a runner entry is of. A door from before the marker (2026.12.23.1) links 0.8.0 at least, and answers so. Empty when
+// there is no entry. `entry_okrun()` asks of the entry this home's shims start.
+export std::string entry_okrun_of(const std::filesystem::path& entry);
+export std::string entry_okrun();
+
 // Before an ok-form xlings becomes active, load its image through the home's own entry in a
 // temporary home and ask its version (design 2026-12-16 §5.4, ENTRY-FLOOR): the entry's protocol
 // and libokrun must accept the candidate. An older entry (one that predates `__entry-loader`) is

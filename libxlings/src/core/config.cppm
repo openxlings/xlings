@@ -13,7 +13,7 @@ import xlings.core.view.scope;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.22.2";
+    static constexpr std::string_view VERSION = "2026.12.23.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -718,6 +718,9 @@ public:
     // bug class the routing table exists to remove.
     [[nodiscard]] static std::vector<std::filesystem::path> known_projects();
 
+    // Where each of them is, and the one commands act on now, which may not have installed anything yet.
+    [[nodiscard]] static std::vector<view::ProjectPlace> project_places();
+
     // Record (or refresh) a project. Called after a project-scope install
     // succeeds. Idempotent.
     static void register_known_project(const std::filesystem::path& dir);
@@ -856,6 +859,10 @@ public:
 
     // Get effective workspace: project overrides subos
     [[nodiscard]] static xvm::Workspace effective_workspace();
+
+    // What this SubOS itself selects, and so carries shims and links for: a project's without the
+    // environment it is laid on, whose programs run from that environment's own SubOS.
+    [[nodiscard]] static xvm::Workspace own_workspace();
 
     // What runs in the scope this command acts on: the selections the shim records are derived
     // from. In a project the declaration is the selection; in an environment the declaration is
@@ -1076,6 +1083,8 @@ public:
     // The same answer as a value: name and root together, so a caller that
     // needs both cannot pick them from two different resolutions.
     [[nodiscard]] static SubosScope subos_scope();
+    // The same as a person names it: `default`, or `project demo`, whose own SubOS has no name (`_`).
+    [[nodiscard]] static std::string scope_label();
     // The Luban system this runs inside, by its instance name -- for a user's
     // view too, whose own subos is its own (empty outside a system).
     [[nodiscard]] static std::string system_instance();

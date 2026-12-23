@@ -201,6 +201,12 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
 
 namespace {
 
+// The scope in a sentence: a project's own SubOS has no name of its own.
+std::string place_() {
+    const auto label = Config::scope_label();
+    return label.starts_with("project ") ? label : "SubOS " + label;
+}
+
 // Does a script of `consumer` (a text file under bin/ or etc/) name
 // `payload` by path? A wrapper that runs `<payload>/bin/tool` is a link
 // the loader never sees. Bounded: two directories, small text files only.
@@ -606,6 +612,7 @@ int cmd_remove_resolved_(const std::string& target,
         }
     }
 
+    const auto place = place_();
     nlohmann::json planPayload;
     planPayload["subos"] = subos;
     planPayload["name"] = displayName;
@@ -619,11 +626,9 @@ int cmd_remove_resolved_(const std::string& target,
         int rc = 0;
         if (!confirmed_or_refused_(
                 stream, "confirm_remove",
-                std::format("Remove {}{} from subos '{}' ?",
-                            displayName, suffix, subos),
+                std::format("Remove {}{} from {}?", displayName, suffix, place),
                 "n",
-                std::format("remove {}{} from subos '{}'",
-                            displayName, suffix, subos),
+                std::format("remove {}{} from {}", displayName, suffix, place),
                 WhenNobodyCanAnswer::Refuse, &rc,
                 std::format("xlings remove {} --subos {}{} -y", target, subos, force ? " --force" : ""))) {
             return rc;
@@ -632,7 +637,7 @@ int cmd_remove_resolved_(const std::string& target,
 
     Installer installer(catalog);
     std::optional<luban::journal::Timed> uninstallTimed(std::in_place, "uninstall");
-    auto result = installer.uninstall(resolveTarget, force);
+    auto result = installer.uninstall(resolveTarget);
     uninstallTimed.reset();
     if (!result) {
         log::error("uninstall failed: {}", result.error());
@@ -714,6 +719,7 @@ int cmd_remove_resolved_(const std::string& target,
 
     nlohmann::json summaryPayload;
     summaryPayload["subos"] = subos;
+    summaryPayload["place"] = place;
     summaryPayload["name"] = displayName;
     summaryPayload["version"] = displayVersion;
     summaryPayload["detached"] = result->detachedOnly;
@@ -801,7 +807,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                     .summary = std::format(
                         "{} is not installed in this subos ({}), so there is "
                         "nothing to remove", bareName,
-                        subos.empty() ? "default" : subos),
+                        Config::scope_label()),
                     .facts   = { { "installed in subos", where } },
                     .actions = {
                         { "see what is here", "xlings list" },
@@ -940,7 +946,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         .summary = std::format(
                             "{} is not installed in this subos ({}), so there "
                             "is nothing to remove", bareName,
-                            subos.empty() ? "default" : subos),
+                            Config::scope_label()),
                         .actions = { { "see what is here", "xlings list" } },
                     });
                     return 0;
@@ -951,9 +957,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                 // The fact, not the outcome: whether the payload goes is
                 // decided by who else uses it, and the summary says which.
                 // warn-ok: says why a payload with no registration is removed
-                log::warn("xlings: '{}' is not registered in subos '{}', but a "
+                log::warn("xlings: '{}' is not registered in {}, but a "
                           "payload is on disk; removing what is left of it here",
-                          bareName, subos.empty() ? "default" : subos);
+                          bareName, place_());
             }
         }
     }
@@ -1027,9 +1033,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                     it != wsi.end() && it->second.size() > 1) {
                     auto versions = it->second;
                     version_order::sort_desc(versions);
-                    log::warn("'{}' has {} versions installed in subos '{}'; this "
+                    log::warn("'{}' has {} versions installed in {}; this "
                               "removes the ACTIVE one only",
-                              bareName, versions.size(), subos);
+                              bareName, versions.size(), place_());
                     for (const auto& v : versions) {
                         // warn-ok: the list of what the user may name next
                         log::warn("  xlings remove {}@{}", target, v);
@@ -1072,9 +1078,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         }
                         version_order::sort_desc(versions);
                         log::error(
-                            "'{}' has {} versions installed in subos '{}' and "
+                            "'{}' has {} versions installed in {} and "
                             "none is active; say which one",
-                            bareName, versions.size(), subos);
+                            bareName, versions.size(), place_());
                         for (const auto& v : versions) log::next(std::format("xlings remove {}@{}", target, v));
                         log::next(std::format("xlings remove {} --all", target), "or remove all of them");
                         return 2;
@@ -1174,34 +1180,32 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     // and said so. One whose state cannot be read is not "uses nothing"
     // ("could not read" is never "empty"): what it uses is unknown, so the
     // command stops before removing anything.
+    const auto places = Config::project_places();
+    const auto projects = profile::load_project_snapshots(Config::paths().homeDir, places);
+    if (!projects.unreadable.empty()) {
+        const auto& place = projects.unreadable.front();
+        stream.emit(ErrorEvent{
+            .code = ErrorCode::InvalidInput,
+            .message = std::format("the state of project {} cannot be read ({}): what it uses is unknown, "
+                                   "so nothing was removed", place.root.string(), place.state_file().string()),
+            .recoverable = true,
+            .hint = std::format("repair {} (or delete the project's .xlings directory), then run this again",
+                                place.state_file().string()),
+        });
+        return std::unexpected(1);
+    }
     std::vector<std::string> gone;
-    for (const auto& root : Config::known_projects()) {
-        const auto statePath = Config::place_of(root).state_file();
-        std::error_code ec;
-        if (!fs::exists(statePath, ec) && !ec) {
-            gone.push_back(root.string());
-            if (!dryRun) Config::forget_known_project(root);
-            continue;
-        }
-        nlohmann::json state(nlohmann::json::value_t::discarded);
-        try {
-            state = nlohmann::json::parse(luban::platform::read_file_to_string(statePath.string()), nullptr, false);
-        } catch (const std::exception&) {}
-        if (state.is_discarded() || !state.is_object()) {
-            stream.emit(ErrorEvent{
-                .code = ErrorCode::InvalidInput,
-                .message = std::format("the state of project {} cannot be read ({}): what it uses is unknown, "
-                                       "so nothing was removed", root.string(), statePath.string()),
-                .recoverable = true,
-                .hint = std::format("repair {} (or delete the project's .xlings directory), then run this again",
-                                    statePath.string()),
-            });
-            return std::unexpected(1);
-        }
-        if (!state.contains("workspace")) continue;
-        auto active = xvm::strip_namespace(xvm::get_active_version(
-            xvm::subos_workspace_from_json(state["workspace"]).active, bareName));
-        if (!active.empty()) inUse.try_emplace(active, std::format("used by project {}", root.string()));
+    for (const auto& place : projects.gone) {
+        gone.push_back(place.root.string());
+        if (!dryRun) Config::forget_known_project(place.root);
+    }
+    for (const auto& project : projects.readable) {
+        const auto why = std::format("used by project {}", project.place.root.string());
+        if (const auto active = xvm::strip_namespace(xvm::get_active_version(project.workspace.active, bareName)); !active.empty())
+            inUse.try_emplace(active, why);
+        const auto installed = project.workspace.installed.find(bareName);
+        if (installed == project.workspace.installed.end()) continue;
+        for (const auto& version : installed->second) inUse.try_emplace(xvm::strip_namespace(version), why);
     }
     result.forgotten = gone;
     result.forgot = !dryRun;

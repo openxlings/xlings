@@ -25,9 +25,9 @@ runs:
   steps:
     # Keyed by profile and commit only: what changed since the state's commit
     # is rebuilt whatever it is (mcpp.toml included), so a release bump starts
-    # from the last state too. Saved by pushes (main, release/**); a pull
-    # request starts from its base's, and the cache keeps a few, not one per
-    # push of every branch.
+    # from the last state too. Saved by pushes to main and by a release's pull
+    # request, whose next round starts from it; another pull request starts from
+    # its base's, and the cache keeps a few, not one per push of every branch.
     - name: The state's key
       id: key
       if: inputs.state == 'produce'
@@ -55,8 +55,14 @@ runs:
       run: |
         state="$RUNNER_TEMP/build-state.tar.zst"
         restored=0
+        # A state cut short on its way here is none: a lane then builds from nothing (2026-12-23, two lanes were given
+        # an archive that ended early by a download that reported success).
+        if [[ -f "$state" ]] && ! sha="$(bash tools/ci/build_state.sh unpack "$state")"; then
+          echo "::warning::the build state is incomplete; building from nothing"
+          bash tools/ci/build_state.sh clear
+          rm -f "$state"
+        fi
         if [[ -f "$state" ]]; then
-          sha="$(bash tools/ci/build_state.sh unpack "$state")"
           restored=1
           if [[ "$sha" == "$(git rev-parse HEAD)" ]]; then bash tools/ci/build_state.sh settle
           else bash tools/ci/build_state.sh settle "$sha"; fi
@@ -87,7 +93,7 @@ runs:
         retention-days: 1
 
     - name: Keep the build for the next round
-      if: inputs.state == 'produce' && github.event_name == 'push'
+      if: inputs.state == 'produce' && (github.event_name == 'push' || startsWith(github.head_ref, 'release/'))
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/build-state.tar.zst

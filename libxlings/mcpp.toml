@@ -13,7 +13,7 @@
 [package]
 namespace = "xlings"
 name      = "libxlings"
-version   = "2026.12.22.2"
+version   = "2026.12.23.1"
 description = "The package manager of xlings as a library"
 license   = "Apache-2.0"
 repo      = "https://github.com/openxlings/xlings"
@@ -38,22 +38,23 @@ cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
+luban.git      = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }     # a repository read in this process: no git on the machine
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
 xlings.home     = { path = "../modules/home" }
 xlings.entry = { path = "../apps/entry" }
 xlings.i18n     = { path = "../modules/i18n" }
 xlings.runtime  = { path = "../modules/runtime" }
 xlings.terminal = { path = "../modules/terminal" }   # palette, glyphs, console, theme: no renderer
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }      # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }    # one event model, one journal
-luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }    # archives written in process
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "d901699480186cfa64cf94c27f1f053f3016b830" }       # one problem, one object: its text and record
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }      # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }    # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }    # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }       # one problem, one object: its text and record
 xlings.subos    = { path = "../modules/subos" }
 compat.libarchive = "3.8.7"
 # xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.
@@ -62,8 +63,8 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 # The mwrap collection: libarchive as modules, its constants as C++ constants (D25); the C standard
 # library's macros (stdout, errno), as functions (a named module exports no macro). One graph holds the
 # collection's module or an archived per-library package of the same name, never both.
-mcpplibs.mwrap = { version = "2026.12.17.1", features = ["libarchive", "libc"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["libarchive", "libc"] }
 # The TLS client's own lookup of trust roots (xlings.core.xim.trust); the version luban.http links.
-mcpplibs.tinyhttps = "0.3.8"
+mcpplibs.tinyhttps = "0.3.10"
 mcpplibs.xpkg = "0.0.79"   # versions by architecture; a registration's flavor (xpkg 4.4, 7.2)
 

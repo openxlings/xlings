@@ -375,7 +375,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             // image where the entry starts programs with their own arguments (a runner entry,
             // a door with the V2 marker); else the image starts it through the entry's okrun role.
             const bool starts = program == "xlings" || ctx.entry_starts_programs || !ctx.runner_entry.empty();
-            if (starts && runner::entry_runs_ok(ctx.runners, data->runner, ctx.entry_okrun_version)) {
+            if (starts && runner::entry_runs_ok(ctx.runners, data->runner, ctx.entry_okrun)) {
                 record_format = "ok";
                 resolvable = true;
             }

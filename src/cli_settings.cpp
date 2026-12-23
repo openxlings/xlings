@@ -361,14 +361,14 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                                 known.push_back(e.path().stem().string());
                         }
                     }
+                    std::ranges::sort(known.begin() + 1, known.end());
                     diag::emit({
                         .code    = "cli.bad_theme",
                         .summary = std::format("'{}' is not a theme this home has",
                                                value),
                         .source  = probe.empty() ? std::string{}
                                                  : Config::display_path(probe),
-                        .facts   = { diag::candidates("available", known,
-                                                      known.size()),
+                        .facts   = { diag::listed("available", known, known.size()),
                                      { "or a file", "the path of a theme's .json" } },
                         .actions = { { "see them", "xlings config --theme list" } },
                         .nothingChanged = true,

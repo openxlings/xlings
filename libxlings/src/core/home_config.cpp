@@ -406,6 +406,22 @@ std::unordered_map<std::string, VersionsMemoEntry>& versions_memo() {
 
 }  // namespace
 
+std::vector<KnownProject> known_projects_in(const nlohmann::json& homeConfig) {
+    std::vector<KnownProject> projects;
+    const auto known = homeConfig.find("knownProjects");
+    if (known == homeConfig.end() || !known->is_object()) return projects;
+    const auto text = [](const nlohmann::json& entry, const char* key) -> std::string {
+        if (!entry.is_object()) return {};
+        const auto at = entry.find(key);
+        return at != entry.end() && at->is_string() ? at->get<std::string>() : std::string{};
+    };
+    for (auto it = known->begin(); it != known->end(); ++it) {
+        if (it.key().empty()) continue;
+        projects.push_back({.root = it.key(), .state = text(*it, "state"), .lastSeen = text(*it, "lastSeen")});
+    }
+    return projects;
+}
+
 std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& home) {
     namespace fs = std::filesystem;
     const auto dbPath = versions_db_path(home);

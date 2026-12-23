@@ -231,7 +231,7 @@ on_terminal "$WORK/p2-update.json" "$H" -- update
 seen "$WORK/p2-update.json" "P2 (update)" "exit == 0" "frames == 0" "'%' not in text" "not cursor"
 on_terminal "$WORK/p2-install.json" "$H" -- install progress-fixture@1.0.0 region-fixture-01@1.0.0 -y
 seen "$WORK/p2-install.json" "P2 (install)" "exit == 0" "1 <= frames <= ms // 100 + 2" "regions == 1" "'%' not in text" "over == 0" "not cursor" \
-  "text.count('xim:progress-fixture@1.0.0 installed') == 1" "text.count('xim:region-fixture-01@1.0.0 installed') == 1"
+  "text.count('xim:progress-fixture@1.0.0') == 1" "text.count('xim:region-fixture-01@1.0.0') == 1" "'2 packages installed' in text"
 log "  ok: one region while they ran, one result for each package"
 # `--ui-mode cli` is plain text: the same download, no region (`self update`
 # runs its child installs this way).
@@ -281,9 +281,9 @@ log "P4: twenty packages, the window changing its size while they come"
 H="$(fresh_home p4)"
 run_in "$H" update >/dev/null 2>&1 || fail "P4: update failed"
 on_terminal "$WORK/p4.json" "$H" --size 120x24 --at 1.5:100x12 --at 2.5:110x9 -- install "${REGION_PACKAGES[@]}" -y
-seen "$WORK/p4.json" "P4" "exit == 0" "frames >= 10" "frames <= ms // 100 + 2" "regions == 1" "2 <= rows <= 8" "over == 0" "'%' not in text" "not cursor" \
-  "'20 packages installed' in text" "'region-fixture-07@1.0.0 installed' not in text"
-log "  ok: one region of at most eight rows, and one line for the twenty"
+seen "$WORK/p4.json" "P4" "exit == 0" "frames >= 10" "frames <= ms // 100 + 2" "regions == 1" "4 <= rows <= 10" "over == 0" "'%' not in text" "not cursor" \
+  "'20 packages installed' in text" "'region-fixture-07' not in text"
+log "  ok: one region of at most ten rows, and one line for the twenty"
 
 # ── P5: Ctrl-C ──────────────────────────────────────────────────────
 log "P5: Ctrl-C while the downloads run leaves nothing behind"

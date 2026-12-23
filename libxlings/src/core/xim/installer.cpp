@@ -1774,51 +1774,6 @@ load_workspace_file_checked_(const std::filesystem::path& path) {
     }
 }
 
-std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScope scope) {
-    namespace fs = std::filesystem;
-    (void)scope;
-    std::vector<fs::path> paths;
-    auto push = [&](fs::path p) {
-        if (p.empty()) return;
-        if (std::ranges::find(paths, p) != paths.end()) return;
-        paths.push_back(std::move(p));
-    };
-
-    if (Config::has_project_config()) {
-        auto projectRoot = Config::project_dir();
-        if (!projectRoot.empty()) {
-            push(Config::project_manifest_path());
-            push(Config::project_state_path());
-            auto subosRoot = Config::place_of(projectRoot).environments();
-            std::error_code ec;
-            if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
-                for (auto& entry : luban::platform::dir_entries(subosRoot)) {
-                    if (entry.is_directory()) {
-                        push(entry.path() / ".xlings.json");
-                    }
-                }
-            }
-        }
-    }
-
-    auto subosRoot = ::luban::subos::HomeView{Config::paths().homeDir}.subos_root();
-    std::error_code ec;
-    if (fs::exists(subosRoot, ec) && fs::is_directory(subosRoot, ec)) {
-        for (auto& entry : luban::platform::dir_entries(subosRoot)) {
-            if (entry.is_directory()) {
-                auto name = entry.path().filename().string();
-                if (name != "current") {
-                    push(entry.path() / ".xlings.json");
-                }
-            }
-        }
-    }
-    return paths;
-}
-
-bool is_version_referenced_anywhere_(PackageScope scope, const std::string& target, const std::string& version, const std::filesystem::path& excludePath, bool force);
-VersionUsers version_users_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath);
-
 }  // namespace detail_
 
 std::vector<std::string> views_choosing(const std::string& target, const std::string& version) {

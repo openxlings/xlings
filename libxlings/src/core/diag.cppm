@@ -51,4 +51,8 @@ void show_codes(bool shown);
                               std::size_t cap = 6,
                               std::string_view more = {});
 
+// The same for values whose order says something already: names, nearest first.
+[[nodiscard]] Fact listed(std::string label, std::span<const std::string> values,
+                          std::size_t cap = 6, std::string_view more = {});
+
 }  // namespace xlings::diag

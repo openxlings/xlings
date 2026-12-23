@@ -40,6 +40,10 @@ Outcome run(std::string_view environment, const libxlings::Call& call, const Bod
 // the call (Config::use_project), and the working directory's again after it.
 Outcome run(const libxlings::Scope& scope, const libxlings::Call& call, const Body& body);
 
+// What `body` says is heard by the call's observer, as in `run`: for what is done before the process
+// holds a home.
+void hear(const libxlings::Call& call, const std::function<void()>& body);
+
 // An operation that reads nothing of the home, writes no line and starts no program (a network
 // probe): run at once, beside any other, its events to the call's observer. Several run together
 // where `run` would take them one after another.

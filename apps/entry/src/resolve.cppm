@@ -50,6 +50,10 @@ fs::path door_of(const fs::path& package, std::string_view system);
 // the marker's name, never a version after it).
 std::string door_build_of(const fs::path& file);
 
+// The okrun whose loader a door links, from its marker `XLINGS_DOOR_OKRUN=<version>`, read the same way; empty for a
+// door before 2026.12.23.1, which has none.
+std::string door_okrun_of(const fs::path& file);
+
 // Release versions compared part by part as numbers (2026.12.17.1 > 2026.12.5.3; 0.4.52 < 2026.7.1.1);
 // a part that is not a number compares as text.
 int compare_versions(std::string_view a, std::string_view b);

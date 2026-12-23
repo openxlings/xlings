@@ -159,6 +159,14 @@ std::filesystem::path versions_db_path(const std::filesystem::path& home);
 [[nodiscard]] std::optional<nlohmann::json>
 load_versions_json(const std::filesystem::path& home);
 
+// A project the home's config names (`knownProjects`): one that installed through this home.
+struct KnownProject {
+    std::filesystem::path root;
+    std::filesystem::path state;   // its state directory, where a program placed it; empty: <root>/.xlings
+    std::string           lastSeen;
+};
+[[nodiscard]] std::vector<KnownProject> known_projects_in(const nlohmann::json& homeConfig);
+
 // The DB wrapper's stamp for a home config of this size+mtime. The ONE
 // formatter: save_versions writes it, load_versions_json compares against
 // it, restamp_versions_db_if_equal rewrites it.

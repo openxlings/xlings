@@ -6,13 +6,15 @@ import std;
 //
 // Two things are kept here. The SYMBOLS (✓ ✗ ⚠ ▸ ...) are what a pipe, a file, a log and an agent
 // read: they are in the text itself, and stay what they have been. The ICONS are what a person sees
-// on a terminal: three sets that say the same six things (docs/specs/terminal-output.md §4), each
+// on a terminal: three sets that say the same seven things (docs/specs/terminal-output.md §4), each
 // icon two columns wide, so that a line's text never moves when its state changes.
 //
-// The dot sets are drawn with braille patterns (U+2800..U+28FF): one icon is a grid of four by four
-// dots over two characters. Their East Asian width is N, one column everywhere, where `↓ ○ █` are A
-// and take two in a terminal set up for Chinese, and `⚠` may come out as a colour picture. Whether a
-// font has them cannot be asked, so a person can choose `ascii` (`xlings config --icons`).
+// The dot sets are drawn with braille patterns (U+2800..U+28FF): one icon is a grid of four columns by
+// three rows of dots over two characters. The fourth row stays empty: with it the icons of two rows
+// that follow each other touch, and a list of them reads as one shape. Their East Asian width is N, one
+// column everywhere, where `↓ ○ █` are A and take two in a terminal set up for Chinese, and `⚠` may
+// come out as a colour picture. Whether a font has them cannot be asked, so a person can choose
+// `ascii` (`xlings config --icons`).
 export namespace xlings::glyph {
 
 inline constexpr auto pending     = "\xe2\x97\x8b";   // ○ U+25CB
@@ -47,7 +49,7 @@ inline auto mark(std::string_view g, std::string_view text) -> std::string {
 // ─── Icons for a terminal ──────────────────────────────────
 
 enum class Set { Line, Block, Ascii, Symbols };   // Symbols: the plain text's own, off a terminal
-enum class Icon { Wait, Busy, Done, Failed, Warn, Next };
+enum class Icon { Wait, Busy, Done, Failed, Warn, Current, Next };   // Current: the one in effect; Next: a command to run
 
 [[nodiscard]] constexpr std::string_view name(Set s) {
     return s == Set::Line ? "line" : s == Set::Block ? "block" : s == Set::Ascii ? "ascii" : "symbols";
@@ -59,45 +61,23 @@ enum class Icon { Wait, Busy, Done, Failed, Warn, Next };
     return std::nullopt;
 }
 
-// The frames of `Busy`; none of them is the icon of another state, so a still picture says the same.
-inline constexpr std::array<std::string_view, 8> line_busy{"⢆⡱", "⢎⡰", "⢎⡡", "⢎⡑", "⢎⠱", "⠎⡱", "⢊⡱", "⢌⡱"};
-inline constexpr std::array<std::string_view, 6> block_busy{"⣤⣀", "⣶⣤", "⣿⣶", "⣶⣿", "⣤⣶", "⣀⣤"};
+// The frames of `Busy`: a ring whose gap turns, a wave that passes. None of them is the icon of another
+// state, so a still picture says the same.
+inline constexpr std::array<std::string_view, 6> line_busy{"⠢⠔", "⠪⠄", "⠪⠁", "⠊⠑", "⠈⠕", "⠠⠕"};
+inline constexpr std::array<std::string_view, 4> block_busy{"⠶⠤", "⠿⠶", "⠶⠿", "⠤⠶"};
 
 // `tick` counts tenths of a second.
 [[nodiscard]] constexpr std::string_view icon(Set set, Icon what, std::uint64_t tick = 0) {
     if (what == Icon::Busy && set == Set::Line) return line_busy[tick % line_busy.size()];
     if (what == Icon::Busy && set == Set::Block) return block_busy[tick % block_busy.size()];
-    constexpr std::array<std::array<std::string_view, 6>, 4> table{{
-        // wait   busy  done  failed warn  next
-        {"⢎⡱", "⢎⡡", "⢄⠎", "⡱⢎", "⢘⡃", "⡷ "},
-        {"⣀⣀", "⣿⣶", "⣿⣿", "⡱⢎", "⢘⡃", "⡇ "},
-        {"..", "->", "ok", "xx", "!!", "> "},
-        {pending, downloading, done, failed, warn, arrow},
+    constexpr std::array<std::array<std::string_view, 7>, 4> table{{
+        // wait   busy  done  failed warn  current next
+        {"⠐⠂", "⠢⠔", "⠢⠊", "⠕⠅", "⠼⠧", "⠶ ", "⠕ "},
+        {"⠤⠤", "⠶⠤", "⠿⠿", "⠕⠅", "⠼⠧", "⠶ ", "⠇ "},
+        {"..", "->", "ok", "xx", "!!", "* ", "> "},
+        {pending, downloading, done, failed, warn, arrow, arrow},
     }};
     return table[static_cast<std::size_t>(set)][static_cast<std::size_t>(what)];
-}
-
-// A bar of `width` columns: what is done and what is left, which are coloured apart.
-struct Bar { std::string done, left; };
-[[nodiscard]] inline Bar bar(Set set, double fraction, int width) {
-    struct Parts { std::string_view full, left; std::array<std::string_view, 7> steps; std::size_t count; };
-    constexpr std::array<Parts, 3> table{{
-        {"⠶", "⠤", {"⠦"}, 1},
-        {"⣿", "⣀", {"⡀", "⡄", "⡆", "⡇", "⣇", "⣧", "⣷"}, 7},
-        {"#", "-", {}, 0},
-    }};
-    const auto& p = table[std::min<std::size_t>(static_cast<std::size_t>(set), 2)];
-    const double filled = std::clamp(fraction, 0.0, 1.0) * width;
-    const int whole = static_cast<int>(filled);
-    Bar out;
-    for (int i = 0; i < whole; ++i) out.done += p.full;
-    int used = whole;
-    if (const auto step = static_cast<std::size_t>((filled - whole) * static_cast<double>(p.count + 1)); step > 0 && used < width) {
-        out.done += p.steps[step - 1];
-        ++used;
-    }
-    for (; used < width; ++used) out.left += p.left;
-    return out;
 }
 
 } // namespace xlings::glyph

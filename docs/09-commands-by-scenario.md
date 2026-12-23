@@ -32,8 +32,10 @@ commands is the `xlings subos` command it names ([Luban](https://github.com/luba
 | install for every user (root) | `sudo xlings install --system gcc` |
 | switch the active version | `xlings use gcc 16.1.0` |
 | see what is installed | `xlings list` |
-| see a package's versions | `xlings info gcc --all-versions` |
+| see what a package is, and which version runs | `xlings info gcc` |
+| see everything about it: versions, paths, bindings | `xlings info gcc --all` |
 | know why a dependency resolved so | `xlings why glibc` |
+| move a package to its newest version | `xlings update gcc` |
 | remove | `xlings remove gcc` (`--all`, `--all-subos`, `--subos <n>`) |
 | refresh the indexes | `xlings update` |
 | carry what an install needs to a machine without a network | `xlings download gcc --to ./bundle --with-index` |

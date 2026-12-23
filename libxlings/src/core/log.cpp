@@ -172,7 +172,7 @@ void say_(const Line& given, std::string_view fileTag) {
     line.err = given.err || gStdoutReserved_;
     const auto plain = plain_(line);
     if (!luban::platform::is_tui_mode()) {
-        if (const auto sink = current_sink_()) sink(line.level, plain);
+        if (const auto sink = current_sink_()) sink(line, plain);
         else if (!gFront_ || !gFront_(line)) write_plain_(line, plain);
     }
     write_to_file_(fileTag, plain);
@@ -181,14 +181,19 @@ void say_(const Line& given, std::string_view fileTag) {
 void record(Level level, std::string_view plain, const std::function<bool()>& shown) {
     if (level < gLevel_ && level != Level::Error) return;
     if (!luban::platform::is_tui_mode()) {
-        if (const auto sink = current_sink_()) sink(level, plain);
-        else if (!shown || !shown()) write_plain_({.form = Form::Log, .level = level}, plain);
+        const Line line{.form = Form::Log, .level = level, .text = plain};
+        if (const auto sink = current_sink_()) sink(line, plain);
+        else if (!shown || !shown()) write_plain_(line, plain);
     }
     write_to_file_(level == Level::Error ? "[error] " : level == Level::Warn ? "[warn] " : "[xlings] ", plain);
 }
 
 void status(Form form, std::string_view text, std::string_view note) {
     if (gLevel_ <= Level::Info) say_({.form = form, .text = text, .note = note}, "[status] ");
+}
+
+void changed(std::string_view plain, std::string_view now, std::string_view remark, Form form) {
+    if (gLevel_ <= Level::Info) say_({.form = form, .text = plain, .note = remark, .shown = now}, form == Form::Log ? "[xlings] " : "[status] ");
 }
 
 void step(std::size_t n, std::size_t of, std::string_view verb, std::string_view what) {

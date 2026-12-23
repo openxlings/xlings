@@ -142,9 +142,11 @@ bool atomic_swap_dir_(const std::filesystem::path& staging,
 // never removed first. When a previous copy exists and every URL fails,
 // the previous copy is kept (stale-but-consistent beats absent) with a
 // loud warning at fetch time.
-DownloadResult git_clone_one(const DownloadTask& task);
+DownloadResult git_clone_one(const DownloadTask& task,
+                             std::function<void(double total, double now)> onProgress = nullptr,
+                             luban::runtime::CancellationToken* cancel = nullptr);
 
-// Download a single file using libcurl with real-time progress callback.
+// One archive, or a repository for a `.git` URL, with its progress as it goes.
 DownloadResult download_one(const DownloadTask& task,
                             std::function<void(double total, double now)> onProgress = nullptr,
                             luban::runtime::CancellationToken* cancel = nullptr,

@@ -77,6 +77,16 @@ door)
   exe=xlings-door; [[ "$os" == windows ]] && exe=xlings-door.exe
   built="$(find "$root/apps/door/target" -type f -name "$exe" -path '*/bin/*' -newer "$root/apps/door/mcpp.toml" | xargs ls -t | head -1)"
   [[ -n "$built" ]] || { echo "okb_package: apps/door built no $exe" >&2; exit 1; }
+  # The okrun the file states (xlings reads it there) is the one its loader answers as.
+  if [[ "$arch" == "$host_arch" ]]; then
+    as="$(mktemp -d)/okrun${exe#xlings-door}"
+    cp "$built" "$as"; chmod +x "$as"
+    stated="$(grep -ao 'XLINGS_DOOR_OKRUN=[0-9.]*' "$built" | head -1 | cut -d= -f2)"
+    said="$("$as" --version | tr -d '\r' | sed -n 's/^okrun //p')"
+    [[ -n "$stated" && "$stated" == "$said" ]] \
+      || { echo "okb_package: the door states okrun '$stated' and answers '$said'" >&2; exit 1; }
+    rm -rf "$(dirname "$as")"
+  fi
   mkdir -p "$dir/libexec/xlings/$os-$arch"
   cp "$built" "$dir/libexec/xlings/$os-$arch/$exe"
   chmod +x "$dir/libexec/xlings/$os-$arch/$exe"

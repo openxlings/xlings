@@ -433,6 +433,11 @@ E2E DiagActions__Versions{"DiagActions.Versions", tag{"area:xvm"}, tag{"medium"}
     s.take(s.raised(s.run({"use", "demo"}), "xvm.unknown_target"));
     runs("demo", home.root(), "3.0.0");
 
+    // A version it does not have, of a name no file declares: installed by the way.
+    workspace_(home, "demo", Json{{"active", "3.0.0"}, {"installed", Json::array({"3.0.0"})}});
+    s.take(s.raised(s.run({"use", "demo", "2.0.0"}), "xvm.version_not_installed"));
+    runs("demo", home.root(), "2.0.0");
+
     // Installed here, nothing active.
     workspace_(home, "demo", Json{{"installed", Json::array({"3.0.0"})}});
     s.take(s.raised(s.program(bin / "demo", home.root()), "xvm.no_active_version"));

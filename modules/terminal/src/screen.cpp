@@ -22,6 +22,12 @@ struct State {
     std::function<std::pair<int, int>()> size;
     std::optional<glyph::Set> icons;
     std::optional<Kind> before;          // the last block on the terminal
+    // Output of more than one row is set off from the prompts by a blank line above and below it; one row
+    // is not. Whether a second comes is not known when the first is written: `alone` is that first row,
+    // which then moves one down.
+    bool page { false };
+    std::string alone;
+    std::uint64_t alone_epoch { 0 };
     // The region. Its lines are held so that a block written above it does not wait for a frame.
     Draw draw;
     bool transient { false };            // the next output ends it (`status`)
@@ -56,15 +62,30 @@ std::string erased_(State& s, const Room& r) {
     return std::format("\033[{}A\r\033[J", std::ranges::count(frame, '\n'));
 }
 
+// The blank line above the output, once it is known to be more than a row. The row that was alone is drawn
+// again under it, unless something else wrote since or the window has broken it.
+std::string opened_(State& s, const Room& r) {
+    if (std::exchange(s.page, true)) return {};
+    const auto alone = std::exchange(s.alone, {});
+    if (!s.before) return "\n";
+    if (alone.empty() || s.alone_epoch != console::foreign_output_epoch() || (r.width > 0 && prose::columns(alone) > r.width)) return {};
+    return "\033[1A\r\033[J\n" + alone;
+}
+
 std::string drawn_(State& s, const Room& r) {
     if (!s.draw || Clock::now() < s.due) return {};
     auto frame = s.draw(r, static_cast<std::uint64_t>((Clock::now() - s.since) / kFrame));
-    if (!frame.empty() && !frame.ends_with('\n')) frame += '\n';
+    if (frame.empty()) return {};
+    if (!frame.ends_with('\n')) frame += '\n';
+    // Apart from what was said above it. A wait is one row, and is replaced by a result that may be alone.
+    std::string opened;
+    if (!s.transient) opened = opened_(s, r);
+    if (s.before && s.page && *s.before != Kind::Step) frame.insert(0, "\n");
     s.widest = 0;
     for (const auto line : std::views::split(frame, '\n')) s.widest = std::max(s.widest, prose::columns(std::string_view(line)));
     s.epoch = console::foreign_output_epoch();
     s.shown = frame;
-    return frame;
+    return opened + frame;
 }
 
 void tick_(std::stop_token stop) {
@@ -82,7 +103,7 @@ void tick_(std::stop_token stop) {
 }
 
 bool apart_(std::optional<Kind> before, Kind kind) {
-    if (!before) return false;
+    if (!before || kind == Kind::Detail) return false;
     return *before != kind || kind == Kind::Rows || kind == Kind::Fields || kind == Kind::Message;
 }
 
@@ -172,19 +193,28 @@ void write(Stream stream, Kind kind, std::string_view text) {
         put_(file_(stream), block);
         return;
     }
-    const auto r = room();
+    const auto r = room(stream);
     // The region is stdout's, and both streams end at the one terminal.
     if (caps.drawOut) put_(stdout(), s.transient ? ended_(s) : erased_(s, r));
-    put_(file_(stream), (apart_(s.before, kind) ? "\n" : "") + block);
-    s.before = kind;
-    if (caps.drawOut) put_(stdout(), drawn_(s, r));
+    const bool row = kind == Kind::Result || kind == Kind::Step || kind == Kind::Detail;
+    if (!s.before && !s.page && row && std::ranges::count(block, '\n') == 1) {
+        s.alone = block;
+        s.alone_epoch = console::foreign_output_epoch();
+    } else {
+        block.insert(0, opened_(s, r) + (apart_(s.before, kind) ? "\n" : ""));
+    }
+    put_(file_(stream), block);
+    if (kind != Kind::Detail) s.before = kind;
+    else if (!s.before) s.before = Kind::Result;
+    if (caps.drawOut) put_(stdout(), drawn_(s, room()));
 }
 
 void ask(Stream stream, std::string_view text) {
-    release();
     std::lock_guard guard(console::output_mutex());
     auto& s = state_();
-    put_(file_(stream), (room(stream).terminal && s.before ? "\n" : "") + std::string(text));
+    put_(stdout(), ended_(s));
+    const auto r = room(stream);
+    put_(file_(stream), (r.terminal ? opened_(s, r) + (s.before ? "\n" : "") : std::string()) + std::string(text));
     s.before = Kind::Text;
 }
 
@@ -198,8 +228,8 @@ void live_end() {
 void status(std::string text) {
     live_([text = std::move(text)](const Room& r, std::uint64_t tick) {
         const std::string elapsed = tick >= 30 ? std::format("  {} s", tick / 10) : "";
-        const auto shown = prose::elide(text, r.width - 4 - prose::columns(elapsed));
-        return prose::paint({{std::string(glyph::icon(r.icons, glyph::Icon::Busy, tick)), prose::Role::Accent},
+        const auto shown = prose::elide(text, r.width - kText - 1 - prose::columns(elapsed));
+        return prose::paint({{std::string(kMargin, ' ') + std::string(glyph::icon(r.icons, glyph::Icon::Busy, tick)), prose::Role::Accent},
                              {" " + shown}, {elapsed, prose::Role::Muted}}, r.color);
     }, std::chrono::milliseconds(300), true);
 }
@@ -209,6 +239,10 @@ void release() {
     {
         std::lock_guard guard(console::output_mutex());
         put_(stdout(), ended_(s));
+        if (s.page && s.before) put_(file_(ui::current_capabilities().drawOut ? Stream::Out : Stream::Err), "\n");
+        s.page = false;
+        s.before.reset();
+        s.alone.clear();
     }
     if (s.ticker.joinable()) {
         s.ticker.request_stop();

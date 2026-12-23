@@ -5,7 +5,7 @@ import mcpplibs.os;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
 import xlings.terminal.palette;
-import xlings.compat;
+import xlings.core.xim.git_source;
 import luban.platform;
 import luban.subos.door;
 import luban.platform.loopback_http;
@@ -370,7 +370,8 @@ bool atomic_swap_dir_(const std::filesystem::path& staging,
     return true;
 }
 
-DownloadResult git_clone_one(const DownloadTask& task) {
+DownloadResult git_clone_one(const DownloadTask& task, std::function<void(double total, double now)> onProgress,
+                             luban::runtime::CancellationToken* cancel) {
     namespace fs = std::filesystem;
 
     DownloadResult result;
@@ -384,48 +385,51 @@ DownloadResult git_clone_one(const DownloadTask& task) {
         return result;
     }
 
-    auto repoName = git_dest_repo_name_(task.url, task.name);
-    auto destDir = task.destDir / repoName;
+    const auto repoName = git_dest_repo_name_(task.url, task.name);
+    const auto destDir = task.destDir / repoName;
     result.localFile = destDir;
+    const git_source::Options options{.submodules = true, .progress = std::move(onProgress), .cancel = cancel};
 
-    // If already cloned, pull latest. Pull is single-URL by design — we
-    // don't switch remotes here. Pull failure falls through to a STAGED
-    // re-clone; the live tree stays untouched until a replacement is ready.
-    const bool hadLive = fs::exists(destDir / ".git");
-    if (hadLive) {
-        log::debug("already cloned {}, pulling latest...", task.name);
-        auto pull = compat::git::pull_ff_only(destDir);
-        if (pull.rc == 0) {
+    // A copy that is there is brought forward where it is: from its own address,
+    // since its remote is not switched here. One with submodules is cloned anew
+    // (an update leaves them where they were), and so is one that could not be
+    // brought forward: into a STAGED directory, the live tree untouched until a
+    // replacement is ready.
+    const bool hadLive = fs::exists(destDir / ".git", ec);
+    if (hadLive && !fs::exists(destDir / ".gitmodules", ec)) {
+        log::debug("already cloned {}, bringing it forward...", task.name);
+        const auto updated = git_source::update(destDir, task.url, options);
+        if (updated) {
             result.success = true;
             return result;
         }
-        log::warn("pull failed for {}, re-cloning into staging...", task.name);
+        if (!ended_(cancel)) log::warn("{}: {}; cloning it anew...", task.name, updated.error());
     }
 
-    auto staging = task.destDir / (".staging-" + repoName);
-    ec.clear();
+    const auto staging = task.destDir / (".staging-" + repoName);
     fs::remove_all(staging, ec);      // crashed-run leftovers
 
-    auto urls = git_candidate_urls_(task);
-    for (std::size_t i = 0; i < urls.size(); ++i) {
+    std::string lastError;
+    const auto urls = git_candidate_urls_(task);
+    for (std::size_t i = 0; i < urls.size() && !ended_(cancel); ++i) {
         const auto& url = urls[i];
         log::debug("cloning {} attempt {}/{}: {}",
                    task.name, i + 1, urls.size(), url);
-        auto clone = compat::git::clone_shallow(url, staging, true);
-        if (clone.rc == 0 && fs::exists(staging / ".git")) {
+        const auto cloned = git_source::clone(url, staging, options);
+        if (cloned && atomic_swap_dir_(staging, destDir)) {
             if (i > 0)
                 log::info("[mirror] git clone fallback succeeded via {}", url);
-            if (atomic_swap_dir_(staging, destDir)) {
-                result.success = true;
-                return result;
-            }
-            log::warn("atomic swap failed for {}", task.name);
+            result.success = true;
+            return result;
         }
-        // Clean partial staging clone before next attempt.
-        ec.clear();
+        lastError = cloned ? std::format("{} could not be put in place", destDir.string()) : cloned.error();
         fs::remove_all(staging, ec);
     }
 
+    if (ended_(cancel)) {
+        result.error = "cancelled";
+        return result;
+    }
     if (hadLive) {
         // Every URL failed but a previous copy exists: keep serving it.
         log::warn("{}: refresh failed on all URLs; keeping the previous copy",
@@ -433,7 +437,7 @@ DownloadResult git_clone_one(const DownloadTask& task) {
         result.success = true;
         return result;
     }
-    result.error = std::format("all git clone URLs failed for {}", task.name);
+    result.error = lastError.empty() ? std::format("all git clone URLs failed for {}", task.name) : lastError;
     return result;
 }
 
@@ -452,66 +456,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         return result;
     }
 
-    // Git clone for .git URLs. The non-cancellable path delegates to
-    // git_clone_one which already handles mirror fallback; the cancellable
-    // path needs the same fallback wiring inline because it uses
-    // spawn_command/wait_or_kill instead of blocking exec.
-    if (is_git_url(task.url)) {
-        if (cancel) {
-            namespace fs = std::filesystem;
-            auto repoName = git_dest_repo_name_(task.url, task.name);
-            auto destDir = task.destDir / repoName;
-            result.localFile = destDir;
-
-            // Staged acquisition, mirroring git_clone_one: clone into a
-            // sibling .staging dir, atomic-swap on success, and keep any
-            // previous live copy when every URL fails (or on cancel).
-            const bool hadLive = fs::exists(destDir / ".git");
-            auto staging = task.destDir / (".staging-" + repoName);
-            std::error_code ecs;
-            fs::remove_all(staging, ecs);
-
-            auto urls = git_candidate_urls_(task);
-            std::string lastError;
-            for (std::size_t i = 0; i < urls.size(); ++i) {
-                const auto& url = urls[i];
-                log::debug("cloning {} (cancellable) attempt {}/{}: {}",
-                           task.name, i + 1, urls.size(), url);
-                auto h = compat::git::spawn({
-                    "clone", "--depth", "1", "--recursive", "--quiet",
-                    url, staging.string()
-                });
-                if (h.pid <= 0) { lastError = "failed to spawn git"; continue; }
-                auto [code, output] = luban::platform::wait_or_kill(
-                    h, cancel, std::chrono::minutes{10});
-                if (cancel->is_paused() || cancel->is_cancelled()) {
-                    fs::remove_all(staging, ecs);
-                    result.error = "cancelled";
-                    return result;
-                }
-                if (code == 0 && fs::exists(staging / ".git")
-                    && atomic_swap_dir_(staging, destDir)) {
-                    if (i > 0)
-                        log::info("[mirror] git clone fallback succeeded via {}", url);
-                    result.success = true;
-                    return result;
-                }
-                lastError = output;
-                fs::remove_all(staging, ecs);
-            }
-            if (hadLive) {
-                log::warn("{}: refresh failed on all URLs; keeping the previous copy",
-                          task.name);
-                result.success = true;
-                return result;
-            }
-            result.error = lastError.empty()
-                ? std::format("all git clone URLs failed for {}", task.name)
-                : lastError;
-            return result;
-        }
-        return git_clone_one(task);
-    }
+    if (is_git_url(task.url)) return git_clone_one(task, std::move(onProgress), cancel);
 
     log::debug("downloading {} from {}", task.name, task.url);
 

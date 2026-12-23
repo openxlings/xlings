@@ -93,98 +93,72 @@ std::expected<nlohmann::json, std::string> read_versions_for_update_(const std::
     return nlohmann::json::object();
 }
 
-// A scope's file, named the way a person finds the scope again.
-std::string scope_label_(const std::filesystem::path& configPath) {
-    namespace fs = std::filesystem;
-    const auto dir = configPath.parent_path();
-    std::error_code ec;
-    const auto homeSubos = fs::weakly_canonical(::luban::subos::HomeView{Config::paths().homeDir}.subos_root(), ec);
-    if (fs::weakly_canonical(dir.parent_path(), ec) == homeSubos) return dir.filename().string();
-    const auto project = Config::project_dir();
-    if (!project.empty()) {
-        if (dir.parent_path().filename() == "subos" && dir.parent_path().parent_path().filename() == ".xlings")
-            return std::format("project {} (subos {})", project.string(), dir.filename().string());
-        return std::format("project {}", project.string());
-    }
-    return dir.string();
-}
-
+// Every scope of the home that can pin a payload: its SubOS and the projects that installed through it, whichever scope
+// the command acts on. A side read alone has twice deleted what the other used: a package a project had from the store
+// went with a `remove` in the home, and one project's with a `remove` in another.
+//
+// Erring toward the union can only keep a payload too long, which `xlings self clean` ends (it reads the same scopes).
+// The opposite error deletes something in use, and cannot be undone from the scope it broke.
 VersionUsers version_users_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+    namespace fs = std::filesystem;
     VersionUsers out;
-    std::error_code ec;
-    auto excludeCanonical = excludePath.empty() ? std::filesystem::path{} : std::filesystem::weakly_canonical(excludePath, ec);
-    for (auto& configPath : workspace_config_paths_for_scope_(PackageScope::Global)) {
-        auto canonical = std::filesystem::weakly_canonical(configPath, ec);
-        if (!excludeCanonical.empty() && !ec && canonical == excludeCanonical) continue;
-        // A scope whose file does not exist has never referenced anything.
-        std::error_code existsEc;
-        if (!std::filesystem::exists(configPath, existsEc)) continue;
-        // An unreadable scope "might still use it" (the controller ruling of
-        // 2026.9.12, see is_version_referenced_anywhere_): recorded, and the
-        // scan continues.
-        auto checkedSws = load_workspace_file_checked_(configPath);
-        if (!checkedSws) {
-            out.unreadable.push_back(scope_label_(configPath));
-            continue;
-        }
-        // Both spellings of a key name the same record (xvm::version_key_matches);
-        // installed[] pins the payload as hard as active does.
-        auto matches = [&](std::string_view stored) { return xvm::version_key_matches(version, stored); };
-        const auto& sws = *checkedSws;
-        bool uses = false;
-        if (auto it = sws.active.find(target); it != sws.active.end() && matches(it->second)) uses = true;
-        if (auto it = sws.installed.find(target); !uses && it != sws.installed.end())
-            uses = std::ranges::any_of(it->second, matches);
-        if (uses) {
-            auto label = scope_label_(configPath);
-            if (std::ranges::find(out.users, label) == out.users.end()) out.users.push_back(std::move(label));
-        }
+    const auto canonical = [](const fs::path& path) {
+        std::error_code ec;
+        return fs::weakly_canonical(path, ec);
+    };
+    const auto own = excludePath.empty() ? fs::path{} : canonical(excludePath);
+    // Both spellings of a key name the same record (xvm::version_key_matches);
+    // installed[] pins the payload as hard as active does.
+    const auto matches = [&](std::string_view stored) { return xvm::version_key_matches(version, stored); };
+    const auto uses = [&](const xvm::SubosWorkspace& workspace) {
+        if (const auto it = workspace.active.find(target); it != workspace.active.end() && matches(it->second)) return true;
+        const auto it = workspace.installed.find(target);
+        return it != workspace.installed.end() && std::ranges::any_of(it->second, matches);
+    };
+    const auto add = [&](const fs::path& file, std::string name, const xvm::SubosWorkspace& workspace) {
+        if (canonical(file) == own || !uses(workspace) || std::ranges::contains(out.users, name)) return;
+        out.users.push_back(std::move(name));
+    };
+
+    // An unreadable scope "might still use it" (the controller ruling of 2026.9.12, see is_version_referenced_anywhere_):
+    // recorded, and the scan continues. Not this command's own: what it detaches from there it has read already.
+    const auto& home = Config::paths().homeDir;
+    std::vector<std::string> unreadable;
+    for (const auto& subos : profile::load_subos_snapshots(home, &unreadable))
+        add(subos.dir / ".xlings.json", subos.name, subos.workspace);
+    for (auto& name : unreadable) {
+        if (canonical(::luban::subos::HomeView{home}.subos_root() / name / ".xlings.json") == own) continue;
+        out.unreadable.push_back({name, std::format("xlings self doctor --subos {}", name)});
+    }
+    const auto places = Config::project_places();
+    const auto projects = profile::load_project_snapshots(home, places);
+    for (const auto& project : projects.readable) {
+        const auto name = std::format("project {}", project.place.root.string());
+        add(project.file, project.environment.empty() ? name : std::format("{} (subos {})", name, project.environment),
+            project.workspace);
+    }
+    for (const auto& place : projects.unreadable) {
+        if (canonical(place.state_file()) == own) continue;
+        out.unreadable.push_back({std::format("project {}", place.root.string()),
+                                  std::format("cd {} && xlings install", place.root.string())});
     }
     return out;
 }
 
-bool is_version_referenced_anywhere_(PackageScope scope, const std::string& target, const std::string& version, const std::filesystem::path& excludePath, bool force) {
-    (void)scope;
-    // Collected across the WHOLE scan before any decision is reported --
-    // not returned on the first hit, so the decision-time diagnostic and the
-    // report of who keeps the payload name the same scopes. An unreadable
-    // subos must be treated as "might still use this payload", not as "does
-    // not use it": reading it the second way is how `xlings remove` deleted a
-    // payload a corrupted sibling subos was still using. `--force` does NOT
-    // override this -- deleting a payload a DIFFERENT subos may need is
-    // damaging that subos, not forcing this removal.
+bool is_version_referenced_anywhere_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+    // The whole scan before any decision, so the decision and the report of who keeps the payload name the same scopes.
+    // Reading an unreadable one as "does not use it" is how `xlings remove` deleted a payload a corrupted sibling subos
+    // was still using.
     const auto found = version_users_(target, version, excludePath);
     if (!found.users.empty()) return true;
-    const auto& unreadable = found.unreadable;
-    if (unreadable.empty()) return false;
-
-    std::string names;
-    std::string commands;
-    for (const auto& n : unreadable) {
-        if (!names.empty()) names += ", ";
-        names += n;
-        if (!commands.empty()) commands += "; ";
-        // One runnable command per subos, not a "<name>" placeholder: a
-        // printed remedy has to be something the reader can paste, and
-        // "repair each of these" is not that when there is more than one.
-        commands += std::format("xlings self doctor --subos {}", n);
+    if (found.unreadable.empty()) return false;
+    std::string names, repairs;
+    for (const auto& scope : found.unreadable) {
+        names += (names.empty() ? "" : ", ") + scope.name;
+        repairs += std::format("{}`{}`", repairs.empty() ? "" : ", ", scope.repair);
     }
-    log::warn(
-        "{} — {} workspace file could not be read, so it is not known "
-        "whether {} still uses {}@{} -- treating it as still referencing "
-        "the payload and keeping it (detach-only) rather than risk "
-        "deleting something {} needs.{} Run `{}` to repair it.",
-        names,
-        unreadable.size() == 1 ? "its" : "their",
-        unreadable.size() == 1 ? "it" : "one of them",
-        target, version,
-        unreadable.size() == 1 ? "it" : "one of them",
-        force ? " --force does not override this: deleting a "
-                "payload another subos may need is not \"force "
-                "removing this package\", it is damaging that "
-                "other subos."
-              : "",
-        commands);
+    log::warn("{}@{} is kept: the workspace of {} could not be read, so it may still be used there, which --force does not override; {} repairs it",
+              target, version, names, repairs);
     return true;
 }
 

@@ -2,7 +2,8 @@
 // A block is data; `draw` is a pure function of the block and the room it is drawn in. The screen
 // writes it.
 //
-// Rows of every block begin at the same two places: an icon at column 0, text at column 3.
+// Rows of every block begin at the same two places on a terminal: an icon after the empty first column, and
+// text at column 4. The window's width is the only limit a row has.
 export module xlings.ui:block;
 
 import std;
@@ -17,9 +18,10 @@ using prose::Span;
 using prose::Text;
 using screen::Room;
 
-enum class Mark { None, Done, Failed, Warn, Next };
+enum class Mark { None, Done, Failed, Warn, Current, Next };
 
-inline constexpr int kText = 3;   // the column text begins at
+// The column text begins at; plain text keeps the three spaces it has had.
+[[nodiscard]] inline int text_column(const Room& room) { return room.terminal ? screen::kText : 3; }
 
 // What a command did, or one statement: a mark, a sentence, the lines under it.
 struct Result {
@@ -28,15 +30,20 @@ struct Result {
     std::vector<Text> details;
 };
 
-// A label and its value. The values stand in one column; in a narrow window, one that does not fit
-// beside its label stands under it.
+// A label and its value, or its values. They stand in one column; in a narrow window, a value that does not
+// fit beside its label stands under it. `list` is for facts there are many of (versions, SubOSes): `folded`
+// shows one row of them and counts the rest, else they stand in columns.
 struct Field {
     std::string label;
     Text value;
     Mark mark { Mark::None };
+    std::vector<Text> list;
+    bool folded { false };
+    Text remark;                             // quiet, beside the value where the row holds both, else under it
 };
 struct Fields {
-    std::string title;                       // the object these are about; empty: none
+    Text title;                              // the object these are about, on a row of its own
+    Text about;                              // what it is, in a paragraph
     std::vector<std::vector<Field>> groups;  // a blank line between two
 };
 

@@ -564,46 +564,26 @@ std::filesystem::path current_workspace_config_path_();
 
 xvm::SubosWorkspace load_workspace_file_(const std::filesystem::path& path);
 
-// Every workspace file that can pin a payload against deletion.
-//
-// The UNION of the project-side and home-side files, deliberately, and not
-// the scope's own side only. That is what it used to return, and the two sets
-// never met: a Global-scope package mapped into a project subos was invisible
-// to a `remove` run from the global subos, which then deleted a payload the
-// project was still pointing at. The project got an unregistered active
-// version out of a command it never ran.
-//
-// Erring toward the union can only over-retain -- a stale project subos file
-// keeps a payload on disk longer than needed, which `xlings self clean`'s GC
-// already sweeps (and which walks all of them too). The opposite error
-// deletes something in use, and cannot be undone from the subos it broke.
-//
-// `scope` is retained for callers that still describe what they are removing,
-// but no longer selects a side.
-std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScope scope);
-
-// `force` only changes the wording of the warning emitted when a subos's
-// workspace file cannot be read -- an unreadable subos is treated as
-// referencing the version regardless of `force` (see the .cpp for why: it is
-// a different subos's state, not this command's own objection to override).
-bool is_version_referenced_anywhere_(PackageScope scope,
-                                     const std::string& target,
-                                     const std::string& version,
-                                     const std::filesystem::path& excludePath = {},
-                                     bool force = false);
-
-// Who uses `target@version`, besides the scope at `excludePath`: each scope
-// named the way a person finds it again (a home subos by its name, a
-// project's by `project <dir>`), and the scopes whose file could not be read.
-// `is_version_referenced_anywhere_` is this scan's verdict, so the decision to
-// keep a payload and the report of who kept it cannot disagree (#749: "another
-// subos still uses it" with no subos named).
+// Who uses `target@version`, besides the scope whose workspace is `excludePath`: each scope named the way a person
+// finds it again (a SubOS by its name, a project's by `project <dir>`), and the scopes whose state could not be read,
+// each with the command that repairs it.
 struct VersionUsers {
+    struct Unreadable {
+        std::string name;
+        std::string repair;
+    };
     std::vector<std::string> users;
-    std::vector<std::string> unreadable;
+    std::vector<Unreadable>  unreadable;
 };
 VersionUsers version_users_(const std::string& target, const std::string& version,
                             const std::filesystem::path& excludePath = {});
+
+// That scan's verdict, so the decision to keep a payload and the report of who kept it cannot disagree (#749: "another
+// subos still uses it" with no subos named). A scope that cannot be read might still use the payload: it is kept, said
+// with the command that repairs the scope, and `--force` does not change that -- the state is another scope's, not
+// this command's own objection to override.
+bool is_version_referenced_anywhere_(const std::string& target, const std::string& version,
+                                     const std::filesystem::path& excludePath = {});
 
 std::expected<void, std::string> detach_current_subos_(const std::string& target,
                                                        const std::string& version);
@@ -751,17 +731,9 @@ public:
         bool recipeUnavailable { false };
     };
 
-    // Uninstall a package.
-    //
-    // `force` only affects the wording of the warning emitted when a
-    // referencing subos's workspace file cannot be read (see
-    // is_version_referenced_anywhere_ in installer.cpp) -- it does NOT
-    // override the detach-only decision. Deleting a payload another subos
-    // may still be using is not what `--force` on THIS removal means; it
-    // would be damaging a different subos's state, not just forcing past
-    // this command's own objections.
-    std::expected<UninstallOutcome, std::string>
-    uninstall(const std::string& name, bool force = false);
+    // Uninstall a package. A payload another scope still uses, or might (its state cannot be read), is detached here and
+    // kept, whatever the command was told: `remove --force` passes over this command's own objections, never that.
+    std::expected<UninstallOutcome, std::string> uninstall(const std::string& name);
 
 private:
     static std::string detect_platform_();

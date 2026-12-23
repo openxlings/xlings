@@ -32,6 +32,7 @@ write	libxlings/src/core/xself/doctor.cpp	flushed before another program takes t
 write	libxlings/src/core/xim/index.cpp	a recipe's stray output, kept out of the protocol
 write	libxlings/src/compat/companions.cpp	stage 0, before a home exists
 escape	libxlings/src/core/clipboard.cpp	OSC 52 is the copy itself
+escape	modules/dots/src/screen.cpp	the sixteen colours a terminal has of its own, for a program without a theme (mcpp)
 icon	libxlings/src/core/subos/configure.cpp	the laid out report of `subos check`, read by scripts
 icon	libxlings/src/core/xself/oplog.cpp	the laid out trace of `self log`, read by scripts
 TABLE
@@ -46,7 +47,7 @@ found() {
   { "${scan[@]}" 'std::(print|println|fputs|fwrite|fputc|puts|fprintf|printf)\(|std::(cout|cerr|clog)\b' "${at[@]}" || true; } \
     | { grep -vE '^modules/(terminal|ui)/|\.dump\(' || true; } | { emit write || true; }
   { "${scan[@]}" '"[^"]*(\\033|\\x1b|\\e)[][]' "${at[@]}" || true; } | { grep -vE '^modules/terminal/' || true; } | { emit escape || true; }
-  { "${scan[@]}" '"[^"]*(✓|✗|⚠|▸|▾|◆|⊕|○|›|⡷|⢄|⣿)' "${at[@]}" || true; } | { grep -vE '^modules/terminal/' || true; } | { emit icon || true; }
+  { "${scan[@]}" '"[^"]*(✓|✗|⚠|▸|▾|◆|⊕|○|›|⠢|⠕|⠼|⠶|⠿)' "${at[@]}" || true; } | { grep -vE '^modules/terminal/' || true; } | { emit icon || true; }
   { "${scan[@]}" 'log::(println|detail|result|done|failed|caution|total|pulse|next|step)\((std::format\()?"( |\\n|\\t)|log::(info|warn|error)\("\\n' "${at[@]}" || true; } | { emit layout || true; }
 }
 

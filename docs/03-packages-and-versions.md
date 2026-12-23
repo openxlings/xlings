@@ -29,6 +29,17 @@ the install says so: on Windows on ARM64, `xlings install gcc` installs Arm's GC
 x86_64 ones. A version named outright (`gcc@15.1.0`) is that version, and an architecture it has no build for
 is refused, naming the ones it has.
 
+## Move to the newest version
+
+```bash
+xlings update gcc
+```
+
+In your own environment this installs the newest version, makes it the one that runs, and writes it into
+the declaration; the old version stays installed and the output names the command that removes it. In a
+project the file belongs to the people who share it and is not changed ([Projects](04-projects.md)).
+A declaration that is a range (`^16`) is kept, and the package moves within it.
+
 ## Switch the active version
 
 ```bash

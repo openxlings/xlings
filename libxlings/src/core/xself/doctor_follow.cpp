@@ -14,7 +14,7 @@ std::vector<Finding> detect_follows_(const DoctorState& st) {
     auto graph = xvm::graph::read(Config::stores());
     xvm::graph::apply_bindings(graph, Config::bindings());
     if (graph.edges.empty()) return out;
-    const auto plane = xvm::graph::plane_of(st.db, st.ws);
+    const auto plane = xvm::graph::plane_of(st.db, st.running);
     std::map<std::string, std::vector<std::string>> installed;
     for (const auto& [target, info] : st.db)
         for (const auto& [key, data] : info.versions) {

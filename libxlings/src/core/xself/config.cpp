@@ -55,7 +55,8 @@ int cmd_config(EventStream& stream) {
     // the ambiguity entirely.
     const auto shown = [](const std::string& set, std::string_view effective) {
         if (!set.empty()) return set;
-        return std::format("{} ({})", effective, i18n::tr("config.default_marker"));
+        const std::string marker(i18n::tr("config.default_marker"));
+        return effective == marker ? marker : std::format("{} ({})", effective, marker);
     };
 
     auto mirror = Config::mirror();

@@ -12,6 +12,9 @@
 #       command says what to do next.
 #   S6. The symbols come from the one table in modules/terminal/src/glyph.cppm.
 #   S7. TERM=linux and `--icons ascii` show nothing a console's font lacks.
+#   S8. Output of more than one row is set off from the prompts by one blank line
+#       before it and one after it; a single row has none; text begins at column 4.
+#   S9. The window's width is the only limit a row has.
 #
 # Widths are measured in display columns, never bytes. The checkers are files
 # rather than heredocs: `python3 - <<'PY'` feeds the heredoc to python as its
@@ -68,7 +71,8 @@ mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/common.py" <<'PY'
 import re, sys, unicodedata
 
-SGR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+# Sequences: colours and cursor control, and the question for the terminal's background.
+SGR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 def plain(text):
     return SGR.sub("", text)
@@ -99,7 +103,7 @@ from common import plain, cols, read_stdin
 limit = int(sys.argv[1])
 text = plain(read_stdin().decode("utf-8", "replace"))
 words = lambda l: [w for w in l.split() if len(w) > 1 or w.isalnum()]
-bad = [(cols(l), l) for l in text.split("\n") if cols(l) > limit and len(words(l)) != 1 and not l.startswith("⡷  xlings ")]
+bad = [(cols(l), l) for l in text.split("\n") if cols(l) > limit and len(words(l)) != 1 and not l.startswith(" ⠕  xlings ")]
 if bad:
     w, l = bad[0]
     print(f"{len(bad)} line(s) exceed {limit} columns; first is {w}: {l!r}")
@@ -134,7 +138,7 @@ from common import plain, read_stdin
 
 lines = plain(read_stdin().decode("utf-8", "replace")).split("\n")
 try:
-    start = lines.index("   SUBCOMMANDS") + 1
+    start = lines.index("    SUBCOMMANDS") + 1
 except ValueError:
     print("no SUBCOMMANDS section found")
     sys.exit(1)
@@ -143,7 +147,7 @@ starts, rows = set(), 0
 for l in lines[start:]:
     if not l.strip():
         break
-    m = re.match(r"^(\s{3}\S+\s{2,})\S", l)
+    m = re.match(r"^(\s{4}\S+\s{2,})\S", l)
     if m:
         rows += 1
         starts.add(len(m.group(1)))
@@ -323,14 +327,55 @@ diff "$RUNTIME_DIR/colour.txt" "$RUNTIME_DIR/plain.txt" || fail "S4: NO_COLOR ch
 
 # ── S7: a terminal that lacks the patterns ──────────────────────────
 log "S7: TERM=linux and --icons ascii show no dot pattern"
+SHOWN=(use widthfixture)   # the version in effect has an icon
 dots() { python3 -c 'import sys; sys.exit(0 if any(0x2800 <= ord(c) <= 0x28ff for c in open(sys.argv[1], encoding="utf-8").read()) else 1)' "$1"; }
-dots "$RUNTIME_DIR/colour.txt" || fail "S7: config on a terminal shows no icon at all — the check would prove nothing"
-TERMINAL=linux ON_TERMINAL 80 config > "$RUNTIME_DIR/console.txt" || true
+ON_TERMINAL 80 "${SHOWN[@]}" > "$RUNTIME_DIR/dots.txt" || true
+dots "$RUNTIME_DIR/dots.txt" || fail "S7: a terminal shows no icon at all — the check would prove nothing"
+TERMINAL=linux ON_TERMINAL 80 "${SHOWN[@]}" > "$RUNTIME_DIR/console.txt" || true
 ! dots "$RUNTIME_DIR/console.txt" || fail "S7: TERM=linux got a dot pattern"
 RUN 0 config --icons ascii >/dev/null 2>&1 || fail "S7: --icons ascii was refused"
-ON_TERMINAL 80 config > "$RUNTIME_DIR/ascii.txt" || true
+ON_TERMINAL 80 "${SHOWN[@]}" > "$RUNTIME_DIR/ascii.txt" || true
 ! dots "$RUNTIME_DIR/ascii.txt" || fail "S7: icons = ascii still shows a dot pattern"
 RUN 0 config --icons auto >/dev/null 2>&1 || fail "S7: --icons auto was refused"
+
+# ── S8, S9: the space around, and the width ─────────────────────────
+log "S8: one blank line before and after what has more than one row, and none around a single one"
+cat > "$BIN_DIR/check_space.py" <<'PY'
+import sys, os, re
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import plain, read_stdin
+
+many = sys.argv[1] == "many"
+text = plain(read_stdin().decode("utf-8", "replace")).replace("\r", "")
+if not text.endswith("\n"):
+    sys.exit("the last row is not ended")
+rows = text[:-1].split("\n")
+said = [r for r in rows if r]
+if (len(said) > 1) != many:
+    sys.exit(f"{len(said)} row(s): not the case this is about")
+ends = [rows[0] == "", rows[-1] == ""]
+if ends != [many, many]:
+    sys.exit(f"blank before and after: {ends}, of {len(said)} row(s)")
+if "\n\n\n" in text:
+    sys.exit("two blank lines in a row")
+left = {len(re.match(r"^( [^ ]{1,2} {1,2}| *)", r).group(0)) for r in said}
+if min(left) != 4:
+    sys.exit(f"text begins at columns {sorted(left)}")
+PY
+for cmd in "info $PKG" "list --all" "config" "use widthfixture" "--help"; do
+  # shellcheck disable=SC2086
+  RAW="$RUNTIME_DIR/space.raw" ON_TERMINAL 100 $cmd >/dev/null || true
+  msg="$(python3 "$BIN_DIR/check_space.py" many < "$RUNTIME_DIR/space.raw" 2>&1)" || fail "S8: \`xlings $cmd\`: $msg"
+done
+RAW="$RUNTIME_DIR/space.raw" ON_TERMINAL 100 use widthfixture 2.0.0 >/dev/null || true
+msg="$(python3 "$BIN_DIR/check_space.py" one < "$RUNTIME_DIR/space.raw" 2>&1)" || fail "S8: a switch: $msg
+$(cat "$RUNTIME_DIR/space.raw")"
+RUN 0 use widthfixture 1.0.0 >/dev/null 2>&1 || fail "S8: the switch back failed"
+
+log "S9: a wide window is used"
+out="$(ON_TERMINAL 200 info "$PKG" || true)"
+grep -qE '^    A fixture whose description .* must survive intact$' <<<"$out" || fail "S9: a sentence of 118 columns is broken in a window of 200:
+$out"
 
 # ── S5: active version is a glyph, and the next step is stated ──────
 log "S5: the active version is marked without colour, and a hint follows"

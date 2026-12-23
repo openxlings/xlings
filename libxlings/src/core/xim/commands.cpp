@@ -242,13 +242,10 @@ PackageCatalog& get_catalog(CatalogAccess access) {
                                  : "`xlings self doctor` checks it; `xlings update` fetches it again");
         } else if (buildFailed || subIndexesNeverSynced) {
             if (buildFailed) {
-                // Self-heal: a broken/absent index tree (interrupted fetch on
-                // an older xlings, wiped cache) is repairable — resync and
-                // rebuild once before surfacing an error the user would have
-                // to fix by running `xlings update` themselves.
-                // warn-ok: a resync and rebuild follow; their result is the outcome
-                log::warn("catalog build failed ({}); resyncing indexes...",
-                          result->error());
+                // No index here (a new home, a wiped cache, a fetch an older xlings was interrupted
+                // in): the first fetch, made before surfacing an error the user would have to fix by
+                // running `xlings update` themselves. One that is here and unreadable was told above.
+                log::info("fetching the package index (first run)...");
             } else {
                 log::info("initializing package sub-indexes (first run)...");
             }
@@ -574,6 +571,42 @@ void sort_by_closeness(std::vector<PackageMatch>& candidates, std::string_view t
         return 3;
     };
     std::ranges::stable_sort(candidates, {}, rank);
+}
+
+ErrorEvent not_found_event(const PackageCatalog& catalog, const std::string& target,
+                           const std::string& platform, std::string message) {
+    const auto facts = catalog.index_facts();
+    std::string names;   // which indexes were searched is part of the answer (#374)
+    for (const auto& name : facts.names) names += (names.empty() ? "" : ", ") + name;
+    const bool missing = message.contains("not found");
+    ErrorEvent e{.code = ErrorCode::NotFound, .message = std::move(message), .recoverable = true,
+                 .hint = "searched repos: [" + names + "]; run `xlings update` if the package was just published"};
+    if (!missing) return e;
+
+    const auto at = target.find('@');
+    const auto name = target.substr(0, at);
+    const auto known = at == std::string::npos ? std::nullopt : std::optional(catalog.resolve_target(name, platform));
+    if (known && *known) {
+        e.summary = std::format("{} has no version {}", name, target.substr(at + 1));
+        e.facts.emplace_back("newest", (*known)->version);
+        e.next.emplace_back(std::format("xlings info {} --all-versions", name), "every version of it");
+    } else {
+        e.summary = "no package is named " + name;
+        e.facts.emplace_back("searched", names);
+    }
+    std::string index;
+    const auto say = [&](std::string what) { index += (index.empty() ? "" : ", ") + std::move(what); };
+    if (facts.fetchedAgo >= 0) say(std::format("fetched {} ago", humanize_age(facts.fetchedAgo)));
+    if (facts.snapshot && facts.snapshot->publishedAgeSeconds >= 0)
+        say(std::format("published {} ago", humanize_age(facts.snapshot->publishedAgeSeconds)));
+    if (facts.regional()) say("from the mirror " + facts.snapshot->mirror);
+    if (facts.regional() && !facts.snapshot->frozenSince.empty()) say("which has held it since " + facts.snapshot->frozenSince);
+    if (!index.empty()) e.facts.emplace_back("index", index);
+    // Each only where it can help: an index just fetched is not fetched again, and a mirror that holds an
+    // older one back is left for the publisher's own.
+    if (facts.fresh() && facts.regional()) e.next.emplace_back("xlings config --mirror GLOBAL", "take the index from its publisher");
+    if (!facts.fresh() || facts.regional()) e.next.emplace_back("xlings update", "fetch the newest index");
+    return e;
 }
 
 int cmd_install_step(std::span<const std::string> targets, std::string_view subos,
@@ -1394,11 +1427,12 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
     // A payload that was already in the store was not upgraded by this
     // command; only the active version moved, and the line says exactly that
     // after "is in the store".
+    const auto now = std::format("{}@{} in use", match->canonicalName, latest), was = "was " + currentActive;
     if (inStore)
-        log::result("active: {} -> {}", currentActive, latest);
+        log::changed(std::format("active: {} -> {}", currentActive, latest), now, was);
     else
-        log::result("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest);
-    log::next(std::format("xlings remove {}@{}", bareName, currentActive), "the old version is kept; remove it with");
+        log::changed(std::format("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest), now, was);
+    log::next(std::format("xlings remove {}@{}", bareName, currentActive), "the old version is still here");
     return 0;
 }
 

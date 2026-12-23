@@ -68,6 +68,11 @@ xlings install --locked     # CI: refuses if the lock does not satisfy the file;
 xlings update gcc           # moves gcc to the newest version its constraint admits, and rewrites the lock
 ```
 
+`update` does not change the project's file. Where the file declares a version alone (`gcc = "16.1.0"`) and a newer
+one exists, `update` names it with the command that declares it, `xlings install gcc@<version>`. In your own
+environment, outside a project, the declaration is yours: `update` moves the package to the newest version and writes
+that into `~/.xlings/subos/<name>/xlings.toml`.
+
 What a command did is said once at its end: `✓ 1 package(s) installed in project app`,
 then `declared in xlings.toml`. An agent gets the same as fields: `scope:`, `declared:`, `locked:`.
 

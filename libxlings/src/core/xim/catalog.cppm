@@ -380,6 +380,21 @@ public:
     // What was not taken because its namespace is another index's.
     const std::vector<RefusedPackage>& refused() const;
 
+    // The indexes an answer was decided against (#751): "not in the index" and "not in the index yet" are
+    // told apart by these.
+    struct IndexFacts {
+        std::vector<std::string> names;          // each once, in the order they are read
+        std::vector<std::string> revisions;      // `xim@78fe9f0`, for those that state one
+        long long fetchedAgo { -1 };             // seconds, of the newest fetch; -1 where none is recorded
+        std::optional<SnapshotFacts> snapshot;   // the default index's, as its sync recorded it
+
+        // Fetched within five minutes: long enough that "this is the newest index" is true, short enough
+        // that a package published since still gets the advice to fetch.
+        bool fresh() const { return fetchedAgo >= 0 && fetchedAgo < 300; }
+        bool regional() const { return snapshot && !snapshot->mirror.empty() && snapshot->mirror != "GLOBAL"; }
+    };
+    IndexFacts index_facts() const;
+
     // When project and global have the same package, keep only project-scoped match
     static std::vector<PackageMatch> prefer_project_scope_(std::vector<PackageMatch> matches);
 
@@ -436,5 +451,8 @@ public:
 std::optional<PackageMatch>
 resolve_local_coordinate(const PackageCatalog& catalog,
                          std::string_view coordinate);
+
+// "4 hours", "12 minutes", "31 seconds".
+std::string humanize_age(long long seconds);
 
 }  // namespace xlings::xim

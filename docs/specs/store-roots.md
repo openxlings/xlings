@@ -19,13 +19,22 @@ A payload is referenced when it is in the union of four parts:
 
 | Part | What it reads |
 |---|---|
-| 1. Registrations | every SubOS's workspace (`active` and `installed`), each target mapped through the versions database to the payloads its versions name |
-| 2. Views | every link under a SubOS's `usr`, `etc`, `share`, `lib`, `lib64` and `bin`; the record of every root generation (`root.gen/<k>`); the environment's runtime links (`<home>/abi.gen`). A link's payload is the `xpkgs/<store-name>/<version>` its target lies in |
+| 1. Registrations | the workspace (`active` and `installed`) of every SubOS and of every project that installed through the home, each target mapped through the versions database (a project's: its own state's) to the payloads its versions name |
+| 2. Views | every link under a SubOS's or a project environment's `usr`, `etc`, `share`, `lib`, `lib64` and `bin`; the record of every root generation (`root.gen/<k>`); the environment's runtime links (`<home>/abi.gen`). A link's payload is the `xpkgs/<store-name>/<version>` its target lies in |
 | 3. Dependencies | for every payload of parts 1, 2 and 4, the `install_dir` of each dependency its install record (`.xlings-resolution.json`) states, and so on to the closure |
 | 4. Roots | every root under `<home>/data/roots/` (§2) |
 
+**Projects.** The home's configuration names each project that installed through
+it (`knownProjects`). What a project uses is what its state
+(`<project>/.xlings/.xlings.json`) says was installed for it; its declaration is
+not read. A project whose state is gone uses nothing. A removal
+(`xlings remove`, `remove --unused`) asks the same scopes before it deletes a
+payload, and names the project that keeps one. (Projects are read since
+2026.12.23.1. Before, the collection removed the payloads that only projects
+used.)
+
 **Could not read is not "references nothing".** When any part cannot be read --
-a SubOS's state file, the versions database, a directory of a view, a root
+a SubOS's or a project's state file, the versions database, a directory of a view, a root
 generation's record, a roots directory or a root, a payload's install record --
 the collection is refused, says which part and why, and deletes nothing. A
 payload without an install record (installed before records existed) states no

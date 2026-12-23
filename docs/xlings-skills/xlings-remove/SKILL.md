@@ -8,7 +8,9 @@ description: Use when removing a package, one version or every version, from the
 Removes a package from the scope. A payload another scope still uses stays
 in the store and the output names who keeps it. Removing the whole package also takes its
 entry out of the SubOS's `xlings.toml`, and its rows out of `xlings.lock`, when nothing
-else declared needs them; `--no-declare` removes and writes neither.
+else declared needs them; `--no-declare` removes and writes neither. So does removing the last
+installed version that a home SubOS's declaration admits; a project's declaration stays, and the
+output says so.
 
 ## Examples
 

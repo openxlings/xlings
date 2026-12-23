@@ -121,7 +121,7 @@ const CommandSpec& root() {
             {"list", "List installed packages", {}, {{"filter", "Filter pattern", false}},
                 {{"-a, --all", "Show every subos"}}, {}},
             {"info", "Show package information", {}, {{"package", "Package name", true}, {"version", "Optional version", false}},
-                {{"--all-versions", "Show every available version"}}, {}},
+                {{"-a, --all", "Show everything: all versions, dependencies, paths and bindings"}, {"--all-versions", "Show every available version"}}, {}},
             {"why", "Show why a dependency resolved to the version it did", {},
                 {{"package", "Installed package name", true}, {"dep", "Optional dependency name", false}}, {}, {}, Level::More},
             {"use", "Switch tool version", {}, {{"target", "Tool name", true}, {"version", "Optional version", false}},

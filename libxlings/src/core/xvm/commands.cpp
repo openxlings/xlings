@@ -313,6 +313,23 @@ std::vector<graph::Move> moves_of_(const VersionDB& db, const UseSwitchPlan& pla
     return moves;
 }
 
+// The package a switch named by its own name selects; a member's name (`java` of `xim:jdk-zulu`) is not one.
+bool names_package_(const std::string& target, const UseSwitchPlan& plan) {
+    return plan.toProvider.substr(plan.toProvider.find(':') + 1) == target;
+}
+
+// What is in use now, and quietly the package a member's version is of and what was in use before.
+std::string in_use_(const std::string& target, const std::string& version, const UseSwitchPlan& plan) {
+    return names_package_(target, plan) ? std::format("{}@{} in use", plan.toProvider, version) : std::format("{} {} in use", target, version);
+}
+std::string before_(const std::string& target, const UseSwitchPlan& plan, const std::string& left) {
+    const bool same = plan.fromProvider.empty() || plan.fromProvider == plan.toProvider;
+    const auto was = same ? left : std::format("{}@{}", plan.fromProvider, plan.fromProviderVersion);
+    auto of = names_package_(target, plan) || plan.toProvider.empty() ? std::string() : std::format("{}@{}", plan.toProvider, plan.toProviderVersion);
+    if (!was.empty()) of += (of.empty() ? "was " : ", was ") + was;
+    return of;
+}
+
 // Whether the switch leaves every version that follows what it moves inside the range it
 // requires. A refusal is said whole -- the dependent, its range, the installed versions every
 // dependent allows, and three ways on -- and changes nothing. What a bound version is left with
@@ -493,13 +510,16 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
             log::error("'{}' {} is registered by several flavors: {}", target, version, names);
             log::error("  name one: xlings use {} {}", target, several.front());
         } else {
-            log::error("version '{}' not found for '{}'", version, target);
-            std::string available;
-            for (const auto& key : get_all_versions(db, target)) {
-                if (!available.empty()) available += ", ";
-                available += key;
-            }
-            if (!available.empty()) log::error("  available: {}", available);
+            auto versions = get_all_versions(db, target);
+            version_order::sort_desc(versions);
+            diag::emit({
+                .code    = "xvm.version_not_installed",
+                .summary = std::format("{} {} is not installed", target, version),
+                .facts   = { diag::candidates("installed", versions, 8) },
+                .actions = { { "install it", std::format("xlings install {}@{}", target, version) },
+                             { "every version there is", std::format("xlings info {} --all", target) } },
+                .nothingChanged = true,
+            });
         }
         return 1;
     }
@@ -858,6 +878,13 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
     // twice (the install's `--use`, then `use xlings latest`), and on a home
     // that was already current both printed `xlings -> <v>` -- two claims of
     // a switch that did not happen.
+    //
+    // The release being left. `workspace` is the copy read before anything
+    // moved -- the writes above went through Config::workspace_mut() -- so it
+    // still answers for the state the user is coming from.
+    const auto leftIt = workspace.find(target);
+    const std::string leftRelease =
+        leftIt == workspace.end() ? std::string{} : leftIt->second;
     std::string line;
     if (plan->toProvider.empty()) {
         line = std::format("{} -> {}", target, resolved);   // no group metadata
@@ -874,16 +901,10 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
                            plan->toProvider, plan->toProviderVersion);
     }
     if (plan->alreadyActive) log::debug("{}", line);
-    else                     log::info("{}", line);
+    else log::changed(line, in_use_(target, resolved, *plan), before_(target, *plan, leftRelease), log::Form::Log);
 
     // `-v` is the global flag; nothing here needs an option of its own.
     const bool verbose = log::get_level() <= log::Level::Debug;
-    // The release being left. `workspace` is the copy read before anything
-    // moved -- the writes above went through Config::workspace_mut() -- so it
-    // still answers for the state the user is coming from.
-    const auto leftIt = workspace.find(target);
-    const std::string leftRelease =
-        leftIt == workspace.end() ? std::string{} : leftIt->second;
 
     // Say what the switch did NOT cover.
     //
@@ -1084,6 +1105,7 @@ void emit_version_panel_(const std::string& target,
                                                                {"versions", std::move(versions)}}.dump()});
     nlohmann::json payload;
     payload["title"] = candidates.title;
+    payload["program"] = target;
     payload["fields"] = std::move(fieldsJson);
     stream.emit(DataEvent{"info_panel", payload.dump()});
 }

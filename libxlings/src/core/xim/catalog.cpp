@@ -839,18 +839,15 @@ void PackageCatalog::announce_demotion_(const std::string& target,
     detail_::demotion_notice(target, chosen, notice::config_memo());
 }
 
-namespace detail_ {
-
-// "4 hours", "12 minutes", "31 seconds". Coarse on purpose: the reader is
-// deciding whether to run `xlings update`, not measuring anything.
-std::string humanize_age_(long long seconds) {
-    if (seconds < 90)    return std::format("{} seconds", seconds);
-    if (seconds < 5400)  return std::format("{} minutes", seconds / 60);
-    if (seconds < 172800) return std::format("{} hours", seconds / 3600);
-    return std::format("{} days", seconds / 86400);
+// Coarse on purpose: the reader is deciding whether to run `xlings update`,
+// not measuring anything.
+std::string humanize_age(long long seconds) {
+    const auto counted = [](long long n, std::string_view unit) { return std::format("{} {}{}", n, unit, n == 1 ? "" : "s"); };
+    if (seconds < 90)     return counted(seconds, "second");
+    if (seconds < 5400)   return counted(seconds / 60, "minute");
+    if (seconds < 172800) return counted(seconds / 3600, "hour");
+    return counted(seconds / 86400, "day");
 }
-
-}  // namespace detail_
 
 std::vector<std::string> PackageCatalog::platforms_offering_(const std::string& target) const {
     // `forSearch` keeps a candidate whose version selection came up empty for
@@ -916,65 +913,57 @@ std::vector<std::string> PackageCatalog::platforms_offering_(const std::string& 
 // Attached to every miss it is noise -- told to someone who synced thirty
 // seconds ago it is advice that cannot help, which is what it was supposed to
 // stop being.
-std::string PackageCatalog::not_found_(const std::string& target) const {
-    // Five minutes. Long enough that "you already have the newest index" is
-    // true, short enough that a real publish-window miss still gets the hint.
-    constexpr long long kFreshSeconds = 300;
-    // Three. A normal home has six index repos and the same one can appear in
-    // both lists, so the untrimmed line ran past 160 columns and named
-    // `scode@78fe9f0` twice -- which reads as a bug in the message. Found by
-    // rendering it, which is the one check the reader of this message gets and
-    // the author usually does not.
-    constexpr std::size_t kMaxNamed = 3;
-
-    std::vector<std::string> seen;
-    long long freshest = -1;
-    // The default index's snapshot, as its sync recorded it (#751).
-    std::optional<SnapshotFacts> snapshot;
-    std::string snapshotOf;
-    auto add = [&](const std::vector<RepoState>& repos) {
+PackageCatalog::IndexFacts PackageCatalog::index_facts() const {
+    IndexFacts facts;
+    // The same repo reached through the project and the global list is one index, not two.
+    const auto once = [](std::vector<std::string>& to, std::string what) {
+        if (std::ranges::find(to, what) != to.end()) return false;
+        to.push_back(std::move(what));
+        return true;
+    };
+    const auto add = [&](const std::vector<RepoState>& repos) {
         for (const auto& r : repos) {
-            if (!snapshot && r.spec.name == Config::DEFAULT_INDEX_REPO_NAME)
-                if (auto facts = get_repo_snapshot_facts(r.spec.dir)) {
-                    snapshot = std::move(facts);
-                    snapshotOf = r.spec.name;
-                }
-            auto rev = get_repo_revision_label(r.spec.dir);
-            if (rev.empty()) continue;
-            auto label = r.spec.name + "@" + rev;
-            // The same repo reached through the project and global lists is
-            // one snapshot, not two.
-            if (std::ranges::find(seen, label) != seen.end()) continue;
-            seen.push_back(std::move(label));
-            auto age = get_repo_sync_age_seconds(r.spec.dir);
-            if (age >= 0 && (freshest < 0 || age < freshest)) freshest = age;
+            once(facts.names, r.spec.name);
+            if (!facts.snapshot && r.spec.name == Config::DEFAULT_INDEX_REPO_NAME)
+                facts.snapshot = get_repo_snapshot_facts(r.spec.dir);
+            const auto revision = get_repo_revision_label(r.spec.dir);
+            if (revision.empty() || !once(facts.revisions, r.spec.name + "@" + revision)) continue;
+            const auto age = get_repo_sync_age_seconds(r.spec.dir);
+            if (age >= 0 && (facts.fetchedAgo < 0 || age < facts.fetchedAgo)) facts.fetchedAgo = age;
         }
     };
     add(projectRepos_);
     add(globalRepos_);
+    return facts;
+}
+
+std::string PackageCatalog::not_found_(const std::string& target) const {
+    // Three. A normal home has six index repos, and the untrimmed line ran past 160 columns.
+    constexpr std::size_t kMaxNamed = 3;
+    const auto facts = index_facts();
+    const auto& snapshot = facts.snapshot;
     // The snapshot's age, said wherever it is known (#751).
-    const bool regional = snapshot && !snapshot->mirror.empty() && snapshot->mirror != "GLOBAL";
     std::string age;
     if (snapshot && snapshot->publishedAgeSeconds >= 0)
-        age += std::format("\n  {}'s snapshot was published {} ago{}", snapshotOf,
-                           detail_::humanize_age_(snapshot->publishedAgeSeconds),
-                           regional ? std::format(" (mirror {})", snapshot->mirror) : std::string{});
+        age += std::format("\n  {}'s snapshot was published {} ago{}", Config::DEFAULT_INDEX_REPO_NAME,
+                           humanize_age(snapshot->publishedAgeSeconds),
+                           facts.regional() ? std::format(" (mirror {})", snapshot->mirror) : std::string{});
     if (snapshot && !snapshot->frozenSince.empty())
         age += std::format("; the {} mirror has held it since {}", snapshot->mirror, snapshot->frozenSince);
-    if (seen.empty()) return std::format("package '{}' not found", target) + age;
+    if (facts.revisions.empty()) return std::format("package '{}' not found", target) + age;
 
     std::string where;
-    for (std::size_t i = 0; i < seen.size() && i < kMaxNamed; ++i) {
+    for (const auto& revision : facts.revisions | std::views::take(kMaxNamed)) {
         if (!where.empty()) where += ", ";
-        where += seen[i];
+        where += revision;
     }
-    if (seen.size() > kMaxNamed)
-        where += std::format(", +{} more", seen.size() - kMaxNamed);
+    if (facts.revisions.size() > kMaxNamed)
+        where += std::format(", +{} more", facts.revisions.size() - kMaxNamed);
 
     auto msg = std::format("package '{}' not found in the synced index ({})",
                            target, where);
-    if (freshest >= 0)
-        msg += std::format(", synced {} ago", detail_::humanize_age_(freshest));
+    if (facts.fetchedAgo >= 0)
+        msg += std::format(", synced {} ago", humanize_age(facts.fetchedAgo));
 
     // How old the CONTENT is, not the fetch (#751): a regional pointer held
     // back for days is "synced 0 seconds ago" all the same, and calling that
@@ -984,10 +973,10 @@ std::string PackageCatalog::not_found_(const std::string& target) const {
     // The advice, only where it can be the explanation. Told to someone who
     // synced a minute ago, `xlings update` is the noise this message exists
     // to remove -- and without the snapshot's age nothing says it is current.
-    if (freshest < 0 || freshest >= kFreshSeconds) {
+    if (!facts.fresh()) {
         msg += "\n  if it was just published, the index may not carry it yet "
                "— run `xlings update`";
-    } else if (regional) {
+    } else if (facts.regional()) {
         msg += std::format("\n  if it was published after that, the {} mirror has not caught up: "
                            "`xlings config --mirror GLOBAL`, then `xlings update`", snapshot->mirror);
     } else {
