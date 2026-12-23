@@ -78,6 +78,9 @@ ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回�
 
 用户的 git 配置（`url.<base>.insteadOf`、`http.proxy`、`http.sslCAInfo`）在每个系统上生效，从不写入：克隆自身的设置只写进该仓库的配置。
 
+Windows 不陈述 `HOME`，Git Bash 与 CI 的 bash 步骤陈述它。libgit2 把 `C:\Users\me` 读作 `C` 与 `\Users\me` 两个目录，并以其中不存在的文件
+占据用户配置的位置，真正的 `.gitconfig` 因此不再被接受。镜像中的 libgit2 不再自行查找，git 的文件都由 `luban.git` 指明。
+
 ## 7. 库的输出与未变化的配置（D228）
 
 **现状。** 两个命令同时使用一个 home 时，链接 libxlings 的程序在自己的标准输出上得到一行 `[xlings] waiting for another xlings …`：
@@ -99,6 +102,6 @@ ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回�
 | V151 | `EntryResolve.TheEntryStatesTheOkrunItCarries`：标记、没有标记的入口、okrun 载荷、不是入口的文件 | 通过 |
 | V152 | 构建的入口以 okrun 的身份回答的版本与其标记一致（`tools/ci/okb_package.sh door`）；以它启动 openkal 0.26 构建的 gitany | 通过 |
 | V153 | home 中以 `xlings install okrun@0.8.6` 选择另一版本：`okrun` 运行 0.8.6，入口自带的是 0.9.0；入口在 home 之外的副本回答自己的版本 | 通过 |
-| V154 | `GitSource.WindowsPathsAndThePersonsGitConfigurationAreRead`：反斜杠的 home、`file://C:/…` 的地址、`insteadOf` | Windows 的 CI 通道；`.gitconfig` 前后相同 |
+| V154 | `GitSource.WindowsPathsAndThePersonsGitConfigurationAreRead`：反斜杠的 home、`file://C:/…` 的地址、`insteadOf`（`HOME` 未陈述与已陈述） | Windows 的 CI 通道；`.gitconfig` 前后相同 |
 | V155 | `luban.git` 的用例以镜像在 Windows 的 okrun 0.9.0 上运行（wine） | 8 项通过；openkal-musl 0.31.2 上克隆的各项全部失败 |
 | V156 | `LibxlingsHome.*`：home 被占用时 `Home::create` 的输出与观察者；`pin_runtime` 前后配置的修改时间。mcpp 的 200 次并发 `self env --format json` | 标准输出与标准错误为空，等待由观察者听到；修改时间不变 |

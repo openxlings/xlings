@@ -5,14 +5,15 @@
 #   Authorship: ai-and-human | by-human    (a line in the body; the templates have it)
 #   issue title prefix: [xpkg-report]: [question]: [features]: [bug]:
 #
-# pull_request_target: a fork's token is read-only, so labelling needs it. The job does not
-# check out the pull request; it reads the title and the body from the event and never passes
-# them to a shell.
+# A pull request of this repository: a fork's token is read-only, and `pull_request_target`, which
+# would have a writing one, is blocked on public repositories unless an Actions policy allows it.
+# The job does not check out the pull request; it reads the title and the body from the event and
+# never passes them to a shell.
 name: Labels
 on:
   issues:
     types: [opened, edited]
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened]
 permissions:
   issues: write
@@ -22,6 +23,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   label:
+    if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

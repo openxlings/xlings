@@ -151,6 +151,29 @@ E2E FaultIsolation__ABrokenHomeConfigIsNamedByEveryCommandAndRebuiltByTheFix{"Fa
     expect(eq(after.transcript().find("not readable JSON"), std::string::npos)) << after.transcript();
 }};
 
+// What `config` says it set is in the file: it said so before, and then could not write it.
+E2E FaultIsolation__ASettingIsSaidOnceItIsWritten{"FaultIsolation.ASettingIsSaidOnceItIsWritten", tag{"area:self"}, clause{"FAULT-HOME-CONFIG"}, cap::xlings_bin, [] {
+    auto home = initialised("setting-written");
+    const auto config = home.dir() / ".xlings.json";
+    auto r = home.xlings({"config", "--mirror", "CN"});
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(r.transcript().find("mirror = CN"), std::string::npos)) << r.transcript();
+    expect(eq(config_of(home).value("mirror", ""), std::string("CN")));
+    // One in force is said and not written again.
+    const auto written = fs::last_write_time(config);
+    expect(eq(home.xlings({"config", "--mirror", "CN"}).exit_code, 0));
+    expect(fs::last_write_time(config) == written);
+
+    fs::permissions(home.dir(), fs::perms::owner_read | fs::perms::owner_exec);
+    const bool refused = !std::ofstream(home.dir() / "probe");
+    r = home.xlings({"config", "--mirror", "GLOBAL"});
+    fs::permissions(home.dir(), fs::perms::owner_all);
+    if (!refused) skip("this user writes where the permissions refuse it");
+    expect(ne(r.exit_code, 0)) << r.transcript();
+    expect(eq(r.transcript().find("mirror = GLOBAL"), std::string::npos)) << r.transcript();
+    expect(eq(config_of(home).value("mirror", ""), std::string("CN")));
+}};
+
 E2E FaultIsolation__AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome{"FaultIsolation.AFieldOfTheWrongShapeIsOneFindingNotAnEmptyHome", tag{"area:self"}, clause{"FAULT-HOME-CONFIG"}, cap::xlings_bin, [] {
     auto home = initialised("fault-home-field");
     auto doc = config_of(home);
