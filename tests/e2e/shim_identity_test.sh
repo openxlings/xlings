@@ -150,8 +150,12 @@ RUN no-such-subcommand-615 >/dev/null 2>&1; entry_rc=$?
 set -e
 [[ $entry_rc -ne 0 ]] || fail "S5: an unknown subcommand exited 0"
 [[ $shim_rc -eq $entry_rc ]] || fail "S5: handoff exit code $shim_rc != entry's $entry_rc"
+# Whatever a program is asked for, it hands off first; a door (the archive's single file) starts by the loader it
+# carries, which a later image may refuse: the doctor notes the one and has the other repaired.
+said='hands off'
+if grep -qaE 'XLINGS_DOOR_BUILD=[0-9]' "$ENTRY"; then said='run an older xlings'; fi
 out=$(RUN self doctor --all 2>&1 || true)
-grep -q 'hands off' <<<"$out" || fail "S5: a handoff-capable stale shim was not reported as one: $out"
+grep -q "$said" <<<"$out" || fail "S5: the stale copy was not reported as what it is ($said): $out"
 RUN self doctor --fix >/dev/null 2>&1 || true
 points_at_entry "$SHIM_S2" || fail "S5: --fix did not relink the handoff-capable copy"
 [[ -f "$THEIRS" ]] || fail "S5: a user's program was removed"

@@ -166,7 +166,7 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
             if (dest == "xlings") have_xlings = true;
             // The name leads straight to a file the system starts as it is. Any other keeps its shim, which adds the
             // arguments and the environment its recipe registered (vim's $VIM, curl's CA bundle, tmux's terminfo),
-            // gives a file of another format its runner, and says what is missing where the file is. Nothing on
+            // gives a file of another format its runner, and names a file that is not there. Nothing on
             // the boot path needs that. The shim of xlings is the launcher of the version the generation holds.
             const bool plain = data.alias.empty() && data.envs.empty() && xvm::runner::native(data.format, runners);
             const auto file = plain || dest == "xlings" ? xvm::resolve_executable(source, data.path, h) : fs::path{};
