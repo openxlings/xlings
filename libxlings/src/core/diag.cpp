@@ -61,17 +61,21 @@ void emit(const Diagnostic& d) {
                               std::size_t cap,
                               std::string_view more) {
     version_order::sort_desc(versions);
+    return listed(std::move(label), versions, cap, more);
+}
 
+[[nodiscard]] Fact listed(std::string label, std::span<const std::string> values,
+                          std::size_t cap, std::string_view more) {
     std::string value;
-    const auto shown = std::min(cap, versions.size());
+    const auto shown = std::min(cap, values.size());
     for (std::size_t i = 0; i < shown; ++i) {
         if (i) value += ", ";
-        value += versions[i];
+        value += values[i];
     }
-    if (versions.size() > shown) {
+    if (values.size() > shown) {
         // Say what was dropped. A truncated list that looks complete is the
         // failure mode this project keeps rediscovering.
-        value += std::format(", +{} more", versions.size() - shown);
+        value += std::format(", +{} more", values.size() - shown);
         if (!more.empty()) value += std::format(" ({})", more);
     }
     if (value.empty()) value = "(none)";

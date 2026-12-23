@@ -606,6 +606,9 @@ int cmd_remove_resolved_(const std::string& target,
         }
     }
 
+    // The scope in a sentence: a project's own SubOS has no name of its own.
+    const auto label = Config::scope_label();
+    const auto place = label.starts_with("project ") ? label : "SubOS " + label;
     nlohmann::json planPayload;
     planPayload["subos"] = subos;
     planPayload["name"] = displayName;
@@ -619,11 +622,9 @@ int cmd_remove_resolved_(const std::string& target,
         int rc = 0;
         if (!confirmed_or_refused_(
                 stream, "confirm_remove",
-                std::format("Remove {}{} from subos '{}' ?",
-                            displayName, suffix, subos),
+                std::format("Remove {}{} from {}?", displayName, suffix, place),
                 "n",
-                std::format("remove {}{} from subos '{}'",
-                            displayName, suffix, subos),
+                std::format("remove {}{} from {}", displayName, suffix, place),
                 WhenNobodyCanAnswer::Refuse, &rc,
                 std::format("xlings remove {} --subos {}{} -y", target, subos, force ? " --force" : ""))) {
             return rc;
@@ -714,6 +715,7 @@ int cmd_remove_resolved_(const std::string& target,
 
     nlohmann::json summaryPayload;
     summaryPayload["subos"] = subos;
+    summaryPayload["place"] = place;
     summaryPayload["name"] = displayName;
     summaryPayload["version"] = displayVersion;
     summaryPayload["detached"] = result->detachedOnly;
@@ -801,7 +803,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                     .summary = std::format(
                         "{} is not installed in this subos ({}), so there is "
                         "nothing to remove", bareName,
-                        subos.empty() ? "default" : subos),
+                        Config::scope_label()),
                     .facts   = { { "installed in subos", where } },
                     .actions = {
                         { "see what is here", "xlings list" },
@@ -940,7 +942,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         .summary = std::format(
                             "{} is not installed in this subos ({}), so there "
                             "is nothing to remove", bareName,
-                            subos.empty() ? "default" : subos),
+                            Config::scope_label()),
                         .actions = { { "see what is here", "xlings list" } },
                     });
                     return 0;
@@ -953,7 +955,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                 // warn-ok: says why a payload with no registration is removed
                 log::warn("xlings: '{}' is not registered in subos '{}', but a "
                           "payload is on disk; removing what is left of it here",
-                          bareName, subos.empty() ? "default" : subos);
+                          bareName, Config::scope_label());
             }
         }
     }
@@ -1029,7 +1031,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                     version_order::sort_desc(versions);
                     log::warn("'{}' has {} versions installed in subos '{}'; this "
                               "removes the ACTIVE one only",
-                              bareName, versions.size(), subos);
+                              bareName, versions.size(), Config::scope_label());
                     for (const auto& v : versions) {
                         // warn-ok: the list of what the user may name next
                         log::warn("  xlings remove {}@{}", target, v);
@@ -1074,7 +1076,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         log::error(
                             "'{}' has {} versions installed in subos '{}' and "
                             "none is active; say which one",
-                            bareName, versions.size(), subos);
+                            bareName, versions.size(), Config::scope_label());
                         for (const auto& v : versions) log::next(std::format("xlings remove {}@{}", target, v));
                         log::next(std::format("xlings remove {} --all", target), "or remove all of them");
                         return 2;

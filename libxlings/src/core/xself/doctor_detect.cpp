@@ -962,6 +962,18 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     // active toolchain whose members drifted apart -- and those are exactly the
     // states that make `xlings use` refuse.
     auto bindingFindings = xvm::inspect_binding_state(st.db, st.ws);
+    std::erase_if(bindingFindings, [&](const xvm::BindingFinding& f) {
+        if (f.code != "xvm-active-version-missing" || !Config::version_origin(f.target).fromDeclaration) return false;
+        add({
+            .kind    = FindingKind::DeclarationNotInstalled,
+            .level   = FindingLevel::Error,
+            .target  = f.target,
+            .version = f.version,
+            .detail  = std::format("{} {} is declared and not installed", f.target, xvm::strip_namespace(f.version)),
+            .remedy  = "xlings install",
+        });
+        return true;
+    });
 
     // Links this run will re-point rather than report. Counted so the one
     // finding that explains them can say how many there are -- suppressing

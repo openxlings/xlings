@@ -68,7 +68,7 @@ Show package information
 
 Effect: `read`; scope: `home`
 
-Options: `--all-versions` — Show every available version; `--json` — Print the result as JSON on stdout (package_info)
+Options: `-a, --all` — Show everything: all versions, dependencies, paths and bindings; `--all-versions` — Show every available version; `--json` — Print the result as JSON on stdout (package_info)
 
 ## `xlings why <package> [dep]` (more)
 

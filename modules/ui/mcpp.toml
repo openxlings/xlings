@@ -26,5 +26,6 @@ luban.platform = { git = "https://github.com/luban-os/base.git", rev = "d9016994
 xlings.i18n     = { path = "../i18n" }
 xlings.runtime  = { path = "../runtime" }   # the events the agent rendering reads
 xlings.terminal = { path = "../terminal" }   # the palette, glyphs, console and theme under the frames
+xlings.dots     = { path = "../dots" }   # the screen of dots beside the numbers of a run, and what plays on it
 compat.ftxui = { version = "7.0.3", features = ["modules"] }   # upstream's own named modules (D25)
 mcpplibs.mwrap = { version = "2026.12.17.1", features = ["libc"] }   # the C library's macros (stdout, stderr) for the frames

@@ -19,6 +19,8 @@ import luban.subos.roles;
 import luban.subos.home_view;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
+import xlings.core.xvm.db;
+import xlings.core.xvm.types;
 import xlings.ui;
 
 namespace xlings::cli {
@@ -785,6 +787,25 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
     return wrote;
 }
 
+int update_declaring_(const Declaring& d, std::string_view package, const Updating& what,
+                      const std::function<int(const std::string& target, bool edit_declaration)>& install) {
+    const bool moves = !d.project && what.pinned && what.newer;
+    const auto& to = moves ? what.newest : what.within;
+    if (what.active != to || moves) {
+        if (const int rc = install(std::format("{}@{}", package, to), moves); rc != 0) return rc;
+        if (what.active != to)
+            log::changed(std::format("{}: {} -> {}", what.package, what.active.empty() ? "not installed" : what.active, to),
+                         std::format("{}@{} in use", what.package, to), what.active.empty() ? "" : "was " + what.active);
+        if (!what.active.empty() && what.active != to) log::next(std::format("xlings remove {}@{}", what.name, what.active), "the old version is still here");
+    } else if (!what.newer) {
+        log::result("{}@{} is already the latest", what.package, to);
+    } else {
+        log::result("{}@{} is the newest that {} admits ({})", what.package, to, shown_(d), what.constraint);
+    }
+    if (!moves && what.newer) log::next(std::format("xlings install {}@{}", package, what.newest), "declare and install the newest");
+    return 0;
+}
+
 namespace {
 
 // The file a package is declared in when a SubOS this one is built on declares it and this one's own file does not: its
@@ -806,6 +827,21 @@ std::optional<std::string> declared_below_(const Declaring& d, std::string_view 
 
 }  // namespace
 
+namespace {
+
+// Whether a version of the package that the declaration admits is installed in this SubOS.
+bool declaration_met_(const Declaring& d, std::string_view package) {
+    const auto constraint = d.active ? declared_constraint_(d, package) : std::nullopt;
+    if (!constraint) return false;
+    const auto name = spelled_(package).name;
+    const auto& installed = Config::workspace_installed();
+    const auto here = installed.find(name);
+    return here != installed.end()
+        && std::ranges::find(here->second, xvm::match_version(Config::versions(), name, *constraint)) != here->second.end();
+}
+
+}  // namespace
+
 int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
                       const EmitRecord& emit, bool verbose) {
     if (d.active && whole_package)
@@ -820,8 +856,18 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
             });
             return 1;
         }
+    // A version taken away can be the one the declaration names. A person's own SubOS then no longer declares the
+    // package, as after a removal of the whole of it; a project's file is its people's to change, and is named.
+    const bool met = !whole_package && declaration_met_(d, package);
     const int rc = run();
-    if (rc != 0 || !d.active || !whole_package) return rc;
+    if (rc != 0 || !d.active) return rc;
+    if (!whole_package) {
+        if (!met || declaration_met_(d, package)) return 0;
+        if (d.project) {
+            ui::print_note("still declared in " + shown_(d));
+            return 0;
+        }
+    }
     int wrote = 0;
     const auto record = undeclare_(d, package, verbose, &wrote);
     if (!record.is_null()) emit(record);

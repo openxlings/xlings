@@ -5,14 +5,16 @@ description: Use when reading what a package is - its description, its versions,
 
 # xlings info
 
-Shows a package of the synced index: description, versions, its index and
-what this home has of it.
+Shows a package of the synced index: what it is, its versions, the version in effect here and the
+file that says so. On a person's terminal it is short, and `--all` adds every version, the aliases,
+the paths and the bindings; elsewhere everything is written as it is.
 
 ## Examples
 
 ```
 xlings info cmake
 xlings info gcc@16
+xlings info gcc --all
 xlings info gcc --all-versions
 xlings info cmake --json     # the record package_info
 ```

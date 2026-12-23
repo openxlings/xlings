@@ -4,6 +4,7 @@
 # base (luban-os/base, by git) is shared with Luban OS, which xlings never links (tools/lint_layer_deps.sh).
 [workspace]
 members = [
+    "modules/dots",
     "modules/home",
     "modules/i18n",
     "modules/runtime",
@@ -115,6 +116,7 @@ mcpplibs.cmdline = { version = "0.6.0", features = ["agent-skills"] }
 mcpplibs.xpkg = "0.0.79"   # versions by architecture; a registration's flavor (xpkg 4.4, 7.2)
 
 [dev-dependencies]
+xlings.dots = { path = "modules/dots" }   # drawn through xlings.ui; its own cases are here
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).
 mcpplibs.mtest = "0.11.6"
 # Tests branch on mcpplibs.os' constants (`if constexpr`, no preprocessor); system calls come from

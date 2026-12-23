@@ -22,7 +22,7 @@ std::vector<Finding> detect_runners_(const DoctorState& st) {
                 xvm::runner::entry_runs_ok(table, data.runner) &&
                 entry_supports_loader(xlings_binary_in_home(Config::paths().homeDir)))
                 continue;
-            const auto chosen = xvm::runner::resolve(st.db, st.ws, table, data.format, data.runner);
+            const auto chosen = xvm::runner::resolve(st.db, st.running, table, data.format, data.runner);
             if (chosen) continue;
             out.push_back({
                 .kind = FindingKind::RunnerUnresolved,

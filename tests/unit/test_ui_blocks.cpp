@@ -1,5 +1,5 @@
 // What a person sees is made of blocks, and a block is a pure function of the room it is drawn in
-// (docs/specs/terminal-output.md §3, design 2026-12-22 V121 to V124, V128).
+// (docs/specs/terminal-output.md §3, design 2026-12-22 V121 to V124 and V128, 2026-12-23 V132 to V135).
 import std;
 import xlings.ui;
 import xlings.terminal.glyph;
@@ -55,9 +55,17 @@ ui::Message refusal() {
 }
 
 ui::Fields panel() {
-    return {.title = "xim:ninja",
-            .groups = {{{"description", {{"a small build system with a focus on speed"}}}, {"repo", {{"https://github.com/ninja-build/ninja"}}}, {"status", {{"stable"}}}},
-                       {{"active", {{"1.12.1", prose::Role::Plain, true}}, Mark::Next}, {"xpkg path", {{"@xlings/data/xpkgs/xim-x-ninja"}}}}}};
+    return {.title = prose::coordinate("xim:ninja"),
+            .about = {{"a small build system with a focus on speed"}},
+            .groups = {{{"description", {{"what it is, in a sentence of its own"}}}, {"repo", {{"https://github.com/ninja-build/ninja"}}}, {"status", {{"stable"}}}},
+                       {{.label = "active", .value = {{"1.12.1", prose::Role::Plain, true}}, .mark = Mark::Current, .remark = {{"from @xlings/subos/default/xlings.toml", prose::Role::Muted}}},
+                        {"xpkg path", {{"@xlings/data/xpkgs/xim-x-ninja"}}}}}};
+}
+
+ui::Fields versions(bool folded) {
+    std::vector<ui::Text> all;
+    for (int i = 40; i > 0; --i) all.push_back({{std::format("1.{}.0", i), prose::Role::Plain, false, true}});
+    return {.groups = {{{.label = "available", .list = std::move(all), .folded = folded}}}};
 }
 
 ui::Rows listing() {
@@ -71,7 +79,7 @@ ui::Rows listing() {
 
 // A word or a command that is wider than the window by itself.
 bool stands_alone(std::string_view row) {
-    if (const auto text = row.find("xlings "); text != row.npos && text <= 5) return true;
+    if (const auto text = row.find("xlings "); text != row.npos && prose::columns(row.substr(0, text)) <= screen::kText) return true;
     const auto from = row.find_first_not_of(' ');
     return from != row.npos && !row.substr(from).contains(' ');
 }
@@ -111,8 +119,11 @@ UTest UiBlocks__OnlyADescriptionIsShortened{"UiBlocks.OnlyADescriptionIsShortene
 // The text of a row begins at one column, whatever stands before it and whatever set draws it.
 UTest UiBlocks__TextBeginsAtOneColumn{"UiBlocks.TextBeginsAtOneColumn", [] {
     for (const auto set : {glyph::Set::Line, glyph::Set::Block, glyph::Set::Ascii})
-        for (const auto mark : {Mark::None, Mark::Done, Mark::Failed, Mark::Warn, Mark::Next})
-            expect(eq(prose::columns(ui::lead(mark, window(80, set))), ui::kText)) << glyph::name(set);
+        for (const auto mark : {Mark::None, Mark::Done, Mark::Failed, Mark::Warn, Mark::Current, Mark::Next}) {
+            const auto lead = ui::lead(mark, window(80, set));
+            expect(eq(prose::columns(lead), screen::kText)) << glyph::name(set);
+            expect(prose::paint(lead, false).starts_with(' ')) << glyph::name(set) << ": the first column is empty";
+        }
 }};
 
 // V128: every icon is two columns, a set's icons differ, a frame of `Busy` is no other state's icon,
@@ -121,7 +132,7 @@ UTest UiBlocks__TheIconsOfASet{"UiBlocks.TheIconsOfASet", [] {
     using enum glyph::Icon;
     for (const auto set : {glyph::Set::Line, glyph::Set::Block, glyph::Set::Ascii}) {
         std::set<std::string_view> still;
-        for (const auto icon : {Wait, Done, Failed, Warn, Next}) {
+        for (const auto icon : {Wait, Done, Failed, Warn, Current, Next}) {
             const auto drawn = glyph::icon(set, icon);
             expect(eq(prose::columns(drawn), 2)) << glyph::name(set);
             expect(still.insert(drawn).second) << glyph::name(set) << ": two states look alike";
@@ -131,10 +142,6 @@ UTest UiBlocks__TheIconsOfASet{"UiBlocks.TheIconsOfASet", [] {
             const auto frame = glyph::icon(set, Busy, tick);
             expect(eq(prose::columns(frame), 2));
             expect(!still.contains(frame)) << glyph::name(set) << " tick " << tick;
-        }
-        for (const double part : {0.0, 0.01, 0.5, 0.999, 1.0}) {
-            const auto bar = glyph::bar(set, part, 20);
-            expect(eq(prose::columns(bar.done) + prose::columns(bar.left), 20)) << glyph::name(set) << " " << part;
         }
     }
 }};
@@ -163,14 +170,53 @@ UTest UiBlocks__ColourSaysNothingByItself{"UiBlocks.ColourSaysNothingByItself", 
 UTest UiBlocks__AValueThatFitsStaysInItsColumn{"UiBlocks.AValueThatFitsStaysInItsColumn", [] {
     const auto rows = lines(ui::draw(panel(), window(32)));
     const auto has = [&](std::string_view row) { return std::ranges::contains(rows, row); };
-    expect(has("   status       stable")) << ui::draw(panel(), window(32));
-    expect(has("   description"));
+    expect(has("    status        stable")) << ui::draw(panel(), window(32));
+    expect(has("    description"));
+}};
+
+// V133: what qualifies a value stands beside it where the row holds both, and whole under it where it does not.
+UTest UiBlocks__ARemarkStaysTogether{"UiBlocks.ARemarkStaysTogether", [] {
+    expect(ui::draw(panel(), window(80)).contains("1.12.1   from @xlings/subos/default/xlings.toml\n")) << ui::draw(panel(), window(80));
+    const auto rows = lines(ui::draw(panel(), window(60)));
+    expect(std::ranges::any_of(rows, [](const auto& r) { return r.ends_with("1.12.1"); }));
+    expect(std::ranges::any_of(rows, [](const auto& r) { return r.ends_with("  from @xlings/subos/default/xlings.toml"); })) << ui::draw(panel(), window(60));
+}};
+
+// V134: many values alike are one row that counts the rest, or all of them in columns.
+UTest UiBlocks__AListIsOneRowOrAllOfIt{"UiBlocks.AListIsOneRowOrAllOfIt", [] {
+    for (const int width : kWidths) {
+        const auto rows = lines(ui::draw(versions(true), window(width)));
+        expect(eq(rows.size(), std::size_t{1})) << width;
+        expect(rows.front().contains("1.40.0") && rows.front().ends_with(" more")) << rows.front();
+        const auto more = std::string_view(rows.front()).substr(rows.front().find("… ") + 4);
+        const auto shown = std::ranges::count(rows.front(), '.') / 2;
+        expect(eq(shown + std::stoi(std::string(more)), 40)) << "what is shown and what is counted are all of them: " << rows.front();
+        const auto all = ui::draw(versions(false), window(width));
+        for (int i = 1; i <= 40; ++i) expect(all.contains(std::format(" 1.{}.0", i))) << width << ": " << i;
+        for (const auto& row : lines(all)) expect(le(prose::columns(row), width)) << width << ": " << row;
+    }
+}};
+
+// V132: the window's width is the only limit a row has.
+UTest UiBlocks__AWideWindowIsUsed{"UiBlocks.AWideWindowIsUsed", [] {
+    const std::string sentence = "a sentence of more than one hundred and twenty columns stands on one row of a window that is wide enough for all of its many words";
+    expect(eq(lines(ui::draw(ui::Result{.mark = Mark::Done, .text = {{sentence}}}, window(200))).size(), std::size_t{1}));
+    expect(eq(lines(ui::draw(ui::Fields{.groups = {{{"what", {{sentence}}}}}}, window(200))).size(), std::size_t{1}));
 }};
 
 UTest UiBlocks__AMessageKeepsTheIndentOfItsLines{"UiBlocks.AMessageKeepsTheIndentOfItsLines", [] {
     const auto drawn = ui::draw(ui::Message{.mark = Mark::Warn, .summary = "two sources failed\n  the first of them, whose reason takes more than one row of this window\n  the second"}, window(40));
     const auto rows = lines(drawn);
-    for (std::size_t i = 1; i < rows.size(); ++i) expect(rows[i].starts_with("     ") && rows[i][5] != ' ') << drawn;
+    for (std::size_t i = 1; i < rows.size(); ++i) expect(rows[i].starts_with("      ") && rows[i][6] != ' ') << drawn;
+}};
+
+// V135: a package is named one way wherever it is named: its name stands out, its index and version do not.
+UTest UiBlocks__APackageIsNamedOneWay{"UiBlocks.APackageIsNamedOneWay", [] {
+    const auto name = prose::paint(prose::Span{"gcc", prose::Role::Plain, true}, true);
+    const auto sentence = ui::draw(ui::Result{.mark = Mark::Done, .text = prose::read("xim:gcc@16.1.0 is already installed")}, window(80, glyph::Set::Line, true));
+    const auto row = ui::draw(ui::Rows{.columns = {{Overflow::Keep}}, .rows = {{.cells = {prose::coordinate("xim:gcc@16.1.0")}}}}, window(80, glyph::Set::Line, true));
+    const auto candidates = ui::draw(ui::Message{.mark = Mark::Failed, .summary = "two", .facts = {{"candidates", prose::read("xim:gcc@16.1.0, xim:gcc-runtime@16.1.0")}}}, window(80, glyph::Set::Line, true));
+    for (const auto& drawn : {sentence, row, candidates}) expect(drawn.contains(name)) << drawn;
 }};
 
 // V130's plain side: where nobody looks at a terminal, the panel is the text it has been.

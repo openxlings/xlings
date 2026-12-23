@@ -265,7 +265,11 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         // active version to lack, so it is never flagged — the same
         // `package.programs` promise installer.cppm:1847 verifies.
         std::string status;
-        if (!match.degradedReason.empty()) {
+        const auto bareName = match.canonicalName.substr(match.canonicalName.find(':') + 1);
+        if (!match.payloadPresent && !xvm::has_version(db, bareName, match.version)
+            && Config::declared_version(bareName) == match.version) {
+            status = "not installed";   // it is here by its declaration alone
+        } else if (!match.degradedReason.empty()) {
             status = "degraded: " + match.degradedReason;
         } else if (!match.active && !match.programs.empty()
             && std::ranges::none_of(match.programs,
@@ -289,7 +293,6 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         }
         // The version in effect because the scope's declaration says so (XT-8): `info` names the file.
         // A declaration names a package (its workspace key), or one of its programs.
-        const auto bareName = match.canonicalName.substr(match.canonicalName.find(':') + 1);
         if (Config::declared_version(bareName) == match.version
             || std::ranges::any_of(match.programs, [&](std::string_view program) {
                    return Config::declared_version(program) && served_by_this_row(program, match.version);
@@ -339,8 +342,8 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     if (inactive > 0) total += std::format(" · {} inactive", inactive);
     if (!systemRows.empty()) total += std::format(" · {} the system's", systemRows.size());
     if (!all) {
-        const auto scope = Config::subos_scope();
-        total += scope.project.empty() ? std::format(" · SubOS {}", scope.name) : std::string(" · this project's SubOS");
+        const auto scope = Config::scope_label();
+        total += scope.starts_with("project ") ? " · " + scope : " · SubOS " + scope;
     }
     log::total("{}", total);
     return 0;
@@ -440,7 +443,7 @@ int cmd_sync_index(const std::string& name, const std::filesystem::path& dest, E
     return 0;
 }
 
-int cmd_info(const std::string& target, EventStream& stream, bool allVersions, const std::string& forPlatform) {
+int cmd_info(const std::string& target, EventStream& stream, bool allVersions, const std::string& forPlatform, bool everything) {
     auto* loaded = ensure_catalog(stream, CatalogNeed::Local);
     if (!loaded) return 1;
     auto& catalog = *loaded;
@@ -503,13 +506,13 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                     [&](EventStream::NobodyToAsk&&) {},
                 }, stream.prompt(std::move(pick)));
                 if (early >= 0) return early;
-                if (chosen) return cmd_info(*chosen, stream, allVersions, forPlatform);
+                if (chosen) return cmd_info(*chosen, stream, allVersions, forPlatform, everything);
             }
             diag::emit({
                 .code    = "xim.ambiguous_target",
                 .summary = std::format("'{}' matches more than one package",
                                        target),
-                .facts   = { diag::candidates("candidates", names, names.size()) },
+                .facts   = { diag::listed("candidates", names, names.size()) },
                 .actions = more > 0 ? std::vector<diag::Action>{ { "name one", std::format("xlings info {}", names.front()) },
                                                                 { "the rest", std::format("xlings search {}", target) } }
                                     : std::vector<diag::Action>{ { "name one", std::format("xlings info {}", names.front()) } },
@@ -525,7 +528,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         }
         // Not in the index: a fact a program asking (package_info) can tell
         // from a failure.
-        stream.emit(ErrorEvent{.code = ErrorCode::NotFound, .message = match.error(), .recoverable = false});
+        stream.emit(not_found_event(catalog, target, infoPlatform, match.error()));
         return 1;
     }
 
@@ -542,6 +545,9 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     };
 
     nlohmann::json fieldsJson = nlohmann::json::array();
+    // The same facts without a layout, for a frontend that chooses which to show and where they stand.
+    nlohmann::json facts{{"coordinate", match->canonicalName}, {"description", pkg->description}, {"homepage", pkg->homepage}, {"repo", pkg->repo},
+                         {"licenses", pkg->licenses}, {"all", everything}, {"all_versions", allVersions || everything}};
     addField(fieldsJson, "description", std::string(pkg->description));
     if (!pkg->homepage.empty())
         addField(fieldsJson, "homepage", std::string(pkg->homepage));
@@ -613,12 +619,14 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
             return result;
         };
         auto verStr = join_wrapped(versions,
-            allVersions ? versions.size() : std::size_t{8});
+            allVersions || everything ? versions.size() : std::size_t{8});
         auto aliasStr = join_wrapped(aliases, aliases.size());
         // `available` rather than `versions`: the panel's second half also
         // had a row called `versions`, meaning the locally installed ones.
         if (!verStr.empty())   addField(fieldsJson, "available", verStr);
         if (!aliasStr.empty()) addField(fieldsJson, "aliases", aliasStr);
+        facts["available"] = versions;
+        facts["aliases"] = aliases;
     }
 
     // The dependencies of the version asked about: its own `deps` where its entry states them,
@@ -650,6 +658,9 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         if (hasRuntime) addField(fieldsJson, "runtime deps", join_deps(declared.runtime, true));
         if (hasBuild)   addField(fieldsJson, "build deps",   join_deps(declared.build, false));
     }
+
+    facts["runtime_deps"] = declared.runtime;
+    facts["build_deps"] = sameLists ? std::vector<std::string>{} : declared.build;
 
     const auto storeName = package_store_name(match->namespaceName, match->name);
     const auto storePath = match->storeRoot / storeName;
@@ -689,6 +700,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         addField(fieldsJson, "repair",
                  std::format("xlings install {}@{}",
                              match->canonicalName, match->version));
+        facts["incomplete"] = match->version;
     }
 
     nlohmann::json extraJson = nlohmann::json::array();
@@ -700,12 +712,18 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         auto activeVer = xvm::get_active_version(ws, target);
         if (!activeVer.empty()) {
             addField(extraJson, "active", activeVer, true);
+            facts["active"] = activeVer;
             // Which layer's file and key it comes from: a declaration, or a selection (XT-8).
-            if (const auto origin = Config::version_origin(target); !origin.source.empty())
+            if (const auto origin = Config::version_origin(target); !origin.source.empty()) {
                 addField(extraJson, "from", origin.ambient ? origin.source + "  (ambient)" : origin.source);
+                facts["from"] = origin.source;
+            }
         }
 
+        // Newest first, like every list of versions.
         auto allVers = xvm::get_all_versions(db, target);
+        version_order::sort_desc(allVers);
+        facts["installed"] = allVers;
         if (!allVers.empty()) {
             std::string verList;
             for (auto& v : allVers) {
@@ -729,9 +747,16 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                 addField(extraJson, "format", active->format + " (native here)");
             } else {
                 addField(extraJson, "format", active->format);
-                const auto chosen = xvm::runner::resolve(db, Config::effective_workspace(), table, active->format, active->runner);
-                addField(extraJson, "runner", chosen ? std::format("{}@{} ({})", (*chosen)->package, (*chosen)->version, (*chosen)->why)
-                                                     : chosen.error().message + (chosen.error().install.empty() ? "" : ": " + chosen.error().install));
+                // The entry starts an ok program itself where the scope and the program admit the loader it
+                // carries, as the start does; a runner that is a package is asked for otherwise.
+                if (active->format == "ok" && xvm::runner::entry_runs_ok(table, active->runner)) {
+                    addField(extraJson, "runner", std::format("xlings' own loader (okrun {})", xvm::runner::entry_okrun_version));
+                } else if (const auto chosen = xvm::runner::resolve(db, Config::effective_workspace(), table, active->format, active->runner)) {
+                    addField(extraJson, "runner", std::format("{}@{} ({})", (*chosen)->package, (*chosen)->version, (*chosen)->why));
+                } else {
+                    addField(extraJson, "runner", chosen.error().message + (chosen.error().install.empty() ? "" : ": " + chosen.error().install));
+                    facts["no_runner"] = {{"message", chosen.error().message}, {"install", chosen.error().install}};
+                }
             }
         }
 
@@ -766,6 +791,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                 refStr += s;
             }
             addField(extraJson, "subos", refStr);
+            facts["used_by"] = subosRefs;
         }
     }
 
@@ -801,6 +827,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     }
     infoPayload["fields"] = std::move(fieldsJson);
     infoPayload["extra_fields"] = std::move(extraJson);
+    infoPayload["facts"] = std::move(facts);
     // The record first (interface-ndjson-v1 §7): the panel is rendered from the same facts.
     stream.emit(DataEvent{"package_info", infoPayload["package"].dump()});
     stream.emit(DataEvent{"info_panel", infoPayload.dump()});

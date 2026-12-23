@@ -1,0 +1,10 @@
+# A screen of dots in a terminal, drawn with braille characters, and what plays on it while a command
+# works: animations whose picture is the progress, and games. mcpp's status row and xlings' downloads
+# draw it, each with its own colours. Pure: it reads no clock, no terminal and no environment.
+[package]
+namespace = "xlings"
+name      = "dots"
+version   = "0.1.0"
+
+[targets.dots]
+kind = "lib"

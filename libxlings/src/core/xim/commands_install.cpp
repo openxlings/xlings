@@ -111,7 +111,7 @@ bool constraint_unsatisfied_(PackageCatalog& catalog, const std::string& target,
         .code    = "xvm.constraint_unsatisfied",
         .summary = std::format("no version of {} satisfies \"{}\"", name, constraint),
         .facts   = { diag::candidates("newest", versions, 2), { "index", any->repoName.empty() ? "xim" : any->repoName } },
-        .actions = { { "refresh the index", "xlings update" },
+        .actions = { { "fetch the newest index", "xlings update" },
                      { "take the newest", std::format("xlings install {}@{}", name, newest) } },
         .nothingChanged = true,
     });
@@ -134,10 +134,41 @@ std::string newest_within(const std::string& package, const std::string& constra
     return {};
 }
 
+bool UpdateChoice::newer() const { return !newest.empty() && version_order::compare(newest, within) > 0; }
+
+std::optional<UpdateChoice> update_choice(const std::string& package, const std::string& constraint, EventStream& stream) {
+    UpdateChoice choice{.within = newest_within(package, constraint, stream)};
+    if (choice.within.empty()) return std::nullopt;
+    auto* loaded = ensure_catalog(stream, CatalogNeed::Synced);
+    if (!loaded) return std::nullopt;
+    const auto match = loaded->resolve_target(package, detect_platform());
+    if (!match) {
+        log::error("{}", match.error());
+        return std::nullopt;
+    }
+    choice.package = match->canonicalName;
+    choice.name = match->name;
+    choice.newest = match->version;
+    choice.active = xvm::get_active_version(Config::effective_workspace(), match->name);
+    choice.pinned = choice.within == constraint && semver::parse(constraint).has_value();
+    return choice;
+}
+
+// An install that a hook asks for runs inside the one it belongs to. Its plan and its summary say so, and a
+// frontend shows the two as one.
+struct Nesting_ {
+    static inline int depth = 0;
+    Nesting_() { ++depth; }
+    ~Nesting_() { --depth; }
+    Nesting_(const Nesting_&) = delete;
+    [[nodiscard]] static bool nested() { return depth > 1; }
+};
+
 int install_(std::span<const std::string> targets, bool yes, bool noDeps,
              EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel,
              bool dryRun, bool useAfterInstall, bool reconfig,
              std::vector<InstallTargetReport_>* report) {
+    const Nesting_ nesting;
     // An emulated build installs emulated packages -- correctly, since they
     // have to match this process's ABI, and slowly, since every one of them
     // then runs under Rosetta / WOW64 / qemu. The user is the only one who can
@@ -220,17 +251,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     std::vector<PackageMatch> requestedMatches;
     // C2 (#366 UX): allow at most one on-demand index refresh per install call.
     bool refreshedForMissing = false;
-
-    // #374: for structured not-found errors, name the repos we searched so
-    // interface consumers can see the resolution scope (the issue asks to
-    // identify "which repositories were searched").
-    auto searched_repos_ = [&]() {
-        std::string s;
-        auto add = [&](const std::string& n) { if (!s.empty()) s += ", "; s += n; };
-        for (auto& r : Config::project_index_repos()) add(r.name);
-        for (auto& r : Config::global_index_repos()) add(r.name);
-        return s;
-    };
 
     // Idempotency: `install` is NOT supposed to be a silent upgrader.
     // If the package already has a version active in the current sub-OS
@@ -351,7 +371,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 && !match.error().contains("ambiguous") && !match.error().contains("could not be read")
                 && index_refresh_cooldown_elapsed()) {
             refreshedForMissing = true;
-            log::info("'{}' not in current index; refreshing index...", target);
+            log::pulse("'{}' not in current index; refreshing index...", target);
             // The pointer is read and an index that is current is not fetched again, so this costs a
             // request when nothing was published (design 2026-12-14 D101).
             SyncReport synced;
@@ -392,26 +412,14 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // across other namespaces, which can cause infinite recursion
             if (target.find(':') != std::string::npos) {
                 // #374: structured error on the wire (was a swallowed log::error)
-                stream.emit(ErrorEvent{
-                    .code = ErrorCode::NotFound,
-                    .message = match.error(),
-                    .recoverable = true,
-                    .hint = "searched repos: [" + searched_repos_()
-                        + "]; run `xlings update` if the package was just published",
-                });
+                stream.emit(not_found_event(catalog, target, platform, match.error()));
                 return 1;
             }
             // Try fuzzy search for suggestions
             auto fuzzy = catalog.search(target, platform);
             if (fuzzy.empty()) {
                 // #374: structured error on the wire (was a swallowed log::error)
-                stream.emit(ErrorEvent{
-                    .code = ErrorCode::NotFound,
-                    .message = match.error(),
-                    .recoverable = true,
-                    .hint = "searched repos: [" + searched_repos_()
-                        + "]; run `xlings update` if the package was just published",
-                });
+                stream.emit(not_found_event(catalog, target, platform, match.error()));
                 return 1;
             }
             // Nearest first, stably (WuXian §13.2): the name itself, then
@@ -472,8 +480,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                             .code    = "xim.ambiguous_target",
                             .summary = std::format(
                                 "'{}' matches more than one package", target),
-                            .facts   = { diag::candidates("candidates", options,
-                                                          options.size()) },
+                            .facts   = { diag::listed("candidates", options, options.size()) },
                             .actions = std::move(actions),
                             .nothingChanged = true,
                         });
@@ -495,8 +502,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                         .code    = "xim.ambiguous_target",
                         .summary = std::format(
                             "'{}' is not one of the offered packages", *picked),
-                        .facts   = { diag::candidates("candidates", options,
-                                                      options.size()) },
+                        .facts   = { diag::listed("candidates", options, options.size()) },
                         .actions = { { "name one",
                             std::format("xlings install {}", options.front()) } },
                         .nothingChanged = true,
@@ -895,7 +901,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // both were true, so the store is named for what it is.
         for (auto& m : requestedMatches) {
             if (useAfterInstall)
-                log::result("{}@{} is in the store{}", m.canonicalName, m.version, scope_said);
+                log::changed(std::format("{}@{} is in the store{}", m.canonicalName, m.version, scope_said),
+                             std::format("{}@{} installed{}", m.canonicalName, m.version, scope_said), "nothing to download");
             else
                 log::result("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
         }
@@ -924,6 +931,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         nlohmann::json planPayload;
         planPayload["packages"] = std::move(planPackages);
+        if (!install_context().scope.empty()) planPayload["scope"] = install_context().scope;
+        if (Nesting_::nested()) planPayload["nested"] = true;
         stream.emit(DataEvent{"install_plan", planPayload.dump()});
     }
 
@@ -963,7 +972,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // libc++ under `import std` deduces a wide format string for that
             // argument and the build fails (macOS / Windows).
             const std::string scopeFlag = forceGlobal ? " -g" : "";
-            log::next(std::format("xlings install{}{} --reconfig", coords, scopeFlag), "its configuration is current here; to run it again");
+            log::next(std::format("xlings install{}{} --reconfig", coords, scopeFlag), "run its configuration again");
         }
         record_report();
         activate_requested_targets();
@@ -1124,6 +1133,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                             .message = "[" + status.name + "] failed: " + status.message,
                             .recoverable = true,
                             .hint = status.hint,
+                            .summary = std::format("{} not installed: {}", status.name, status.message),
                         });
                     }
                     // The record, not a counter: the exit code, the summary and
@@ -1144,6 +1154,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                         .message = "[" + status.name + "] refused: " + status.message,
                         .recoverable = true,
                         .hint = status.hint,
+                        .summary = std::format("{} refused: {}", status.name, status.message),
                     });
                     if (!status.planKey.empty()) {
                         outcomes[status.planKey] = { NodeStatus::Refused,
@@ -1226,6 +1237,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         summaryPayload["findings"] = findings;                           // 1.20
         if (!install_context().scope.empty()) summaryPayload["scope_phrase"] = install_context().scope;
         if (install_context().declaration_follows) summaryPayload["declaration_follows"] = true;
+        if (Nesting_::nested()) summaryPayload["nested"] = true;
         stream.emit(DataEvent{"install_summary", summaryPayload.dump()});
         // One line, after the summary: the details are -v and the log.
         if (findings > 0)

@@ -97,7 +97,11 @@ UTest Prose__ChineseBreaksWhereItsPunctuationAllows{"Prose.ChineseBreaksWhereIts
 UTest Prose__ASentenceNamesItsCoordinatesAndCommands{"Prose.ASentenceNamesItsCoordinatesAndCommands", [] {
     const auto text = prose::read("xim:gcc@16.1.0 is not here; run `xlings install gcc`");
     expect(eq(plain(text), std::string("xim:gcc@16.1.0 is not here; run `xlings install gcc`"))) << "reading changes no character";
-    expect(std::ranges::any_of(text, [](const auto& s) { return s.text == "xim:gcc@16.1.0" && s.role != Role::Plain && s.keep; }));
+    // The name stands out, what is around it is quiet, and the three stay on one row.
+    const auto name = std::ranges::find(text, std::string("gcc"), &prose::Span::text);
+    expect(fatal(name != text.end() && name != text.begin() && name->strong && name->keep));
+    expect(eq(std::prev(name)->text, std::string("xim:")) && std::prev(name)->role == Role::Muted);
+    expect(eq(std::next(name)->text, std::string("@16.1.0")) && std::next(name)->role == Role::Muted);
     expect(std::ranges::any_of(text, [](const auto& s) { return s.text.contains("xlings install gcc") && s.role == Role::Accent && s.keep; }));
     // A time, a URL and a drive are no coordinates.
     for (std::string_view plainly : {"at 12:30:01", "https://example.org/a@b", "C:\\Users\\x"})

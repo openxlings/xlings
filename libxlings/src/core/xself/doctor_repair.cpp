@@ -848,7 +848,7 @@ void repair_state_(RepairReport& out) {
     // (xvm::plan_scope_reference_repair, mcpp design 2026-10-17 X2/X3), so
     // what --fix drops here is exactly what an install would have dropped.
     db = Config::versions();
-    auto ws = Config::effective_workspace();
+    auto ws = Config::own_workspace();
     if (auto stale = xvm::plan_scope_reference_repair(db, ws, Config::workspace_installed());
         !stale.deactivate.empty() || !stale.dropInstalled.empty()) {
         auto lock = xvm::acquire_state_lock(Config::paths().homeDir);
@@ -879,7 +879,7 @@ void repair_state_(RepairReport& out) {
     }
 
     db = Config::versions();
-    ws = Config::effective_workspace();
+    ws = Config::own_workspace();
     if (auto plan = xvm::plan_incoherent_deactivation(db, ws);
         !plan.targets.empty()) {
         auto lock = xvm::acquire_state_lock(Config::paths().homeDir);

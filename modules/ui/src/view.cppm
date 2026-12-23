@@ -5,6 +5,7 @@ export module xlings.ui:view;
 
 import std;
 import :block;
+import xlings.dots;
 import xlings.runtime.event;
 
 export namespace xlings::ui {
@@ -27,7 +28,8 @@ void after_question();
 
 // ─── Lines the program and the library say ─────────────────
 
-void show_result(screen::Stream stream, Mark mark, std::string_view text);
+// `remark` is quiet, on the same row where it fits.
+void show_result(screen::Stream stream, Mark mark, std::string_view text, std::string_view remark = {});
 void show_detail(screen::Stream stream, std::string_view text);
 void show_line(screen::Stream stream, std::string_view text);
 void show_total(screen::Stream stream, std::string_view text);
@@ -52,18 +54,51 @@ void print_help(std::string_view version, std::span<const HelpOpt> commands, std
 
 // ─── Drawn without a terminal, for the tests ───────────────
 
-struct Download {
-    std::string name;
-    double total { 0 }, have { 0 };
-    bool started { false }, finished { false }, success { false };
+// What a command works on, as the region at the bottom of the terminal shows it.
+struct Work {
+    enum class State { Waiting, Fetching, Fetched, Busy, Done, Failed };
+    struct Item {
+        std::string name;
+        State state { State::Waiting };
+        double total { 0 }, have { 0 };   // bytes; a total of 0 is not known
+        std::string doing;                // of a busy one: "extracting 40%"; of one that is fetched: from where
+    };
+    std::vector<Item> items;
+    double seconds { 0 };                 // the downloads have taken
+    double said { 0 };                    // the share last shown: one that is shown never goes back
+    bool failed { false };
+
+    // Of the bytes, once every size is known, until then of the items alike; where nothing is fetched, of the
+    // items done.
+    [[nodiscard]] double fetched() const;
+    [[nodiscard]] double done() const;
 };
-[[nodiscard]] std::string draw_downloads(std::span<const Download> items, double seconds, const Room& room, std::uint64_t tick);
+
+// The rows of the items, and under them the picture beside the numbers for all of them. `picture` is two rows
+// of text of one width, or empty where a window has no room for one.
+[[nodiscard]] std::string draw_work(const Work& work, const Room& room, std::span<const std::string> picture, std::uint64_t tick);
+
+// The picture of a run: one of three animations (xlings.dots), chosen by chance, or what `XLINGS_PROGRESS`
+// names: `chomp`, `stack`, `ions`, `bar`, or `plain` for none.
+class Picture {
+public:
+    explicit Picture(std::string_view name, std::uint64_t seed);
+    [[nodiscard]] std::vector<std::string> next(const Work& work, const Room& room, std::uint64_t tick);
+
+private:
+    std::string name_;
+    std::unique_ptr<dots::Animation> animation_;
+    std::vector<double> have_;            // of each item, when the last frame was drawn
+    std::uint64_t tick_ { 0 };
+};
 [[nodiscard]] std::string help_text(std::string_view title, std::string_view version, std::string_view description, std::string_view usage,
                                     std::span<const std::pair<std::string, std::vector<HelpOpt>>> sections, std::string_view closing,
                                     const Room& room);
 
-// "512 B", "12.3 KB"; "6 s", "1 m 05 s".
+// "512 B", "12.3 KB"; "3.7 / 66.5 MB", both in the unit of the whole; "6 s", "1 m 05 s".
 [[nodiscard]] std::string size_text(double bytes);
+[[nodiscard]] std::string size_text(double have, double total);
+[[nodiscard]] std::string size_column(std::string_view size);   // behind a name, in the rows of a run and in its results
 [[nodiscard]] std::string time_text(std::chrono::seconds t);
 
 }  // namespace xlings::ui

@@ -7,7 +7,7 @@ import std;
 export namespace xlings::prose {
 
 // What a piece of text is, by the slots of a theme. `Plain` is the terminal's own colour.
-enum class Role { Plain, Accent, Alt, Success, Warn, Error, Muted };
+enum class Role { Plain, Accent, Success, Warn, Error, Muted };
 
 struct Span {
     std::string text;
@@ -31,7 +31,7 @@ using Text = std::vector<Span>;
 // `text` with spaces after it up to `width` columns.
 [[nodiscard]] std::string pad(std::string text, int width);
 
-// `text` as rows of at most `first` columns, then `rest` (0: no limit). A break falls between words,
+// `text` as rows of at most `first` columns, then `rest` (0: no limit). A break falls at a newline, between words,
 // between two Chinese characters where their punctuation allows it, and after a `/` of a path that
 // is wider than a row. A word that is wider and is no path stays whole, so that it can be copied.
 [[nodiscard]] std::vector<Text> wrap(const Text& text, int first, int rest);
@@ -39,11 +39,14 @@ using Text = std::vector<Span>;
 // The columns of the widest word that `wrap` would keep whole.
 [[nodiscard]] int widest(const Text& text);
 
-// `wrap` for plain text; a newline in it is a break.
+// `wrap` for plain text.
 [[nodiscard]] std::vector<std::string> wrap(std::string_view text, int width);
 
-// A sentence with its parts named: a package coordinate (`ns:name@version`) and what stands in
-// backticks. Everything else is `base`.
+// `ns:name@version`: the name stands out, what is around it is quiet. The same wherever a package is named.
+[[nodiscard]] Text coordinate(std::string_view text);
+
+// A sentence with its parts named: a package coordinate and what stands in backticks. Everything else is
+// `base`.
 [[nodiscard]] Text read(std::string_view sentence, Role base = Role::Plain);
 
 // The text with its colours, or without any.

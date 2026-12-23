@@ -191,6 +191,10 @@ void status(Form form, std::string_view text, std::string_view note) {
     if (gLevel_ <= Level::Info) say_({.form = form, .text = text, .note = note}, "[status] ");
 }
 
+void changed(std::string_view plain, std::string_view now, std::string_view remark, Form form) {
+    if (gLevel_ <= Level::Info) say_({.form = form, .text = plain, .note = remark, .shown = now}, form == Form::Log ? "[xlings] " : "[status] ");
+}
+
 void step(std::size_t n, std::size_t of, std::string_view verb, std::string_view what) {
     if (gLevel_ <= Level::Info) say_({.form = Form::Step, .text = what, .note = verb, .step = n, .of = of}, "[status] ");
 }

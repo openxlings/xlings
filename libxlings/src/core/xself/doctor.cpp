@@ -95,7 +95,8 @@ DoctorState load_state_() {
     auto& p = Config::paths();
     DoctorState st;
     st.db          = Config::versions();
-    st.ws          = Config::effective_workspace();
+    st.ws          = Config::own_workspace();
+    st.running     = Config::effective_workspace();
     st.wsInstalled = Config::workspace_installed();
     st.homeStr     = p.homeDir.string();
 
@@ -870,8 +871,8 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
     // The selected version, when the finding below already says the entry is behind it.
     std::string behindSelection;
     // What the home says is active for the `xlings` program, in this subos.
-    if (auto it = st.ws.find("xlings");
-        it != st.ws.end() && !it->second.empty()) {
+    if (auto it = st.running.find("xlings");
+        it != st.running.end() && !it->second.empty()) {
         // The binding may be namespace-qualified (`local:0.4.51`); compare on
         // the version alone, since the file cannot report a namespace.
         std::string boundVersion = it->second;
@@ -1123,6 +1124,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
                               "(payload/runtime audit only; other checks and "
                               "repairs still cover this home)", *scope)
                 : std::string("deep audit scope: all installed payloads"),
+            /*passing=*/!scope,
         });
         std::cout.flush();
     }
@@ -1166,6 +1168,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             LogLevel::info,
             std::format("auditing payloads (pass {}) {}/{} — {}@{}",
                         auditPass, done, total, target, version),
+            /*passing=*/true,
         });
         std::cout.flush();
     };
@@ -1181,7 +1184,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             detail += std::format(", {} unchanged since the last pass",
                                   fromCache);
         }
-        stream.emit(LogEvent{LogLevel::info, std::move(detail)});
+        stream.emit(LogEvent{LogLevel::info, std::move(detail), /*passing=*/true});
         std::cout.flush();
     };
     // The catalog is needed by every plain report now, not only by the deep

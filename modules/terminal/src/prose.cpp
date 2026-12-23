@@ -42,6 +42,7 @@ struct Word {
     int gap { 0 };
     Text parts;
     int width { 0 };
+    bool ends { false };    // no word: the text says that the row ends here
 };
 
 void append_(Word& word, std::string_view text, const Span& like) {
@@ -62,6 +63,13 @@ std::vector<Word> words_(const Text& text) {
             const auto c = decode_(std::string_view(span.text).substr(i));
             const auto piece = std::string_view(span.text).substr(i, c.bytes);
             i += c.bytes;
+            if (c.code == '\n') {
+                words.push_back({.ends = true});
+                gap = 0;
+                open = false;
+                before = ' ';
+                continue;
+            }
             if (c.code == ' ' && !span.keep) {
                 ++gap;
                 open = false;
@@ -69,7 +77,7 @@ std::vector<Word> words_(const Text& text) {
                 continue;
             }
             const bool between = (wide_(c.code) || wide_(before)) && !closes_(c.code) && !opens_(before) && !span.keep;
-            if (!open || between) words.push_back({std::exchange(gap, 0), {}, 0});
+            if (!open || between) words.push_back({.gap = std::exchange(gap, 0)});
             append_(words.back(), piece, span);
             open = true;
             before = c.code;
@@ -94,14 +102,14 @@ std::vector<Word> pieces_(const Word& word, int first, int rest) {
         for (auto at = left.find('/'); at != std::string_view::npos && columns(left.substr(0, at + 1)) <= room; at = left.find('/', at + 1)) cut = at + 1;
         if (cut == 0 && room < rest) { room = rest; gap = std::max(gap, 1); continue; }   // not one component here: a row of its own
         if (cut == 0) cut = std::min(left.find('/', 1), left.size() - 1) + 1;             // a component wider than a row
-        Word piece{std::exchange(gap, 0), {}, 0};
+        Word piece{.gap = std::exchange(gap, 0)};
         append_(piece, left.substr(0, cut), word.parts.front());
         out.push_back(std::move(piece));
         left.remove_prefix(cut);
         room = rest;
     }
     if (!left.empty()) {
-        Word piece{gap, {}, 0};
+        Word piece{.gap = gap};
         append_(piece, left, word.parts.front());
         out.push_back(std::move(piece));
     }
@@ -111,7 +119,6 @@ std::vector<Word> pieces_(const Word& word, int first, int rest) {
 palette::Rgb colour_(Role role) {
     switch (role) {
         case Role::Accent:  return palette::cyan();
-        case Role::Alt:     return palette::magenta();
         case Role::Success: return palette::green();
         case Role::Warn:    return palette::amber();
         case Role::Error:   return palette::red();
@@ -174,13 +181,16 @@ std::string pad(std::string text, int width) {
 std::vector<Text> wrap(const Text& text, int first, int rest) {
     std::vector<Text> rows(1);
     int limit = first, at = 0;
+    const auto begin = [&] {
+        rows.emplace_back();
+        limit = rest;
+        at = 0;
+    };
     const auto put = [&](const Word& word) {
         const bool fresh = rows.back().empty();
         const int gap = fresh && rows.size() > 1 ? 0 : word.gap;
         if (limit > 0 && !fresh && at + gap + word.width > limit) {
-            rows.emplace_back();
-            limit = rest;
-            at = 0;
+            begin();
         } else if (gap > 0) {
             rows.back().push_back({std::string(static_cast<std::size_t>(gap), ' ')});
             at += gap;
@@ -189,6 +199,7 @@ std::vector<Text> wrap(const Text& text, int first, int rest) {
         at += word.width;
     };
     for (const auto& word : words_(text)) {
+        if (word.ends) { begin(); continue; }
         if (limit > 0 && word.width > rest && path_(word)) {
             for (const auto& piece : pieces_(word, std::max(limit - at - word.gap, 1), rest)) put(piece);
             continue;
@@ -209,6 +220,17 @@ std::vector<std::string> wrap(std::string_view text, int width) {
     std::vector<std::string> out;
     for (const auto line : std::views::split(text, '\n'))
         for (const auto& row : wrap(Text{{std::string(std::string_view(line))}}, width, width)) out.push_back(paint(row, false));
+    return out;
+}
+
+Text coordinate(std::string_view text) {
+    const auto at = text.rfind('@'), colon = text.find(':');
+    const auto from = colon == std::string_view::npos ? 0 : colon + 1;
+    const auto to = at == std::string_view::npos || at < from ? text.size() : at;
+    Text out;
+    if (from > 0) out.push_back({std::string(text.substr(0, from)), Role::Muted, false, true});
+    out.push_back({std::string(text.substr(from, to - from)), Role::Plain, true, true});
+    if (to < text.size()) out.push_back({std::string(text.substr(to)), Role::Muted, false, true});
     return out;
 }
 
@@ -233,7 +255,7 @@ Text read(std::string_view sentence, Role base) {
         const auto bare = last == std::string_view::npos || last < lead ? std::string_view{} : word.substr(lead, last + 1 - lead);
         if (coordinate_(bare)) {
             put(word.substr(0, lead), base, false);
-            put(bare, Role::Alt, true);
+            out.append_range(coordinate(bare));
             put(word.substr(lead + bare.size()), base, false);
         } else {
             put(word, base, false);

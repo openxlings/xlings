@@ -38,8 +38,13 @@ void put_(Stream stream, Kind kind, Mark mark, std::string_view text, Role role)
 
 }  // namespace
 
-void show_result(Stream stream, Mark mark, std::string_view text) { put_(stream, Kind::Result, mark, text, Role::Plain); }
-void show_detail(Stream stream, std::string_view text) { put_(stream, Kind::Result, Mark::None, text, Role::Muted); }
+void show_result(Stream stream, Mark mark, std::string_view text, std::string_view remark) {
+    if (remark.empty()) { put_(stream, Kind::Result, mark, text, Role::Plain); return; }
+    auto shown = prose::read(text);
+    shown.push_back({std::format("   {}", remark), Role::Muted});
+    show(Result{.mark = mark, .text = std::move(shown)}, Kind::Result, stream);
+}
+void show_detail(Stream stream, std::string_view text) { put_(stream, Kind::Detail, Mark::None, text, Role::Muted); }
 void show_line(Stream stream, std::string_view text) { put_(stream, Kind::Result, Mark::None, text, Role::Plain); }
 void show_total(Stream stream, std::string_view text) { put_(stream, Kind::Total, Mark::None, text, Role::Muted); }
 
@@ -70,7 +75,7 @@ void print_tip(std::string_view message) {
 void print_usage(std::string_view usage) {
     const auto room = screen::room();
     if (!room.terminal) screen::write(Stream::Out, Kind::Text, std::format("  Usage: {}", usage));
-    else screen::write(Stream::Out, Kind::Text, draw(Fields{.groups = {{{"Usage", {{std::string(usage)}}}}}}, room));
+    else screen::write(Stream::Out, Kind::Text, draw(Fields{.groups = {{{.label = "Usage", .value = {{std::string(usage)}}}}}}, room));
 }
 
 }  // namespace xlings::ui

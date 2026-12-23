@@ -236,6 +236,20 @@ const InstallContext& install_context();
 // the index and is remembered as it); empty, with the diagnostic said, when none is.
 std::string newest_within(const std::string& package, const std::string& constraint, EventStream& stream);
 
+// What an `update` of a declared package has before it: the version in effect, the newest one its constraint
+// admits, and the one the index gives without a constraint. nullopt: none is admitted, said as a diagnostic.
+struct UpdateChoice {
+    std::string package;    // `xim:gcc`
+    std::string name;
+    std::string active;     // empty: it is not installed here
+    std::string within;
+    std::string newest;
+    // The constraint is a version alone, as `install` writes the one it resolved: it admits nothing newer.
+    bool pinned { false };
+    [[nodiscard]] bool newer() const;    // `newest` is newer than `within`
+};
+std::optional<UpdateChoice> update_choice(const std::string& package, const std::string& constraint, EventStream& stream);
+
 // An install that is one step of another command (`subos new`): in this
 // process, into `subos` when one is named (the current scope otherwise), with
 // yes. A step that is plumbing -- a template the user never asked for by that
@@ -416,10 +430,11 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
 int cmd_list(const std::string& filter, EventStream& stream, bool all = false);
 
 // === info command ===
+// `allVersions`: every version there is; `everything`: every fact as well, which a terminal shows the usual ones of.
 // `platform`: whose build is described (empty: this machine's) -- Luban
 // asks about a Linux system from a PC or a Mac, made in a carrier's machine.
 int cmd_info(const std::string& target, EventStream& stream,
-             bool allVersions = false, const std::string& platform = {});
+             bool allVersions = false, const std::string& platform = {}, bool everything = false);
 
 // === payload status (design mcpp 2026-10-16 §14 X4) ===
 // What each target resolves to and what its payload is here, without
@@ -499,5 +514,10 @@ void report_unsupported_(const std::vector<UnsupportedNode>& nodes, EventStream&
 // Node lines are not printed while a nested step installs.
 extern bool gNodeLinesQuiet;
 void sort_by_closeness(std::vector<PackageMatch>& candidates, std::string_view target);
+
+// The error of a target no index has: `message` is the catalogue's statement (resolve_target); a terminal is
+// given it in parts. What another statement of the catalogue says is passed on as it is.
+ErrorEvent not_found_event(const PackageCatalog& catalog, const std::string& target,
+                           const std::string& platform, std::string message);
 
 } // namespace xlings::xim

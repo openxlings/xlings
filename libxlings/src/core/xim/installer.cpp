@@ -1787,7 +1787,10 @@ std::vector<std::filesystem::path> workspace_config_paths_for_scope_(PackageScop
     if (Config::has_project_config()) {
         auto projectRoot = Config::project_dir();
         if (!projectRoot.empty()) {
-            push(Config::project_manifest_path());
+            // A manifest that is an xlings.toml says what the project wants, not what is installed for it:
+            // that is in the state below. Read as a workspace file it was "unreadable", and every payload a
+            // project removed was kept with a warning.
+            if (const auto manifest = Config::project_manifest_path(); manifest.extension() == ".json") push(manifest);
             push(Config::project_state_path());
             auto subosRoot = Config::place_of(projectRoot).environments();
             std::error_code ec;

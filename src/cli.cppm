@@ -80,6 +80,18 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
                        const IndexOf& index_of, const EmitRecord& emit, bool verbose, std::string_view unpin = {});
 // The constraint a declaration gives a package on this platform (`update` moves within it).
 std::optional<std::string> declared_constraint_(const Declaring& d, std::string_view package);
+// `update` of a package the declaration names, with the index already asked. In a person's own environment one
+// declared as a version alone, which is what `install` writes, moves to the newest and the declaration with
+// it; a project's declaration is a decision of the people who share it, and stays: what is newer is said.
+struct Updating {
+    std::string package, name;           // `xim:gcc`, `gcc`
+    std::string constraint;              // as declared
+    std::string active, within, newest;  // in effect here (empty: not installed); the newest it admits; the newest
+    bool pinned { false };               // the constraint is a version alone
+    bool newer { false };                // `newest` is newer than `within`
+};
+int update_declaring_(const Declaring& d, std::string_view package, const Updating& what,
+                      const std::function<int(const std::string& target, bool edit_declaration)>& install);
 // A package removed, and taken out of the declaration and the lock when the whole package went.
 int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
                       const EmitRecord& emit, bool verbose);
@@ -92,6 +104,7 @@ void install_front_();
 std::optional<int> resolve_frontend_(const std::string& uiModeFlag, bool agent_mode, bool home);
 void load_configured_look_();        // the theme and the icons
 void show_error_(const ErrorEvent& e);
+void show_log_(const LogEvent& e);
 int say_usage_error_(const std::string& message, const std::string& command);   // 2
 std::optional<int> show_parse_error_(const mcpplibs::cmdline::ParseError& e);    // nullopt: the parser's plain text says it
 void handle_prompt(EventStream& stream, const PromptEvent& p);

@@ -8,9 +8,11 @@ description: Use when the package index is stale or a package should move to its
 Without a package: asks every configured index's publisher and says in one line what each did
 (updated, up to date, kept). With an installed package: installs its newest version (along the version
 it was installed by, as `gcc@16`) and makes it active. A package the SubOS's `xlings.toml` declares
-moves to the newest version its constraint admits (`^16`; an exact version admits only itself) and
-`xlings.lock` follows; a version the index keys by name (`lts`) moves with the index. A package that is not installed is not
-installed by update: the output names the install command, and the network is not asked.
+moves to the newest version its constraint admits (`^16`), and `xlings.lock` follows; a version the
+index keys by name (`lts`) moves with the index. An exact version admits only itself: in a home SubOS
+the package moves to the newest one and the declaration is written anew; in a project the file is not
+changed, and the output names the command that declares the newer version. A package that is not
+installed is not installed by update: the output names the install command, and the network is not asked.
 
 ## Examples
 

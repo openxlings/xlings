@@ -18,6 +18,7 @@ export struct ProgressEvent {
 export struct LogEvent {
     LogLevel level;
     std::string message;
+    bool passing { false };   // of work still going on: a terminal shows the last one, and none afterwards
 };
 
 export struct PromptEvent {
@@ -103,6 +104,11 @@ export struct ErrorEvent {
     std::string message;
     bool recoverable { false };
     std::string hint;     // optional remediation hint, written if non-empty
+    // The same statement in parts, for a frontend that lays text out; `message` and `hint` are for a log
+    // and a program. Without a summary they are all there is.
+    std::string summary;
+    std::vector<std::pair<std::string, std::string>> facts;   // a label and its value
+    std::vector<std::pair<std::string, std::string>> next;    // a command and what it is for
 };
 
 export struct DataEvent {

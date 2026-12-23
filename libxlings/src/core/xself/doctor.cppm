@@ -189,6 +189,9 @@ enum class FindingKind {
     // the shim records follow the selection, so the declared version is installed and unreachable.
     // Reported with the `use` that answers it.
     DeclarationNotSelected,
+    // A file declares a version that is not installed (XT-15): `xlings install` is the way out, and nothing
+    // in the workspace is at fault.
+    DeclarationNotInstalled,
     BindingState,
     OtherSubos,
     // The subos does not describe itself: no `subos_info` block, or one that
@@ -454,7 +457,8 @@ struct Scan {
 // holds the copy it read at startup.
 struct DoctorState {
     xvm::VersionDB           db;
-    xvm::Workspace           ws;
+    xvm::Workspace           ws;         // what this SubOS selects: its shims, links and references are checked
+    xvm::Workspace           running;    // what runs in it: in a project, with the environment under it
     xvm::WorkspaceInstalled  wsInstalled;
     std::vector<xvm::SubosRef>          otherSubos;
     std::vector<profile::SubosSnapshot> otherSnapshots;

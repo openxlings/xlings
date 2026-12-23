@@ -1,6 +1,6 @@
-// The one writer of a person's terminal: whole blocks, the space between them, and the region at the
-// bottom that is drawn again (docs/specs/terminal-output.md §5). A caller says what a block is; where
-// it stands and whether a blank line precedes it is decided here.
+// The one writer of a person's terminal: whole blocks, the space around and between them, and the
+// region at the bottom that is drawn again (docs/specs/terminal-output.md §5). A caller says what a
+// block is; where it stands and whether a blank line precedes it is decided here.
 //
 // A destination that is not a person's terminal -- a pipe, a file, CI, an agent -- gets the text as it
 // is given: no spacing, no region.
@@ -16,7 +16,7 @@ enum class Stream { Out, Err };
 // Everything drawing a block depends on. The functions that draw read nothing else, so they are
 // tested at any width without a terminal.
 struct Room {
-    int width { 0 };                              // columns a row may take; 0: no limit
+    int width { 0 };                              // columns a row may take: the window's; 0: no limit
     int height { 0 };
     bool terminal { false };                      // a person reads it
     bool color { false };
@@ -24,19 +24,23 @@ struct Room {
 };
 
 inline constexpr int kNarrowest = 24;             // a window under this is drawn as this
-inline constexpr int kProse = 100;                // sentences grow no longer
-inline constexpr int kTable = 120;                // nor tables
+
+// A row begins with an empty column; an icon stands in the next two, and text begins at `kText`.
+inline constexpr int kMargin = 1;
+inline constexpr int kText = 4;
 
 [[nodiscard]] Room room(Stream stream = Stream::Out);
 
-// What a block is, for the space around it.
-enum class Kind { Result, Rows, Fields, Text, Message, Total };
+// What a block is, for the space around it. A `Step` is a row of a list that the region goes on with; a
+// `Detail` belongs to the block above it.
+enum class Kind { Result, Step, Detail, Rows, Fields, Text, Message, Total };
 
 // `text`: whole lines.
 void write(Stream stream, Kind kind, std::string_view text);
 
 // A question, answered on the row it ends on: written without a newline, the region gone before it.
-void ask(Stream stream, std::string_view text);
+// Without a text: what follows is drawn by someone else (a menu).
+void ask(Stream stream, std::string_view text = {});
 
 // ─── The region that is drawn again ────────────────────────
 //
@@ -50,7 +54,8 @@ void live_end();
 // One line of what is waited on: a region that the next output ends.
 void status(std::string text);
 
-// Before another program takes the terminal, and at the end: the region is gone and nothing draws.
+// Before another program takes the terminal, and at the end: the region is gone, nothing draws, and what
+// was said is set off from what follows.
 void release();
 
 // The program was asked to end (Ctrl-C): the region is gone and none comes again.

@@ -138,21 +138,79 @@ UTest ProgressOutput__MilestonesArePlainLines{"ProgressOutput.MilestonesArePlain
     expect(ne(output.find("fixture  2.0 KB  1.2s\n"), std::string::npos)) << output;
 }};
 
+namespace {
+
+using namespace xlings;
+using State = ui::Work::State;
+
+// A run of `count` packages: the first `done` are fetched, the next four on their way, the rest wait.
+ui::Work run_of(int count, int done) {
+    ui::Work work{.seconds = 12.0};
+    for (int i = 0; i < count; ++i)
+        work.items.push_back({.name = std::format("xim:package-with-a-long-name-{}@2026.12.22.{}", i, i),
+                              .state = i < done ? State::Fetched : i < done + 4 ? State::Fetching : State::Waiting,
+                              .total = 40e6, .have = i < done ? 40e6 : i < done + 4 ? 1e7 : 0,
+                              .doing = i < done + 4 ? "github.com" : ""});
+    return work;
+}
+
+std::vector<std::string> picture(const ui::Work& work, const screen::Room& room, std::string_view name) {
+    return ui::Picture(name, 7).next(work, room, 1);
+}
+
+}  // namespace
+
 // The region a terminal draws again counts its own lines to take them away, so none may be wider
 // than the window, and they may not be more than it has (design 2026-12-22 V126).
 UTest ProgressOutput__TheRegionFitsTheWindow{"ProgressOutput.TheRegionFitsTheWindow", [] {
-    using namespace xlings;
-    std::vector<ui::Download> items;
-    for (int i = 0; i < 90; ++i)
-        items.push_back({.name = std::format("xim:package-with-a-long-name-{}@2026.12.22.{}", i, i), .total = 40e6, .have = i * 4e5, .started = i < 40, .finished = i < 7, .success = true});
+    const auto work = run_of(90, 7);
     for (const auto set : {glyph::Set::Line, glyph::Set::Block, glyph::Set::Ascii})
-        for (const auto [width, height] : {std::pair{24, 12}, {40, 12}, {60, 24}, {80, 24}, {120, 50}, {80, 4}}) {
-            const screen::Room room{.width = width, .height = height, .terminal = true, .icons = set};
-            const auto drawn = ui::draw_downloads(items, 12.0, room, 7);
-            const auto lines = std::ranges::count(drawn, '\n');
-            expect(le(lines, std::max(height - 2, 2))) << width << "x" << height;
-            for (const auto part : std::views::split(drawn, '\n'))
-                expect(le(prose::columns(std::string_view(part)), width)) << width << "x" << height << ": " << std::string_view(part);
-            expect(drawn.contains("7/90")) << drawn;
-        }
+        for (const auto [width, height] : {std::pair{24, 12}, {40, 12}, {60, 24}, {80, 24}, {120, 50}, {80, 5}})
+            for (const std::string_view name : {"chomp", "stack", "ions", "bar", "plain"}) {
+                const screen::Room room{.width = width, .height = height, .terminal = true, .icons = set};
+                const auto drawn = ui::draw_work(work, room, picture(work, room, name), 7);
+                expect(le(std::ranges::count(drawn, '\n'), std::max(height - 1, 2))) << width << "x" << height << " " << name << "\n" << drawn;
+                for (const auto part : std::views::split(drawn, '\n'))
+                    expect(le(prose::columns(std::string_view(part)), width)) << width << "x" << height << " " << name << ": " << std::string_view(part);
+                if (width >= 40) expect(drawn.contains("7 of 90")) << drawn;
+            }
+}};
+
+// A row keeps its place and its columns while its package goes from waiting to fetched (design 2026-12-23 D207).
+UTest ProgressOutput__ARowKeepsItsColumns{"ProgressOutput.ARowKeepsItsColumns", [] {
+    const screen::Room room{.width = 100, .height = 24, .terminal = true};
+    const auto row = [&](State state, double have) {
+        ui::Work work{.items = {{.name = "xim:one@1.0", .state = state, .total = 40e6, .have = have, .doing = "github.com"}, {.name = "xim:the-longer-name@1.0"}}, .seconds = 2.0};
+        const auto drawn = ui::draw_work(work, room, {}, 0);
+        return drawn.substr(drawn.find("xim:one"), drawn.find('\n', drawn.find("xim:one")) - drawn.find("xim:one"));
+    };
+    const auto half = row(State::Fetching, 2e7), full = row(State::Fetching, 4e7), fetched = row(State::Fetched, 4e7);
+    expect(half.contains("50%")) << half;
+    expect(eq(half.find("50%") + 3, full.find("100%") + 4)) << "a number grows to the left:\n" << half << "\n" << full;
+    expect(eq(fetched.find("38.1 MB") + 7, half.find("50%") + 3)) << "the size stands where the percentage did:\n" << half << "\n" << fetched;
+}};
+
+// The share that is fetched, which the picture is, never goes back (design 2026-12-23 D206).
+UTest ProgressOutput__TheWholeIsCountedInBytesOnceTheyAreKnown{"ProgressOutput.TheWholeIsCountedInBytesOnceTheyAreKnown", [] {
+    ui::Work work{.items = {{.name = "a", .state = State::Fetched, .total = 30e6, .have = 30e6}, {.name = "b", .state = State::Fetching, .total = 10e6, .have = 0}}, .seconds = 1.0};
+    expect(le(std::abs(work.fetched() - 0.75), 1e-9));
+    work.items.push_back({.name = "c", .state = State::Waiting});   // of a size that is not known
+    expect(le(std::abs(work.fetched() - 1.0 / 3), 1e-9)) << "until every size is known, the packages count alike";
+    work.said = 0.5;
+    expect(eq(work.fetched(), 0.5)) << "a share that was shown is kept until the work has passed it";
+}};
+
+// `XLINGS_PROGRESS` names the picture; any other word leaves it to chance, and an ASCII terminal gets a bar of its own.
+UTest ProgressOutput__APictureIsNamedOrChosen{"ProgressOutput.APictureIsNamedOrChosen", [] {
+    const auto work = run_of(4, 2);
+    const screen::Room dots{.width = 100, .height = 24, .terminal = true}, ascii{.width = 100, .height = 24, .terminal = true, .icons = glyph::Set::Ascii};
+    for (const std::string_view name : {"chomp", "stack", "ions", "bar", "another"}) {
+        const auto rows = picture(work, dots, name);
+        expect(fatal(eq(rows.size(), std::size_t{2}))) << name;
+        expect(eq(prose::columns(rows[0]), prose::columns(rows[1]))) << name;
+        for (const auto& row : picture(work, ascii, name)) expect(std::ranges::all_of(row, [](unsigned char c) { return c < 0x80; })) << name << ": " << row;
+    }
+    expect(picture(work, dots, "plain").empty());
+    const screen::Room narrow{.width = 40, .height = 24, .terminal = true};
+    expect(eq(ui::draw_work(work, narrow, picture(work, narrow, "chomp"), 1), ui::draw_work(work, narrow, {}, 1))) << "a window without the room for both has the numbers";
 }};

@@ -29,8 +29,10 @@ luban 的在[它自己的参考](https://github.com/luban-os/luban/blob/main/doc
 | 给所有用户安装（root） | `sudo xlings install --system gcc` |
 | 切换活跃版本 | `xlings use gcc 16.1.0` |
 | 看装了什么 | `xlings list` |
-| 看一个包有哪些版本 | `xlings info gcc --all-versions` |
+| 看一个包是什么、运行的是哪个版本 | `xlings info gcc` |
+| 看它的全部信息：版本、路径、绑定 | `xlings info gcc --all` |
 | 知道依赖为什么解析成这样 | `xlings why glibc` |
+| 把一个包更新到最新版本 | `xlings update gcc` |
 | 卸载 | `xlings remove gcc`（`--all`、`--all-subos`、`--subos <n>`） |
 | 刷新索引 | `xlings update` |
 | 把一次安装所需之物带到没有网络的机器 | `xlings download gcc --to ./bundle --with-index` |
