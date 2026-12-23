@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The ok package lane (convergence design D80): the e2e cases with xlings' ok package as the program
-# under test, its images run by okrun 0.9.1, which this machine installs through xlings as a user
-# does (while UNRELEASED, the one openkal-image's pull request packed: tools/ci/unreleased.sh). Run after `tools/ci/okb_package.sh image|fetch` and `door`.
+# under test, its images run by okrun 0.8.0, which this machine installs through xlings as a user
+# does (while UNRELEASED, by the one openkal-image's pull request packed: tools/ci/unreleased.sh). Run
+# after `tools/ci/okb_package.sh image|fetch` and `door`.
 #
 #   tools/ci/okb_lane.sh <package-dir> <out-dir> <caps> [-- <mtest run arguments>]
 #
@@ -20,14 +21,14 @@ if [[ -n "${UNRELEASED:-}" ]]; then
   [[ -n "$runner" ]] || { echo "::error::no $exe in the okrun packed for this system"; exit 1; }
 else
   for attempt in 1 2 3 4 5; do
-    if xlings install okrun@0.9.1 -y -g; then break; fi
-    [[ "$attempt" == 5 ]] && { echo "::error::okrun 0.9.1 could not be installed"; exit 1; }
+    if xlings install okrun@0.8.0 -y -g; then break; fi
+    [[ "$attempt" == 5 ]] && { echo "::error::okrun 0.8.0 could not be installed"; exit 1; }
     sleep 30; xlings update >/dev/null 2>&1 || true
   done
   home="${XLINGS_HOME:-$HOME/.xlings}"
   [[ "$windows" == 1 && -z "${XLINGS_HOME:-}" ]] && home="$USERPROFILE/.xlings"
-  runner="$(find "$home/data/xpkgs/xim-x-okrun/0.9.1" -type f -name "$exe" | head -1)"
-  [[ -n "$runner" ]] || { echo "::error::no $exe in the okrun 0.9.1 payload under $home"; exit 1; }
+  runner="$(find "$home/data/xpkgs/xim-x-okrun/0.8.0" -type f -name "$exe" | head -1)"
+  [[ -n "$runner" ]] || { echo "::error::no $exe in the okrun 0.8.0 payload under $home"; exit 1; }
 fi
 export XLINGS_TEST_RUNNER_DIR="$(dirname "$runner")"
 entry="$pkg/bin/xlings"; [[ "$windows" == 1 ]] && entry="$pkg/bin/xlings.exe"
