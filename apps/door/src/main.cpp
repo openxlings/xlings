@@ -324,6 +324,11 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
         home / "lib" / arch / "xlings.oke",
         home / "lib" / "xlings" / arch / "xlings.oke",
         home / "lib" / "xlings" / "current" / arch / "xlings.oke",
+        // The store of the home this entry is in (`self install`), whatever home the call is for and
+        // whatever HOME says: a recipe's worker has a private HOME, and the home it builds for may
+        // hold no xlings of its own.
+        package / "data" / "xpkgs" / "xim-x-xlings" / door_release() / "lib" / arch / "xlings.oke",
+        package / "data" / "xpkgs" / "xim-x-xlings" / door_release() / "xlings.okb",
         own / "lib" / arch / "xlings.oke",
         own / "xlings.okb",
     });
@@ -837,6 +842,26 @@ int run_session_host(const char* homeText, const char* launchPath) {
 
 }  // namespace
 
+// THE LUA WORKER OF AN IMAGE IS FENCED BY ITS DOOR. Inside a Luban system bwrap cannot start, and the
+// launcher writes the worker's writable paths into its environment for a Landlock write fence. An image
+// has no Landlock of its own, so the door puts the fence up before the image starts; the image and all it
+// starts are inside it. A fence that cannot be put up ends the worker.
+std::optional<int> fence_worker(int argc, char** argv) {
+    if (argc < 2 || std::string_view(argv[1]) != resolve::kWorkerWord) return std::nullopt;
+    const std::string key(luban::subos::session::kLandlockRwEnv);
+    const auto rw = env_find(key.c_str());
+    if (!rw) return std::nullopt;
+    std::vector<fs::path> paths;
+    for (const auto& line : std::views::split(*rw, '\n'))
+        if (!line.empty()) paths.emplace_back(std::string(line.begin(), line.end()));
+    luban::platform::unset_env_variable(key);
+    if (auto fenced = luban::platform::landlock::restrict_writes(paths, true); !fenced) {
+        std::println(std::cerr, "xlings: cannot fence the Lua worker: {}", fenced.error());
+        return 125;
+    }
+    return std::nullopt;
+}
+
 // WINDOWS ON ARM64 (mcpp-community/mcpp design 2026-12-18 §11.1, W4): a Windows package has one
 // `bin/xlings.exe`, the x86_64 door, which Windows 11 runs translated on an ARM64 machine; its
 // libokrun would then run the x86_64 image translated too. Where the package carries the door of
@@ -869,6 +894,7 @@ std::optional<int> hand_to_the_machines_door(int argc, char** argv) {
 
 int main(int argc, char* argv[]) {
     if (auto handed = hand_to_the_machines_door(argc, argv)) return *handed;
+    if (auto refused = fence_worker(argc, argv)) return *refused;
     if (argc >= 5 && std::string_view(argv[1]) == "__exec-supervised") {
         const std::string_view request = argv[2];
         const fs::path home{argv[3]};

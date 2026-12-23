@@ -18,6 +18,10 @@ namespace fs = std::filesystem;
 // rather than changing this one.
 inline constexpr std::string_view kMulticallMarker = "xlings:multicall-shim:abi=1:caps=handoff:f615c0de";
 
+// The first argument of a start that is the Lua worker (xim.lua_boundary). The door knows it: a worker
+// that is an ok image cannot fence itself, and the door that starts it does it.
+inline constexpr std::string_view kWorkerWord = "__xpkg-worker";
+
 struct Target {
     enum class Kind { Image, Native, None, Broken };
     Kind kind { Kind::None };

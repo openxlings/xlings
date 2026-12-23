@@ -1,5 +1,6 @@
 export module xlings.core.xim.lua_boundary;
 import std;
+import xlings.entry.resolve;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
@@ -21,6 +22,6 @@ create_executor(const std::filesystem::path& package, mcpplibs::xpkg::ExecutionC
                 bool readonly_payload = false, std::string* runtime_note = nullptr);
 // The first argument of a start that is the Lua worker (libxlings.worker): the program the hook
 // runs in is the one that launched it, started again with this word.
-inline constexpr std::string_view kWorkerWord = "__xpkg-worker";
+inline constexpr std::string_view kWorkerWord = xlings::entry::resolve::kWorkerWord;
 int worker_main(int argc, char* argv[]);
 } // namespace xlings::xim::lua_boundary

@@ -221,7 +221,9 @@ bwrap runs that worker where it starts. Inside a Luban system nested user
 namespaces are forbidden and bwrap cannot start; there the worker puts up a
 Landlock write fence before it reads a recipe (its scratch, the devices, its
 hook logs and the payload being installed are writable, nothing else), and
-the system's own pid namespace separates it from the host. On a host without
+the system's own pid namespace separates it from the host. A worker that is
+an ok image cannot fence itself: the door that starts it puts the fence up.
+On a host without
 bwrap the boundary is refused, with the fix. A home that declares `upstreams`
 borrows through them -- link entries in its own store -- and has no system
 layer.
