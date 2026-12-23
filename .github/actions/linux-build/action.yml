@@ -55,8 +55,14 @@ runs:
       run: |
         state="$RUNNER_TEMP/build-state.tar.zst"
         restored=0
+        # A state cut short on its way here is none: a lane then builds from nothing (2026-12-23, two lanes were given
+        # an archive that ended early by a download that reported success).
+        if [[ -f "$state" ]] && ! sha="$(bash tools/ci/build_state.sh unpack "$state")"; then
+          echo "::warning::the build state is incomplete; building from nothing"
+          bash tools/ci/build_state.sh clear
+          rm -f "$state"
+        fi
         if [[ -f "$state" ]]; then
-          sha="$(bash tools/ci/build_state.sh unpack "$state")"
           restored=1
           if [[ "$sha" == "$(git rev-parse HEAD)" ]]; then bash tools/ci/build_state.sh settle
           else bash tools/ci/build_state.sh settle "$sha"; fi

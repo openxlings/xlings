@@ -9,6 +9,7 @@ import mcpplibs.cmdline;
 import xlings.core.config;
 import xlings.core.diag;
 import xlings.core.log;
+import luban.journal;
 import xlings.runtime;
 import xlings.terminal.palette;
 import xlings.terminal.screen;
@@ -203,6 +204,11 @@ void install_front_() {
     });
     log::set_front(show_line_);
     diag::set_front(show_diagnostic_);
+    // A phase that goes on is the region's; elsewhere it is said beside the command's output.
+    luban::journal::set_announcer([](std::string_view text) {
+        if (drawn_(Stream::Out)) screen::status(std::string(text));
+        else log::aside("{}...", text);
+    });
 }
 
 }  // namespace xlings::cli

@@ -21,12 +21,6 @@ extern Level gLevel_;
 extern std::string gContext_;
 // Terminal output is suppressed when platform::is_tui_mode() is true
 
-// Where the lines go instead of the terminal (a program that uses xlings as a library: libxlings): each
-// log line and each status line, with its level, the text as the call wrote it. An empty sink puts the
-// terminal back. The log file, when one is set, is written either way.
-export using Sink = std::function<void(Level, std::string_view)>;
-export void set_sink(Sink sink);
-
 // ─── What a line is, and who shows it ──────────────────────
 //
 // The library says what a line is and never how it looks. A program that shows its lines to a person
@@ -60,6 +54,12 @@ export struct Line {
 export using Front = std::function<bool(const Line&)>;   // true: shown
 export void set_front(Front front);
 
+// Where the lines go instead of the terminal (a program that uses xlings as a library: libxlings): each
+// line, and its plain text. An empty sink puts the terminal back. The log file, when one is set, is
+// written either way.
+export using Sink = std::function<void(const Line&, std::string_view plain)>;
+export void set_sink(Sink sink);
+
 export void set_level(Level level);
 
 export void set_level(const std::string& level);
@@ -76,8 +76,8 @@ export void clear_context();
 
 export void enable_color(bool enabled);
 
-// A command whose stdout is its record (`--json`): what would be written to stdout -- progress,
-// status lines -- goes to stderr instead, so stdout carries the one JSON document.
+// A command whose stdout is its record (`--json`), and a program that uses xlings as a library: what
+// would be written to stdout -- progress, status lines -- goes to stderr instead.
 export void reserve_stdout(bool on);
 std::FILE* out_();
 

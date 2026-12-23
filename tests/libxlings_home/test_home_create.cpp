@@ -2,6 +2,7 @@
 // home group). A program of its own: a process holds one home, and this one makes it.
 import std;
 import mcpplibs.mtest;
+import luban.platform;
 import luban.testkit;
 import libxlings;
 
@@ -62,4 +63,34 @@ UTest LibxlingsHome__AHomeIsMadeWithItsIndexesAndBroughtForward{"LibxlingsHome.A
     const auto config = tk::read_file(root / ".xlings.json");
     expect(config.find(primary.generic_string()) == std::string::npos) << config;
     expect(config.find("\"index-repo-stated\"") == std::string::npos) << config;
+
+    // A runtime that is in force already is not written: a build tool states it before each build.
+    const auto stated = fs::last_write_time(root / ".xlings.json") - std::chrono::hours{1};
+    fs::last_write_time(root / ".xlings.json", stated);
+    auto pinned = libxlings::environment::pin_runtime(*scope, "glibc@latest");
+    expect(fatal(static_cast<bool>(pinned))) << (pinned ? "" : pinned.error().summary);
+    expect(fs::last_write_time(root / ".xlings.json") == stated) << "the home's configuration was written again";
+
+    // A home another command is changing: the call hears that it waits, from its first step on, and nothing
+    // is on the program's own output (2026-12-23, a line of the wait stood before the JSON of a build tool).
+    luban::platform::FileLock other;
+    std::string error;
+    expect(fatal(other.acquire(root / ".xlings.lock", std::chrono::seconds{5}, {}, error))) << error;
+    std::jthread done([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{400});
+        other.release();
+    });
+    std::vector<std::string> waits;
+    const libxlings::Call call{.observer = [&](const libxlings::Event& e) {
+        if (const auto* line = std::get_if<libxlings::LogEvent>(&e); line && line->passing) waits.push_back(line->message);
+    }};
+    tk::capture_stdout();
+    tk::capture_stderr();
+    auto waited = libxlings::Home::create(root, {.indexes = indexes}, call);
+    const auto printed = tk::captured_stdout(), complained = tk::captured_stderr();
+    expect(fatal(static_cast<bool>(waited))) << (waited ? "" : waited.error().summary);
+    expect(eq(printed, std::string{}));
+    expect(eq(complained, std::string{}));
+    expect(fatal(!waits.empty())) << "the wait was not heard";
+    expect(waits.front().starts_with("waiting for another command in this home")) << waits.front();
 }};

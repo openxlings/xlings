@@ -33,7 +33,8 @@ Result<Home> Home::create(const std::filesystem::path& root, const CreateOptions
     std::vector<xlings::xself::IndexSeed> seeds;
     for (const auto& i : options.indexes) seeds.push_back({i.name, i.url, i.dir, i.store, i.source, i.artifact});
     // Stated before the process reads the home: the core reads its configuration once.
-    auto seeded = xlings::xself::seed_home_config(root, seeds, options.mirror, options.runner);
+    std::expected<bool, std::string> seeded = false;
+    xlings::libapi::hear(call, [&] { seeded = xlings::xself::seed_home_config(root, seeds, options.mirror, options.runner); });
     if (!seeded)
         return std::unexpected(xlings::libapi::make_problem(
             seeded.error().starts_with("an index") ? "libxlings.invalid_input" : "libxlings.permission",

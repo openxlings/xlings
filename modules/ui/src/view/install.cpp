@@ -27,9 +27,11 @@ struct Run {
     std::string scope;                             // where they go, when that tells the person something
     Clock::time_point since { Clock::now() };
     Work work;
-    std::shared_ptr<Picture> picture;              // read and drawn by the screen alone
+    std::shared_ptr<Picture> picture;              // of this work; read and drawn by the screen alone
     struct Stream_ { std::set<std::string> started, finished; };
     std::map<std::string, Stream_> streams;        // open downloads, by their stream
+
+    void clear() { work = {}; picture = {}; }
 };
 
 Run& run_() {
@@ -139,7 +141,7 @@ void show_downloads_(const json& j) {
     if (over && run.planned > 0) advance_(run.work);
     const bool ends = over && run.planned == 0;   // files alone, with nothing to install after them
     auto work = run.work;
-    if (ends) run.work = {};
+    if (ends) run.clear();
     lock.unlock();
     if (ends) screen::live_end();
     else show_work_(std::move(work));
@@ -232,7 +234,7 @@ void show_install_plan_(const json& j) {
         std::lock_guard lock(run.mutex);
         // A package that a hook installs joins the run it is part of.
         const bool nested = j.value("nested", false) && run.planned > 0;
-        if (!nested) run.work = {};
+        if (!nested) run.clear();
         for (const auto& p : packages)
             if (p.is_array() && !p.empty()) item_(run.work, p[0].get<std::string>());
         run.planned = run.work.items.size();
@@ -264,7 +266,7 @@ void show_install_summary_(const json& j) {
         std::lock_guard lock(run.mutex);
         took = std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - run.since);
         planned = std::exchange(run.planned, 0);
-        run.work = {};
+        run.clear();
     }
     screen::live_end();
     if (planned == 1) return;   // said by its own line

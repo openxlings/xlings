@@ -43,7 +43,9 @@ process's standard output and error across its whole flow and finds them empty.
    reads again while it runs: in a program that holds a home, a project is the one `Home::project`
    names, never one found above the working directory (*2026.12.21.1*; before, a home scope's index
    list read again below a project's `xlings.toml` took that project's indexes).
-4. **No printing, no questions, no exit.** The answer is a `Result<T>`: a value, or a `Problem`.
+4. **No printing, no questions, no exit.** The answer is a `Result<T>`: a value, or a `Problem`. The
+   program's output is its own: a wait for another command in the home is a `LogEvent` that is `passing`
+   (*2026.12.23.1*; before, `Home::create` wrote that line to the program's stdout).
 5. **A failure is one `Problem`**: a stable `code`, one line, facts, and the actions that fix it
    (`luban::diag::Diagnostic`, the object the command line prints and the machine interface carries).
 6. **Events are the machine interface's vocabulary.** What an operation says while it runs
@@ -228,6 +230,8 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   reports an unreachable URL as its answer, not as a problem. A probe reads nothing of the home, so
   probes run together, beside each other and beside another operation; every other operation of a
   process runs one at a time.
+- `environment::pin_runtime` of the runtime in force writes nothing (*2026.12.23.1*; before, it wrote the
+  home's configuration again), so a build tool may state it before every build.
 - Each of these operations is the machine interface's capability of the same name with the same
   record ([interface-ndjson-v1](interface-ndjson-v1.md) §7.8).
 

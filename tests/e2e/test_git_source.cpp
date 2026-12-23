@@ -35,12 +35,32 @@ struct Place {
     }
 };
 
-// The git that makes the repositories of a case.
+std::string here_(const char* name) {
+    const char* value = std::getenv(name);
+    return value != nullptr ? value : "";
+}
+
+// The git that makes the repositories of a case; empty where the machine has none.
+fs::path git_program_() {
+    if constexpr (!tk::is_windows) return fs::exists("/usr/bin/git") ? "/usr/bin/git" : "";
+    const auto path = here_("PATH");
+    for (const auto dir : std::views::split(path, ';')) {
+        const auto git = fs::path(std::string_view(dir)) / "git.exe";
+        std::error_code ec;
+        if (fs::is_regular_file(git, ec)) return git;
+    }
+    return {};
+}
+
 void git_(const fs::path& in, std::vector<std::string> args) {
     tk::RunOptions o;
-    o.argv = {"/usr/bin/git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "protocol.file.allow=always", "-c", "init.defaultBranch=main"};
+    o.argv = {git_program_().string(), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "protocol.file.allow=always", "-c", "init.defaultBranch=main"};
     o.argv.insert(o.argv.end(), args.begin(), args.end());
-    o.env = {{"PATH", "/usr/bin:/bin"}, {"HOME", in.string()}};
+    if constexpr (tk::is_windows) {
+        for (const auto* name : {"PATH", "SystemRoot", "SystemDrive", "TEMP", "TMP", "USERPROFILE"}) o.env[name] = here_(name);
+    } else {
+        o.env = {{"PATH", "/usr/bin:/bin"}, {"HOME", in.string()}};
+    }
     o.cwd = in;
     const auto r = tk::run(o);
     expect(fatal(eq(r.exit_code, 0))) << args.front() << ": " << r.transcript();
@@ -61,7 +81,7 @@ fs::path repository_(const fs::path& at, std::string_view file, std::string_view
 
 // A home whose index has `hello` 1.0.0 and 2.0.0, both from the repository at `url`: installed is its tree.
 Place place_(std::string_view name, const std::function<std::string(const fs::path& root)>& url) {
-    if (!fs::exists("/usr/bin/git")) skip("no /usr/bin/git to make a repository with");
+    if (git_program_().empty()) skip("no /usr/bin/git to make a repository with");
     auto home = tk::Home::isolated(name);
     const auto index = home.root() / "index";
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -146,4 +166,43 @@ E2E GitSource__AGitThatIsStatedReadsEveryRepository{"GitSource.AGitThatIsStatedR
     const auto r = at({"install", "hello@1.0.0", "-y"}, {{"XLINGS_COMPACT_GIT_BIN", (at.home.root() / "machine/git").string()}});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     expect(eq(at.installed("1.0.0", "source.txt"), std::string("by the machine's git\n"))) << at.asked();
+}};
+
+// An ok package on Windows reads what Windows writes: a home spelled with `\`, a repository at `file://C:/...`, which git
+// takes for a directory, and the person's git configuration, which it never writes.
+E2E GitSource__WindowsPathsAndThePersonsGitConfigurationAreRead{"GitSource.WindowsPathsAndThePersonsGitConfigurationAreRead", tag{"area:download"}, tag{"medium"}, clause{"GIT-SOURCE"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    if (git_program_().empty()) skip("no git.exe on PATH to make a repository with");
+    const auto home = tk::Home::isolated("git-windows");
+    const auto remote = repository_(home.root() / "remote/hello.git", "source.txt", "first\n");
+    const auto configuration = home.root() / ".gitconfig";
+    tk::write_file(configuration, std::format("[url \"file:///{}/\"]\n\tinsteadOf = https://mirrored.invalid/\n", remote.parent_path().generic_string()));
+    const auto stated = tk::read_file(configuration);
+
+    const auto index = home.root() / "index";
+    tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(index / "pkgs/h/hello.lua", std::format(R"LUA(
+package = {{ spec = '3', name = 'hello', description = 'a package whose source is a repository', type = 'package', archs = {{'x86_64', 'aarch64'}},
+  xpm = {{ windows = {{ ['2.0.0'] = {{ url = 'file://{}' }}, ['1.0.0'] = {{ url = 'https://mirrored.invalid/hello.git' }} }} }} }}
+)LUA", remote.generic_string()));
+    auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
+    config["xim"] = {{"index-repo", index.generic_string()}};
+    config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
+    tk::write_file(home.dir() / ".xlings.json", config.dump());
+    fs::create_directories(home.dir() / "bin");
+    tk::place_entry(home.dir() / "bin" / "xlings.exe");
+    const auto init = home.xlings({"self", "init"});
+    expect(fatal(eq(init.exit_code, 0))) << init.transcript();
+
+    const auto installed = [&](std::string_view version) {
+        const auto at = home.dir() / "data/xpkgs/xim-x-hello" / version / "source.txt";
+        return fs::exists(at) ? tk::read_file(at) : std::string("(absent)");
+    };
+    auto r = home.xlings({"install", "hello@1.0.0", "-y"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(installed("1.0.0").starts_with("first")) << installed("1.0.0");
+    commit_(remote, "source.txt", "second\n");
+    r = home.xlings({"install", "hello@2.0.0", "-y"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(installed("2.0.0").starts_with("second")) << installed("2.0.0");
+    expect(eq(tk::read_file(configuration), stated)) << "the person's git configuration was written";
 }};

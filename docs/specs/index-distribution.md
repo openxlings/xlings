@@ -132,8 +132,10 @@ aborts a transfer averaging zero bytes.
 **Who reads a repository (2026.12.23.1).** An index kept as a repository, and a
 package whose source is a `.git` URL, are read by xlings itself, over the
 connections of every other download: the same proxy, the same trusted roots, its
-progress shown, a stop honoured. No git is needed on the machine. The machine's
-git is asked where the library does not serve:
+progress shown, a stop honoured. No git is needed on the machine. Of a person's
+git configuration, `url.<base>.insteadOf`, `http.proxy` and `http.sslCAInfo`
+apply, on every system; it is never written. The machine's git is asked where the
+library does not serve:
 
 | What | The machine's git |
 |---|---|

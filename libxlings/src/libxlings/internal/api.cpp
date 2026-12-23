@@ -9,6 +9,7 @@ import libxlings.events;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
+import luban.journal;
 import luban.platform;
 import luban.subos.home_view;
 
@@ -52,6 +53,12 @@ LogLevel level_of_(log::Level level) {
         case log::Level::Error: return LogLevel::error;
     }
     return LogLevel::info;
+}
+
+// A line as an event. One of work still going on is without the mark its plain text has.
+LogEvent said_(const log::Line& line, std::string_view plain) {
+    const bool passing = line.form == log::Form::Pulse;
+    return {.level = level_of_(line.level), .message = std::string(passing ? line.text : plain), .passing = passing};
 }
 
 }  // namespace
@@ -99,6 +106,15 @@ Outcome run(std::string_view environment, const libxlings::Call& call, const Bod
     return run_(environment, call, body);
 }
 
+void hear(const libxlings::Call& call, const std::function<void()>& body) {
+    std::lock_guard one(gOne_);
+    log::set_sink([&](const log::Line& line, std::string_view plain) {
+        if (call.observer) call.observer(Event{said_(line, plain)});
+    });
+    body();
+    log::set_sink({});
+}
+
 namespace {
 Outcome run_(std::optional<std::string_view> environment, const libxlings::Call& call, const Body& body) {
     std::lock_guard one(gOne_);
@@ -108,9 +124,9 @@ Outcome run_(std::optional<std::string_view> environment, const libxlings::Call&
     std::recursive_mutex heard;   // events, lines and problems may come from the threads an operation starts; the observer is called one at a time
 
     // Lines the operation writes go to the observer, not the terminal.
-    log::set_sink([&](log::Level level, std::string_view text) {
+    log::set_sink([&](const log::Line& line, std::string_view plain) {
         std::lock_guard lock(heard);
-        if (observer) observer(Event{LogEvent{level_of_(level), std::string(text)}});
+        if (observer) observer(Event{said_(line, plain)});
     });
     // A diagnostic is also the observer's, as the machine interface's `diagnostic` record (§6.3.3):
     // a program reading either transport hears the same notes, warnings and refusals.
@@ -231,7 +247,11 @@ std::expected<std::filesystem::path, luban::diag::Diagnostic> claim_home(const s
     // The core reads its home once, from the start of the process: say which, then let it resolve.
     // Said to the core and to the programs it starts, never into this program's environment
     // (design 2026-12-18 D7): from here on what the core states for itself is the children's.
+    // This program's output is its own as well: a line no call hears is not on its stdout, and a phase that
+    // goes on is the call's to hear.
     xlings::utils::embed_environment();
+    log::reserve_stdout(true);
+    luban::journal::set_announcer([](std::string_view text) { log::pulse("{}", text); });
     xlings::utils::set_env("XLINGS_HOME", wanted.string());
     const auto& paths = Config::paths();
     if (!paths.locatorError.empty())

@@ -774,7 +774,7 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
         part(unverified, "unverified install", "unverified installs");
         if (!summary.empty()) {
             add(glyph::mark(glyph::note, "nothing to do"), summary + "  —  `--all` to list them");
-            notes = summary + " need nothing (--all lists them)";
+            notes = summary + ": nothing to do (--all lists them)";
         }
     }
 

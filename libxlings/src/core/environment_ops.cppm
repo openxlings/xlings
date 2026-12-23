@@ -100,11 +100,14 @@ std::expected<std::vector<abi::Family>, std::string> pin_runtime(std::string_vie
     auto pin = check_runtime(runtime);
     if (!pin) return std::unexpected(pin.error());
     const auto& home = Config::paths().homeDir;
+    // A build tool states the runtime before each build: one in force is not written again.
     auto committed = update_home_config(home, [&](nlohmann::json& j) {
-        if (!j.contains("runtime") || !j["runtime"].is_object()) j["runtime"] = nlohmann::json::object();
-        if (pin->version == "latest") j["runtime"].erase(pin->package);
-        else j["runtime"][pin->package] = pin->version;
-        if (j["runtime"].empty()) j.erase("runtime");
+        auto pins = j.contains("runtime") && j["runtime"].is_object() ? j["runtime"] : nlohmann::json::object();
+        if (pin->version == "latest") pins.erase(pin->package);
+        else pins[pin->package] = pin->version;
+        if (pins == j.value("runtime", nlohmann::json::object())) return false;
+        if (pins.empty()) j.erase("runtime");
+        else j["runtime"] = std::move(pins);
         return true;
     });
     if (!committed) return std::unexpected(committed.error());

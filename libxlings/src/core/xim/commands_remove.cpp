@@ -201,6 +201,12 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
 
 namespace {
 
+// The scope in a sentence: a project's own SubOS has no name of its own.
+std::string place_() {
+    const auto label = Config::scope_label();
+    return label.starts_with("project ") ? label : "SubOS " + label;
+}
+
 // Does a script of `consumer` (a text file under bin/ or etc/) name
 // `payload` by path? A wrapper that runs `<payload>/bin/tool` is a link
 // the loader never sees. Bounded: two directories, small text files only.
@@ -606,9 +612,7 @@ int cmd_remove_resolved_(const std::string& target,
         }
     }
 
-    // The scope in a sentence: a project's own SubOS has no name of its own.
-    const auto label = Config::scope_label();
-    const auto place = label.starts_with("project ") ? label : "SubOS " + label;
+    const auto place = place_();
     nlohmann::json planPayload;
     planPayload["subos"] = subos;
     planPayload["name"] = displayName;
@@ -953,9 +957,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                 // The fact, not the outcome: whether the payload goes is
                 // decided by who else uses it, and the summary says which.
                 // warn-ok: says why a payload with no registration is removed
-                log::warn("xlings: '{}' is not registered in subos '{}', but a "
+                log::warn("xlings: '{}' is not registered in {}, but a "
                           "payload is on disk; removing what is left of it here",
-                          bareName, Config::scope_label());
+                          bareName, place_());
             }
         }
     }
@@ -1029,9 +1033,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                     it != wsi.end() && it->second.size() > 1) {
                     auto versions = it->second;
                     version_order::sort_desc(versions);
-                    log::warn("'{}' has {} versions installed in subos '{}'; this "
+                    log::warn("'{}' has {} versions installed in {}; this "
                               "removes the ACTIVE one only",
-                              bareName, versions.size(), Config::scope_label());
+                              bareName, versions.size(), place_());
                     for (const auto& v : versions) {
                         // warn-ok: the list of what the user may name next
                         log::warn("  xlings remove {}@{}", target, v);
@@ -1074,9 +1078,9 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         }
                         version_order::sort_desc(versions);
                         log::error(
-                            "'{}' has {} versions installed in subos '{}' and "
+                            "'{}' has {} versions installed in {} and "
                             "none is active; say which one",
-                            bareName, versions.size(), Config::scope_label());
+                            bareName, versions.size(), place_());
                         for (const auto& v : versions) log::next(std::format("xlings remove {}@{}", target, v));
                         log::next(std::format("xlings remove {} --all", target), "or remove all of them");
                         return 2;

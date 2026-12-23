@@ -145,8 +145,8 @@ private:
 // WAITING IS ANNOUNCED. It used to poll in silence for the whole timeout and
 // only then report, so a second `xlings install` produced no output at all
 // while it queued. That is indistinguishable from a hang, and it was reported
-// as one. The first failed attempt now prints who holds the lock and how long
-// this has been waiting, and it keeps saying so about once a second.
+// as one. The first failed attempt says who holds the lock, as a line of work
+// still going on.
 std::expected<StateLock, std::string> acquire_state_lock(
         const std::filesystem::path& home,
         std::chrono::milliseconds timeout = default_lock_timeout());
