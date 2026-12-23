@@ -203,7 +203,7 @@ struct ShimRecordContext {
     std::map<std::string, std::string> runners;   // the scope's [runners] table
     std::vector<ShimEnvOp> envs;                  // the scope's env table, in apply order
     std::map<std::string, std::string> bindings;  // the scope's [bindings]
-    std::string entry_okrun_version { runner::entry_okrun_version };  // the libokrun the entry carries
+    std::string entry_okrun;                      // the okrun the entry carries (xself::entry_okrun)
     // The entry's hidden loader starts a program's image with its own name and arguments (a door
     // that carries `XLINGS_DOOR_LOADER_V2`): only then is another program's ok record `@loader`.
     bool entry_starts_programs { false };

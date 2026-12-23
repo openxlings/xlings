@@ -162,6 +162,22 @@ UTest EntryResolve__TheEntryMovesOnlyForward{"EntryResolve.TheEntryMovesOnlyForw
     expect(eq(rs::door_build_of(client), std::string{}));
 }};
 
+// Which okrun a home's entry carries is read from the entry (openkal-image 0.9.0): a program that asks for a later one
+// than an old door links is not given to it.
+UTest EntryResolve__TheEntryStatesTheOkrunItCarries{"EntryResolve.TheEntryStatesTheOkrunItCarries", clause{"ENTRY-OKRUN"}, [] {
+    auto h = tk::Home::isolated("entry-okrun");
+    const auto door = h.dir() / "door", before = h.dir() / "before", client = h.dir() / "client";
+    const std::string loader = "XLINGS_DOOR_LOADER_V1";
+    tk::write_file(door, loader + std::string(1, '\0') + "XLINGS_DOOR_" + "OKRUN=0.9.0" + std::string(1, '\0'));
+    tk::write_file(before, loader);
+    tk::write_file(client, "a client");
+    expect(eq(xlings::xself::entry_okrun_of(door), std::string("0.9.0")));
+    expect(eq(xlings::xself::entry_okrun_of(before), std::string("0.8.0"))) << "the least a door links";
+    expect(eq(xlings::xself::entry_okrun_of("/h/data/xpkgs/xim-x-okrun/0.8.6/bin/okrun"), std::string("0.8.6")));
+    expect(xlings::xself::entry_okrun_of(client).empty());
+    expect(xlings::xself::entry_okrun_of({}).empty());
+}};
+
 UTest PayloadDoor__ADoorIsExecutable{"PayloadDoor.ADoorIsExecutable", clause{"ENTRY-DOOR-MODE"},
     except{mcpplibs::mtest::platform::windows}, [] {
     // xlings#780: the archive member is 0644, and a copy of it is a payload file no shim can

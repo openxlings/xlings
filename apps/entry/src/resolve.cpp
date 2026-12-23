@@ -36,14 +36,13 @@ bool is_file(const fs::path& p) {
     return fs::is_regular_file(p, ec);
 }
 
-}  // namespace
-
-std::string door_build_of(const fs::path& file) {
+// The version after a door's marker `XLINGS_DOOR_<name>=`, empty where the file has none.
+std::string marker_of(const fs::path& file, std::string_view name) {
     if (file.empty() || !is_file(file)) return {};
     std::ifstream in(file, std::ios::binary);
     if (!in) return {};
     // Assembled, so that this reader's own text is not a marker in the binary that carries it.
-    const std::string needle = std::string("XLINGS_DOOR_") + "BUILD=";
+    const std::string needle = std::format("XLINGS_DOOR_{}=", name);
     const auto version_at = [](std::string_view buf, std::size_t at) {
         std::string version;
         for (; at < buf.size() && ((buf[at] >= '0' && buf[at] <= '9') || buf[at] == '.'); ++at) version += buf[at];
@@ -66,6 +65,12 @@ std::string door_build_of(const fs::path& file) {
     }
     return {};
 }
+
+}  // namespace
+
+std::string door_build_of(const fs::path& file) { return marker_of(file, "BUILD"); }
+
+std::string door_okrun_of(const fs::path& file) { return marker_of(file, "OKRUN"); }
 
 std::string selection_of(const fs::path& scope_dir, std::string_view target) {
     const auto doc = read_json(scope_dir / ".xlings.json");

@@ -14,5 +14,5 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # the theme files
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "15aef0f2312dd9af9ae0db1a21390d76189c0154" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "c65eb0091a89f9b3c3eb76c076b22a162fc3759a" }
 mcpplibs.mwrap = { version = "2026.12.23.1", features = ["libc"] }   # stdout and stderr, for the screen

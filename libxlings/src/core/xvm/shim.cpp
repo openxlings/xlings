@@ -963,7 +963,7 @@ int run_through_runner_(const std::string& program_name, const std::string& vers
     // An ok program the entry's libokrun runs, as its shim record would have it: started through
     // the entry's okrun role, which every loader entry has. Measured: before this, the first start
     // after an install (no record yet) refused with "xim:okrun is not installed".
-    if (vdata.format == "ok" && runner::entry_runs_ok(table, vdata.runner)) {
+    if (vdata.format == "ok" && runner::entry_runs_ok(table, vdata.runner, xself::entry_okrun())) {
         const auto entry = xself::xlings_binary_in_home(xlings_home);
         auto file = program_file_(vdata, xlings_home);
         if (xself::entry_supports_loader(entry) && !file.empty() && std::filesystem::exists(file)) {

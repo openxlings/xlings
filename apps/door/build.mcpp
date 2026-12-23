@@ -1,7 +1,8 @@
-// The build program of the native entry (design 2026-12-14 E9, N3): writes the `carried` section
-// that a single-file xlings holds (the ok image, the initial home files and the contentless entry),
-// or an empty section for the ordinary entry and door. The format is the target's object format
-// (ELF `.rodata`, Mach-O `__DATA,__const`, COFF `.rdata`), selected by the target OS mcpp reports.
+// The build program of the native entry (design 2026-12-14 E9, N3): writes what the door carries as
+// data -- the `carried` section that a single-file xlings holds (the ok image, the initial home files
+// and the contentless entry), or an empty one for the ordinary entry and door, and the marker that
+// names the okrun whose loader it links. The format is the target's object format (ELF `.rodata`,
+// Mach-O `__DATA,__const`, COFF `.rdata`), selected by the target OS mcpp reports.
 import std;
 import mcpp;
 
@@ -23,6 +24,17 @@ std::string quoted(const std::string& path) {
     return out;
 }
 
+// The version of a package mcpp resolved, from its manifest.
+std::string version_of(const std::filesystem::path& manifest) {
+    std::ifstream in(manifest);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.starts_with("version")) continue;
+        const auto from = line.find('"'), to = line.rfind('"');
+        if (from != std::string::npos && to > from) return line.substr(from + 1, to - from - 1);
+    }
+    return {};
+}
+
 }  // namespace
 
 int main() {
@@ -32,6 +44,12 @@ int main() {
     const bool mac = os == "macos" || os == "macosx" || os == "darwin";
     const bool win = os == "windows" || os.rfind("win", 0) == 0;
     const std::string fmt = mac ? "macho" : win ? "coff" : "elf";
+    const auto runner = std::filesystem::path(mcpp::dep_dir("openkal-run")) / "mcpp.toml";
+    const auto okrun = version_of(runner);
+    if (okrun.empty()) {
+        std::println(std::cerr, "xlings-door: {} states no version of openkal-run", runner.generic_string());
+        return 1;
+    }
     std::string text;
     if (fmt == "macho") {
         text += ".section __DATA,__const\n";
@@ -60,6 +78,8 @@ int main() {
         if (!carried.empty()) text += ".incbin " + quoted(carried) + "\n";
         text += "xlings_carried_end:\n";
     }
+    const std::string marker = mac ? "_xlings_door_okrun" : "xlings_door_okrun";
+    text += std::format(".globl {0}\n{0}:\n.asciz \"XLINGS_DOOR_OKRUN={1}\"\n", marker, okrun);
     std::filesystem::path file = std::filesystem::path(out_dir) / ("carried_" + fmt + ".s");
     std::filesystem::create_directories(out_dir);
     {
@@ -72,6 +92,7 @@ int main() {
     }
     mcpp::generated(file.generic_string().c_str());
     mcpp::rerun_if_env_changed("XLINGS_CARRIED_BIN");
+    mcpp::rerun_if_changed(runner.generic_string().c_str());
     if (!carried.empty()) mcpp::rerun_if_changed(carried.c_str());
     return 0;
 }

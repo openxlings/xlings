@@ -4,6 +4,7 @@ import std;
 import xlings.compat.git;
 import xlings.core.log;
 import xlings.core.utils;
+import xlings.core.xim.trust;
 import luban.git;
 import luban.platform;
 import luban.runtime.cancellation;
@@ -49,6 +50,13 @@ luban::git::Options asked_(const Options& options, const Stop& stop) {
     return out;
 }
 
+// A server is verified against the roots every other transfer trusts (xlings.core.xim.trust); with none, it is not asked.
+auto verified_(const std::string& url, auto&& ask) -> decltype(ask()) {
+    if (url.starts_with("https://"))
+        if (auto why = trust::missing(); !why.empty()) return std::unexpected(luban::git::Error{luban::git::Failure::Untrusted, std::move(why)});
+    return ask();
+}
+
 // What the machine's git may serve where the library does not: an address of ssh needs it, and one is installed; a
 // repository that asks for a login, or a certificate git was told to accept, may be known to the one that is there.
 // The network, a missing branch, the disk and a stop are the same for both.
@@ -88,7 +96,7 @@ Done clone(const std::string& url, const fs::path& dir, const Options& options) 
     if (machine::stated()) return machine::ensure_available() ? machine::clone(url, dir, options.submodules, options.cancel)
                                                               : Done(std::unexpect, "the git XLINGS_COMPACT_GIT_BIN states does not run");
     const Stop stop(options.cancel);
-    const auto done = luban::git::clone({.url = url, .submodules = options.submodules}, dir, asked_(options, stop));
+    const auto done = verified_(url, [&] { return luban::git::clone({.url = url, .submodules = options.submodules}, dir, asked_(options, stop)); });
     if (!done) return by_machine_or_(done.error(), [&] { return machine::clone(url, dir, options.submodules, options.cancel); });
     if (luban::git::uses_lfs(dir)) fetch_large_files_(url, dir, options);
     return {};
@@ -98,7 +106,7 @@ Done update(const fs::path& dir, const std::string& url, const Options& options)
     if (machine::stated()) return machine::ensure_available() ? machine::update(dir, url)
                                                               : Done(std::unexpect, "the git XLINGS_COMPACT_GIT_BIN states does not run");
     const Stop stop(options.cancel);
-    const auto done = luban::git::update(dir, url, asked_(options, stop));
+    const auto done = verified_(url, [&] { return luban::git::update(dir, url, asked_(options, stop)); });
     if (done) return {};
     return by_machine_or_(done.error(), [&] { return machine::update(dir, url); });
 }

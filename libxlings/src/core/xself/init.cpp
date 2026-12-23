@@ -891,6 +891,17 @@ bool entry_supports_loader(const fs::path& entry) { return entry_carries_(entry,
 
 bool entry_starts_programs(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V2"); }
 
+std::string entry_okrun_of(const fs::path& entry) {
+    if (entry.empty()) return {};
+    // A runner's payload: `.../xpkgs/xim-x-okrun/<version>/...`.
+    const std::vector<fs::path> parts(entry.begin(), entry.end());
+    if (const auto at = std::ranges::find(parts, fs::path("xim-x-okrun")); std::distance(at, parts.end()) > 2) return std::next(at)->string();
+    if (auto stated = xlings::entry::resolve::door_okrun_of(entry); !stated.empty()) return stated;
+    return entry_supports_loader(entry) ? "0.8.0" : "";
+}
+
+std::string entry_okrun() { return entry_okrun_of(shim_entry_()); }
+
 std::string door_build_of(const fs::path& file) { return xlings::entry::resolve::door_build_of(file); }
 
 // A placed door may be started. A door placed without the property (a copy made before
@@ -1197,6 +1208,7 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
             xvm::ShimRecordContext rctx;
             rctx.home_dir = home;
             rctx.entry_starts_programs = entry_starts_programs(entry);
+            rctx.entry_okrun = entry_okrun_of(entry);
             xvm::write_shim_records(subos_dir, sws.active, db, none, rctx);
         }
     }
@@ -1436,6 +1448,7 @@ ShimSyncSummary sync_shim_tables() {
         xvm::ShimRecordContext rctx;
         rctx.home_dir = Config::paths().homeDir;
         rctx.entry_starts_programs = entry_starts_programs(xlings_binary_in_home(rctx.home_dir));
+        rctx.entry_okrun = entry_okrun();
         rctx.runner_entry = Config::runner_entry();
         rctx.runners = Config::runners();
         rctx.bindings = Config::bindings();

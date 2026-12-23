@@ -749,8 +749,8 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                 addField(extraJson, "format", active->format);
                 // The entry starts an ok program itself where the scope and the program admit the loader it
                 // carries, as the start does; a runner that is a package is asked for otherwise.
-                if (active->format == "ok" && xvm::runner::entry_runs_ok(table, active->runner)) {
-                    addField(extraJson, "runner", std::format("xlings' own loader (okrun {})", xvm::runner::entry_okrun_version));
+                if (const auto okrun = xself::entry_okrun(); active->format == "ok" && !okrun.empty() && xvm::runner::entry_runs_ok(table, active->runner, okrun)) {
+                    addField(extraJson, "runner", std::format("xlings' own loader (okrun {})", okrun));
                 } else if (const auto chosen = xvm::runner::resolve(db, Config::effective_workspace(), table, active->format, active->runner)) {
                     addField(extraJson, "runner", std::format("{}@{} ({})", (*chosen)->package, (*chosen)->version, (*chosen)->why));
                 } else {

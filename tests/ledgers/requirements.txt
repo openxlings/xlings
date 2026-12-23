@@ -21,6 +21,9 @@ ENTRY-OK-PROGRAM
 # the entry moves only forward: a door replaces it only when the release its marker names is later; a
 # switch to an older version keeps the newer door (design 2026-12-17 D150)
 ENTRY-FORWARD
+# the okrun a home's entry carries is read from the entry: the marker XLINGS_DOOR_OKRUN of a door, the version
+# of a runner entry's payload; a door without the marker answers 0.8.0, the least one links (2026.12.23.1)
+ENTRY-OKRUN
 # a payload's door, placed now or found in place, is executable: owner rwx, group and others r-x
 # (xlings#780)
 ENTRY-DOOR-MODE

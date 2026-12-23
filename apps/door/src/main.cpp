@@ -3,7 +3,7 @@
 //   - the host door: answers an xlings image over the channel at its input (`__door`, or started
 //     with no argument under the name xlings-door);
 //   - okrun: called as `okrun` (or with okrun's command line from a loader) it runs ok images
-//     through the libokrun it links (okrun 0.8.0);
+//     through the libokrun it links;
 //   - the entry and shim dispatcher: called as `xlings` or as a tool shim it reads the scope's
 //     shim record (xlings.entry.record) and starts the program, or hands the call to the full
 //     xlings image; a single-file build carries the image in its own section and bootstraps an
@@ -29,6 +29,7 @@ extern "C" int okrun_main(int argc, char** argv);
 
 extern "C" const unsigned char xlings_carried_begin[];
 extern "C" const unsigned char xlings_carried_end[];
+extern "C" const char xlings_door_okrun[];   // `XLINGS_DOOR_OKRUN=<version>`, of the openkal-run mcpp resolved (build.mcpp)
 
 namespace {
 
@@ -555,12 +556,15 @@ const char* volatile kLoaderProtocolMarker = "XLINGS_DOOR_LOADER_V1";
 // name and arguments. xlings writes an `@loader` record for such a program only where the entry
 // carries it; an entry with V1 alone gave those images xlings' start words.
 const char* volatile kProgramLoaderMarker = "XLINGS_DOOR_LOADER_V2";
+// The third: the okrun whose loader this is, by which xlings decides the programs the entry runs itself.
+const char* volatile kOkrunMarker = xlings_door_okrun;
 
 // The okrun role for an ok record: xlings' image is given the home and the door before its
 // arguments, any other program's image its own name and arguments; the environment is this
 // process's (apply_env ran before the start).
 int run_entry_loader(const char* home, const char* argv0, const char* image, int nargs, char** args) {
     (void)kLoaderProtocolMarker;
+    (void)kOkrunMarker;
     (void)kProgramLoaderMarker;
     (void)kDoorBuild;
     const auto self = luban::platform::get_executable_path().string();
