@@ -1,6 +1,6 @@
 # 仓库的读取、载荷的引用与入口的 okrun
 
-- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D228，验证 V146 到 V156。
+- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D228，验证 V146 到 V157。
 - 规范：[索引分发](../../docs/specs/index-distribution.md) §6，[存储的引用](../../docs/specs/store-roots.md) §1，
   [升级与兼容](../../docs/specs/upgrade-and-compatibility.md) §2。
 
@@ -105,3 +105,4 @@ Windows 不陈述 `HOME`，Git Bash 与 CI 的 bash 步骤陈述它。libgit2 �
 | V154 | `GitSource.WindowsPathsAndThePersonsGitConfigurationAreRead`：反斜杠的 home、`file://C:/…` 的地址、`insteadOf`（`HOME` 未陈述与已陈述） | Windows 的 CI 通道；`.gitconfig` 前后相同 |
 | V155 | `luban.git` 的用例以镜像在 Windows 的 okrun 0.9.0 上运行（wine） | 8 项通过；openkal-musl 0.31.2 上克隆的各项全部失败 |
 | V156 | `LibxlingsHome.*`：home 被占用时 `Home::create` 的输出与观察者；`pin_runtime` 前后配置的修改时间。mcpp 的 200 次并发 `self env --format json` | 标准输出与标准错误为空，等待由观察者听到；修改时间不变 |
+| V157 | `LibxlingsRunner.*`：入口为 runner 的 home 中安装带有别名的程序；此前别名的清单以警告级别记录，mcpp 在安装失败的信息中把它写在原因之前 | 没有警告；清单只在详细输出中 |

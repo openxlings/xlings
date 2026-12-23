@@ -34,10 +34,12 @@ UTest LibxlingsRunner__ANamesLinkIsTheRunnerAndItsRecordSaysWhatItStarts{"Libxli
         end
         function config()
             xvm.add('demo', {bindir = path.join(pkginfo.install_dir(), 'bin')})
+            xvm.add('demo-as', {bindir = path.join(pkginfo.install_dir(), 'bin'), alias = 'demo --as'})
             return true
         end
         function uninstall()
             xvm.remove('demo')
+            xvm.remove('demo-as')
             return true
         end
     )LUA");
@@ -56,7 +58,13 @@ UTest LibxlingsRunner__ANamesLinkIsTheRunnerAndItsRecordSaysWhatItStarts{"Libxli
     const libxlings::PackageRef demo{.ns = "fixture", .name = "demo", .version = "1.0.0"};
     auto plan = libxlings::install::plan(*scope, std::span(&demo, 1), {.activate = true});
     expect(fatal(static_cast<bool>(plan))) << (plan ? "" : plan.error().summary);
-    auto done = libxlings::install::apply(*scope, *plan);
+    std::vector<std::string> warnings;
+    const libxlings::Call call{.observer = [&](const libxlings::Event& e) {
+        if (const auto* line = std::get_if<libxlings::LogEvent>(&e);
+            line && (line->level == libxlings::LogLevel::warn || line->level == libxlings::LogLevel::error))
+            warnings.push_back(line->message);
+    }};
+    auto done = libxlings::install::apply(*scope, *plan, call);
     expect(fatal(static_cast<bool>(done))) << (done ? "" : done.error().summary);
 
     const auto bin = home->layout().environments / "default" / "bin";
@@ -69,4 +77,8 @@ UTest LibxlingsRunner__ANamesLinkIsTheRunnerAndItsRecordSaysWhatItStarts{"Libxli
     expect(ne(record.find("program " + (payload / "bin" / "demo").string()), std::string::npos)) << record;
     expect(ne(record.find("prepend PATH="), std::string::npos)) << record;
     expect(!static_cast<bool>(fs::exists(fs::symlink_status(bin / "xlings")))) << "no xlings program among its names";
+    // A name only the xlings program can start (an alias) is not there, which is no warning: a program that
+    // reports a failed install would put it before the cause.
+    expect(!static_cast<bool>(fs::exists(fs::symlink_status(bin / "demo-as"))));
+    expect(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
 }};

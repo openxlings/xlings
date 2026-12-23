@@ -86,9 +86,12 @@ log "S2: old-client write landed in the config only: ok"
 # ── S3: new client RMWs another key → the stale DB stays stale ───────
 # Equal-length rewrites inside one timestamp tick are the stamp's known
 # residual; step past it so this scenario tests the guard, not the clock.
+# The value is another than the one in force, here and in S5: a setting in
+# force is not written again, and a scenario without a write holds nothing.
 sleep 1.1
-run_xlings "$HOME_DIR" "$ROOT_DIR" config --mirror GLOBAL >/dev/null 2>&1 \
+run_xlings "$HOME_DIR" "$ROOT_DIR" config --mirror CN >/dev/null 2>&1 \
   || fail "config --mirror failed"
+grep -q '"mirror": "CN"' "$HOME_DIR/.xlings.json" || fail "S3 setup: the config was not written"
 [[ "$(stamp_of_db)" == "$stale_stamp" ]] \
   || fail "S3: a non-versions RMW re-stamped a DB that no longer mirrors the config"
 log "S3: stale DB not re-stamped by a non-versions write: ok"
