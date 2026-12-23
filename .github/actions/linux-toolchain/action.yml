@@ -126,9 +126,9 @@ runs:
         # though it was not what caused this.
         # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
         # (and the xlings it brings) laid out is refused by a newer one's materializer.
-        key: ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        key: ${{ inputs.mcpp-cache }}${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
         restore-keys: |
-          ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
+          ${{ inputs.mcpp-cache }}${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
     - name: Restore mcpp sandbox and project packages
       id: mcpp-restore
       if: inputs.save != 'true'
@@ -144,9 +144,9 @@ runs:
           !.mcpp/build-cache
         # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
         # (and the xlings it brings) laid out is refused by a newer one's materializer.
-        key: ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        key: ${{ inputs.mcpp-cache }}${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
         restore-keys: |
-          ${{ inputs.mcpp-cache }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
+          ${{ inputs.mcpp-cache }}${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
     # An inexact restore (the `restore-keys` fallback) brings BMIs built
     # under a different dependency set. Mixing them with anything rebuilt
     # here fails as `import 'std' has CRC mismatch` — which reads like a
@@ -303,6 +303,11 @@ runs:
         # alone, linux CI went green, and macOS/Windows failed against a
         # file that literally contains the string. Slice the section for
         # THIS platform first.
+
+    # The openkal family under review (UNRELEASED), listed in the index just refreshed.
+    - name: The unreleased openkal family
+      shell: bash
+      run: bash tools/ci/unreleased.sh
 
     - name: Prepare unit fixture index repo
       shell: bash

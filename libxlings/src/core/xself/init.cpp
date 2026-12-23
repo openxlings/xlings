@@ -1579,7 +1579,7 @@ std::vector<StaleShims> find_stale_shims(const fs::path& home) {
             if (is_displacement_debris_(name)) continue;
             const auto id = classifier.classify(path);
             if (id.state == xvm::ShimState::Stale) {
-                (id.handoffCapable ? group.handoff : group.legacy)
+                (id.hands_off() ? group.handoff : group.legacy)
                     .push_back(std::move(name));
             } else if (id.state == xvm::ShimState::Unknown) {
                 group.unknown.push_back(std::move(name));

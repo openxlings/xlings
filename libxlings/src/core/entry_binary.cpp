@@ -190,7 +190,7 @@ std::expected<bool, std::string> refresh_mirror(const fs::path& selected, const 
     if (!sourceHash) return std::unexpected(sourceHash.error());
     xvm::ShimClassifier classifier{fs::path{}};
     const auto identity = classifier.classify(source);
-    if (identity.state != xvm::ShimState::Stale || !identity.handoffCapable)
+    if (identity.state != xvm::ShimState::Stale || !identity.dispatches())
         return std::unexpected(source.string() + ": selected dispatcher is not a marked xlings build");
     auto lock = xvm::acquire_state_lock(home);
     if (!lock) return std::unexpected(lock.error());
@@ -294,7 +294,7 @@ std::expected<bool, std::string> refresh_mirror(const fs::path& selected, const 
     if (!pinnedHash || *pinnedHash != *sourceHash)
         return std::unexpected("selected dispatcher changed during capture; old entry preserved");
     const auto pinnedIdentity = classifier.classify(pinned);
-    if (pinnedIdentity.state != xvm::ShimState::Stale || !pinnedIdentity.handoffCapable)
+    if (pinnedIdentity.state != xvm::ShimState::Stale || !pinnedIdentity.dispatches())
         return std::unexpected("captured dispatcher is not a marked xlings build; old entry preserved");
     Json pending = ready;
     pending["state"] = "pending";

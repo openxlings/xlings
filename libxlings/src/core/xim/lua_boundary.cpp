@@ -870,10 +870,13 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // already separates the worker from the host's processes. On a host
         // bwrap remains the only way, and a policy the user declared keeps
         // what it declared.
+        // An image cannot ask the kernel for Landlock, nor fence itself: it asks for the fence, the door
+        // that starts the worker puts it up, and a worker nobody fenced refuses to run (worker_main).
         const bool fence = luban::platform::on_linux() && layer_only && Config::inside_root() &&
                            !(capabilities.bwrap && capabilities.bwrap->usable) &&
-                           capabilities.landlock_abi >= 1;
+                           (capabilities.landlock_abi >= 1 || mcpplibs::os::is_openkal);
         if (fence) {
+            capabilities.landlock_abi = std::max(capabilities.landlock_abi, 1);
             for (const auto dimension : {"fs", "pid"})
                 if (auto need = p.needs.find(dimension); need != p.needs.end())
                     need->second = luban::subos::policy::Need::Should;

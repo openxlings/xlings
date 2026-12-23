@@ -1,6 +1,7 @@
 module xlings.core.home.domain_producer;
 import std;
 import mcpplibs.os;
+import xlings.core.config;
 import xlings.core.home;
 import xlings.core.entry_binary;
 import xlings.compat.companions;
@@ -9,6 +10,7 @@ import xlings.core.home_config;
 import xlings.core.home_health;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer_source;
+import xlings.core.xvm.shim_identity;
 import nlohmann.json;
 import luban.platform;
 import luban.platform.stream;
@@ -53,6 +55,35 @@ std::expected<void, std::string> mkdir_(const fs::path& path) {
     std::error_code ec;
     if (!fs::create_directory(path, ec) || ec) return std::unexpected(path.string() + ": domain directory reservation conflict");
     return {};
+}
+// A release's launcher as the dispatcher carries no client. The domain is given this client's image, in its
+// store, where a launcher looks in a home `self install` made. The domain's processes write there, so
+// every directory on the way is a real one and the file is replaced, never written through.
+std::expected<void, std::string> carry_client_(const prefix_domain::Domain& domain) {
+    if constexpr (!mcpplibs::os::is_image) {
+        return {};
+    } else {
+        const auto image = mcpplibs::os::env::image();
+        if (!image) return {};
+        const auto kind = fs::path(*image).extension();
+        if (kind != ".oke" && kind != ".okb") return {};
+        const auto store = domain.physicalHome / "data" / "xpkgs" / "xim-x-xlings";
+        const auto payload = store / std::string(Info::VERSION);
+        const auto to = kind == ".okb" ? payload / "xlings.okb" : xself::bundle_host_image(payload);
+        std::vector<fs::path> below;
+        for (auto dir = to.parent_path(); dir != domain.physicalHome; dir = dir.parent_path()) below.push_back(dir);
+        for (const auto& dir : below | std::views::reverse)
+            if (auto made = mkdir_(dir); !made) return made;
+        std::error_code ec;
+        if (fs::is_regular_file(fs::symlink_status(to, ec)) && xvm::same_bytes(*image, to)) return {};
+        const auto staged = fs::path(to.string() + ".carry");
+        fs::remove(staged, ec);
+        if (!mcpplibs::os::fs::copy_file(*image, staged) || !mcpplibs::os::fs::rename(staged, to, true)) {
+            fs::remove(staged, ec);
+            return std::unexpected(to.string() + ": cannot give the domain this client's image");
+        }
+        return {};
+    }
 }
 std::expected<void, std::string> write_(const fs::path& path, const Json& doc) {
     std::error_code ec;
@@ -122,6 +153,7 @@ std::expected<void, std::string> refresh_entry(const Domain& domain, const fs::p
     if (!domain.privateHome) return std::unexpected("managed dispatcher requires a private domain");
     auto refreshed = entry_binary::refresh_mirror(entry, {domain.ownerHome, domain.physicalHome});
     if (!refreshed) return std::unexpected(refreshed.error());
+    if (auto carried = carry_client_(domain); !carried) return carried;
     const auto shims = xself::repoint_stale_shims(domain.physicalHome);
     if (shims.refused || !shims.failed.empty())
         return std::unexpected("private dispatcher is current but stale shims could not be repaired; retry the owner command");

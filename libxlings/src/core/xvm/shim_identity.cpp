@@ -3,6 +3,7 @@ module xlings.core.xvm.shim_identity;
 import std;
 
 import luban.platform;
+import xlings.entry.resolve;
 
 namespace xlings::xvm {
 
@@ -42,20 +43,19 @@ ShimClassifier::ShimClassifier(fs::path entryBinary, std::vector<fs::path> forme
     }
 }
 
-ShimClassifier::Content
-ShimClassifier::content_of_(const fs::path& path,
-                            const luban::platform::FileIdentity& id) {
-    if (auto it = content_.find(id); it != content_.end()) return it->second;
+std::optional<EntryKind>
+ShimClassifier::kind_of_(const fs::path& path, const luban::platform::FileIdentity& id) {
+    if (auto it = kind_.find(id); it != kind_.end()) return it->second;
 
-    const auto remember = [&](Content c) { content_[id] = c; return c; };
+    const auto remember = [&](std::optional<EntryKind> kind) { return kind_[id] = kind; };
 
     std::error_code ec;
     const auto size = fs::file_size(path, ec);
-    if (ec) return remember(Content::Unreadable);
-    if (size > kMaxXlingsBuildSize) return remember(Content::NotXlings);
+    if (ec) return remember(std::nullopt);
+    if (size > kMaxXlingsBuildSize) return remember(EntryKind::None);
 
     std::ifstream in(path, std::ios::binary);
-    if (!in) return remember(Content::Unreadable);
+    if (!in) return remember(std::nullopt);
 
     const auto multicall = multicall_statement(), doors = door_statement(), older = legacy_fingerprint();
     // A needle can straddle two reads; keep the tail of the previous chunk.
@@ -63,25 +63,27 @@ ShimClassifier::content_of_(const fs::path& path,
         std::max({multicall.size(), doors.size(), older.size()}) - 1;
     std::string buf;
     std::string carry;
-    bool door = false, legacy = false;
+    bool marked = false, door = false, legacy = false;
     std::vector<char> chunk(kChunk);
-    while (in) {
+    while (in && !marked) {
         in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
         const auto got = static_cast<std::size_t>(in.gcount());
         if (got == 0) break;
         buf.assign(carry);
         buf.append(chunk.data(), got);
         const std::string_view view(buf);
-        if (view.contains(multicall)) return remember(Content::Multicall);
-        // Keep reading: the program knows the door's protocol, and its own statement may come later.
+        marked = view.contains(multicall);
         door = door || view.contains(doors);
         legacy = legacy || view.contains(older);
         carry.assign(buf.size() > overlap
                          ? view.substr(buf.size() - overlap)
                          : view);
     }
-    if (in.bad()) return remember(Content::Unreadable);
-    return remember(door ? Content::Door : legacy ? Content::Legacy : Content::NotXlings);
+    if (in.bad()) return remember(std::nullopt);
+    // The door carries the program's marker too, and a program before 2026.12.23.1 the words of the door's protocol:
+    // which of the two a marked file is, the release it states as a door says.
+    if (marked) return remember(xlings::entry::resolve::door_build_of(path).empty() ? EntryKind::Program : EntryKind::Door);
+    return remember(door ? EntryKind::Door : legacy ? EntryKind::Legacy : EntryKind::None);
 }
 
 bool ShimClassifier::same_bytes_as_entry_(const fs::path& path,
@@ -147,16 +149,10 @@ ShimIdentity ShimClassifier::classify(const fs::path& path) {
     for (const auto& former : formers_)
         if (same_bytes(path, former)) return { .state = ShimState::Stale };
 
-    switch (content_of_(path, *id)) {
-        case Content::Unreadable: return { .state = ShimState::Unknown };
-        case Content::NotXlings:  return { .state = ShimState::Foreign };
-        case Content::Legacy:
-        case Content::Door:
-            return { .state = ShimState::Stale, .handoffCapable = false };
-        case Content::Multicall:
-            return { .state = ShimState::Stale, .handoffCapable = true };
-    }
-    return { .state = ShimState::Unknown };
+    const auto kind = kind_of_(path, *id);
+    if (!kind) return { .state = ShimState::Unknown };
+    if (*kind == EntryKind::None) return { .state = ShimState::Foreign };
+    return { .state = ShimState::Stale, .kind = *kind };
 }
 
 bool same_bytes(const fs::path& a, const fs::path& b) {

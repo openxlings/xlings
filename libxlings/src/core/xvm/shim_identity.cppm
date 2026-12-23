@@ -39,12 +39,13 @@ namespace fs = std::filesystem;
 //   the xlings program   (`src/main.cpp`) starts by handing off to the home's
 //                        entry, so a stale copy of it runs the entry's code;
 //   the door             (`apps/door`, the entry of every release since
-//                        2026.12.17.1) starts the program the home selects by
-//                        its own code: a stale copy keeps that code.
+//                        2026.12.17.1) starts what the home selects by the
+//                        loader it carries: a stale copy keeps that loader.
 //
-// Never reword one: a build is recognised by them whatever its release. A new
-// kind of entry states itself and is named here, or its shims read as somebody
-// else's files after the first upgrade, as the door's did on Windows (#800).
+// Both carry `xlings.entry.resolve`'s kMulticallMarker, the door since
+// 2026.12.23.1; an earlier door is known by its loader protocol. Until this was
+// looked for, a door read as somebody else's file, and on Windows no shim
+// followed an upgrade (#800).
 //
 // ONLY AN ENTRY CARRIES A STATEMENT. This library is linked into programs that
 // are none (mcpp), so it puts the text together when it looks for it: a
@@ -59,12 +60,23 @@ enum class ShimState {
     Unknown,   // could not be read; never touched, reported
 };
 
+// Which entry a file is, for one that is xlings' and not the home's now.
+enum class EntryKind {
+    None,
+    Legacy,    // a build before the statements: runs its own (old) code
+    Door,      // starts what its home selects, by the loader it carries
+    Program,   // hands off to the home's entry
+};
+
 struct ShimIdentity {
     ShimState state { ShimState::Foreign };
-    // Stale only: the file is the xlings program, so running it hands off to
-    // the entry anyway. False for a door and for a legacy build, which run
-    // their own (old) code -- the state #615 and #800 reported.
-    bool handoffCapable { false };
+    EntryKind kind { EntryKind::None };   // Stale only
+
+    // Running it runs the entry's code anyway. False for a door and for a legacy
+    // build, which run their own -- the state #615 and #800 reported.
+    [[nodiscard]] bool hands_off() const { return kind == EntryKind::Program; }
+    // It says what it is and starts xlings for the home it is in: what a domain takes as its dispatcher.
+    [[nodiscard]] bool dispatches() const { return kind == EntryKind::Program || kind == EntryKind::Door; }
 };
 
 // One classification pass. Holds a cache keyed by FILE OBJECT, not by path:
@@ -84,9 +96,8 @@ public:
     [[nodiscard]] const fs::path& entry() const { return entry_; }
 
 private:
-    enum class Content { Unreadable, NotXlings, Legacy, Door, Multicall };
-
-    Content content_of_(const fs::path& path, const luban::platform::FileIdentity& id);
+    // What the file says it is; none where it cannot be read.
+    std::optional<EntryKind> kind_of_(const fs::path& path, const luban::platform::FileIdentity& id);
     bool same_bytes_as_entry_(const fs::path& path,
                               const luban::platform::FileIdentity& id);
 
@@ -94,7 +105,7 @@ private:
     std::vector<fs::path> formers_;
     std::optional<luban::platform::FileIdentity> entryId_;
     std::uintmax_t entrySize_ { 0 };
-    std::map<luban::platform::FileIdentity, Content> content_;
+    std::map<luban::platform::FileIdentity, std::optional<EntryKind>> kind_;
     std::map<luban::platform::FileIdentity, bool> sameAsEntry_;
 };
 

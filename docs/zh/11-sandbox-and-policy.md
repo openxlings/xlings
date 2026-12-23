@@ -188,7 +188,7 @@ xlings subos report dev --json        # per-session summary
 与下层系统 home（`/xlings` 或 `XLINGS_SYSTEM_LAYER`）共享 store 的 home，在 worker 中执行配方（index 构建、借来的 payload
 的配置），worker 不能写下层。能启动 bwrap 时由 bwrap 运行该 worker。Luban 系统内禁止嵌套 user namespace，bwrap 无法启动；
 此时 worker 在读取配方之前建立 Landlock 写入围栏（只有它的 scratch、设备、hook 日志与正在安装的 payload 可写），pid 由系统
-自身的命名空间与宿主隔开。宿主上没有 bwrap 时照旧拒绝，并给出修复命令。声明了 `upstreams` 的 home 通过上游借用（在自己
+自身的命名空间与宿主隔开。worker 是 ok 镜像时无法自己建立围栏：由启动它的门建立。宿主上没有 bwrap 时照旧拒绝，并给出修复命令。声明了 `upstreams` 的 home 通过上游借用（在自己
 store 中的链接条目），没有系统层。
 
 ### 一次性设置（Ubuntu 23.10 及以后）

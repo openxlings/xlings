@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # openkal 0.27.4's family, reviewed here before it is released (tools/ci/unreleased.sh); removed once it is.
+  UNRELEASED: units-names-apart
   GIT_TERMINAL_PROMPT: 0
   # The oldest macOS the shipped binary runs on (its minos), not the runner's: GitHub no longer offers macos-14,
   # and macos-15 (arm64) is the oldest runner it does; an SDK of 15 builds for 14.0.
@@ -132,9 +134,9 @@ jobs:
           # though it was not what caused this.
           # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
           # (and the xlings it brings) laid out is refused by a newer one's materializer.
-          key: mcpp-v4-ci-macos-${{ runner.os }}-dt110-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+          key: mcpp-v4-ci-macos-${{ env.UNRELEASED }}${{ runner.os }}-dt110-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
           restore-keys: |
-            mcpp-v4-ci-macos-${{ runner.os }}-dt110-${{ hashFiles('.xlings.json') }}-
+            mcpp-v4-ci-macos-${{ env.UNRELEASED }}${{ runner.os }}-dt110-${{ hashFiles('.xlings.json') }}-
       # An inexact restore (the `restore-keys` fallback) brings BMIs built
       # under a different dependency set. Mixing them with anything rebuilt
       # here fails as `import 'std' has CRC mismatch` — which reads like a
@@ -283,6 +285,11 @@ jobs:
           # file that literally contains the string. Slice the section for
           # THIS platform first.
 
+      # The openkal family under review (UNRELEASED), listed in the index just refreshed.
+      - name: The unreleased openkal family
+        shell: bash
+        run: bash tools/ci/unreleased.sh
+
       - name: Prepare unit fixture index repo
         run: |
           bash tests/e2e/prepare_fixture_index.sh ../xim-pkgindex
@@ -311,7 +318,7 @@ jobs:
       # spent adding index-content output that could not print.
 
       # The ok package as the program under test (convergence D80): the Linux workflow's package for
-      # this commit, this system's host door, okrun 0.8.0 installed through xlings.
+      # this commit, this system's host door, okrun 0.9.1 installed through xlings.
       - name: E2E with the ok package
         shell: bash
         env:

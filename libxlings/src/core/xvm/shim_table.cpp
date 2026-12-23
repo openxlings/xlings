@@ -89,7 +89,7 @@ ActualScan scan_actual(const std::filesystem::path& binDir,
         switch (id.state) {
             case ShimState::Current: scan.ours.insert(std::move(fname)); break;
             case ShimState::Stale:
-                scan.stale.emplace(std::move(fname), id.handoffCapable);
+                scan.stale.emplace(std::move(fname), id.hands_off());
                 break;
             case ShimState::Foreign: scan.foreign.push_back(std::move(fname)); break;
             case ShimState::Unknown: scan.unknown.push_back(std::move(fname)); break;
