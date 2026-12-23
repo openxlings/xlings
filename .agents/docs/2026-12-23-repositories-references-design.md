@@ -1,7 +1,8 @@
-# 仓库的读取与载荷的引用
+# 仓库的读取、载荷的引用与入口的 okrun
 
-- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D224，验证 V146 到 V150。
-- 规范：[索引分发](../../docs/specs/index-distribution.md) §6，[存储的引用](../../docs/specs/store-roots.md) §1。
+- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D225，验证 V146 到 V152。
+- 规范：[索引分发](../../docs/specs/index-distribution.md) §6，[存储的引用](../../docs/specs/store-roots.md) §1，
+  [升级与兼容](../../docs/specs/upgrade-and-compatibility.md) §2。
 
 ## 1. 仓库由 xlings 自己读取（D221）
 
@@ -21,6 +22,8 @@
 
 **边界。** `xlings.core.xim.git_source` 是唯一的入口，索引同步与源的下载都调用它；`xlings.compat.git` 只含机器的 git 的两项操作。
 源的下载原有两份暂存克隆（可取消与不可取消），合为一份。已有的副本在原地前移；含子模块的副本重新克隆，因为前移不改变子模块。
+系统没有信任根时，仓库与归档一样采用 home 中的 `ca-certificates`（`xlings.core.xim.trust`）。为 Windows 本身构建的程序只读取
+目录：libgit2 在那里建立在 WinHTTP 之上，等待不应答的服务器没有上限；发布的形式是镜像，不受影响。
 
 **不采用。** 以 HTTP 取托管站点的归档代替克隆：不含子模块，且每个站点一种地址。
 
@@ -45,7 +48,18 @@
 ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回。`tinyhttps` 0.3.9 在自己的线程上进行这次调用，
 `connect_timeout` 与取消因此在镜像中同样成立；探测（`probe_latency`）不再跳过镜像。
 
-## 5. 验证
+## 5. 入口所带的 okrun（D225）
+
+**现状。** 入口以自己链接的 libokrun 运行 ok 程序，条件是程序所要求的版本不高于它。该版本是 xlings 源码中的常量 `0.8.0`，
+与入口实际链接的 0.8.6 不一致；入口与 xlings 分别升级时，常量也不能说明磁盘上的入口。
+
+**决策。** 入口陈述它所带的 okrun：构建程序从 mcpp 解析到的 openkal-run 取得版本，写为标记 `XLINGS_DOOR_OKRUN=<版本>`；xlings 从入口的
+文件读取。以 okrun 为入口的 home 取其载荷的版本。没有标记的入口按 0.8.0 处理，即入口所链接过的最低版本。入口的 okrun 不满足
+条件的程序由已安装的 okrun 启动。
+
+入口链接 openkal-run 0.9.0：以 openkal 0.18 到 0.26 构建的镜像在其上运行（openkal-image 0.9.0）。
+
+## 6. 验证
 
 | 编号 | 内容 | 结果 |
 |---|---|---|
@@ -54,3 +68,5 @@ ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回�
 | V148 | `luban.git` 以 ok 镜像运行：分支、标签、提交、整段历史、更新、不存在的仓库 | 通过；浅克隆 xim-pkgindex 4.5 s，机器的 git 4.2 s |
 | V149 | 只被项目使用的载荷经过 `self clean` 与 home 中的 `remove` | 保留；最后一个使用者移除后删除 |
 | V150 | 项目的状态无法读取时的收集 | 拒绝，写明项目与修复的命令 |
+| V151 | `EntryResolve.TheEntryStatesTheOkrunItCarries`：标记、没有标记的入口、okrun 载荷、不是入口的文件 | 通过 |
+| V152 | 构建的入口以 okrun 的身份回答的版本与其标记一致（`tools/ci/okb_package.sh door`）；以它启动 openkal 0.26 构建的 gitany | 通过 |

@@ -1,18 +1,17 @@
 name: xlings-ci-linux
 
-# Release-train integration branches (release/**) run the same matrix as
-# main: PRs land on the integration branch first and only reach main once
-# the whole train is green, so CI must gate them there, not at merge time.
+# A pull request runs it, a release's among them; a push runs it on main. A branch named release/** has
+# both events, and the push's run repeated the pull request's jobs.
 on:
   push:
-    branches: [main, master, 'release/**']
+    branches: [main, master]
   pull_request:
     branches: [main, master, 'release/**']
   # A run of a branch by hand: the whole matrix.
   workflow_dispatch:
 
-# A newer push to the same PR supersedes the run in flight; main and release
-# branches keep every run (each one is a commit that landed).
+# A newer push to the same PR supersedes the run in flight; main keeps every run
+# (each one is a commit that landed).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -368,7 +367,7 @@ jobs:
   # The same for the instrumented build, where the asan lane runs.
   build-asan:
     needs: plan
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:asan')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || contains(github.event.pull_request.labels.*.name, 'ci:asan')
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -957,7 +956,7 @@ jobs:
   # profile's BMIs to the other.
   asan:
     needs: [plan, build-asan]
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:asan')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/') || contains(github.event.pull_request.labels.*.name, 'ci:asan')
     name: asan (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     strategy:
@@ -1011,7 +1010,7 @@ jobs:
       # build jobs and the release build prove the same build with the same
       # mcpp, so it runs where the instrumented build runs: on main, once.
       - name: "E2E-00: mcpp builds xlings from source (fresh mcpp home)"
-        if: github.event_name == 'push' && startsWith(matrix.shard, '1/')
+        if: (github.event_name == 'push' || startsWith(github.head_ref, 'release/')) && startsWith(matrix.shard, '1/')
         run: |
           bash tests/e2e/prepare_fixture_index.sh
           bash tests/e2e/mcpp_build_xlings_test.sh

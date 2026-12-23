@@ -1,18 +1,17 @@
 name: xlings-ci-macos
 
-# Release-train integration branches (release/**) run the same matrix as
-# main: PRs land on the integration branch first and only reach main once
-# the whole train is green, so CI must gate them there, not at merge time.
+# A pull request runs it, a release's among them; a push runs it on main. A branch named release/** has
+# both events, and the push's run repeated the pull request's jobs.
 on:
   push:
-    branches: [main, master, 'release/**']
+    branches: [main, master]
   pull_request:
     branches: [main, master, 'release/**']
   # A run of a branch by hand.
   workflow_dispatch:
 
-# A newer push to the same PR supersedes the run in flight; main and release
-# branches keep every run (each one is a commit that landed).
+# A newer push to the same PR supersedes the run in flight; main keeps every run
+# (each one is a commit that landed).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

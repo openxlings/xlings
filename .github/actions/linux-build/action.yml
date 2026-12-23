@@ -25,9 +25,9 @@ runs:
   steps:
     # Keyed by profile and commit only: what changed since the state's commit
     # is rebuilt whatever it is (mcpp.toml included), so a release bump starts
-    # from the last state too. Saved by pushes (main, release/**); a pull
-    # request starts from its base's, and the cache keeps a few, not one per
-    # push of every branch.
+    # from the last state too. Saved by pushes to main and by a release's pull
+    # request, whose next round starts from it; another pull request starts from
+    # its base's, and the cache keeps a few, not one per push of every branch.
     - name: The state's key
       id: key
       if: inputs.state == 'produce'
@@ -87,7 +87,7 @@ runs:
         retention-days: 1
 
     - name: Keep the build for the next round
-      if: inputs.state == 'produce' && github.event_name == 'push'
+      if: inputs.state == 'produce' && (github.event_name == 'push' || startsWith(github.head_ref, 'release/'))
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/build-state.tar.zst
