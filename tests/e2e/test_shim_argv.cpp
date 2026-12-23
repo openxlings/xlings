@@ -153,6 +153,37 @@ E2E ShimArgv__EveryArgumentReachesTheProgramAsGiven{"ShimArgv.EveryArgumentReach
     }
 }};
 
+// In a SubOS `okrun` is the version its package put there, and stays so for what a person asks it. An image that starts
+// another asks the loader it runs on, by that word too (openkal-run 0.9.1): a home whose okrun is an older one had the
+// new image refused by it.
+E2E ShimArgv__TheLoadersCommandIsTheEntrysUnderTheNameOkrun{"ShimArgv.TheLoadersCommandIsTheEntrysUnderTheNameOkrun", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-ARGV-INTACT"}, cap::xlings_bin, [] {
+    const std::string exe = tk::is_windows ? ".exe" : "";
+    const auto tools = tk::Home::isolated("shim-okrun-tools");
+    fs::create_directories(tools.root() / "bin");
+    fs::copy_file(luban::platform::get_executable_path(), tools.root() / "bin" / ("okrun" + exe));
+    auto home = probe_home("shim-okrun", "okrun", tools.root() / "bin");
+    if (!tk::read_file(home.dir() / "bin" / ("xlings" + exe)).contains("XLINGS_DOOR_LOADER_V1"))
+        skip("the entry of this form is no loader");
+    const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto shim = find_shim(home, "okrun");
+    expect(fatal(static_cast<bool>(shim))) << installed.transcript();
+
+    const auto asked = [&](const std::vector<std::string>& args) {
+        const auto out = home.root() / "received-okrun.json";
+        std::error_code ec;
+        fs::remove(out, ec);
+        const auto r = run_shim(home, *shim, args, {{"XTEST_ARGV_PROBE", out.string()}});
+        return std::pair{fs::exists(out, ec), r.transcript()};
+    };
+    const auto version = asked({"--version"});
+    expect(version.first) << "a person's okrun is the package's\n" << version.second;
+    const auto image = (home.root() / "missing.oke").string();
+    const auto loaded = asked({"--argv0=hello", "--", image, "one"});
+    expect(!loaded.first) << "the package's okrun was given an image of the entry's";
+    expect(loaded.second.contains("missing.oke")) << loaded.second;
+}};
+
 // Started where the directory has been removed (a step's scratch directory, gone): xlings read the
 // directory while it started and aborted; the shim now becomes its program with its arguments.
 E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimStartedWhereItsDirectoryIsGoneRunsItsProgram", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {

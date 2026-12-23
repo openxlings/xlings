@@ -772,16 +772,15 @@ int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
     }
 }
 
-// The package launcher's command line: `door --argv0=<name> -- <image> <arguments...>` (the
-// okb launcher takes this path through okrun's command line). A supervised interactive command
-// of xlings is handed to supervise_child, with the image path named to the child.
+// The loader's command, `<door> --argv0=<name> -- <image> <arguments...>`: what a package's launcher says, a record of
+// a runner, and an image that starts another (openkal-run).
 struct PackageLaunch {
     std::string argv0;
     std::string image;
     std::vector<std::string> args;
 };
 
-std::optional<PackageLaunch> package_launch(int argc, char** argv) {
+std::optional<PackageLaunch> loader_command(int argc, char** argv) {
     std::string argv0;
     int i = 1;
     for (; i < argc; ++i) {
@@ -797,7 +796,6 @@ std::optional<PackageLaunch> package_launch(int argc, char** argv) {
         return std::nullopt;
     }
     if (i >= argc || argv0.empty()) return std::nullopt;
-    if (fs::path(argv0).stem().string() != "xlings") return std::nullopt;
     PackageLaunch launch;
     launch.argv0 = std::move(argv0);
     launch.image = argv[i] ? argv[i] : "";
@@ -933,22 +931,26 @@ int main(int argc, char* argv[]) {
     if (name == "xlings-door" && argc == 1) return serve_door();
     // In a SubOS `okrun` is its package's program, as every name there is: the version selected in it runs, so that
     // installing a later one is the remedy a refused image names. Elsewhere the name is the loader this entry links.
-    if (name == "okrun" && !supplied(name, argc, argv)) return okrun_main(argc, argv);
+    // The loader's command is this loader's under that name too: an image starts another by the loader that runs it,
+    // and openkal-run 0.9.1 calls that one okrun whatever its file is called.
+    const auto command = loader_command(argc, argv);
+    if (name == "okrun" && !command && !supplied(name, argc, argv)) return okrun_main(argc, argv);
     // THE RUNNER'S WORDS ARE THE DOOR'S OWN. Started as itself (`xlings`, a release's `bin/xlings`;
     // `xlings-door`, a package's door under libexec/xlings/), the door takes okrun's options: the
     // loader form `<door> --argv0=<name> -- <file>` an image of another program is started by. Under
     // any other name it is a shim, and what follows the name is that program's: `basename -- x`,
     // `npm cache clean` and `rm -- -f` were taken for okrun's (2026.12.17.1 to 2026.12.20.1).
-    const bool as_itself = name == "xlings" || name == "xlings-door";
+    const bool as_itself = name == "xlings" || name == "xlings-door" || (name == "okrun" && command);
     if (as_itself && argc >= 2) {
         const std::string_view a = argv[1];
         if (a == "--argv0" || a.starts_with("--argv0=") || a == "--require-signature" || a == "--trust"
             || a == "--debugger" || a == "--" || a.starts_with("--prof=") || a == "cache") {
             if constexpr (!mcpplibs::os::is_windows) {
                 if (luban::platform::on_posix()) {
-                    if (auto launch = package_launch(argc, argv);
-                        launch && wants_exec_supervision(launch->args))
-                        return run_supervised_package(*launch);
+                    // A supervised interactive command of xlings is handed to supervise_child, with the image
+                    // path named to the child.
+                    if (command && fs::path(command->argv0).stem() == "xlings" && wants_exec_supervision(command->args))
+                        return run_supervised_package(*command);
                 }
             }
             return okrun_main(argc, argv);
