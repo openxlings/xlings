@@ -34,7 +34,7 @@ linkage = "static"
 
 [dependencies]
 mcpplibs.os         = "0.4.22"
-mcpplibs.openkal-run = "0.9.0"
+mcpplibs.openkal-run = "0.9.1"
 nlohmann.json       = "3.12.0"
 xlings.entry        = { path = "../entry" }
 luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "82c37a6367c21d2d884765ac035c63417bb31ba3" }
@@ -44,6 +44,7 @@ luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "82c
 
 # The door is the bundle's runner on Linux: the image it runs marks what it copies and unpacks as
 # programs, and publishes by second names, through the door's openkal, which claims both on NFS and
-# the cluster formats from openkal-linux 0.28.5 (mcpp design 2026-12-21 §5.9).
+# the cluster formats from openkal-linux 0.28.5 (mcpp design 2026-12-21 §5.9). 0.28.7: what it runs may be
+# coreutils of Ubuntu 26.04 (#788).
 [target.linux.dependencies]
-mcpplibs.openkal-linux = ">=0.28.5, <0.29.0"
+mcpplibs.openkal-linux = ">=0.28.7, <0.29.0"

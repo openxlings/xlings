@@ -75,9 +75,9 @@ runs:
           .mcpp
           !.mcpp/bmi
           !.mcpp/build-cache
-        key: ${{ inputs.cache-prefix }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+        key: ${{ inputs.cache-prefix }}${{ env.UNRELEASED }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
         restore-keys: |
-          ${{ inputs.cache-prefix }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-
+          ${{ inputs.cache-prefix }}${{ env.UNRELEASED }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-
 
     - name: The bootstrap index, mcpp and its registry
       shell: bash
@@ -101,3 +101,4 @@ runs:
         done
         mcpp self config --mirror GLOBAL
         mcpp index update || true
+        bash tools/ci/unreleased.sh   # the openkal family under review (UNRELEASED)

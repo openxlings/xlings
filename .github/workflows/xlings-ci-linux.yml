@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # openkal 0.27.4's family, reviewed here before it is released (tools/ci/unreleased.sh); removed once it is.
+  UNRELEASED: units-names-apart
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
   # while both PRs are in flight; the repository variable is unset when the
   # index PR merges): what CI installs its tools from (tools/ci/xlings_tools.sh)
@@ -263,7 +265,7 @@ jobs:
           if-no-files-found: error
 
   # The e2e cases with the ok package as the program under test on Linux x86_64 (D80): its image
-  # run by okrun 0.8.0, which this machine installs through xlings, and Linux's host door.
+  # run by okrun 0.9.1, which this machine installs through xlings, and Linux's host door.
   okb:
     needs: [plan, build, image]
     runs-on: ubuntu-24.04
@@ -299,6 +301,8 @@ jobs:
         run: bash tests/e2e/prepare_fixture_index.sh
 
       - name: E2E with the ok package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS" --exclude-tag gap:okb-machine-etc
 
       - name: Attach the run
@@ -351,6 +355,8 @@ jobs:
       # this host runs the set for the images alone -- the cases that need a sandbox or the native
       # program skip here, and pass on x86_64. The lane is judged by this job.
       - name: E2E with the ok package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash tools/ci/okb_lane.sh target/okb/xlings-okb target/mtest/linux-okb-aarch64 linux,posix,pty,xlings-bin -- --jobs "$TEST_JOBS" --group "okb-aarch64-$GITHUB_RUN_ID" --exclude-tag gap:okb-machine-etc
 
       - name: Attach the run
