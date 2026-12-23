@@ -235,6 +235,11 @@ export struct RepointSummary {
 // Relink every stale shim to the entry. Takes the state lock (re-entrant).
 export RepointSummary repoint_stale_shims(const fs::path& home);
 
+// On Windows a program that runs keeps its file: `self update` moves the entry it is running from, and each shim that
+// is a link to the same file, to `<name>.xlings.old`. Those names are removed here, by the first change of the home
+// after that program ended -- the entry's own tells when, since all of them are one file. How many there were.
+export std::size_t sweep_displaced_shims(const fs::path& home);
+
 // A command that runs THIS home's entry binary, spelled so it can be pasted.
 //
 // Not `xlings ...`: on a home with stale shims the `xlings` on PATH is one of

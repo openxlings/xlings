@@ -20,6 +20,7 @@ import std;
 import xlings.core.xvm.shim_identity;
 import xlings.core.xvm.shim_table;
 import xlings.core.entry_binary;
+import xlings.core.xself.init;
 import luban.platform;
 
 import mcpplibs.mtest;
@@ -266,6 +267,33 @@ UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimI
         << "a relink that leaves work behind churns on every rebuild";
     fs::remove_all(root);
   }
+}};
+
+// What a running program held at an update stands beside each shim as `<name>.xlings.old`. The entry's own says when
+// the program has ended: with it, every directory's go, and nothing that is not xlings' does.
+UTest ShimIdentity__WhatAnUpdatePutAsideIsRemovedOnceNothingRunsFromIt{"ShimIdentity.WhatAnUpdatePutAsideIsRemovedOnceNothingRunsFromIt", [] {
+    const auto home = make_temp_dir("displaced");
+    const std::string exe = luban::platform::on_windows() ? ".exe" : "";
+    for (const auto* dir : {"bin", "subos/default/bin", "subos/other/bin"}) fs::create_directories(home / dir);
+    write_file(home / "bin" / ("xlings" + exe), door_build("v2"));
+    const auto entrys = home / "bin" / ("xlings" + exe + ".xlings.old");
+    std::vector<fs::path> shims;
+    for (const auto* subos : {"default", "other"}) {
+        shims.push_back(home / "subos" / subos / "bin" / ("node" + exe + ".xlings.old"));
+        write_file(shims.back(), door_build("v1"));
+    }
+    const auto theirs = home / "subos" / "other" / "bin" / "their-tool.xlings.old";
+    write_file(theirs, "a program of the person's");
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 0u)) << "the entry's is not there: one listing, nothing read";
+    expect(fs::exists(shims.front()));
+
+    write_file(entrys, door_build("v1"));
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 3u));
+    expect(!fs::exists(entrys));
+    for (const auto& shim : shims) expect(!fs::exists(shim)) << shim.string();
+    expect(fs::exists(theirs));
+    expect(fs::exists(home / "bin" / ("xlings" + exe)));
+    fs::remove_all(home);
 }};
 
 // `self update` replaced the entry twice per run with the same bytes, and on

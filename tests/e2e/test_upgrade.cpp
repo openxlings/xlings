@@ -116,6 +116,16 @@ E2E Upgrade__EveryShimStartsTheNewEntry{"Upgrade.EveryShimStartsTheNewEntry", ta
     expect(eq(first.exit_code, 0)) << first.transcript();
     followed("the first command of the new release");
 
+    // What a running program held at the update was put aside; the next change removes it, a person's file not.
+    std::vector<fs::path> aside{fs::path(entry) += ".xlings.old"};
+    for (const auto& shim : shims) aside.push_back(fs::path(shim) += ".xlings.old");
+    for (const auto& file : aside) tk::write_file(file, current + std::string(64, 'Z'));
+    const auto kept = fs::path(theirs) += ".xlings.old";
+    tk::write_file(kept, "a program of the person's");
+    expect(eq(home.xlings({"self", "init"}).exit_code, 0));
+    for (const auto& file : aside) expect(!fs::exists(file)) << file.string();
+    expect(fs::exists(kept)) << "a file that is not xlings' was removed";
+
     outdate();
     const auto doctor = home.xlings({"self", "doctor"});
     expect(ne(doctor.exit_code, 0)) << doctor.transcript();

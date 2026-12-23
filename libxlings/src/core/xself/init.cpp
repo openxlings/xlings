@@ -1371,6 +1371,8 @@ ShimSyncSummary sync_shim_tables() {
         return summary;
     }
 
+    (void)sweep_displaced_shims(Config::paths().homeDir);
+
     // Register the project BEFORE gathering contributions, so the very first
     // install into a project already reaches the global table. Done here
     // rather than at the install call sites because this is the one function
@@ -1545,6 +1547,22 @@ std::vector<fs::path> list_files_(const fs::path& dir) {
     return out;
 }
 
+// Leftovers of a displaced running image. `MOVEFILE_DELAY_UNTIL_REBOOT`
+// needs administrator rights, so for an ordinary user nothing ever
+// deletes them; they are deleted here once nothing maps them. Only files
+// that are provably xlings builds -- a name is not proof.
+std::size_t sweep_displaced_in_(const fs::path& dir, xvm::ShimClassifier& classifier) {
+    std::size_t swept = 0;
+    for (const auto& path : list_files_(dir)) {
+        if (!is_displacement_debris_(path.filename().string())) continue;
+        const auto id = classifier.classify(path);
+        if (id.state != xvm::ShimState::Stale && id.state != xvm::ShimState::Current) continue;
+        std::error_code ec;
+        if (fs::remove(path, ec) && !ec) ++swept;
+    }
+    return swept;
+}
+
 } // namespace
 
 std::vector<StaleShims> find_stale_shims(const fs::path& home) {
@@ -1577,6 +1595,16 @@ std::vector<StaleShims> find_stale_shims(const fs::path& home) {
     return out;
 }
 
+std::size_t sweep_displaced_shims(const fs::path& home) {
+    const auto entry = xlings_binary_in_home(home);
+    if (entry.empty()) return 0;
+    xvm::ShimClassifier classifier(entry);
+    auto swept = sweep_displaced_in_(home / "bin", classifier);
+    if (swept == 0) return 0;
+    for (const auto& bin : shim_bin_dirs_(home)) swept += sweep_displaced_in_(bin, classifier);
+    return swept;
+}
+
 RepointSummary repoint_stale_shims(const fs::path& home) {
     RepointSummary summary;
     const auto entry = xlings_binary_in_home(home);
@@ -1591,25 +1619,10 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
     }
 
     xvm::ShimClassifier classifier(entry);
-
-    // Leftovers of a displaced running image. `MOVEFILE_DELAY_UNTIL_REBOOT`
-    // needs administrator rights, so for an ordinary user nothing ever
-    // deletes them; they are deleted here once nothing maps them. Only files
-    // that are provably xlings builds -- a name is not proof.
-    const auto sweep = [&](const fs::path& dir) {
-        for (const auto& path : list_files_(dir)) {
-            if (!is_displacement_debris_(path.filename().string())) continue;
-            const auto id = classifier.classify(path);
-            if (id.state != xvm::ShimState::Stale
-                && id.state != xvm::ShimState::Current) continue;
-            std::error_code rec;
-            if (fs::remove(path, rec) && !rec) ++summary.swept;
-        }
-    };
-    sweep(home / "bin");
+    summary.swept += sweep_displaced_in_(home / "bin", classifier);
 
     for (const auto& bin : shim_bin_dirs_(home)) {
-        sweep(bin);
+        summary.swept += sweep_displaced_in_(bin, classifier);
         for (const auto& path : list_files_(bin)) {
             if (is_displacement_debris_(path.filename().string())) continue;
             if (classifier.classify(path).state != xvm::ShimState::Stale) {

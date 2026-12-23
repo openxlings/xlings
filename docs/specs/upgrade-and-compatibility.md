@@ -71,8 +71,9 @@ the command the user ran.
    A step that fails puts back the files it declared as they were before that step. Then every shim
    that starts an earlier entry of the home is linked to this one, in the bin directory of each SubOS
    and project (2026.12.23.1). An entry of any release is known by what its file states: the door
-   (`XLINGS_DOOR_LOADER_V1`, since 2026.12.17.1) and the xlings program before it. A shim a program
-   holds becomes a pending item.
+   (`XLINGS_DOOR_LOADER_V1`, since 2026.12.17.1) and the xlings program before it. A name that a
+   running program holds on Windows is put aside as `<name>.xlings.old`, and removed by the first
+   change of the home after that program ended; a shim that cannot be linked is a pending item.
 3. A read-only check by the same detector `xlings self doctor` runs: each error
    or warning that has a repairing command becomes a pending item.
 4. After the upgrade is recorded, derived state is rebuilt from the records: the command routes
