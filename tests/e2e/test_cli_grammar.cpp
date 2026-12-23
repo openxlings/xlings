@@ -44,10 +44,12 @@ E2E CliGrammar__TheStatedHomeWinsOverTheEntrysHome{"CliGrammar.TheStatedHomeWins
     const auto before = own();
     const auto apart = entry.root() / "stated-apart";
     const auto joined = entry.root() / "stated-joined";
-    const auto first = entry.xlings({"--home", apart.string(), "self", "init"});
+    // Which home is made is asked, not what its index holds: no network.
+    const std::map<std::string, std::string> offline{{"XLINGS_NET_UNREACHABLE", "this case asks for none"}};
+    const auto first = entry.xlings({"--home", apart.string(), "self", "init"}, offline);
     expect(eq(first.exit_code, 0)) << first.transcript();
     expect(static_cast<bool>(std::filesystem::exists(apart / ".xlings.json"))) << first.transcript();
-    const auto second = entry.xlings({"--home=" + joined.string(), "self", "init"});
+    const auto second = entry.xlings({"--home=" + joined.string(), "self", "init"}, offline);
     expect(eq(second.exit_code, 0)) << second.transcript();
     expect(static_cast<bool>(std::filesystem::exists(joined / ".xlings.json"))) << second.transcript();
     expect(eq(own(), before)) << "the entry's home was written by a run that stated another";
