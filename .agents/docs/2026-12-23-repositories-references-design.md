@@ -148,3 +148,4 @@ door 携带；在此之前的 door 由装载协议 `XLINGS_DOOR_LOADER_V1` 识�
 | V159 | `LooseJson.AMemberAwayFromTheSlipIsNeverLost`：对一份 home 配置的每个位置删除、重复一个字符，或替换为 `"{}[],x` 之一 | 与该处不相邻的成员全部保留 |
 | V160 | `HomeHealth.*`，`FaultIsolation.AChangeMendsABrokenHomeConfigAndGoesOn`：多余的逗号、没有引号的值、类型不符的登记、空文件，各经过 `config`、`subos new`、`subos remove`、`self init` | 命令成功，一行说明，原文件留存，其余设置不变；修改之前这些命令写入只含自身设置的新文件 |
 | V161 | `HomeHealth.UnknownRecordsStopTheChange`，`FaultIsolation.UnknownRecordsStopAChangeWithALog` | 文件不变，一行说明与日志；日志中有 `home.config.unrepaired` |
+| V162 | `RootProgramEnv.AnOkProgramKeepsItsShimAndXlingsItsLauncher`：系统根中 ok 格式的程序。此前根把每个没有参数与环境的程序直接链接到载荷中同名的文件，ok 载荷没有这个文件；`xim:xlings` 自 2026.12.18.1 起是 ok 格式，系统中的 `/usr/bin/xlings` 因此不存在 | 需要 runner 的程序保留 shim；`xlings` 链接到载荷中的入口，运行的版本随世代走 |

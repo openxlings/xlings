@@ -38,6 +38,36 @@ UTest RootProgramEnv__AProgramWithARegisteredEnvironmentKeepsItsShimInARoot{"Roo
     expect(eq(target_of("jq"), jq / "jq")) << "nothing to add: linked straight to the payload";
 }};
 
+// An ok file is started by a runner, not by the system: a link to it, or to a file of the program's name beside it that
+// is not there, starts nothing. `/usr/bin/xlings` was such a link in every system since xlings is an ok package.
+UTest RootProgramEnv__AnOkProgramKeepsItsShimAndXlingsItsLauncher{"RootProgramEnv.AnOkProgramKeepsItsShimAndXlingsItsLauncher", tag{"area:subos"}, clause{"ROOT-PROGRAM-ENV"}, [] {
+    auto home = tk::Home::isolated("root-program-ok");
+    const auto store = home.dir() / "data/xpkgs";
+    xvm::VersionDB db;
+    const auto ok = [&](const std::string& name, const std::string& version, const std::string& file) {
+        const auto payload = store / ("xim-x-" + name) / version;
+        tk::write_file(payload / file, "image");
+        xvm::add_version(db, name, version, payload.string());
+        db[name].versions[version].format = "ok";
+        db[name].versions[version].file = file;
+        return payload;
+    };
+    ok("gitany", "0.1.2", "gitany.okb");
+    const auto client = ok("xlings", "2026.12.22.2", "xlings.okb");
+    const auto program = [&](std::string_view name) {
+        const auto in = xlings::subos_root::inputs(home.dir(), home.dir() / "subos/box",
+                                                   xvm::Workspace{{"gitany", "0.1.2"}, {"xlings", "2026.12.22.2"}}, db);
+        for (const auto& p : in.programs)
+            if (p.name == name) return p.target;
+        return fs::path{};
+    };
+    expect(eq(program("gitany"), home.dir() / "bin/xlings")) << "its runner is chosen by the shim";
+    expect(eq(program("xlings"), home.dir() / "bin/xlings")) << "a payload no launcher can be taken from";
+    const auto launcher = client / "bin" / ("xlings" + std::string(tk::is_windows ? ".exe" : ""));
+    tk::write_file(launcher, "launcher");
+    expect(eq(program("xlings"), launcher)) << "the version runs that the generation holds";
+}};
+
 // A root's default runtime is the one its generation carries (part 3 §4):
 // usr/lib/xlings-abi/<family>, what the home's runtime indirection is inside it.
 UTest RootProgramEnv__ARootCarriesItsOwnRuntimeInItsGeneration{"RootProgramEnv.ARootCarriesItsOwnRuntimeInItsGeneration", tag{"area:subos"}, clause{"RUNTIME-SCOPE"}, [] {
