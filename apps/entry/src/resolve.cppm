@@ -10,6 +10,14 @@ export namespace xlings::entry::resolve {
 
 namespace fs = std::filesystem;
 
+// Every xlings program carries these bytes: the sign that a file is an xlings entry, whatever its version,
+// and that a stale copy of it still runs the home's selection (`caps=handoff`). A home's shims are told
+// from other programs by it (xvm.shim_identity), and a domain takes a dispatcher only with it
+// (entry_binary.refresh_mirror). The door carries it as the client does: a release's `bin/xlings` is the
+// door. Never reword it: a build is recognised by these exact bytes. A future ABI adds a second marker
+// rather than changing this one.
+inline constexpr std::string_view kMulticallMarker = "xlings:multicall-shim:abi=1:caps=handoff:f615c0de";
+
 struct Target {
     enum class Kind { Image, Native, None, Broken };
     Kind kind { Kind::None };

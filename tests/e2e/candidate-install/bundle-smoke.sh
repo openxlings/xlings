@@ -5,6 +5,9 @@
 # the temporary unpack is gone.
 #
 #   bundle-smoke.sh <xlings-<ver>-openkal-bundle.tar.gz> <its .sha256>
+#
+# BUNDLE_SMOKE_DOMAIN=1 (Linux, with user namespaces and XDEV_BWRAP naming a bwrap): the installed release
+# also makes a system's home at /xlings, where its launcher is the dispatcher (what `luban new` asks first).
 set -euo pipefail
 
 fail() { echo "candidate-bundle: $*" >&2; exit 1; }
@@ -83,4 +86,8 @@ for theme in mono high-contrast indigo; do
   [[ -f "$home/config/themes/$theme.json" ]] || fail "shipped theme $theme.json is missing"
 done
 [[ -d "$home/data/xim-pkgindex/pkgs" ]] || fail "the bundled index snapshot is missing"
+if [[ "${BUNDLE_SMOKE_DOMAIN:-}" == 1 ]]; then
+  checked=$("${clean_run[@]}" XDEV_BWRAP="${XDEV_BWRAP:?}" "$entry" subos __domain-check /xlings 2>&1) \
+    || fail "the installed release cannot make a system's home at /xlings: $checked"
+fi
 echo "candidate-bundle: ok ($name)"

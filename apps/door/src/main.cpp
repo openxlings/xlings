@@ -292,6 +292,10 @@ std::string arch_name() {
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
 const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.23.1";
 
+// This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
+// taken as a domain's dispatcher by it.
+const char* volatile kEntryMarker = xlings::entry::resolve::kMulticallMarker.data();
+
 std::string door_release() {
     const std::string_view marker(kDoorBuild);
     return std::string(marker.substr(marker.find('=') + 1));
@@ -585,6 +589,7 @@ int run_entry_loader(const char* home, const char* argv0, const char* image, int
     (void)kOkrunMarker;
     (void)kProgramLoaderMarker;
     (void)kDoorBuild;
+    (void)kEntryMarker;
     const auto self = luban::platform::get_executable_path().string();
     std::vector<const char*> storage;
     storage.push_back(argv0);

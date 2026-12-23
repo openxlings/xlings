@@ -184,6 +184,10 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
       - name: The bundle through the install script
+        env:
+          # The installed release makes a system's home at /xlings too (the toolchain's bwrap).
+          BUNDLE_SMOKE_DOMAIN: '1'
+          XDEV_BWRAP: /usr/local/bin/bwrap
         run: bash tests/e2e/candidate-install/bundle-smoke.sh target/assets/xlings-*-openkal-bundle.tar.gz target/assets/xlings-*-openkal-bundle.tar.gz.sha256
 
       # The release's okb candidate, before a merge: the raw okb's door loading it, and the hook
