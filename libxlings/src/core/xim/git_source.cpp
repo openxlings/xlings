@@ -75,19 +75,19 @@ Done by_machine_or_(const luban::git::Error& why, Ask&& ask) {
     return ask();
 }
 
-// Files of Git LFS come with a git that is set up for it; without one the clone holds the pointers to them.
+// Files of Git LFS come with a git that has git-lfs; without one the clone holds the pointers to them.
 void fetch_large_files_(const std::string& url, const fs::path& dir, const Options& options) {
     auto whole = dir;
     whole += ".lfs";
     std::error_code ec;
     fs::remove_all(whole, ec);
-    if (machine::ensure_available(machine::EnsureMode::NeverInstall) && machine::clone(url, whole, options.submodules, options.cancel)) {
+    if (machine::fetches_large_files() && machine::clone(url, whole, options.submodules, options.cancel)) {
         fs::remove_all(dir, ec);
         if (!ec) fs::rename(whole, dir, ec);
         if (!ec) return;
     }
     fs::remove_all(whole, ec);
-    log::warn("{} keeps files in Git LFS, and this machine has no git that fetches them: their pointers are in place", url);
+    log::warn("{} keeps files in Git LFS, which takes a git with git-lfs: their pointers are in place", url);
 }
 
 }  // namespace

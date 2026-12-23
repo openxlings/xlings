@@ -21,6 +21,9 @@ enum class EnsureMode {
 // the mode allows and XLINGS_NO_AUTO_INSTALL_GIT does not forbid it.
 bool ensure_available(EnsureMode mode = EnsureMode::AutoInstall);
 
+// Whether a git is here that has git-lfs: another one leaves the pointers to large files in place, without a word.
+bool fetches_large_files();
+
 // #378: CA bundle to pin via GIT_SSL_CAINFO. The linux xim:git static build
 // bakes OPENSSLDIR=/etc/ssl, so its default CA FILE is /etc/ssl/cert.pem — a
 // BSD/Alpine layout that Debian/Ubuntu/RHEL never create, which kills every

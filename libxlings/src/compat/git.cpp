@@ -169,6 +169,8 @@ bool ensure_available(EnsureMode mode) {
     return false;
 }
 
+bool fetches_large_files() { return ensure_available(EnsureMode::NeverInstall) && run_({"lfs", "version"}).has_value(); }
+
 Done clone(const std::string& url, const std::filesystem::path& dir, bool submodules,
            luban::runtime::CancellationToken* cancel) {
     std::vector<std::string> args = {"clone", "--depth", "1"};
