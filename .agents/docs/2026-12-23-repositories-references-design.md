@@ -104,6 +104,12 @@ door 携带；在此之前的 door 由装载协议 `XLINGS_DOOR_LOADER_V1` 识�
 新版本在升级 home 时（`__upgrade-finish`，或新版本第一次改动 home 的命令）重新链接每个 bin 目录中的 shim，项目的也在内：替换入口的是旧版本，
 它不认识这些 shim，而新版本认识。已经处于该状态的 home 因此在升级到这一版本时恢复，不需要命令。
 
+**系统根中的 xlings（D231）。** 系统根把程序链接到载荷中同名的文件。ok 载荷只有镜像，启动器在 okb 之内；`xlings use` 在切换之前取出它，
+`xlings install` 是另一份代码，在根写成之后才取出，`xim:xlings` 自 2026.12.18.1 起是 ok 格式，系统中的 `/usr/bin/xlings` 因此指向不存在的文件。
+两者现在经过同一步 `ready_to_activate`：启动器进入载荷，并由 home 将要使用的入口装载镜像。安装此前以旧入口试运行，需要更新的 openkal 的版本会被它拒绝。
+根的规则只有一条：系统能够原样启动的文件直接链接，其余的程序保留 shim，由它补上参数、环境或 runner，或说明缺少的文件；xlings 的 shim 是该世代
+版本的启动器。
+
 ## 9. home 配置中的笔误（D230，#797）
 
 **现状。** `<home>/.xlings.json` 由 xlings 写入，也由人编辑。严格的读取对有一处笔误的文件什么也不给出，于是写入它的命令从空文档开始：镜像、
@@ -148,4 +154,4 @@ door 携带；在此之前的 door 由装载协议 `XLINGS_DOOR_LOADER_V1` 识�
 | V159 | `LooseJson.AMemberAwayFromTheSlipIsNeverLost`：对一份 home 配置的每个位置删除、重复一个字符，或替换为 `"{}[],x` 之一 | 与该处不相邻的成员全部保留 |
 | V160 | `HomeHealth.*`，`FaultIsolation.AChangeMendsABrokenHomeConfigAndGoesOn`：多余的逗号、没有引号的值、类型不符的登记、空文件，各经过 `config`、`subos new`、`subos remove`、`self init` | 命令成功，一行说明，原文件留存，其余设置不变；修改之前这些命令写入只含自身设置的新文件 |
 | V161 | `HomeHealth.UnknownRecordsStopTheChange`，`FaultIsolation.UnknownRecordsStopAChangeWithALog` | 文件不变，一行说明与日志；日志中有 `home.config.unrepaired` |
-| V162 | `RootProgramEnv.AnOkProgramKeepsItsShimAndXlingsItsLauncher`：系统根中 ok 格式的程序。此前根把每个没有参数与环境的程序直接链接到载荷中同名的文件，ok 载荷没有这个文件；`xim:xlings` 自 2026.12.18.1 起是 ok 格式，系统中的 `/usr/bin/xlings` 因此不存在 | 需要 runner 的程序保留 shim；`xlings` 链接到载荷中的入口，运行的版本随世代走 |
+| V162 | `EntryProbe.TheNextVersionIsLoadedByTheEntryTheHomeWillHave`，`RootProgramEnv.WhatTheSystemCannotStartKeepsItsShim` | 通过 |

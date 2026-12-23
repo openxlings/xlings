@@ -982,6 +982,20 @@ std::expected<void, std::string> probe_ok_image(const fs::path& home,
         why, entry_reinstall_command()));
 }
 
+std::expected<void, std::string> ready_to_activate(const fs::path& home, const xvm::VData& version,
+                                                   std::string_view name) {
+    if (version.format != "ok" || version.file.empty()) return {};
+    auto file = version.file;
+    const auto host = xvm::runner::host_format();
+    const auto arch = host.substr(host.find('-') + 1);
+    for (auto at = file.find("${arch}"); at != std::string::npos; at = file.find("${arch}", at + arch.size()))
+        file.replace(at, 7, arch);
+    const auto payload = fs::path(xvm::expand_path(version.path, home.string()));
+    const auto launcher = payload_door(payload);
+    const bool moves = !launcher.empty() && door_moves_forward(xlings_binary_in_home(home), launcher);
+    return probe_ok_image(home, payload / file, name, moves ? launcher : fs::path{});
+}
+
 std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
                                                    const std::string& version,
                                                    const fs::path& image_source,

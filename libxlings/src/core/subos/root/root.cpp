@@ -12,7 +12,6 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.runner;
-import xlings.core.xself.init;
 import luban.subos.rootfs;
 import luban.subos.roles;
 import luban.subos.boot;
@@ -165,25 +164,13 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
         }
         if (kind == "program" && !dest.empty()) {
             if (dest == "xlings") have_xlings = true;
-            // xlings follows the generation: the link is to the launcher of the version in it, which an
-            // ok payload holds in its okb until it is asked for.
-            if (dest == "xlings" && data.format == "ok") {
-                const auto launcher = xself::payload_door(dir);
-                in.programs.push_back({dest, launcher.empty() ? entry_of(home) : launcher});
-                continue;
-            }
-            // Arguments and the environment its recipe registered (vim's
-            // $VIM, curl's CA bundle, tmux's terminfo) have to be added at
-            // exec time, and a file of another format has to be given its
-            // runner: such a program keeps its shim. Nothing on the boot
-            // path needs any of them.
-            if (!data.alias.empty() || !data.envs.empty() || !xvm::runner::native(data.format, runners)) {
-                in.programs.push_back({dest, entry_of(home)});
-                continue;
-            }
-            auto file = xvm::resolve_executable(source, data.path, h);
-            if (file.empty()) file = dir / source;
-            in.programs.push_back({dest, file});
+            // The name leads straight to a file the system starts as it is. Any other keeps its shim, which adds the
+            // arguments and the environment its recipe registered (vim's $VIM, curl's CA bundle, tmux's terminfo),
+            // gives a file of another format its runner, and says what is missing where the file is. Nothing on
+            // the boot path needs that. The shim of xlings is the launcher of the version the generation holds.
+            const bool plain = data.alias.empty() && data.envs.empty() && xvm::runner::native(data.format, runners);
+            const auto file = plain || dest == "xlings" ? xvm::resolve_executable(source, data.path, h) : fs::path{};
+            in.programs.push_back({dest, file.empty() ? entry_of(home) : file});
         } else if (kind == "lib" && !dest.empty()) {
             in.libraries.push_back({dest, dir / source});
         }

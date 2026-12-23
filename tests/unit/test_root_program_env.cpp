@@ -38,9 +38,9 @@ UTest RootProgramEnv__AProgramWithARegisteredEnvironmentKeepsItsShimInARoot{"Roo
     expect(eq(target_of("jq"), jq / "jq")) << "nothing to add: linked straight to the payload";
 }};
 
-// An ok file is started by a runner, not by the system: a link to it, or to a file of the program's name beside it that
-// is not there, starts nothing. `/usr/bin/xlings` was such a link in every system since xlings is an ok package.
-UTest RootProgramEnv__AnOkProgramKeepsItsShimAndXlingsItsLauncher{"RootProgramEnv.AnOkProgramKeepsItsShimAndXlingsItsLauncher", tag{"area:subos"}, clause{"ROOT-PROGRAM-ENV"}, [] {
+// The system starts no ok file, and nothing by a link to a file that is not there. `/usr/bin/xlings` was such a link in
+// every system since xlings is an ok package. Both keep their shim; that of xlings is its version's launcher.
+UTest RootProgramEnv__WhatTheSystemCannotStartKeepsItsShim{"RootProgramEnv.WhatTheSystemCannotStartKeepsItsShim", tag{"area:subos"}, clause{"ROOT-PROGRAM-ENV"}, [] {
     auto home = tk::Home::isolated("root-program-ok");
     const auto store = home.dir() / "data/xpkgs";
     xvm::VersionDB db;
@@ -53,16 +53,18 @@ UTest RootProgramEnv__AnOkProgramKeepsItsShimAndXlingsItsLauncher{"RootProgramEn
         return payload;
     };
     ok("gitany", "0.1.2", "gitany.okb");
+    xvm::add_version(db, "gone", "1.0.0", (store / "xim-x-gone/1.0.0/bin").string());
     const auto client = ok("xlings", "2026.12.22.2", "xlings.okb");
     const auto program = [&](std::string_view name) {
         const auto in = xlings::subos_root::inputs(home.dir(), home.dir() / "subos/box",
-                                                   xvm::Workspace{{"gitany", "0.1.2"}, {"xlings", "2026.12.22.2"}}, db);
+                                                   xvm::Workspace{{"gitany", "0.1.2"}, {"gone", "1.0.0"}, {"xlings", "2026.12.22.2"}}, db);
         for (const auto& p : in.programs)
             if (p.name == name) return p.target;
         return fs::path{};
     };
     expect(eq(program("gitany"), home.dir() / "bin/xlings")) << "its runner is chosen by the shim";
-    expect(eq(program("xlings"), home.dir() / "bin/xlings")) << "a payload no launcher can be taken from";
+    expect(eq(program("gone"), home.dir() / "bin/xlings")) << "its shim says what is missing";
+    expect(eq(program("xlings"), home.dir() / "bin/xlings")) << "a payload without its launcher";
     const auto launcher = client / "bin" / ("xlings" + std::string(tk::is_windows ? ".exe" : ""));
     tk::write_file(launcher, "launcher");
     expect(eq(program("xlings"), launcher)) << "the version runs that the generation holds";
