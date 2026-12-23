@@ -4,6 +4,7 @@ import std;
 import libxlings.events;
 import xlings.libapi;
 import xlings.core.config;
+import xlings.core.home_health;
 import luban.subos.home_view;
 import luban.subos.door;
 import xlings.runtime;
@@ -68,6 +69,12 @@ Result<Home> Home::open(const std::filesystem::path& root, const OpenOptions& op
     }
     auto claimed = xlings::libapi::claim_home(root);
     if (!claimed) return std::unexpected(std::move(claimed.error()));
+    // A setting lost to a slip in the file is the program's to state again: `create` does, and mends the file.
+    if (!xlings::home_health::healthy(*claimed))
+        if (const auto config = xlings::home_health::read(*claimed); !config.without.empty())
+            return std::unexpected(xlings::libapi::make_problem(
+                "libxlings.home_unreadable", "the home's configuration cannot be read in full", {},
+                {{"path", (*claimed / ".xlings.json").string()}, {"why", config.found.front().what}, {"read", config.without}}));
 
     Home home;
     const auto& paths = xlings::Config::paths();

@@ -617,7 +617,7 @@ void repair_state_(RepairReport& out) {
     };
 
     // The home config first: everything below reads it.
-    if (!home_health::problems(Config::paths().homeDir).empty()) {
+    if (!home_health::read(Config::paths().homeDir).found.empty()) {
         auto lock = xvm::acquire_state_lock(Config::paths().homeDir);
         if (!lock) {
             note(glyph::mark(glyph::failed, "home config"), lock.error());

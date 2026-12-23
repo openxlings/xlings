@@ -52,6 +52,20 @@ UTest EntryResolve__NonDefaultScopeFollowsTheHome{"EntryResolve.NonDefaultScopeF
     expect(eq(t.source, std::string("home")));
 }};
 
+// A slip in the home config costs the member it is in, here as in xlings itself (#797).
+UTest EntryResolve__ASlipInTheHomeConfigKeepsTheRegistration{"EntryResolve.ASlipInTheHomeConfigKeepsTheRegistration", clause{"ENTRY-RESOLVE"}, [] {
+    auto h = tk::Home::isolated("entry-resolve-slip");
+    const auto home = h.dir();
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.18.1/xlings.okb", "okb");
+    write_home(home, R"("xim:2026.12.18.1":{"path":"${XLINGS_HOME}/data/xpkgs/xim-x-xlings/2026.12.18.1","format":"ok","file":"xlings.okb"})",
+               "xim:2026.12.18.1");
+    auto config = tk::read_file(home / ".xlings.json");
+    tk::write_file(home / ".xlings.json", "{\"mirror\": CN, " + config.substr(1));
+    const auto t = rs::registered(home, home / "subos" / "dev", "x86_64");
+    expect(eq(t.kind, rs::Target::Kind::Image));
+    expect(eq(t.file, home / "data/xpkgs/xim-x-xlings/2026.12.18.1/xlings.okb"));
+}};
+
 UTest EntryResolve__OwnSelectionWins{"EntryResolve.OwnSelectionWins", clause{"ENTRY-RESOLVE"}, [] {
     auto h = tk::Home::isolated("entry-resolve-own");
     const auto home = h.dir();

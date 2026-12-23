@@ -108,7 +108,9 @@ if (plan && !plan->empty())
 **A process holds one home.** The core keeps its paths and its version database per process.
 `Home::open` of the same home again is the same home; another path is `libxlings.home_busy`,
 never a silent mix. A path that is no home is `libxlings.no_home`, with the action that makes one
-(`xlings self init --home <path>`).
+(`xlings self init --home <path>`). A home whose configuration lost a setting to a slip in the file
+([`.xlings.json`](xlings-json.md)) is `libxlings.home_unreadable`: `Home::create` states the program's
+settings again and repairs the file, and the home keeps its packages and environments (*2026.12.23.1*).
 
 **Making a home (2026.12.19.1).** `Home::create` makes a home at a path with the indexes and the mirror
 it is given, as `xlings self init` lays one out, and opens it; a home already there is brought to the
@@ -180,6 +182,7 @@ A failed operation returns a `Problem`. Its `code` is the one stable thing:
 | `libxlings.home_busy` | another home is open in this process |
 | `libxlings.home_not_open` | the scope's home is not the one open in this process |
 | `libxlings.home_locator` | the home's locator (`home.json`) names nothing usable |
+| `libxlings.home_unreadable` | a setting of the home's configuration cannot be read (`why`, `read`); `Home::create` states it again |
 | `libxlings.no_environment` | the home has no environment of that name |
 | `libxlings.invalid_ref` | the text is not `[namespace:]name[@version]` |
 | `libxlings.invalid_input` | an operation was given nothing to do, or an argument it cannot use |

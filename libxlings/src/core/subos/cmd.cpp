@@ -128,7 +128,7 @@ SubosInfo candidate_info_(const std::string& name, bool includeToolCount) {
 
 SubosCandidateView candidate_view(bool includeToolCount) {
     auto& p = Config::paths();
-    auto json = read_config_json_(p.homeDir / ".xlings.json");
+    auto json = read_home_config(p.homeDir);
     SubosCandidateView view;
     bool hasDefault = false;
 

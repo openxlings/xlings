@@ -21,7 +21,7 @@ using Json = nlohmann::json;
 namespace {
 fs::path client_(const fs::path& path, std::string_view version) {
     tk::write_file(path, "#!/bin/sh\nprintf 'xlings " + std::string(version) + "\\n'\n# " +
-                        std::string(xlings::xvm::kMulticallMarker) + "\n");
+                        xlings::xvm::multicall_statement() + "\n");
     fs::permissions(path, fs::perms::owner_all, fs::perm_options::replace);
     return path;
 }

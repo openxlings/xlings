@@ -6,6 +6,7 @@ import xlings.core.entry_binary;
 import xlings.compat.companions;
 import xlings.core.xself.init;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer_source;
 import nlohmann.json;
@@ -138,7 +139,7 @@ std::expected<void, std::string> follow_owner_config_(const Domain& domain) {
     if (!fs::is_regular_file(configFile, ec)) return {};
     auto config = read_json_for_update(configFile);
     if (!config) return std::unexpected(config.error());
-    auto original = read_json_for_update(domain.ownerHome / ".xlings.json");
+    auto original = home_health::known(domain.ownerHome);
     if (!original) return std::unexpected(original.error());
     bool changed = false;
     for (const auto* key : {"mirror", "xim", "index_repos", "resource_servers", "language"}) {
@@ -320,7 +321,7 @@ std::expected<void, std::string> prepare(const Domain& domain, const fs::path& e
     auto configExists = present_(configFile);
     if (!configExists) return std::unexpected(configExists.error());
     if (!*configExists) {
-        auto original = read_json_for_update(domain.ownerHome / ".xlings.json");
+        auto original = home_health::known(domain.ownerHome);
         if (!original) return std::unexpected(original.error());
         Json config = Json::object();
         for (const auto* key : {"mirror", "xim", "index_repos", "resource_servers", "language"})
@@ -579,11 +580,8 @@ std::expected<void, std::string> publish_scope(const Domain& domain, std::string
     if (!actualMetadata->contains("kind") || (*actualMetadata)["kind"] != "rootfs")
         return std::unexpected("namespace producer did not publish a rootfs instance");
     if (auto committed = committed_(actual); !committed) return committed;
-    auto registry = read_json_for_update(domain.ownerHome / ".xlings.json");
+    auto registry = home_health::known(domain.ownerHome);
     if (!registry) return std::unexpected(registry.error());
-    if (registry->contains("subos") && !(*registry)["subos"].is_object())
-        return std::unexpected(std::format("{}: `subos` is not an object; xlings self doctor --fix",
-                                           (domain.ownerHome / ".xlings.json").string()));
     if (registry->contains("subos") && (*registry)["subos"].contains(std::string(name)))
         return std::unexpected(std::format("subos '{}' already exists", name));
     if (auto dir = mkdir_(luban::subos::HomeView{domain.ownerHome}.subos_root()); !dir) return dir;

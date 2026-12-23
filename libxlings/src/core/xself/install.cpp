@@ -8,6 +8,7 @@ import xlings.core.xself.theme_resources;
 import xlings.core.config;
 import xlings.core.home;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import xlings.core.xvm.lock;
 import nlohmann.json;
 import luban.http;
@@ -27,18 +28,11 @@ import luban.subos.home_view;
 namespace xlings::xself {
 
 std::string read_version_from_json(const fs::path& homeDir) {
-    auto conf = homeDir / ".xlings.json";
-    if (!fs::exists(conf)) return "";
-    try {
-        auto content = luban::platform::read_file_to_string(conf.string());
-        auto j = nlohmann::json::parse(content, nullptr, false);
-        if (!j.is_discarded() && j.contains("version") && j["version"].is_string()) {
-            auto v = j["version"].get<std::string>();
-            if (v.starts_with("v")) v = v.substr(1);
-            return v;
-        }
-    } catch (...) {}
-    return "";
+    const auto config = read_home_config(homeDir);
+    const auto it = config.find("version");
+    if (it == config.end() || !it->is_string()) return "";
+    auto v = it->get<std::string>();
+    return v.starts_with("v") ? v.substr(1) : v;
 }
 
 std::optional<std::string> normalize_mirror_(std::string mirror) {
@@ -50,18 +44,10 @@ std::optional<std::string> normalize_mirror_(std::string mirror) {
     return std::nullopt;
 }
 
-std::string read_mirror_from_json_(const fs::path& configPath) {
-    if (!fs::exists(configPath)) return {};
-    try {
-        auto content = luban::platform::read_file_to_string(configPath.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (!json.is_discarded() && json.is_object() &&
-            json.contains("mirror") && json["mirror"].is_string()) {
-            if (auto mirror = normalize_mirror_(json["mirror"].get<std::string>()))
-                return *mirror;
-        }
-    } catch (...) {}
-    return {};
+std::string home_mirror_(const fs::path& home) {
+    const auto config = read_home_config(home);
+    const auto it = config.find("mirror");
+    return it != config.end() && it->is_string() ? normalize_mirror_(it->get<std::string>()).value_or("") : "";
 }
 
 std::optional<std::string> env_install_mirror_() {
@@ -138,21 +124,12 @@ void configure_install_mirror_(const fs::path& targetHome,
     }
 
     auto mirror = envMirror ? *envMirror : detect_install_mirror_();
-    auto configPath = targetHome / ".xlings.json";
-
-    nlohmann::json json = nlohmann::json::object();
-    if (fs::exists(configPath)) {
-        try {
-            auto content = luban::platform::read_file_to_string(configPath.string());
-            auto parsed = nlohmann::json::parse(content, nullptr, false);
-            if (!parsed.is_discarded() && parsed.is_object()) json = std::move(parsed);
-        } catch (...) {}
-    }
-
-    set_mirror_fields_(json, mirror);
-    luban::platform::write_string_to_file(configPath.string(), json.dump(2));
-    restamp_versions_db_if_equal(targetHome, json);
-    log::println("[xlings:self] mirror: {}", mirror);
+    const auto written = update_home_config(targetHome, [&](nlohmann::json& json) {
+        set_mirror_fields_(json, mirror);
+        return true;
+    });
+    if (written) log::println("[xlings:self] mirror: {}", mirror);
+    else log::error("[xlings:self] {}", written.error());
 }
 
 /// True if path is under a temp dir (e.g. /tmp, $TMPDIR, $TEMP, $RUNNER_TEMP). Used to detect
@@ -642,7 +619,7 @@ int cmd_install(EventStream& stream) {
             sameDir = false;
         }
     }
-    auto existingMirror = read_mirror_from_json_(targetHome / ".xlings.json");
+    auto existingMirror = home_mirror_(targetHome);
 
     // Install header: show existing (if any) and install target; paths may differ
     log::println("[xlings:self] install");
@@ -833,6 +810,13 @@ int cmd_install(EventStream& stream) {
         return 0;
     }
 
+    // The home config is kept, unless the person asked to replace it: made whole before anything is replaced.
+    if (!overwriteDataSubos)
+        if (const auto whole = home_health::make_whole(targetHome); !whole) {
+            log::error("[xlings:self] {}", whole.error());
+            return 1;
+        }
+
     // 1. Replace what the release ships. Only THAT: this step used to delete
     //    every top-level entry except data/, subos/ and .xlings.json, so
     //    anything a person kept under XLINGS_HOME went with each upgrade --
@@ -920,20 +904,10 @@ int cmd_install(EventStream& stream) {
     }
 
     // 2b. Update version in preserved .xlings.json
-    {
-        auto configPath = targetHome / ".xlings.json";
-        if (fs::exists(configPath) && !pkgVersion.empty()) {
-            try {
-                auto content = luban::platform::read_file_to_string(configPath.string());
-                auto json = nlohmann::json::parse(content, nullptr, false);
-                if (!json.is_discarded() && json.is_object()) {
-                    json["version"] = "v" + pkgVersion;
-                    luban::platform::write_string_to_file(configPath.string(), json.dump(2));
-                    restamp_versions_db_if_equal(targetHome, json);
-                }
-            } catch (...) {}
-        }
-    }
+    if (fs::exists(targetHome / ".xlings.json") && !pkgVersion.empty())
+        if (const auto written = update_home_config(targetHome, [&](nlohmann::json& json) { json["version"] = "v" + pkgVersion; return true; });
+            !written)
+            log::error("[xlings:self] {}", written.error());
     configure_install_mirror_(targetHome, existingMirror, overwriteDataSubos);
 
     // The single-file release's first run installs its ok image and contentless entry into the

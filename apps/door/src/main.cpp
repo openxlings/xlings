@@ -13,6 +13,7 @@ import mcpplibs.os;
 import openkal.run;
 import xlings.entry.record;
 import xlings.entry.exec;
+import xlings.entry.loose_json;
 import xlings.entry.resolve;
 import xlings.door.compat.v2026_12;
 import luban.hostdoor;
@@ -241,12 +242,9 @@ fs::path home_dir_of() {
 std::string active_subos_of(const fs::path& home) {
     if (auto s = env_or("XLINGS_ACTIVE_SUBOS"); !s.empty()) return s;
     std::ifstream in(home / ".xlings.json", std::ios::binary);
-    if (in) {
-        const auto j = nlohmann::json::parse(in, nullptr, false);
-        if (j.is_object() && j.contains("activeSubos") && j["activeSubos"].is_string())
-            return j["activeSubos"].get<std::string>();
-    }
-    return "default";
+    const auto config = xlings::entry::loose_json::read(std::string(std::istreambuf_iterator<char>(in), {})).doc;
+    const auto active = config.find("activeSubos");
+    return active != config.end() && active->is_string() ? active->get<std::string>() : "default";
 }
 
 // The scope a program is called in: the SubOS whose `bin` holds the name it was called by, else the active one.

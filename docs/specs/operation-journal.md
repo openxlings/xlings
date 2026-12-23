@@ -35,6 +35,7 @@ Every line is a JSON object with `ts` (UTC, second resolution), `trace`, `proc`
 | `declaration` | when a command writes a SubOS's `xlings.toml` | `file`, `scope`, `change` (`add`, `set`, `remove`), `key`, `before`, `after`, `sha256_before`, `sha256_after` |
 | `lock` | when a command writes a SubOS's `xlings.lock` | `file`, `added`, `removed`, `changed`, `reason` |
 | `resolution` | for each package an install named | `package`, `constraint`, `version`, `index`, `status` |
+| `home.config.repaired`, `home.config.unrepaired` | when a change found a slip in the home's `.xlings.json` ([`.xlings.json`](xlings-json.md)) | `file`, `found` (each `field`, `what`, `consequence`), and `kept`, the copy, or `why` nothing was changed |
 | other | an event a step records | its own fields |
 
 `principal` is who runs it, in openas's form (`openlifa.openas`:

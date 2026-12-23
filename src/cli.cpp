@@ -1347,13 +1347,21 @@ int dispatch_(int argc, char* argv[]) {
     // `cmd` from an argument that does NOT start with `-`, so `cmd` can
     // never hold either of those (and `cmd.empty()` already covers a bare
     // `xlings` with no command at all).
-    // A home config xlings cannot read is one failure domain: every command
-    // still runs, and every command says what falls back and the fix --
-    // never silently, which is how a corrupt file used to look like an
-    // empty home. `self doctor` reports it as its own finding.
+    // A slip in the home config is one failure domain: every command runs, and says one line of it -- the
+    // command that changed the home, that it was mended; any other, when it ends, that it was read past.
+    // Never silently, which is how a corrupt file used to look like an empty home. `self doctor` reports it
+    // as its own finding.
+    struct AtEnd {
+        bool due { false };
+        ~AtEnd() {
+            try {
+                if (const auto line = due ? home_health::notice(Config::paths().homeDir) : std::nullopt) log::warn("{}", *line);
+            } catch (...) {   // a line of advice never decides how a command ends
+            }
+        }
+    } home_config;
     if (!(cmd == "self" && fargc > 2 && std::string_view(fargv[2]) == "doctor") && cmd != "interface") {
-        if (auto found = home_health::quick_problems(Config::paths().homeDir); !found.empty())
-            log::warn("{}", home_health::summary(Config::paths().homeDir, found));
+        home_config.due = !home_health::healthy(Config::paths().homeDir);
         // The home's xlings.toml likewise (XT-3, XT-24): its settings are not applied, and why.
         if (auto broken = Config::home_declaration_error())
             log::warn("{}; the home's settings come from its .xlings.json until that line is fixed", broken->why);

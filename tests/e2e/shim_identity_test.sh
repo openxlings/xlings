@@ -9,8 +9,8 @@
 # older xlings build) instead of waiting for Windows CI to be the only place
 # the code path runs.
 #
-#   S1  the binary carries the multicall marker (what a future stale copy of
-#       it is recognised by) and the legacy fingerprint.
+#   S1  the binary carries the program's statement (what a future stale copy of
+#       it is recognised by).
 #   S2  legacy stale shims in TWO subos: `self doctor` reports them as an
 #       error with a runnable remedy (the entry's full path, not `xlings`).
 #   S3  `self doctor --fix` relinks both -- not only the active subos -- and a
@@ -22,6 +22,8 @@
 #   S6  a tool shim in a SubOS that has a `subos/` of its own (what a
 #       `--sandbox` session leaves) hands off to the HOME's entry, not to the
 #       SubOS's xlings shim (#617): a SubOS is not a home.
+#   S7  a door of another release (the entry since 2026.12.17.1) is outdated like
+#       a legacy build, and `--fix` relinks it (#800).
 #
 # Refs: .agents/docs/2026-09-26-issue615-shim-identity-design.md
 set -euo pipefail
@@ -91,11 +93,9 @@ points_at_entry() {
 }
 
 # ── S1 ────────────────────────────────────────────────────────────────
-log "S1: the build carries the marker and the legacy fingerprint"
+log "S1: the build carries the program's statement"
 grep -qaF 'xlings:multicall-shim:abi=1:caps=handoff:f615c0de' "$XLINGS_BIN" \
-  || fail "S1: the multicall marker is not in the binary -- a stale copy of this build would read as somebody's program"
-grep -qaF '[xlings:self]: failed to create shim' "$XLINGS_BIN" \
-  || fail "S1: the legacy fingerprint left the binary; builds before the marker could no longer be told from a user's program"
+  || fail "S1: the program's statement is not in the binary -- a stale copy of this build would read as somebody's program"
 
 # ── S2 ────────────────────────────────────────────────────────────────
 log "S2: legacy shims in two subos are an error with a runnable remedy"
@@ -174,4 +174,20 @@ grep -qF -- "-> $(readlink -f "$ENTRY")" <<<"$out" || grep -qF -- "-> $ENTRY" <<
   || fail "S6: handed off to something other than the home's entry: $out"
 rm -f "$STALE_TOOL"
 
-log "PASS: shim identity (S1-S6)"
+# ── S7 ────────────────────────────────────────────────────────────────
+log "S7: a door of another release is outdated, and --fix relinks it (#800)"
+for shim in "$SHIM_DEFAULT" "$SHIM_S2"; do
+  rm -f "$shim"
+  printf '#!/bin/sh\n# XLINGS_DOOR_LOADER_V1 XLINGS_DOOR_BUILD=2026.12.18.1\necho door\n' > "$shim"
+  chmod +x "$shim"
+done
+set +e
+out=$(RUN self doctor 2>&1); rc=$?
+set -e
+[[ $rc -ne 0 ]] || fail "S7: self doctor exited 0 with the previous door on PATH: $out"
+grep -q 'outdated shim' <<<"$out" || fail "S7: a door of another release is not reported: $out"
+RUN self doctor --fix >/dev/null 2>&1 || fail "S7: --fix failed"
+points_at_entry "$SHIM_DEFAULT" || fail "S7: default's shim still is the previous door"
+points_at_entry "$SHIM_S2" || fail "S7: s2's shim still is the previous door"
+
+log "PASS: shim identity (S1-S7)"

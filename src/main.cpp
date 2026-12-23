@@ -29,6 +29,11 @@ import xlings.compat.xself;
 import xlings.compat.companions;
 
 
+// What this file is, for the releases after it: a shim that is an older build of this program is recognised by these
+// bytes (xlings.core.xvm.shim_identity, `multicall_statement`). Stated here and not in the library that looks for it:
+// a program that links the library is no xlings. Never reword it.
+const char* volatile kMulticallStatement = "xlings:multicall-shim:abi=1:caps=handoff:f615c0de";
+
 namespace {
 // An image's host door is the native program its package carries for the system the image runs
 // on: <package>/libexec/xlings/<system>-<arch>/xlings-door (convergence D79). The image is at
@@ -69,6 +74,7 @@ void name_the_door() {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    (void)*kMulticallStatement;   // read, so that the program keeps it
     name_the_door();
     // The single-file entry's first run hands the carried snapshot to this image as a start
     // argument (design 2026-12-14 E9, N3): the image runs in the entry's process, where openkal

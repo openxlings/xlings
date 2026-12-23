@@ -1,8 +1,8 @@
-# 仓库的读取、载荷的引用与入口的 okrun
+# 仓库的读取、载荷的引用与入口
 
-- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D228，验证 V146 到 V157。
+- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D230，验证 V146 到 V161。
 - 规范：[索引分发](../../docs/specs/index-distribution.md) §6，[存储的引用](../../docs/specs/store-roots.md) §1，
-  [升级与兼容](../../docs/specs/upgrade-and-compatibility.md) §2。
+  [升级与兼容](../../docs/specs/upgrade-and-compatibility.md) §1、§2，[`.xlings.json`](../../docs/specs/xlings-json.md)。
 
 ## 1. 仓库由 xlings 自己读取（D221）
 
@@ -90,7 +90,43 @@ Windows 不陈述 `HOME`，Git Bash 与 CI 的 bash 步骤陈述它。libgit2 �
 **决策。** `Home::create` 的每一步都由其 `Call` 的观察者听到；程序打开 home 之后，没有观察者的行写到标准错误。等待是"仍在进行"的一行
 （`LogEvent::passing`）：终端只保留最后一行并在其后计时，日志在等待时间每次加倍时写一行。已生效的运行时不写入。
 
-## 8. 验证
+## 8. 升级之后的 shim（D229，#800）
+
+**现状。** Windows 上的 shim 是入口文件的硬链接，每次升级以新文件替换入口，旧的 shim 随之指向旧文件，需要重新链接。重新链接只针对能确认属于
+xlings 的文件，依据是文件中的一段陈述。2026.12.17.1 起 home 的入口是 door，它没有这段陈述，因此升级后的 shim 全部被读作"不属于
+xlings 的文件"：`self update` 不处理，`self doctor` 把每一个都报告为 `file not ours`。陈述又写在 libxlings 中，链接它的程序（mcpp）因此被误认为
+xlings。CI 的 Windows 用例以本地构建的 xlings 作为入口，没有以 door 作为入口的升级，所以没有发现。
+
+**决策。** 每一种作过入口的文件都由它自己的陈述识别：door 的装载协议 `XLINGS_DOOR_LOADER_V1`（2026.12.17.1 起的每个 door 都有），
+xlings 程序的 `xlings:multicall-shim:…`。陈述只在入口自己的源文件中；库在查找时拼出文本，自身不含它。新版本在升级 home 时（`__upgrade-finish`，
+或新版本第一次改动 home 的命令）重新链接每个 bin 目录中的 shim，项目的也在内：替换入口的是旧版本，它不认识这些 shim，而新版本认识。
+已经处于该状态的 home 因此在升级到这一版本时恢复，不需要命令。
+
+## 9. home 配置中的笔误（D230，#797）
+
+**现状。** `<home>/.xlings.json` 由 xlings 写入，也由人编辑。严格的读取对有一处笔误的文件什么也不给出，于是写入它的命令从空文档开始：镜像、
+索引、SubOS 的登记与版本记录一起丢失，没有副本。只读的命令给出一行提示与修复命令；三处写入（`update_home_config`、`self init` 的默认值、
+`self install` 的镜像）把无法读取的文件当作空文档，没有遵守"无法读取不等于空"的规则。
+
+**决策。** 读取、修复与写入使用同一份读数。
+
+| 情形 | 处理 |
+|---|---|
+| 注释、多余的逗号 | 略过，没有损失 |
+| 一处笔误 | 逐个读取最外层的成员，只损失笔误所在的那一个；括号不配对时以行的缩进判断成员的开始 |
+| 版本记录、SubOS 的登记不完整 | 取自 `data/versions.json` 与 `subos/`，home 在那里另有一份 |
+| 只读的命令 | 以读数执行，结束时给出一行：文件、行列、没有生效的设置；不写文件 |
+| 改动 home 的命令 | 先把文件原样留存，写入读数，给出一行，然后继续 |
+| 系统不允许读取，或版本记录在任何一处都没有 | 未知，不猜测：在改动开始之前停下，一行说明并给出日志的路径 |
+
+修复是确定的（写入的就是正在生效的读数）并且可以撤回（原文件在旁边），所以不要求执行命令。`self doctor --fix` 是同一修复。入口与 shim 使用同一个
+读取器（`xlings.entry.loose_json`），与 xlings 看到同一个 home。程序以 libxlings 管理的 home 没有人编辑：丢失了设置的配置由 `Home::open` 以
+`libxlings.home_unreadable` 说明，`Home::create` 重新陈述并修复。
+
+**没有采用。** 改动的命令停下并要求先执行 `self doctor --fix`：修复没有需要人判断的部分，多一步没有收益。保留最近一次写入的完整副本并从中恢复：
+会以旧值替换人刚刚写下的其他设置。
+
+## 10. 验证
 
 | 编号 | 内容 | 结果 |
 |---|---|---|
@@ -106,3 +142,7 @@ Windows 不陈述 `HOME`，Git Bash 与 CI 的 bash 步骤陈述它。libgit2 �
 | V155 | `luban.git` 的用例以镜像在 Windows 的 okrun 0.9.0 上运行（wine） | 8 项通过；openkal-musl 0.31.2 上克隆的各项全部失败 |
 | V156 | `LibxlingsHome.*`：home 被占用时 `Home::create` 的输出与观察者；`pin_runtime` 前后配置的修改时间。mcpp 的 200 次并发 `self env --format json` | 标准输出与标准错误为空，等待由观察者听到；修改时间不变 |
 | V157 | `LibxlingsRunner.*`：入口为 runner 的 home 中安装带有别名的程序；此前别名的清单以警告级别记录，mcpp 在安装失败的信息中把它写在原因之前 | 没有警告；清单只在详细输出中 |
+| V158 | 入口为 door 的 home 替换入口：`ShimIdentity.*`（单元），`shim_identity_test.sh` S7，`Upgrade.EveryShimStartsTheNewEntry`（Windows 上以发布的形式运行） | 升级后每个 shim 与入口是同一文件；构建的 xlings 中程序的陈述 1 处、door 的陈述 0 处 |
+| V159 | `LooseJson.AMemberAwayFromTheSlipIsNeverLost`：对一份 home 配置的每个位置删除、重复一个字符，或替换为 `"{}[],x` 之一 | 与该处不相邻的成员全部保留 |
+| V160 | `HomeHealth.*`，`FaultIsolation.AChangeMendsABrokenHomeConfigAndGoesOn`：多余的逗号、没有引号的值、类型不符的登记、空文件，各经过 `config`、`subos new`、`subos remove`、`self init` | 命令成功，一行说明，原文件留存，其余设置不变；修改之前这些命令写入只含自身设置的新文件 |
+| V161 | `HomeHealth.UnknownRecordsStopTheChange`，`FaultIsolation.UnknownRecordsStopAChangeWithALog` | 文件不变，一行说明与日志；日志中有 `home.config.unrepaired` |

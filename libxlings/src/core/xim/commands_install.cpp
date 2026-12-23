@@ -232,19 +232,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             + " scope): " + w.error});
     }
 
-    // Serialize against any other xlings mutating this home, then re-read
-    // state under the lock: Config loaded it at process start, outside the
-    // lock, so acting on that snapshot is how two commands lose each other's
-    // work. See xvm/lock.cppm.
-    //
     // Everything that reads or writes THIS HOME is below this line. The
     // catalog work above reads the index only.
-    auto stateLock = xvm::acquire_state_lock(Config::paths().homeDir);
+    auto stateLock = Config::begin_change();
     if (!stateLock) {
         log::error("{}", stateLock.error());
         return 1;
     }
-    Config::reload_state();
 
     auto platform = detect_platform();
     std::vector<std::string> targetVec(targets.begin(), targets.end());

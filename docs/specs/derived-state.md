@@ -302,8 +302,8 @@ A project's state, `<project>/.xlings/.xlings.json`, records which packages the
 project's installs registered and how. It is derived: each package it names is
 in the store, and an install registers it again without a download. The home's
 own `.xlings.json` is not: it also holds the mirror, the SubOS registry and the
-known projects, so a home file that cannot be read is refused and never
-replaced.
+known projects, so it is never begun anew. A slip in it costs the member it is
+in, and the file as it was is kept ([`.xlings.json`](xlings-json.md)).
 
 An install or removal into a project whose state is a file that is not a JSON
 object moves it aside as `.xlings.json.unreadable`, beside the original, says so

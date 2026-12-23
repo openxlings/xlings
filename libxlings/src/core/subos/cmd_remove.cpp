@@ -9,6 +9,7 @@ import std;
 import xlings.core.view.envs;
 import xlings.core.config;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -79,8 +80,12 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
         return 1;
     }
 
-    if (!read_home_config(p.homeDir).value("subos", nlohmann::json::object())
-             .contains(name)) {
+    const auto config = home_health::for_change(p.homeDir);
+    if (!config) {
+        stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = config.error(), .recoverable = true});
+        return 1;
+    }
+    if (!config->value("subos", nlohmann::json::object()).contains(name)) {
         // Only the record a `subos new` that did not finish left (no root, no
         // home, not registered): derived state, removed without asking (design
         // 2026-10-20 WuXian §11, H1).

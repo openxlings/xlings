@@ -10,8 +10,8 @@
 //
 // The two questions are answered from two different facts here:
 //
-//   is it ours     the file IS an xlings build -- it carries
-//                  `kMulticallMarker`, or (builds before this module) the
+//   is it ours     the file IS an entry of xlings, and says so: it carries
+//                  one of the statements below, or (builds before them) the
 //                  legacy fingerprint. What it links to is irrelevant.
 //   is it current  it is the entry's file object, or byte-identical to it
 //                  (the copy fallback, on a filesystem without hard links).
@@ -33,15 +33,24 @@ export namespace xlings::xvm {
 
 namespace fs = std::filesystem;
 
-// Embedded in every xlings build that contains this module. Its presence is
-// the proof that a file is an xlings multicall binary, whatever version, and
-// that it performs the startup handoff (`caps=handoff`), so a stale copy of it
-// still runs the entry's code.
+// WHAT AN ENTRY STATES ABOUT ITSELF, by the exact bytes in its file. Two kinds
+// of file have been a home's entry, and the shims are links to it:
 //
-// Never reword it: a build is recognised by these exact bytes. A future ABI
-// adds a second marker rather than changing this one.
-inline constexpr std::string_view kMulticallMarker =
-    "xlings:multicall-shim:abi=1:caps=handoff:f615c0de";
+//   the xlings program   (`src/main.cpp`) starts by handing off to the home's
+//                        entry, so a stale copy of it runs the entry's code;
+//   the door             (`apps/door`, the entry of every release since
+//                        2026.12.17.1) starts the program the home selects by
+//                        its own code: a stale copy keeps that code.
+//
+// Never reword one: a build is recognised by them whatever its release. A new
+// kind of entry states itself and is named here, or its shims read as somebody
+// else's files after the first upgrade, as the door's did on Windows (#800).
+//
+// ONLY AN ENTRY CARRIES A STATEMENT. This library is linked into programs that
+// are none (mcpp), so it puts the text together when it looks for it: a
+// person's build of such a program in a bin directory is that person's.
+std::string multicall_statement();
+std::string door_statement();
 
 enum class ShimState {
     Current,   // the entry binary's file object, or byte-identical to it
@@ -52,9 +61,9 @@ enum class ShimState {
 
 struct ShimIdentity {
     ShimState state { ShimState::Foreign };
-    // Stale only: the file carries `kMulticallMarker`, so running it hands
-    // off to the entry anyway. False for a legacy build, which runs its own
-    // (old) dispatcher -- the state #615 reported.
+    // Stale only: the file is the xlings program, so running it hands off to
+    // the entry anyway. False for a door and for a legacy build, which run
+    // their own (old) code -- the state #615 and #800 reported.
     bool handoffCapable { false };
 };
 
@@ -75,7 +84,7 @@ public:
     [[nodiscard]] const fs::path& entry() const { return entry_; }
 
 private:
-    enum class Content { Unreadable, NotXlings, Legacy, Marked };
+    enum class Content { Unreadable, NotXlings, Legacy, Door, Multicall };
 
     Content content_of_(const fs::path& path, const luban::platform::FileIdentity& id);
     bool same_bytes_as_entry_(const fs::path& path,

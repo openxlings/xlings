@@ -47,9 +47,14 @@ void write_file(const fs::path& p, std::string_view content) {
     out << content;
 }
 
-// A "build": the marker plus something that makes this build's bytes its own.
+// A "build": the statement plus something that makes this build's bytes its own.
 std::string marked_build(std::string_view tag) {
-    return std::format("MZ..{}..{}..", xvm::kMulticallMarker, tag);
+    return std::format("MZ..{}..{}..", xvm::multicall_statement(), tag);
+}
+
+// A door as the releases placed it: 2026.12.17.1 stated its loader protocol, later ones their release too.
+std::string door_build(std::string_view release) {
+    return std::format("MZ..{}..{}{}..", xvm::door_statement(), release.empty() ? "" : "XLINGS_DOOR_BUILD=", release);
 }
 
 std::string legacy_build(std::string_view tag) {
@@ -130,6 +135,28 @@ UTest ShimIdentity__MarkedOlderBuildIsStaleAndHandsOff{"ShimIdentity.MarkedOlder
     fs::remove_all(root);
 }};
 
+// A home's entry is a door since 2026.12.17.1, and its shims are links to it. One of another release read as
+// somebody's program: after `self update` no shim followed the entry, and doctor called each "not ours" (#800).
+UTest ShimIdentity__ADoorOfAnotherReleaseIsStaleAndRunsItsOwnCode{"ShimIdentity.ADoorOfAnotherReleaseIsStaleAndRunsItsOwnCode", [] {
+    auto root = make_temp_dir("door");
+    auto entry = root / "entry";
+    write_file(entry, door_build("2026.12.23.1"));
+    for (const std::string_view release : {"", "2026.12.18.1", "2026.12.22.2"}) {
+        const auto shim = root / std::format("shim-{}", release);
+        write_file(shim, door_build(release));
+        const auto id = xvm::ShimClassifier(entry).classify(shim);
+        expect(eq(id.state, xvm::ShimState::Stale)) << "a door of " << release;
+        expect(!static_cast<bool>(id.handoffCapable)) << "a door runs itself, not the entry";
+    }
+    // The program before the door, or a door before the program: each follows the entry the home has.
+    write_file(root / "older", marked_build("2026.12.5.3"));
+    expect(static_cast<bool>(xvm::ShimClassifier(entry).classify(root / "older").handoffCapable));
+    // The program knows the door's protocol, and is the program.
+    write_file(root / "both", door_build("") + marked_build("2026.12.22.2"));
+    expect(static_cast<bool>(xvm::ShimClassifier(entry).classify(root / "both").handoffCapable));
+    fs::remove_all(root);
+}};
+
 // The scanner reads in chunks; a marker straddling a chunk boundary must
 // still be found, or a large real build would read as somebody's program.
 UTest ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcrossAChunkBoundaryIsFound", [] {
@@ -137,7 +164,7 @@ UTest ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcross
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
     std::string big((1u << 20) - 10, 'x');
-    big += xvm::kMulticallMarker;
+    big += xvm::multicall_statement();
     big += "tail";
     write_file(root / "big", big);
 
@@ -206,16 +233,17 @@ UTest ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnkn
 // the shim that was current a moment ago is an older build than the entry.
 // The table then relinks it -- the name stays, the file behind it changes.
 UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimIdentity.ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals", [] {
+  for (const auto& build : {marked_build, door_build}) {
     auto root = make_temp_dir("mechanism");
     auto bin = root / "bin";
     fs::create_directories(bin);
     auto entry = root / "entry";
-    write_file(entry, marked_build("v1"));
+    write_file(entry, build("v1"));
     expect(fatal(static_cast<bool>(hard_link(entry, bin / "mcpp"))));
     expect(fatal(eq(xvm::ShimClassifier(entry).classify(bin / "mcpp").state, xvm::ShimState::Current)));
 
     auto payload = root / "payload";
-    write_file(payload, marked_build("v2"));
+    write_file(payload, build("v2"));
     expect(fatal(static_cast<bool>(luban::platform::atomic_replace_executable(payload, entry))));
 
     auto scan = xvm::scan_actual(bin, entry);
@@ -237,6 +265,7 @@ UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimI
                     .empty()))
         << "a relink that leaves work behind churns on every rebuild";
     fs::remove_all(root);
+  }
 }};
 
 // `self update` replaced the entry twice per run with the same bytes, and on

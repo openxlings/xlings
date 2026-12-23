@@ -111,6 +111,14 @@ nothing it starts can wait for a password, Ctrl-C ends it, and its output is in
 (`system.admin_step`) and nobody could approve are listed by `self doctor`
 every time, and taken by `--fix` at a terminal.
 
+### A slip in `.xlings.json`
+
+The home's `.xlings.json` may be edited by hand. A slip in it (a comma too many, a quote
+left out) costs only the setting it is in. Every command says the line and the column; the
+next one that changes the home repairs the file, keeps the old one beside it as
+`.xlings.json.corrupt-<time>` and goes on. `self doctor --fix` repairs it at once
+([`.xlings.json`](specs/xlings-json.md)).
+
 ### The runtime
 
 ```bash

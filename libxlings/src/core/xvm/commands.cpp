@@ -376,16 +376,11 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
 }  // namespace
 
 int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
-    // Serialize against any other xlings mutating this home, then re-read
-    // state under the lock: Config loaded it at process start, outside the
-    // lock, so acting on that snapshot is how two commands lose each other's
-    // work. See xvm/lock.cppm.
-    auto stateLock = xvm::acquire_state_lock(Config::paths().homeDir);
+    auto stateLock = Config::begin_change();
     if (!stateLock) {
         log::error("{}", stateLock.error());
         return 1;
     }
-    Config::reload_state();
 
     if (runtime_activation_refused_(Config::versions(), target, version)) {
         return 1;

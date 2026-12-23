@@ -763,17 +763,9 @@ void Config::refresh_known_projects_() {
         && knownProjects_.mtime == before->second) {
         return;
     }
-    try {
-        auto content = luban::platform::read_file_to_string(configPath.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (json.is_discarded() || !json.is_object()) {
-            knownProjects_ = {};
-            return;
-        }
-        remember_known_projects_(json, before->first, before->second);
-    } catch (...) {
-        knownProjects_ = {};
-    }
+    knownProjects_ = {};
+    if (const auto config = home_config_capture(configPath, HomeCaptureMode::SkipVersions); config && config->ok)
+        remember_known_projects_(config->json, before->first, before->second);
 }
 
 [[nodiscard]] std::vector<std::filesystem::path> Config::known_projects() {

@@ -96,6 +96,12 @@ xlings self doctor --fix
 它的输出在 `logs/doctor/<subos>.log`。包声明了需要管理员权限的步骤（`system.admin_step`）而当时没人能确认的，
 `self doctor` 每次都会列出，在终端里执行 `--fix` 时补做。
 
+### `.xlings.json` 中的笔误
+
+home 的 `.xlings.json` 可以手工编辑。其中的笔误（多一个逗号、少一个引号）只影响它所在的那一项设置。每个命令都会指出
+行与列；下一个改动 home 的命令修复该文件，把旧文件以 `.xlings.json.corrupt-<时间>` 留在旁边，然后继续执行。
+`self doctor --fix` 立即修复（[`.xlings.json`](../specs/xlings-json.md)）。
+
 ### 运行时
 
 ```bash

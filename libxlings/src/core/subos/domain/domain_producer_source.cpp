@@ -4,6 +4,7 @@ import xlings.core.home;
 import xlings.core.home.layers;
 import xlings.core.home.evidence;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import nlohmann.json;
@@ -146,7 +147,7 @@ std::expected<Facade, std::string> prepare(const prefix_domain::Domain& domain, 
     if (!fs::is_regular_file(fs::symlink_status(*domain.systemSource / ".xlings-home", ec)) || ec)
         return std::unexpected("system source marker must be a regular ownership file");
     if (!markerIdentity) return std::unexpected("system source marker identity cannot be observed");
-    auto primary = read_json_for_update(*domain.systemSource / ".xlings.json");
+    auto primary = home_health::known(*domain.systemSource);
     if (!primary) return std::unexpected(primary.error());
     auto versions = load_versions_json(*domain.systemSource);
     if (!versions) return std::unexpected("system source versions could not be observed");

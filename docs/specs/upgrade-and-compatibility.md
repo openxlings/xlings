@@ -28,11 +28,14 @@ The state of a home is divided into domains. A domain that cannot be read or
 used fails on its own: the commands that do not need it run, and every command
 that touches it says which file, what falls back while it is broken, and the
 command that repairs it. **A domain that cannot be read is never treated as
-empty, and never silently.**
+empty, and never silently.** The home config and a project's state
+([derived state](derived-state.md) §8) need no command: the next one that changes
+the home, or installs into the project, repairs them, keeps the file as it was and
+says so in one line. What cannot be told for certain stays as it is.
 
 | Domain | When it is broken | Repair |
 |---|---|---|
-| the home config `<home>/.xlings.json` (not readable JSON, or a field of the wrong shape) | every command runs and prints one line naming it; settings, the SubOS registry and the version records fall back to defaults while it is | `xlings self doctor --fix` keeps it as `.xlings.json.corrupt-<time>` and rebuilds the version records from `data/versions.json` and the SubOS registry from `subos/` |
+| the home config `<home>/.xlings.json` (not readable JSON, or a field of the wrong shape) | every command runs with what can be read of it and says so in one line: a setting that cannot be read takes its default, the version records come from `data/versions.json` and the SubOS registry from `subos/` | the next command that changes the home keeps it as `.xlings.json.corrupt-<time>` and writes what was read; so does `xlings self doctor --fix` ([`.xlings.json`](xlings-json.md)) |
 | one SubOS's state | that SubOS is unusable and `self doctor` names it | `xlings self doctor --fix` keeps the file and writes a fresh one; the SubOS's home is never touched |
 | one payload | that package is unusable | `xlings install <package>` |
 | one policy file | that instance refuses entry and says why | `xlings subos config <name> --reset` |
@@ -58,13 +61,18 @@ The steps run in order. Each is a failure domain: an exception or a refusal
 becomes a pending item with its command and stops neither the next step nor
 the command the user ran.
 
-1. The home config's health (§1). When it is broken, the steps that read it are skipped.
+1. The home config (§1), repaired when there is a slip in it. When what it says stays unknown, the
+   steps that read it are skipped.
 2. The home's format steps (`xlings.home.format`), under the home's lock; when another xlings
    holds it, nothing is recorded and the next command runs the steps. Each step declares the
    environment-state files it may rewrite. Before the first step that is due, those files are
    kept under `<home>/state/upgrade-backups/<from>-to-<to>-<time>/` with a `manifest.json` (path,
    size and sha256 of each); the three newest are kept, and every one younger than thirty days.
-   A step that fails puts back the files it declared as they were before that step.
+   A step that fails puts back the files it declared as they were before that step. Then every shim
+   that starts an earlier entry of the home is linked to this one, in the bin directory of each SubOS
+   and project (2026.12.23.1). An entry of any release is known by what its file states: the door
+   (`XLINGS_DOOR_LOADER_V1`, since 2026.12.17.1) and the xlings program before it. A shim a program
+   holds becomes a pending item.
 3. A read-only check by the same detector `xlings self doctor` runs: each error
    or warning that has a repairing command becomes a pending item.
 4. After the upgrade is recorded, derived state is rebuilt from the records: the command routes
