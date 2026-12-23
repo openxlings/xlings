@@ -97,10 +97,12 @@ xlings 的文件，依据是文件中的一段陈述。2026.12.17.1 起 home 的
 xlings 的文件"：`self update` 不处理，`self doctor` 把每一个都报告为 `file not ours`。陈述又写在 libxlings 中，链接它的程序（mcpp）因此被误认为
 xlings。CI 的 Windows 用例以本地构建的 xlings 作为入口，没有以 door 作为入口的升级，所以没有发现。
 
-**决策。** 每一种作过入口的文件都由它自己的陈述识别：door 的装载协议 `XLINGS_DOOR_LOADER_V1`（2026.12.17.1 起的每个 door 都有），
-xlings 程序的 `xlings:multicall-shim:…`。陈述只在入口自己的源文件中；库在查找时拼出文本，自身不含它。新版本在升级 home 时（`__upgrade-finish`，
-或新版本第一次改动 home 的命令）重新链接每个 bin 目录中的 shim，项目的也在内：替换入口的是旧版本，它不认识这些 shim，而新版本认识。
-已经处于该状态的 home 因此在升级到这一版本时恢复，不需要命令。
+**决策。** 每一种作过入口的文件都由它自己的陈述识别。标记 `xlings:multicall-shim:…` 只有一处定义（`xlings.entry.resolve`），由 xlings 程序与
+door 携带；在此之前的 door 由装载协议 `XLINGS_DOOR_LOADER_V1` 识别（2026.12.17.1 起的每个 door 都有）。带有标记并且陈述了 door 发布版本
+（`XLINGS_DOOR_BUILD`）的文件是 door：旧的 door 以自身的装载器启动，不移交给入口，所以算作运行旧代码的 shim。库在查找时拼出文本，自身不含标记。
+
+新版本在升级 home 时（`__upgrade-finish`，或新版本第一次改动 home 的命令）重新链接每个 bin 目录中的 shim，项目的也在内：替换入口的是旧版本，
+它不认识这些 shim，而新版本认识。已经处于该状态的 home 因此在升级到这一版本时恢复，不需要命令。
 
 ## 9. home 配置中的笔误（D230，#797）
 
@@ -142,7 +144,7 @@ xlings 程序的 `xlings:multicall-shim:…`。陈述只在入口自己的源文
 | V155 | `luban.git` 的用例以镜像在 Windows 的 okrun 0.9.0 上运行（wine） | 8 项通过；openkal-musl 0.31.2 上克隆的各项全部失败 |
 | V156 | `LibxlingsHome.*`：home 被占用时 `Home::create` 的输出与观察者；`pin_runtime` 前后配置的修改时间。mcpp 的 200 次并发 `self env --format json` | 标准输出与标准错误为空，等待由观察者听到；修改时间不变 |
 | V157 | `LibxlingsRunner.*`：入口为 runner 的 home 中安装带有别名的程序；此前别名的清单以警告级别记录，mcpp 在安装失败的信息中把它写在原因之前 | 没有警告；清单只在详细输出中 |
-| V158 | 入口为 door 的 home 替换入口：`ShimIdentity.*`（单元），`shim_identity_test.sh` S7，`Upgrade.EveryShimStartsTheNewEntry`（Windows 上以发布的形式运行） | 升级后每个 shim 与入口是同一文件；构建的 xlings 中程序的陈述 1 处、door 的陈述 0 处 |
+| V158 | 入口为 door 的 home 替换入口：`ShimIdentity.*`（单元），`shim_identity_test.sh` S7，`Upgrade.EveryShimStartsTheNewEntry`（Windows 上以发布的形式运行） | 升级后每个 shim 与入口是同一文件；构建的 xlings 中标记 1 处、door 的装载协议 0 处 |
 | V159 | `LooseJson.AMemberAwayFromTheSlipIsNeverLost`：对一份 home 配置的每个位置删除、重复一个字符，或替换为 `"{}[],x` 之一 | 与该处不相邻的成员全部保留 |
 | V160 | `HomeHealth.*`，`FaultIsolation.AChangeMendsABrokenHomeConfigAndGoesOn`：多余的逗号、没有引号的值、类型不符的登记、空文件，各经过 `config`、`subos new`、`subos remove`、`self init` | 命令成功，一行说明，原文件留存，其余设置不变；修改之前这些命令写入只含自身设置的新文件 |
 | V161 | `HomeHealth.UnknownRecordsStopTheChange`，`FaultIsolation.UnknownRecordsStopAChangeWithALog` | 文件不变，一行说明与日志；日志中有 `home.config.unrepaired` |
