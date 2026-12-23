@@ -1,6 +1,6 @@
 # 仓库的读取、载荷的引用与入口的 okrun
 
-- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D225，验证 V146 到 V152。
+- 日期：2026-12-23。状态：随 xlings 2026.12.23.1 实现。决策 D221 到 D226，验证 V146 到 V153。
 - 规范：[索引分发](../../docs/specs/index-distribution.md) §6，[存储的引用](../../docs/specs/store-roots.md) §1，
   [升级与兼容](../../docs/specs/upgrade-and-compatibility.md) §2。
 
@@ -59,6 +59,10 @@ ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回�
 
 入口链接 openkal-run 0.9.0：以 openkal 0.18 到 0.26 构建的镜像在其上运行（openkal-image 0.9.0）。
 
+**名字 `okrun`（D226）。** 入口以 `okrun` 之名被调用时，一直由它自己链接的 okrun 回答，与所安装、所选择的版本无关。镜像被拒绝时给出的
+补救是 `xlings install okrun`，安装之后运行的仍是入口的旧版本。改为：SubOS 中的 `okrun` 与其他名字一样是其包的程序，运行该处选择的版本；
+只有没有包提供它、或入口被复制到 home 之外时，才由入口自己回答。
+
 ## 6. 验证
 
 | 编号 | 内容 | 结果 |
@@ -70,3 +74,4 @@ ok 镜像的 C 库在非阻塞的套接字上也等到连接有结果才返回�
 | V150 | 项目的状态无法读取时的收集 | 拒绝，写明项目与修复的命令 |
 | V151 | `EntryResolve.TheEntryStatesTheOkrunItCarries`：标记、没有标记的入口、okrun 载荷、不是入口的文件 | 通过 |
 | V152 | 构建的入口以 okrun 的身份回答的版本与其标记一致（`tools/ci/okb_package.sh door`）；以它启动 openkal 0.26 构建的 gitany | 通过 |
+| V153 | home 中以 `xlings install okrun@0.8.6` 选择另一版本：`okrun` 运行 0.8.6，入口自带的是 0.9.0；入口在 home 之外的副本回答自己的版本 | 通过 |

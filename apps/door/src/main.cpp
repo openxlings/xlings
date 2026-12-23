@@ -2,8 +2,8 @@
 // It has three roles:
 //   - the host door: answers an xlings image over the channel at its input (`__door`, or started
 //     with no argument under the name xlings-door);
-//   - okrun: called as `okrun` (or with okrun's command line from a loader) it runs ok images
-//     through the libokrun it links;
+//   - okrun: called as `okrun` where no package supplies one (or with okrun's command line from a
+//     loader) it runs ok images through the libokrun it links;
 //   - the entry and shim dispatcher: called as `xlings` or as a tool shim it reads the scope's
 //     shim record (xlings.entry.record) and starts the program, or hands the call to the full
 //     xlings image; a single-file build carries the image in its own section and bootstraps an
@@ -195,16 +195,22 @@ int serve_door() {
     return 0;
 }
 
+// The home that holds this entry's file: its marker above `<home>/bin/xlings`; empty where none does.
+fs::path home_around(const fs::path& exe) {
+    std::error_code ec;
+    for (auto dir = exe.parent_path(); !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) {
+        if (fs::exists(dir / ".xlings-home", ec)) return dir;
+        if (dir.parent_path() == dir) break;
+    }
+    return {};
+}
+
 fs::path home_dir_of() {
     std::error_code ec;
     auto raw = [&]() -> fs::path {
         if (auto h = env_or("XLINGS_HOME"); !h.empty()) return fs::path(h);
         auto exe = luban::platform::get_executable_path();
-        // The home that holds this entry: its marker above `<home>/bin/xlings`.
-        for (auto dir = exe.parent_path(); !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) {
-            if (fs::exists(dir / ".xlings-home", ec)) return dir;
-            if (dir.parent_path() == dir) break;
-        }
+        if (auto around = home_around(exe); !around.empty()) return around;
         // A release package's own root (`bin/xlings` beside `.xlings.json`) is a self-contained
         // home, as xlings' Config resolves it, also for a door it carries under libexec; a
         // standalone single file uses the default home.
@@ -241,6 +247,27 @@ std::string active_subos_of(const fs::path& home) {
             return j["activeSubos"].get<std::string>();
     }
     return "default";
+}
+
+// The scope a program is called in: the SubOS whose `bin` holds the name it was called by, else the active one.
+fs::path scope_of(const fs::path& home, int argc, char** argv) {
+    const auto called = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
+    if (called.has_parent_path() && called.parent_path().filename() == "bin") {
+        const auto candidate = called.parent_path().parent_path();
+        if (candidate.parent_path().filename() == "subos" && candidate.parent_path().parent_path() == home)
+            return candidate;
+    }
+    return home / "subos" / active_subos_of(home);
+}
+
+// Whether a package of the home supplies `name` in the scope it is called in, or in the home's own. A copy of this
+// entry outside a home is no program of one, whatever home the user has.
+bool supplied(const std::string& name, int argc, char** argv) {
+    if (home_around(luban::platform::get_executable_path()).empty()) return false;
+    const auto home = home_dir_of();
+    std::error_code ec;
+    return fs::exists(rec::record_file(scope_of(home, argc, argv), name), ec)
+        || fs::exists(rec::record_file(home / "subos" / "default", name), ec);
 }
 
 bool inside_project() {
@@ -376,16 +403,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     // The xlings selection decides which image runs (design 2026-12-17 D143, D144): the shim record
     // of the scope, then the home's (the default SubOS's), name this version's image or a native
     // rollback target; without a usable record the registrations are read.
-    fs::path scope;
-    {
-        const auto argvPath = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
-        if (argvPath.has_parent_path() && argvPath.parent_path().filename() == "bin") {
-            const auto candidate = argvPath.parent_path().parent_path();
-            if (candidate.parent_path().filename() == "subos" && candidate.parent_path().parent_path() == home)
-                scope = candidate;
-        }
-        if (scope.empty()) scope = home / "subos" / active_subos_of(home);
-    }
+    const auto scope = scope_of(home, argc, argv);
     std::vector<fs::path> recordScopes{scope};
     if (const auto homeScope = home / "subos" / "default"; homeScope != scope) recordScopes.push_back(homeScope);
     for (const auto& recordScope : recordScopes) {
@@ -594,15 +612,7 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
     // A project's dispatch (declarations, variants, closed scopes, ambient rules) is the full
     // xlings image's: the entry hands it over untouched.
     if (!inside_project()) {
-        // The shim's own scope: <home>/subos/<name>/bin/<tool>, else the active subos.
-        fs::path scope;
-        const auto argvPath = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
-        if (argvPath.has_parent_path() && argvPath.parent_path().filename() == "bin") {
-            const auto candidate = argvPath.parent_path().parent_path();
-            if (candidate.parent_path().filename() == "subos" && candidate.parent_path().parent_path() == home)
-                scope = candidate;
-        }
-        if (scope.empty()) scope = home / "subos" / active_subos_of(home);
+        const auto scope = scope_of(home, argc, argv);
         auto loaded = rec::read(rec::record_file(scope, name));
         if (debug) {
             if (!loaded) std::println(std::cerr, "[entry] record: {}", loaded.error());
@@ -892,7 +902,9 @@ int main(int argc, char* argv[]) {
     const auto name = program_name_of(argc > 0 ? argv[0] : "xlings");
     if (argc >= 2 && std::string_view(argv[1]) == "__door") return serve_door();
     if (name == "xlings-door" && argc == 1) return serve_door();
-    if (name == "okrun") return okrun_main(argc, argv);
+    // In a SubOS `okrun` is its package's program, as every name there is: the version selected in it runs, so that
+    // installing a later one is the remedy a refused image names. Elsewhere the name is the loader this entry links.
+    if (name == "okrun" && !supplied(name, argc, argv)) return okrun_main(argc, argv);
     // THE RUNNER'S WORDS ARE THE DOOR'S OWN. Started as itself (`xlings`, a release's `bin/xlings`;
     // `xlings-door`, a package's door under libexec/xlings/), the door takes okrun's options: the
     // loader form `<door> --argv0=<name> -- <file>` an image of another program is started by. Under

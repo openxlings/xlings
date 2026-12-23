@@ -157,7 +157,7 @@ bool is_version_referenced_anywhere_(const std::string& target, const std::strin
         names += (names.empty() ? "" : ", ") + scope.name;
         repairs += std::format("{}`{}`", repairs.empty() ? "" : ", ", scope.repair);
     }
-    log::warn("{}@{} is kept: the workspace of {} could not be read, so it may still be used there; {} repairs it",
+    log::warn("{}@{} is kept: the workspace of {} could not be read, so it may still be used there, which --force does not override; {} repairs it",
               target, version, names, repairs);
     return true;
 }

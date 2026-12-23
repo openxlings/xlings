@@ -242,13 +242,10 @@ PackageCatalog& get_catalog(CatalogAccess access) {
                                  : "`xlings self doctor` checks it; `xlings update` fetches it again");
         } else if (buildFailed || subIndexesNeverSynced) {
             if (buildFailed) {
-                // Self-heal: a broken/absent index tree (interrupted fetch on
-                // an older xlings, wiped cache) is repairable — resync and
-                // rebuild once before surfacing an error the user would have
-                // to fix by running `xlings update` themselves.
-                // warn-ok: a resync and rebuild follow; their result is the outcome
-                log::warn("catalog build failed ({}); resyncing indexes...",
-                          result->error());
+                // No index here (a new home, a wiped cache, a fetch an older xlings was interrupted
+                // in): the first fetch, made before surfacing an error the user would have to fix by
+                // running `xlings update` themselves. One that is here and unreadable was told above.
+                log::info("fetching the package index (first run)...");
             } else {
                 log::info("initializing package sub-indexes (first run)...");
             }
