@@ -94,6 +94,8 @@ E2E Upgrade__EveryShimStartsTheNewEntry{"Upgrade.EveryShimStartsTheNewEntry", ta
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     const auto current = tk::read_file(entry);
     if (!current.contains("xlings:multicall-shim:")) skip("the entry of this form is a launcher script, and its shims are links");
+    // A home reads no larger file to see whether it is its own (xvm.shim_identity), and no release is as large.
+    if (current.size() > (256u << 20)) skip("an instrumented build is larger than any entry a home knows");
     const bool door = current.contains("XLINGS_DOOR_LOADER_V1");
 
     std::vector<fs::path> shims;
