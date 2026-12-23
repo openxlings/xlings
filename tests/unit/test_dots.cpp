@@ -156,7 +156,7 @@ void play_run(Animation& a, std::uint64_t seed) {
     int tail = 120;
     for (int frame = 0; done < kSteps || tail-- > 0; ++frame) {
         const auto before = done;
-        done = std::min(kSteps, done + (rnd() % 7 == 0 ? rnd() % 12 : rnd() % 2));
+        done = std::min<std::size_t>(kSteps, done + (rnd() % 7 == 0 ? rnd() % 12 : rnd() % 2));
         a.update({.dt = 0.1, .finished = done - before, .fraction = static_cast<double>(done) / kSteps, .failed = seed % 8 == 7 && done * 2 > kSteps});
         if (frame % 16 == 0) a.part(static_cast<Colour>(1 + rnd() % 12));
     }
