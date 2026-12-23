@@ -718,6 +718,9 @@ public:
     // bug class the routing table exists to remove.
     [[nodiscard]] static std::vector<std::filesystem::path> known_projects();
 
+    // Where each of them is, and the one commands act on now, which may not have installed anything yet.
+    [[nodiscard]] static std::vector<view::ProjectPlace> project_places();
+
     // Record (or refresh) a project. Called after a project-scope install
     // succeeds. Idempotent.
     static void register_known_project(const std::filesystem::path& dir);

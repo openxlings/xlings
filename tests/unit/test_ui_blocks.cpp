@@ -185,12 +185,15 @@ UTest UiBlocks__ARemarkStaysTogether{"UiBlocks.ARemarkStaysTogether", [] {
 // V134: many values alike are one row that counts the rest, or all of them in columns.
 UTest UiBlocks__AListIsOneRowOrAllOfIt{"UiBlocks.AListIsOneRowOrAllOfIt", [] {
     for (const int width : kWidths) {
+        // Beside its label, or under it where the window holds not even one value and the count.
         const auto rows = lines(ui::draw(versions(true), window(width)));
-        expect(eq(rows.size(), std::size_t{1})) << width;
-        expect(rows.front().contains("1.40.0") && rows.front().ends_with(" more")) << rows.front();
-        const auto more = std::string_view(rows.front()).substr(rows.front().find("… ") + 4);
-        const auto shown = std::ranges::count(rows.front(), '.') / 2;
-        expect(eq(shown + std::stoi(std::string(more)), 40)) << "what is shown and what is counted are all of them: " << rows.front();
+        expect(fatal(eq(rows.size(), width < 40 ? std::size_t{2} : std::size_t{1}))) << width << ": " << rows.front();
+        const auto& row = rows.back();
+        expect(le(prose::columns(row), width)) << width << ": " << row;
+        expect(row.contains("1.40.0") && row.ends_with(" more")) << row;
+        const auto more = std::string_view(row).substr(row.find("… ") + 4);
+        const auto shown = std::ranges::count(row, '.') / 2;
+        expect(eq(shown + std::stoi(std::string(more)), 40)) << "what is shown and what is counted are all of them: " << row;
         const auto all = ui::draw(versions(false), window(width));
         for (int i = 1; i <= 40; ++i) expect(all.contains(std::format(" 1.{}.0", i))) << width << ": " << i;
         for (const auto& row : lines(all)) expect(le(prose::columns(row), width)) << width << ": " << row;

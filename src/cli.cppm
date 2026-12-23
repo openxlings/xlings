@@ -93,7 +93,9 @@ struct Updating {
 int update_declaring_(const Declaring& d, std::string_view package, const Updating& what,
                       const std::function<int(const std::string& target, bool edit_declaration)>& install);
 // A package removed, and taken out of the declaration and the lock when the whole package went.
-int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
+// `admitted`: whether a version of the package that the constraint admits is installed in this SubOS.
+using Admitted = std::function<bool(const std::string& package, const std::string& constraint)>;
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<int()>& run,
                       const EmitRecord& emit, bool verbose);
 
 // The parts of the command line by responsibility, for cli.cpp; not exported.

@@ -50,6 +50,22 @@ struct Store {
         fs::create_directory_symlink(fs::path("../../xpkgs") / store / version, at);
         return at;
     }
+    // A project that installed through this home, its state as given.
+    fs::path project(std::string_view name, std::string_view state) const {
+        const auto root = home.root() / "projects" / name;
+        tk::write_file(root / ".xlings/.xlings.json", state);
+        auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
+        config["knownProjects"][root.string()] = {{"lastSeen", "2026-12-23T00:00:00Z"}};
+        tk::write_file(home.dir() / ".xlings.json", config.dump());
+        return root;
+    }
+    // What the state of a project that uses `<store>/<version>` as `target` holds.
+    std::string uses(std::string_view target, std::string_view store, std::string_view version) const {
+        return Json{
+            {"workspace", {{target, {{"active", version}, {"installed", Json::array({version})}}}}},
+            {"versions", {{target, {{"type", "program"}, {"filename", target}, {"versions", {{version, {
+                {"kind", "program"}, {"path", (xpkgs / store / version / "bin").string()}}}}}}}}}}.dump();
+    }
 };
 
 }  // namespace
@@ -84,6 +100,32 @@ UTest StoreGc__AViewLinkADependencyClosureAndARootEachKeepTheirPayload{"StoreGc.
     expect(static_cast<bool>(fs::is_symlink(root)));
     std::error_code ec;
     expect(!static_cast<bool>(fs::is_symlink(fs::symlink_status(dangling, ec)))) << "a dangling root is removed";
+}};
+
+UTest StoreGc__AProjectsPackageIsUsedWhereverTheCollectionIsRun{"StoreGc.AProjectsPackageIsUsedWhereverTheCollectionIsRun", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+    Store s("store-gc-project");
+    const auto used = s.payload("xim-x-node", "22.0.0");
+    const auto depended = s.payload("xim-x-openssl", "3.6.0");
+    s.resolution(used, depended);
+    const auto garbage = s.payload("xim-x-unused", "1.0.0");
+    const auto project = s.project("site", s.uses("node", "xim-x-node", "22.0.0"));
+
+    expect(eq(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 0));
+    expect(static_cast<bool>(fs::exists(used / "share/sentinel"))) << "a project uses it, no SubOS does";
+    expect(static_cast<bool>(fs::exists(depended / "share/sentinel"))) << "what it depends on is used with it";
+    expect(!static_cast<bool>(fs::exists(garbage))) << "nothing uses it";
+
+    fs::remove_all(project);
+    expect(eq(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 0));
+    expect(!static_cast<bool>(fs::exists(used))) << "a project that is gone uses nothing";
+}};
+
+UTest StoreGc__AProjectWhoseStateCannotBeReadRefusesTheCollection{"StoreGc.AProjectWhoseStateCannotBeReadRefusesTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {
+    Store s("store-gc-unreadable-project");
+    const auto unknown = s.payload("xim-x-node", "22.0.0");
+    (void)s.project("site", "{not json");
+    expect(eq(xlings::profile::gc(s.home.dir(), /*dryRun=*/false), 1)) << "could not read is not uses nothing";
+    expect(static_cast<bool>(fs::exists(unknown / "share/sentinel")));
 }};
 
 UTest StoreGc__RootsThatCannotBeReadRefuseTheCollection{"StoreGc.RootsThatCannotBeReadRefuseTheCollection", tag{"area:store"}, clause{"STORE-GC-REFERENCES"}, [] {

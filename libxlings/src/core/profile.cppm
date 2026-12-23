@@ -3,6 +3,7 @@ export module xlings.core.profile;
 import std;
 
 import xlings.core.config;
+import xlings.core.view.scope;
 import xlings.core.xvm.db;
 import xlings.core.xvm.types;
 
@@ -72,6 +73,28 @@ export struct SubosSnapshot {
 export std::vector<SubosSnapshot> load_subos_snapshots(
         const fs::path& xlingsHome,
         std::vector<std::string>* unreadable = nullptr);
+
+// One workspace a project keeps, as read off disk: its own, or that of an environment a person's `.xlings.json` named.
+// A project's registrations are in its own state and not in the home's database, so they come with it.
+export struct ProjectSnapshot {
+    view::ProjectPlace  place;
+    std::string         environment;   // empty: the project's own
+    fs::path            file;
+    xvm::SubosWorkspace workspace;
+    xvm::VersionDB      versions;
+};
+
+// What the projects at some places use. One whose state is gone uses nothing (`gone`); one whose state cannot be read
+// uses something unknown (`unreadable`), and a reader that deletes what nothing uses stops there.
+export struct ProjectSnapshots {
+    std::vector<ProjectSnapshot>    readable;
+    std::vector<view::ProjectPlace> gone;
+    std::vector<view::ProjectPlace> unreadable;
+};
+
+// The counterpart of load_subos_snapshots for projects. What a project declares is not read: a declaration says what the
+// project wants, and only its state says what was installed for it.
+export ProjectSnapshots load_project_snapshots(const fs::path& xlingsHome, std::span<const view::ProjectPlace> places);
 
 // Write one other subos's workspace back, preserving everything else in its
 // state file.

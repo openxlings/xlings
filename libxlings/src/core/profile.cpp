@@ -15,6 +15,7 @@ import xlings.core.xvm.types;
 import xlings.store;
 import luban.subos.rootfs;
 import luban.subos.home_view;
+import xlings.core.view.scope;
 
 namespace xlings::profile {
 
@@ -200,6 +201,42 @@ std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
     return snapshots;
 }
 
+ProjectSnapshots load_project_snapshots(const fs::path& xlingsHome, std::span<const view::ProjectPlace> places) {
+    ProjectSnapshots out;
+    std::set<fs::path> read;   // one project may be named by two spellings of its path
+    const auto workspace_of = [](const nlohmann::json& state) {
+        const auto at = state.find("workspace");
+        return at != state.end() ? xvm::subos_workspace_from_json(*at) : xvm::SubosWorkspace{};
+    };
+    for (const auto& place : places) {
+        std::error_code ec;
+        const auto file = place.state_file();
+        if (!read.insert(fs::weakly_canonical(file, ec)).second) continue;
+        if (!fs::exists(file, ec)) {
+            (ec ? out.unreadable : out.gone).push_back(place);
+            continue;
+        }
+        const auto state = home::read_json_for_update(file);
+        if (!state) {
+            out.unreadable.push_back(place);
+            continue;
+        }
+        const auto versions = state->contains("versions")
+            ? xvm::versions_from_record((*state)["versions"], xlingsHome.string()) : xvm::VersionDB{};
+        out.readable.push_back({place, {}, file, workspace_of(*state), versions});
+        if (!fs::is_directory(place.environments(), ec)) continue;
+        for (const auto& entry : luban::platform::dir_entries(place.environments())) {
+            const auto own = entry.path() / ".xlings.json";
+            if (!fs::exists(own, ec)) continue;
+            if (const auto selections = home::read_json_for_update(own))
+                out.readable.push_back({place, entry.path().filename().string(), own, workspace_of(*selections), versions});
+            else
+                out.unreadable.push_back(place);
+        }
+    }
+    return out;
+}
+
 bool save_subos_workspace(const fs::path& subosRoot,
                                  const xvm::SubosWorkspace& workspace) {
     const auto wsPath = subosRoot / ".xlings.json";
@@ -233,11 +270,12 @@ bool save_subos_workspace(const fs::path& subosRoot,
 // Every `<store>/<version>` something in this home still references -- or why
 // that cannot be answered. Four parts, the union (store design, xlings#712):
 //
-//   1. the workspace registrations: every SubOS's active and installed
-//      targets, mapped through the versions DB to their payloads;
-//   2. the views: every link a SubOS's trees (`usr`, `etc`, `share`, `lib`,
-//      `lib64`, `bin`), a root generation's record, or the environment's
-//      runtime (`abi.gen`) holds into a payload -- the measured case is
+//   1. the workspace registrations: the active and installed targets of every
+//      SubOS, and of every project that installed through this home, mapped
+//      through the versions DB (a project's: its own) to their payloads;
+//   2. the views: every link a SubOS's or a project environment's trees (`usr`,
+//      `etc`, `share`, `lib`, `lib64`, `bin`), a root generation's record, or the
+//      environment's runtime (`abi.gen`) holds into a payload -- the measured case is
 //      `usr/include/linux` into scode-x-linux-headers, a payload no
 //      registration names because the registered package is its meta package;
 //   3. the closure of the runtime dependencies the install records
@@ -258,9 +296,28 @@ struct References {
 
 namespace {
 
+// The projects that installed through this home (`knownProjects`), as their state reads now. Before, the collection read
+// the SubOS alone, and removed the payload of every package only a project used.
+std::expected<std::vector<ProjectSnapshot>, std::string> projects_of_(const fs::path& xlingsHome) {
+    const auto configPath = xlingsHome / ".xlings.json";
+    const auto config = home::read_json_for_update(configPath);
+    if (!config)
+        return std::unexpected(std::format("{} could not be read, so which projects use its packages is unknown",
+                                           configPath.string()));
+    std::vector<view::ProjectPlace> places;
+    for (auto& project : known_projects_in(*config)) places.push_back({std::move(project.root), std::move(project.state)});
+    auto projects = load_project_snapshots(xlingsHome, places);
+    if (projects.unreadable.empty()) return std::move(projects.readable);
+    return std::unexpected(std::format("the state of project {} could not be read ({}), so the packages it uses are unknown; "
+                                       "`xlings install` in the project writes it again",
+                                       projects.unreadable.front().root.string(),
+                                       projects.unreadable.front().state_file().string()));
+}
+
 // Part 1: the workspace registrations.
 std::expected<void, std::string>
-add_registered_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
+add_registered_(const fs::path& xlingsHome, const std::vector<ProjectSnapshot>& projects,
+                std::set<std::string>& referenced) {
     // Load global versions DB -- from the versions DB file when the home
     // has one, else the home config's `versions` field (load_versions_json
     // owns that choice). This collector REFUSES when neither source is
@@ -286,13 +343,13 @@ add_registered_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
     // pre-fix, a target only pinned in installed[] of some subos (e.g.
     // after `xlings remove` cleared its active but the user kept
     // installed[]) was eligible for GC.
-    auto add_refs_from_subos_workspace = [&](const xvm::SubosWorkspace& sws) {
+    auto add_refs_from_workspace = [&](const xvm::SubosWorkspace& sws, const xvm::VersionDB& db) {
         std::set<std::string> targetNames;
         for (auto& [target, _] : sws.active) targetNames.insert(target);
         for (auto& [target, _] : sws.installed) targetNames.insert(target);
         for (auto& target : targetNames) {
-            auto it = globalDB.find(target);
-            if (it == globalDB.end()) continue;
+            auto it = db.find(target);
+            if (it == db.end()) continue;
             for (auto& [verKey, vdata] : it->second.versions) {
                 if (vdata.path.empty()) continue;
                 // `.../xpkgs/<store>/<version>/...`, by path component: a
@@ -324,14 +381,18 @@ add_registered_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
     // Scan all subos workspace files
     std::vector<std::string> unreadable;
     for (auto& snapshot : load_subos_snapshots(xlingsHome, &unreadable)) {
-        add_refs_from_subos_workspace(snapshot.workspace);
+        add_refs_from_workspace(snapshot.workspace, globalDB);
+    }
+    for (const auto& project : projects) {
+        add_refs_from_workspace(project.workspace, project.versions);
+        add_refs_from_workspace(project.workspace, globalDB);
     }
     if (!unreadable.empty()) {
         std::string names;
         for (const auto& n : unreadable) names += (names.empty() ? "" : ", ") + n;
         return std::unexpected(std::format(
             "the config of subos {} could not be read, so the packages it uses "
-            "are unknown", names));
+            "are unknown; `xlings self doctor --fix` repairs it", names));
     }
 
     return {};
@@ -343,7 +404,8 @@ void add_link_target_(const fs::path& target, std::set<std::string>& referenced)
 
 // Part 2: the views.
 std::expected<void, std::string>
-add_view_links_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
+add_view_links_(const fs::path& xlingsHome, const std::vector<ProjectSnapshot>& projects,
+                std::set<std::string>& referenced) {
     namespace rf = luban::subos::rootfs;
     std::vector<std::string> unreadable;
     auto add_walk = [&](const fs::path& dir) {
@@ -351,26 +413,31 @@ add_view_links_(const fs::path& xlingsHome, std::set<std::string>& referenced) {
         for (const auto& link : walk.links) add_link_target_(link.target, referenced);
         for (auto& u : walk.unreadable) unreadable.push_back(std::move(u));
     };
-    const auto subosRoot = luban::subos::HomeView{xlingsHome}.subos_root();
-    std::error_code ec;
-    for (auto it = fs::directory_iterator(subosRoot, ec); !ec && it != fs::directory_iterator();
-         it.increment(ec)) {
-        std::error_code sec;
-        // `current` is a link to one of the others.
-        if (fs::is_symlink(it->symlink_status(sec)) || !it->is_directory(sec)) continue;
-        for (const auto* sub : {"usr", "etc", "share", "lib", "lib64", "bin"}) add_walk(it->path() / sub);
-        for (const int k : rf::generations(it->path())) {
-            auto targets = rf::linked_targets(it->path(), k);
+    const auto add_environment = [&](const fs::path& environment) {
+        for (const auto* sub : {"usr", "etc", "share", "lib", "lib64", "bin"}) add_walk(environment / sub);
+        for (const int k : rf::generations(environment)) {
+            auto targets = rf::linked_targets(environment, k);
             if (!targets) {
                 unreadable.push_back(std::format("generation {} of subos '{}' ({})", k,
-                                                 it->path().filename().string(), targets.error()));
+                                                 environment.filename().string(), targets.error()));
                 continue;
             }
             for (const auto& target : *targets) add_link_target_(target, referenced);
         }
-    }
-    if (ec && ec != std::errc::no_such_file_or_directory)
-        unreadable.push_back(subosRoot.string() + " (" + ec.message() + ")");
+    };
+    const auto add_environments = [&](const fs::path& root) {
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(root, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            std::error_code sec;
+            // `current` is a link to one of the others.
+            if (!fs::is_symlink(it->symlink_status(sec)) && it->is_directory(sec)) add_environment(it->path());
+        }
+        if (ec && ec != std::errc::no_such_file_or_directory)
+            unreadable.push_back(root.string() + " (" + ec.message() + ")");
+    };
+    add_environments(luban::subos::HomeView{xlingsHome}.subos_root());
+    for (const auto& project : projects)
+        if (project.environment.empty()) add_environments(project.place.environments());
     add_walk(xlingsHome / "abi.gen");
     if (unreadable.empty()) return {};
     return std::unexpected(std::format(
@@ -415,8 +482,10 @@ add_dependency_closure_(const fs::path& xlingsHome, std::set<std::string>& refer
 std::expected<References, std::string>
 collect_subos_references_(const fs::path& xlingsHome) {
     References refs;
-    if (auto ok = add_registered_(xlingsHome, refs.keys); !ok) return std::unexpected(ok.error());
-    if (auto ok = add_view_links_(xlingsHome, refs.keys); !ok) return std::unexpected(ok.error());
+    const auto projects = projects_of_(xlingsHome);
+    if (!projects) return std::unexpected(projects.error());
+    if (auto ok = add_registered_(xlingsHome, *projects, refs.keys); !ok) return std::unexpected(ok.error());
+    if (auto ok = add_view_links_(xlingsHome, *projects, refs.keys); !ok) return std::unexpected(ok.error());
     auto roots = store::read_roots(xlingsHome / "data");
     if (!roots)
         return std::unexpected(std::format(
@@ -489,8 +558,7 @@ int gc(const fs::path& xlingsHome, bool dryRun, std::vector<Collected>* collecte
     auto references = collect_subos_references_(xlingsHome);
     if (!references) {
         log::failed("[xlings:store] gc refused: {}", references.error());
-        log::detail("nothing was removed; `xlings self doctor --fix` repairs an "
-                     "unreadable subos config, then run this again");
+        log::detail("nothing was removed");
         return 1;
     }
     const auto& referenced = references->keys;

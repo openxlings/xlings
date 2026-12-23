@@ -1719,11 +1719,16 @@ int dispatch_(int argc, char* argv[]) {
         } else if (args.is_flag_set("all-subos")) {
             subosScope = "*";
         }
-        // A whole package taken out of the scope is taken out of its declaration (design 2026-12-15 D118);
-        // one version, or a removal that is not of this scope alone, leaves the declaration as it is.
+        // A whole package taken out of the scope is taken out of its declaration (design 2026-12-15 D118); after
+        // one version, or a removal that is not of this scope alone, it depends on what is left (2026-12-23 D219).
         const bool whole = target.find('@') == std::string::npos && !args.is_flag_set("all-subos");
         const std::string subosName(args.value("subos").value_or(""));
-        return remove_declaring_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false), target, whole,
+        const auto admitted = [](const std::string& package, const std::string& constraint) {
+            const auto& installed = Config::workspace_installed();
+            const auto here = installed.find(package);
+            return here != installed.end() && std::ranges::contains(here->second, xvm::match_version(Config::versions(), package, constraint));
+        };
+        return remove_declaring_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false), target, whole, admitted,
                                  [&] { return xim::cmd_remove(target, yes, stream, force, all, subosScope); },
                                  [&](const nlohmann::json& r) { emit_declaration_(stream, r); }, verbose_());
     };

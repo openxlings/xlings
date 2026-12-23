@@ -17,12 +17,13 @@ JSON object is printed:
     cursor    whether the cursor was hidden at any time
     modes     whether the terminal's modes are what they were before
 
-The region is recognised by the line that counts its items (`42%  3/12`), which nothing else writes.
+The region is recognised by the line that counts its items (`42%  3 of 12 downloaded`, `5 of 12 installed`), which
+nothing else writes; one more row follows it.
 A row is measured in display columns: a character of East Asian width W or F takes two.
 """
 import codecs, fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, time, unicodedata
 
-COUNT = re.compile(r"\d+%  \d+/\d+")
+COUNT = re.compile(r"\d+ of \d+ (downloaded|installed)")
 CONTROL = re.compile(r"\x1b\[([?>]?)([\d;]*)([A-Za-z])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78=>]")
 
 
@@ -88,7 +89,7 @@ class Screen:
                 if COUNT.search("".join(self.lines[self.y])):
                     self.frames += 1
                     if self.drawn_at is not None:
-                        self.rows = max(self.rows, self.y - self.drawn_at + 1)
+                        self.rows = max(self.rows, self.y - self.drawn_at + 2)
                 self.newline()
                 self.look()
             elif c >= " ":

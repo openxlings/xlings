@@ -113,7 +113,7 @@ std::optional<PackageMatch> installed_from_records_(std::string_view target, std
 
 }  // namespace
 
-std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(const std::string& name, bool force) {
+std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(const std::string& name) {
     auto platform = detect_platform_();
     auto currentWorkspacePath = Config::workspace_config_path();
 
@@ -358,12 +358,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     }
 
     auto stillReferenced = borrowedRemoval || (!detachVersion.empty()
-        && detail_::is_version_referenced_anywhere_(
-            resolvedMatch ? resolvedMatch->scope : PackageScope::Global,
-            detachTarget,
-            detachVersion,
-            currentWorkspacePath,
-            force));
+        && detail_::is_version_referenced_anywhere_(detachTarget, detachVersion, currentWorkspacePath));
     // A user's view that chose it keeps the payload (design 2026-10-20 §4.7).
     if (!stillReferenced && !detachVersion.empty() && !views_choosing(detachTarget, detachVersion).empty())
         stillReferenced = true;
@@ -392,7 +387,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         if (!detachVersion.empty()) {
             auto found = detail_::version_users_(detachTarget, detachVersion, currentWorkspacePath);
             keptFor.insert(keptFor.end(), found.users.begin(), found.users.end());
-            for (auto& name : found.unreadable) keptFor.push_back(name + " (unreadable)");
+            for (const auto& scope : found.unreadable) keptFor.push_back(scope.name + " (unreadable)");
             for (const auto& user : views_choosing(detachTarget, detachVersion))
                 keptFor.push_back(user + "'s own choice");
         }

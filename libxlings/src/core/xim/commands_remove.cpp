@@ -633,7 +633,7 @@ int cmd_remove_resolved_(const std::string& target,
 
     Installer installer(catalog);
     std::optional<luban::journal::Timed> uninstallTimed(std::in_place, "uninstall");
-    auto result = installer.uninstall(resolveTarget, force);
+    auto result = installer.uninstall(resolveTarget);
     uninstallTimed.reset();
     if (!result) {
         log::error("uninstall failed: {}", result.error());
@@ -1176,34 +1176,32 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     // and said so. One whose state cannot be read is not "uses nothing"
     // ("could not read" is never "empty"): what it uses is unknown, so the
     // command stops before removing anything.
+    const auto places = Config::project_places();
+    const auto projects = profile::load_project_snapshots(Config::paths().homeDir, places);
+    if (!projects.unreadable.empty()) {
+        const auto& place = projects.unreadable.front();
+        stream.emit(ErrorEvent{
+            .code = ErrorCode::InvalidInput,
+            .message = std::format("the state of project {} cannot be read ({}): what it uses is unknown, "
+                                   "so nothing was removed", place.root.string(), place.state_file().string()),
+            .recoverable = true,
+            .hint = std::format("repair {} (or delete the project's .xlings directory), then run this again",
+                                place.state_file().string()),
+        });
+        return std::unexpected(1);
+    }
     std::vector<std::string> gone;
-    for (const auto& root : Config::known_projects()) {
-        const auto statePath = Config::place_of(root).state_file();
-        std::error_code ec;
-        if (!fs::exists(statePath, ec) && !ec) {
-            gone.push_back(root.string());
-            if (!dryRun) Config::forget_known_project(root);
-            continue;
-        }
-        nlohmann::json state(nlohmann::json::value_t::discarded);
-        try {
-            state = nlohmann::json::parse(luban::platform::read_file_to_string(statePath.string()), nullptr, false);
-        } catch (const std::exception&) {}
-        if (state.is_discarded() || !state.is_object()) {
-            stream.emit(ErrorEvent{
-                .code = ErrorCode::InvalidInput,
-                .message = std::format("the state of project {} cannot be read ({}): what it uses is unknown, "
-                                       "so nothing was removed", root.string(), statePath.string()),
-                .recoverable = true,
-                .hint = std::format("repair {} (or delete the project's .xlings directory), then run this again",
-                                    statePath.string()),
-            });
-            return std::unexpected(1);
-        }
-        if (!state.contains("workspace")) continue;
-        auto active = xvm::strip_namespace(xvm::get_active_version(
-            xvm::subos_workspace_from_json(state["workspace"]).active, bareName));
-        if (!active.empty()) inUse.try_emplace(active, std::format("used by project {}", root.string()));
+    for (const auto& place : projects.gone) {
+        gone.push_back(place.root.string());
+        if (!dryRun) Config::forget_known_project(place.root);
+    }
+    for (const auto& project : projects.readable) {
+        const auto why = std::format("used by project {}", project.place.root.string());
+        if (const auto active = xvm::strip_namespace(xvm::get_active_version(project.workspace.active, bareName)); !active.empty())
+            inUse.try_emplace(active, why);
+        const auto installed = project.workspace.installed.find(bareName);
+        if (installed == project.workspace.installed.end()) continue;
+        for (const auto& version : installed->second) inUse.try_emplace(xvm::strip_namespace(version), why);
     }
     result.forgotten = gone;
     result.forgot = !dryRun;

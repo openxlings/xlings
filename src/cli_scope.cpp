@@ -19,8 +19,6 @@ import luban.subos.roles;
 import luban.subos.home_view;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
-import xlings.core.xvm.db;
-import xlings.core.xvm.types;
 import xlings.ui;
 
 namespace xlings::cli {
@@ -827,22 +825,7 @@ std::optional<std::string> declared_below_(const Declaring& d, std::string_view 
 
 }  // namespace
 
-namespace {
-
-// Whether a version of the package that the declaration admits is installed in this SubOS.
-bool declaration_met_(const Declaring& d, std::string_view package) {
-    const auto constraint = d.active ? declared_constraint_(d, package) : std::nullopt;
-    if (!constraint) return false;
-    const auto name = spelled_(package).name;
-    const auto& installed = Config::workspace_installed();
-    const auto here = installed.find(name);
-    return here != installed.end()
-        && std::ranges::find(here->second, xvm::match_version(Config::versions(), name, *constraint)) != here->second.end();
-}
-
-}  // namespace
-
-int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const std::function<int()>& run,
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<int()>& run,
                       const EmitRecord& emit, bool verbose) {
     if (d.active && whole_package)
         if (const auto below = declared_below_(d, package)) {
@@ -858,11 +841,13 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
         }
     // A version taken away can be the one the declaration names. A person's own SubOS then no longer declares the
     // package, as after a removal of the whole of it; a project's file is its people's to change, and is named.
-    const bool met = !whole_package && declaration_met_(d, package);
+    const auto declared = whole_package || !d.active ? std::nullopt : declared_constraint_(d, package);
+    const auto met = [&] { return declared && admitted(spelled_(package).name, *declared); };
+    const bool before = met();
     const int rc = run();
     if (rc != 0 || !d.active) return rc;
     if (!whole_package) {
-        if (!met || declaration_met_(d, package)) return 0;
+        if (!before || met()) return 0;
         if (d.project) {
             ui::print_note("still declared in " + shown_(d));
             return 0;

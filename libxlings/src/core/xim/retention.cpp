@@ -75,7 +75,7 @@ std::vector<fs::path> release() {
         }
         // A workspace uses it again, or one cannot be read: not ours to delete.
         if (!entry.target.empty() &&
-            detail_::is_version_referenced_anywhere_(PackageScope::Global, entry.target, entry.version))
+            detail_::is_version_referenced_anywhere_(entry.target, entry.version))
             continue;
         if (generation_pins(entry.payload).held()) continue;
         sweep_payload_trash(payload_trash_root(entry.payload));

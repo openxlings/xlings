@@ -90,7 +90,7 @@ std::string field_(const Field& f, int labels, const Room& room) {
     const int text = text_column(room), column = text + labels + (room.terminal ? kLabelGap : kGap);
     const int left = room.width > 0 ? room.width - column : 0;
     auto head = lead(f.mark, room);
-    const Text& first = f.list.empty() ? f.value : f.list.front();
+    const Text first = f.list.empty() ? f.value : f.folded ? folded_(f.list, std::max(left, 1)) : f.list.front();
     const bool beside = room.width == 0 || prose::columns(first) <= left || (left >= kValue && prose::widest(first) <= left);
     const int at = beside ? column : text + kGap;
     std::string out;

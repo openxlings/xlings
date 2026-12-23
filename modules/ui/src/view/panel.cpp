@@ -44,6 +44,7 @@ std::vector<Field> fields_(const json& list, bool terminal) {
         const bool notable = f.value("highlight", false);
         auto [mark, text] = terminal ? marked_(label) : std::pair{Mark::None, label};
         if (f.value("alert", false)) mark = Mark::Warn;
+        else if (!terminal && notable && mark == Mark::None) mark = Mark::Next;   // plain text has no weight to say it with
         const bool command = terminal && mark == Mark::Next;
         out.push_back({.label = text, .value = {{value, command ? Role::Accent : Role::Plain, notable, command}}, .mark = mark});
     }

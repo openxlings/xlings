@@ -739,20 +739,9 @@ void Config::remember_known_projects_(const nlohmann::json& json,
     snap.valid = true;
     snap.size = size;
     snap.mtime = mtime;
-    if (auto it = json.find("knownProjects");
-        it != json.end() && it->is_object()) {
-        for (auto e = it->begin(); e != it->end(); ++e) {
-            if (e.key().empty()) continue;
-            std::string stamp;
-            if (e->is_object()) {
-                if (auto ls = e->find("lastSeen"); ls != e->end() && ls->is_string()) {
-                    stamp = ls->get<std::string>();
-                }
-                if (auto st = e->find("state"); st != e->end() && st->is_string() && !st->get<std::string>().empty())
-                    snap.state.emplace(e.key(), st->get<std::string>());
-            }
-            snap.lastSeen.emplace(e.key(), std::move(stamp));
-        }
+    for (auto& project : known_projects_in(json)) {
+        if (!project.state.empty()) snap.state.emplace(project.root, std::move(project.state));
+        snap.lastSeen.emplace(std::move(project.root), std::move(project.lastSeen));
     }
     knownProjects_ = std::move(snap);
 }
@@ -795,6 +784,13 @@ void Config::refresh_known_projects_() {
     for (const auto& [key, _] : self.knownProjects_.lastSeen) out.push_back(key);
     std::ranges::sort(out);
     return out;
+}
+
+std::vector<view::ProjectPlace> Config::project_places() {
+    std::vector<view::ProjectPlace> places;
+    for (const auto& root : known_projects()) places.push_back(place_of(root));
+    if (has_project_config() && !project_dir().empty()) places.push_back(place_of(project_dir()));
+    return places;
 }
 
 view::ProjectPlace Config::place_of(const std::filesystem::path& root) {
