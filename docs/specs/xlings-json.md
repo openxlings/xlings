@@ -340,7 +340,8 @@ it at a fork and official artefacts no longer land in your directory.
 |---|---|---|
 | `XLINGS_UPDATE_TIMEOUT` | `300` (s) | the budget of one refresh; past it the remaining sources are **skipped and reported** (local copies stay). `off` disables |
 | `XLINGS_INDEX_HTTP_TIMEOUT` | `10:120` | the index's HTTP `<connect s>:<per attempt s>`; tighter than package downloads because indexes are small and there is always another candidate. `off` uses the download defaults |
-| `XLINGS_GIT_NETWORK_TIMEOUT` | `60` (s) | sets `GIT_HTTP_LOW_SPEED_TIME` (with `GIT_HTTP_LOW_SPEED_LIMIT=1000`); **a value the operator set is kept**. `off` sets nothing |
+| `XLINGS_GIT_NETWORK_TIMEOUT` | `60` (s) | how long a connection to a repository may carry nothing. For the machine's git it sets `GIT_HTTP_LOW_SPEED_TIME` (with `GIT_HTTP_LOW_SPEED_LIMIT=1000`); **a value the operator set is kept**. `off` sets no bound |
+| `XLINGS_COMPACT_GIT_BIN` | none | a git that reads every repository, in the place of the library xlings reads them with ([index distribution](index-distribution.md) §6) |
 | `XLINGS_DOWNLOAD_LOW_SPEED` | `10240:15` | the stall watchdog `<bytes>:<s>`; `off` disables |
 
 `GIT_TERMINAL_PROMPT=0` is set as well (again only when unset): an index sync never

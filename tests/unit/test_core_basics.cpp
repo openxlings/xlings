@@ -406,7 +406,7 @@ UTest XimRepoTest__SyncWithoutGitPreservesExistingSnapshot{"XimRepoTest.SyncWith
     auto ok = xlings::xim::sync_repo(repo, "https://github.com/openxlings/xim-pkgindex.git", true);
 
     luban::platform::set_env_variable("PATH", oldPath);
-    expect(!static_cast<bool>(ok));
+    expect(ok) << "a snapshot serves until an artefact replaces it; no git is asked for";
     expect(static_cast<bool>(fs::exists(marker)));
     expect(static_cast<bool>(fs::exists(repo / "pkgs")));
     fs::remove_all(root);

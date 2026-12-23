@@ -3,7 +3,7 @@ module xlings.core.xim.repo;
 import std;
 import nlohmann.json;
 import xlings.core.log;
-import xlings.compat;
+import xlings.core.xim.git_source;
 import luban.platform;
 import xlings.core.config;
 import xlings.core.utils;
@@ -263,11 +263,6 @@ bool is_local_repo_url(std::string_view u) {
 bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force) {
     namespace fs = std::filesystem;
 
-    if (!compat::git::ensure_available()) {
-        log::error("git is required to update package index: {}", url);
-        return false;
-    }
-
     if (!fs::exists(localDir / ".git")) {
         // ── Non-destructive guard (regression fix, see
         // .agents/docs/2026-06-30-index-artifact-git-regression-analysis.md) ──
@@ -302,11 +297,11 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
         for (std::size_t i = 0; i < urls.size(); ++i) {
             log::debug("cloning index repo attempt {}/{}: {}",
                        i + 1, urls.size(), urls[i]);
-            // git has no connect timeout, so a firewalled host (e.g. github
-            // from a network that blocks it — common in CN / on Termux) stalls
-            // the clone on the OS TCP timeout (~127s) per URL. Probe reachability
-            // first with a short TCP connect; skip unreachable URLs so a
-            // github-only sub-index can't freeze `xlings update` for minutes.
+            // A firewalled host (github from a network that blocks it, common in
+            // CN and on Termux) is found out by a short TCP connect and skipped:
+            // git has no connect timeout (~127 s of the system's), and the
+            // library's own is for a server that is slow, not for one of several
+            // that is not there.
             constexpr int kReachMs = 3000;
             if (!is_local_repo_url(urls[i])
                 && !std::isfinite(luban::http::probe_latency(urls[i], kReachMs))) {
@@ -315,8 +310,8 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
                 lastErr = "host unreachable: " + urls[i];
                 continue;
             }
-            auto clone = compat::git::clone_shallow(urls[i], tmpDir, false);
-            if (clone.rc == 0) {
+            const auto cloned = git_source::clone(urls[i], tmpDir);
+            if (cloned) {
                 if (i > 0)
                     log::info("[mirror] index repo fallback succeeded via {}", urls[i]);
                 fs::remove_all(localDir, ec);
@@ -335,7 +330,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
                 }
                 return true;
             }
-            lastErr = clone.output;
+            lastErr = cloned.error();
             fs::remove_all(tmpDir, ec);
         }
         log::error("all index repo clone URLs failed: {}", lastErr);
@@ -358,27 +353,16 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
     }
 
     log::debug("updating index repo: {}", localDir.filename().string());
-    // Same fast-fail as the clone path: skip the refresh if the origin is
-    // unreachable (firewalled github) rather than stalling git pull ~127s. The
-    // existing local copy stays valid, so this is non-fatal.
+    // Same fast-fail as the clone path. The existing local copy stays valid,
+    // so this is non-fatal.
     if (!is_local_repo_url(url)
         && !std::isfinite(luban::http::probe_latency(url, 3000))) {
         log::debug("index repo origin unreachable, keeping existing copy: {}", url);
         return true;
     }
-    auto setOrigin = compat::git::set_origin(localDir, url);
-    if (setOrigin.rc != 0) {
-        log::warn("failed to set index repo origin: {}", setOrigin.output);
-    }
-
-    auto pull = compat::git::pull_ff_only(localDir);
-    if (pull.rc != 0) {
-        log::warn("git pull failed, trying reset: {}", pull.output);
-        auto reset = compat::git::fetch_reset_origin_head(localDir);
-        if (reset.rc != 0) {
-            log::error("git reset failed: {}", reset.output);
-            return false;
-        }
+    if (const auto updated = git_source::update(localDir, url); !updated) {
+        log::error("index repo {} could not be updated: {}", localDir.filename().string(), updated.error());
+        return false;
     }
 
     // Update stamp file

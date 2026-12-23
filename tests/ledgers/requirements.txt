@@ -1046,6 +1046,10 @@ SCOPE-ENVS
 SCOPE-ENVS-PROJECT-INSTALL
 SCOPE-DECLARATION-EDIT
 SCOPE-LOCK
+# an index kept as a repository and a package whose source is one are read by xlings itself, submodules
+# included: no git is needed on the machine, which is asked for what the library does not serve and where
+# a person states one (design 2026-12-23 D221)
+GIT-SOURCE
 # a project's SubOSes beside one another: xlings.<name>.toml is built on xlings.toml unless it names a base
 # by { path }, what it is built on contributes its packages, variables, runners, bindings and indexes, every
 # constraint holds at once, a conflict or a cycle stops with the files named; the variant has its own lock
