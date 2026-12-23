@@ -670,24 +670,14 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     }
     xvm::reclaim_conflicting_file_bindings(candidateDb, candidateWorkspace, selectedFiles, homeDir);
 
-    // A newly active ok-form xlings is probed through the home's entry before anything is
-    // projected or published (design 2026-12-16 §5.4, ENTRY-FLOOR): failure keeps the previous
-    // active version and returns the reinstall command.
     for (const auto& member : metadata->registered) {
         if (member.target != "xlings") continue;
         const auto active = candidateWorkspace.find("xlings");
         if (active == candidateWorkspace.end() || active->second != member.version) continue;
-        const auto* vd = xvm::get_vdata(candidateDb, "xlings", member.version);
-        if (!vd || vd->format != "ok" || vd->file.empty()) continue;
-        auto rel = vd->file;
-        const auto host = xvm::runner::host_format();
-        const auto arch = host.substr(host.find('-') + 1);
-        for (auto at = rel.find("${arch}"); at != std::string::npos; at = rel.find("${arch}", at + arch.size()))
-            rel.replace(at, 7, arch);
-        const auto image = std::filesystem::path(xvm::expand_path(vd->path, homeDir)) / rel;
-        if (auto probed = xself::probe_ok_image(Config::paths().homeDir, image,
-                                                xvm::strip_namespace(member.version)); !probed)
-            return std::unexpected(std::format("{}: {}", node.name, probed.error()));
+        if (const auto* vd = xvm::get_vdata(candidateDb, "xlings", member.version))
+            if (auto ready = xself::ready_to_activate(Config::paths().homeDir, *vd, xvm::strip_namespace(member.version));
+                !ready)
+                return std::unexpected(std::format("{}: {}", node.name, ready.error()));
     }
 
     // The registered release's assets are placed again (and whatever its

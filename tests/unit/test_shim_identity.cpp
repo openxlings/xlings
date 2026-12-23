@@ -18,8 +18,10 @@
 //     Linux CI exercises the code the Windows fix depends on.
 import std;
 import xlings.core.xvm.shim_identity;
+import xlings.entry.resolve;
 import xlings.core.xvm.shim_table;
 import xlings.core.entry_binary;
+import xlings.core.xself.init;
 import luban.platform;
 
 import mcpplibs.mtest;
@@ -47,10 +49,18 @@ void write_file(const fs::path& p, std::string_view content) {
     out << content;
 }
 
-// A "build": the marker plus something that makes this build's bytes its own.
+// A "build": the statement plus something that makes this build's bytes its own.
 std::string marked_build(std::string_view tag) {
-    return std::format("MZ..{}..{}..", xvm::kMulticallMarker, tag);
+    return std::format("MZ..{}..{}..", xvm::multicall_statement(), tag);
 }
+
+// A door as the releases placed it: 2026.12.17.1 stated its loader protocol, the ones after it their release too.
+std::string door_build(std::string_view release) {
+    return std::format("MZ..{}..{}{}..", xvm::door_statement(), release.empty() ? "" : "XLINGS_DOOR_BUILD=", release);
+}
+
+// From 2026.12.23.1 on a door carries the marker of every xlings entry too.
+std::string marked_door_build(std::string_view release) { return door_build(release) + xvm::multicall_statement(); }
 
 std::string legacy_build(std::string_view tag) {
     return std::format("MZ..[xlings:self]: failed to create shim {{}} - {{}}..{}",
@@ -112,7 +122,7 @@ UTest ShimIdentity__LegacyBuildIsStaleWithoutHandoff{"ShimIdentity.LegacyBuildIs
     xvm::ShimClassifier c(entry);
     auto id = c.classify(root / "mcpp");
     expect(eq(id.state, xvm::ShimState::Stale));
-    expect(!static_cast<bool>(id.handoffCapable))
+    expect(!id.hands_off())
         << "a legacy build runs its own dispatcher; it cannot hand off";
     fs::remove_all(root);
 }};
@@ -126,8 +136,38 @@ UTest ShimIdentity__MarkedOlderBuildIsStaleAndHandsOff{"ShimIdentity.MarkedOlder
     xvm::ShimClassifier c(entry);
     auto id = c.classify(root / "clang");
     expect(eq(id.state, xvm::ShimState::Stale));
-    expect(static_cast<bool>(id.handoffCapable));
+    expect(id.hands_off());
     fs::remove_all(root);
+}};
+
+// A home's entry is a door since 2026.12.17.1, and its shims are links to it. One of another release read as
+// somebody's program: after `self update` no shim followed the entry, and doctor called each "not ours" (#800).
+UTest ShimIdentity__ADoorOfAnotherReleaseIsStaleAndRunsItsOwnCode{"ShimIdentity.ADoorOfAnotherReleaseIsStaleAndRunsItsOwnCode", [] {
+    auto root = make_temp_dir("door");
+    auto entry = root / "entry";
+    write_file(entry, marked_door_build("2026.12.24.1"));
+    const auto kind_of = [&](std::string_view name, const std::string& build) {
+        write_file(root / name, build);
+        const auto id = xvm::ShimClassifier(entry).classify(root / name);
+        expect(eq(id.state, xvm::ShimState::Stale)) << name;
+        return id;
+    };
+    for (const auto& door : {kind_of("first", door_build("")), kind_of("unmarked", door_build("2026.12.22.2")),
+                             kind_of("marked", marked_door_build("2026.12.23.1"))}) {
+        expect(!door.hands_off()) << "a door runs itself, not the entry";
+        expect(door.dispatches()) << "and starts xlings for the home it is in";
+    }
+    // The program before the door, or a door before the program: each follows the entry the home has.
+    expect(kind_of("older", marked_build("2026.12.5.3")).hands_off());
+    // The program knew the door's words until it put them together, and is the program.
+    expect(kind_of("both", door_build("") + "XLINGS_DOOR_BUILD=" + marked_build("2026.12.22.2")).hands_off());
+    expect(!kind_of("legacy", legacy_build("2026.9.20.1")).dispatches());
+    fs::remove_all(root);
+}};
+
+// The text the library looks for is the one the two programs carry; the library itself does not hold it.
+UTest ShimIdentity__TheTextLookedForIsTheOneAnEntryCarries{"ShimIdentity.TheTextLookedForIsTheOneAnEntryCarries", [] {
+    expect(eq(xvm::multicall_statement(), std::string(xlings::entry::resolve::kMulticallMarker)));
 }};
 
 // The scanner reads in chunks; a marker straddling a chunk boundary must
@@ -137,14 +177,14 @@ UTest ShimIdentity__MarkerAcrossAChunkBoundaryIsFound{"ShimIdentity.MarkerAcross
     auto entry = root / "entry";
     write_file(entry, marked_build("v2"));
     std::string big((1u << 20) - 10, 'x');
-    big += xvm::kMulticallMarker;
+    big += xvm::multicall_statement();
     big += "tail";
     write_file(root / "big", big);
 
     xvm::ShimClassifier c(entry);
     auto id = c.classify(root / "big");
     expect(eq(id.state, xvm::ShimState::Stale));
-    expect(static_cast<bool>(id.handoffCapable));
+    expect(id.hands_off());
     fs::remove_all(root);
 }};
 
@@ -206,16 +246,17 @@ UTest ShimIdentity__UnreadableIsUnknownNeverStale{"ShimIdentity.UnreadableIsUnkn
 // the shim that was current a moment ago is an older build than the entry.
 // The table then relinks it -- the name stays, the file behind it changes.
 UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimIdentity.ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals", [] {
+  for (const auto& build : {marked_build, door_build, marked_door_build}) {
     auto root = make_temp_dir("mechanism");
     auto bin = root / "bin";
     fs::create_directories(bin);
     auto entry = root / "entry";
-    write_file(entry, marked_build("v1"));
+    write_file(entry, build("v1"));
     expect(fatal(static_cast<bool>(hard_link(entry, bin / "mcpp"))));
     expect(fatal(eq(xvm::ShimClassifier(entry).classify(bin / "mcpp").state, xvm::ShimState::Current)));
 
     auto payload = root / "payload";
-    write_file(payload, marked_build("v2"));
+    write_file(payload, build("v2"));
     expect(fatal(static_cast<bool>(luban::platform::atomic_replace_executable(payload, entry))));
 
     auto scan = xvm::scan_actual(bin, entry);
@@ -237,6 +278,34 @@ UTest ShimIdentity__ReplacingTheEntryDetachesHardLinkShimsAndRepointHeals{"ShimI
                     .empty()))
         << "a relink that leaves work behind churns on every rebuild";
     fs::remove_all(root);
+  }
+}};
+
+// What a running program held at an update stands beside each shim as `<name>.xlings.old`. The entry's own says when
+// the program has ended: with it, every directory's go, and nothing that is not xlings' does.
+UTest ShimIdentity__WhatAnUpdatePutAsideIsRemovedOnceNothingRunsFromIt{"ShimIdentity.WhatAnUpdatePutAsideIsRemovedOnceNothingRunsFromIt", [] {
+    const auto home = make_temp_dir("displaced");
+    const std::string exe = luban::platform::on_windows() ? ".exe" : "";
+    for (const auto* dir : {"bin", "subos/default/bin", "subos/other/bin"}) fs::create_directories(home / dir);
+    write_file(home / "bin" / ("xlings" + exe), door_build("v2"));
+    const auto entrys = home / "bin" / ("xlings" + exe + ".xlings.old");
+    std::vector<fs::path> shims;
+    for (const auto* subos : {"default", "other"}) {
+        shims.push_back(home / "subos" / subos / "bin" / ("node" + exe + ".xlings.old"));
+        write_file(shims.back(), door_build("v1"));
+    }
+    const auto theirs = home / "subos" / "other" / "bin" / "their-tool.xlings.old";
+    write_file(theirs, "a program of the person's");
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 0u)) << "the entry's is not there: one listing, nothing read";
+    expect(fs::exists(shims.front()));
+
+    write_file(entrys, door_build("v1"));
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 3u));
+    expect(!fs::exists(entrys));
+    for (const auto& shim : shims) expect(!fs::exists(shim)) << shim.string();
+    expect(fs::exists(theirs));
+    expect(fs::exists(home / "bin" / ("xlings" + exe)));
+    fs::remove_all(home);
 }};
 
 // `self update` replaced the entry twice per run with the same bytes, and on

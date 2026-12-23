@@ -46,7 +46,7 @@ try {
     Write-Host $selfUpdate
     throw "self install over the running binary failed (issue #473)"
   }
-  if ($selfUpdate -match 'failed to create shim|cannot free shim path') {
+  if ($selfUpdate -match 'could not be made|cannot free shim path') {
     Write-Host $selfUpdate
     throw "shim rewrite reported a locked path while replacing the running binary"
   }

@@ -10,8 +10,8 @@
 //
 // The two questions are answered from two different facts here:
 //
-//   is it ours     the file IS an xlings build -- it carries
-//                  `kMulticallMarker`, or (builds before this module) the
+//   is it ours     the file IS an entry of xlings, and says so: it carries
+//                  one of the statements below, or (builds before them) the
 //                  legacy fingerprint. What it links to is irrelevant.
 //   is it current  it is the entry's file object, or byte-identical to it
 //                  (the copy fallback, on a filesystem without hard links).
@@ -28,14 +28,30 @@ export module xlings.core.xvm.shim_identity;
 import std;
 
 import luban.platform;
-import xlings.entry.resolve;
 
 export namespace xlings::xvm {
 
 namespace fs = std::filesystem;
 
-// The marker every xlings program carries, the door with the client (xlings.entry.resolve).
-using xlings::entry::resolve::kMulticallMarker;
+// WHAT AN ENTRY STATES ABOUT ITSELF, by the exact bytes in its file. Two kinds
+// of file have been a home's entry, and the shims are links to it:
+//
+//   the xlings program   (`src/main.cpp`) starts by handing off to the home's
+//                        entry, so a stale copy of it runs the entry's code;
+//   the door             (`apps/door`, the entry of every release since
+//                        2026.12.17.1) starts what the home selects by the
+//                        loader it carries: a stale copy keeps that loader.
+//
+// Both carry `xlings.entry.resolve`'s kMulticallMarker, the door since
+// 2026.12.23.1; an earlier door is known by its loader protocol. Until this was
+// looked for, a door read as somebody else's file, and on Windows no shim
+// followed an upgrade (#800).
+//
+// ONLY AN ENTRY CARRIES A STATEMENT. This library is linked into programs that
+// are none (mcpp), so it puts the text together when it looks for it: a
+// person's build of such a program in a bin directory is that person's.
+std::string multicall_statement();
+std::string door_statement();
 
 enum class ShimState {
     Current,   // the entry binary's file object, or byte-identical to it
@@ -44,12 +60,23 @@ enum class ShimState {
     Unknown,   // could not be read; never touched, reported
 };
 
+// Which entry a file is, for one that is xlings' and not the home's now.
+enum class EntryKind {
+    None,
+    Legacy,    // a build before the statements: runs its own (old) code
+    Door,      // starts what its home selects, by the loader it carries
+    Program,   // hands off to the home's entry
+};
+
 struct ShimIdentity {
     ShimState state { ShimState::Foreign };
-    // Stale only: the file carries `kMulticallMarker`, so running it hands
-    // off to the entry anyway. False for a legacy build, which runs its own
-    // (old) dispatcher -- the state #615 reported.
-    bool handoffCapable { false };
+    EntryKind kind { EntryKind::None };   // Stale only
+
+    // Running it runs the entry's code anyway. False for a door and for a legacy
+    // build, which run their own -- the state #615 and #800 reported.
+    [[nodiscard]] bool hands_off() const { return kind == EntryKind::Program; }
+    // It says what it is and starts xlings for the home it is in: what a domain takes as its dispatcher.
+    [[nodiscard]] bool dispatches() const { return kind == EntryKind::Program || kind == EntryKind::Door; }
 };
 
 // One classification pass. Holds a cache keyed by FILE OBJECT, not by path:
@@ -69,9 +96,8 @@ public:
     [[nodiscard]] const fs::path& entry() const { return entry_; }
 
 private:
-    enum class Content { Unreadable, NotXlings, Legacy, Marked };
-
-    Content content_of_(const fs::path& path, const luban::platform::FileIdentity& id);
+    // What the file says it is; none where it cannot be read.
+    std::optional<EntryKind> kind_of_(const fs::path& path, const luban::platform::FileIdentity& id);
     bool same_bytes_as_entry_(const fs::path& path,
                               const luban::platform::FileIdentity& id);
 
@@ -79,7 +105,7 @@ private:
     std::vector<fs::path> formers_;
     std::optional<luban::platform::FileIdentity> entryId_;
     std::uintmax_t entrySize_ { 0 };
-    std::map<luban::platform::FileIdentity, Content> content_;
+    std::map<luban::platform::FileIdentity, std::optional<EntryKind>> kind_;
     std::map<luban::platform::FileIdentity, bool> sameAsEntry_;
 };
 

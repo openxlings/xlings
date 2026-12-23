@@ -226,6 +226,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
     // core/home_config.cppm. Validation and the user-facing logging stay out
     // here so a rejected argument never reaches the lock.
     std::vector<std::function<void(nlohmann::json&)>> edits;
+    std::vector<std::string> settings;   // what they come to, said once they are written
 
     // A setting the home's xlings.toml declares comes before the one this would write (XT-3, XT-7):
     // written, it would not take effect, so nothing is.
@@ -259,7 +260,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             value = *picked;
         }
         edits.push_back([value](nlohmann::json& j) { j["lang"] = value; });
-        log::result("lang = {}", value);
+        settings.push_back(std::format("lang = {}", value));
     }
 
     // --mirror
@@ -276,7 +277,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             value = *picked;
         }
         edits.push_back([value](nlohmann::json& j) { j["mirror"] = value; });
-        log::result("mirror = {}", value);
+        settings.push_back(std::format("mirror = {}", value));
     }
 
     // --ui-mode / --theme / --interactive
@@ -307,7 +308,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             return 2;
         }
         edits.push_back([value](nlohmann::json& j) { j["uiMode"] = value; });
-        log::result("uiMode = {}", value);
+        settings.push_back(std::format("uiMode = {}", value));
     }
     if (auto themeArg = args.value("theme")) {
         std::string value(*themeArg);
@@ -377,7 +378,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                 }
             }
             edits.push_back([value](nlohmann::json& j) { j["theme"] = value; });
-            log::result("theme = {}", value);
+            settings.push_back(std::format("theme = {}", value));
         }
     }
 
@@ -405,7 +406,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             return 2;
         }
         edits.push_back([value](nlohmann::json& j) { j["icons"] = value; });
-        log::result("icons = {}", value);
+        settings.push_back(std::format("icons = {}", value));
     }
 
     if (auto inter = args.value("interactive")) {
@@ -432,7 +433,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         }
         const bool on = (value == "true");
         edits.push_back([on](nlohmann::json& j) { j["tui"]["interactive"] = on; });
-        log::result("tui.interactive = {}", value);
+        settings.push_back(std::format("tui.interactive = {}", value));
     }
 
     // --update-notice <BOOL>: the line that names a newer xlings at the end of
@@ -459,7 +460,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         }
         const bool on = (value == "true");
         edits.push_back([on](nlohmann::json& j) { j["updateNotice"] = on; });
-        log::result("updateNotice = {}", value);
+        settings.push_back(std::format("updateNotice = {}", value));
     }
 
     // --index-ttl <SECONDS>: how long after an index check `update <package>` and an install's
@@ -477,7 +478,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             return 2;
         }
         edits.push_back([seconds](nlohmann::json& j) { j["indexRefreshTtl"] = seconds; });
-        log::result("indexRefreshTtl = {}", seconds);
+        settings.push_back(std::format("indexRefreshTtl = {}", seconds));
     }
 
     // --runtime <glibc@VERSION|glibc@latest>: the home's default runtime
@@ -499,13 +500,15 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         if (edits.empty()) return true;
         auto committed = update_home_config(
             Config::paths().homeDir, [&](nlohmann::json& j) {
+                const auto before = j;
                 for (const auto& edit : edits) edit(j);
-                return true;
+                return j != before;
             });
         if (!committed) {
             log::error("{}", committed.error());
             return false;
         }
+        for (const auto& setting : settings) log::result("{}", setting);
         return true;
     };
 
@@ -621,7 +624,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             entry["url"] = url;
             json["index_repos"].push_back(entry);
         });
-        log::result("index-repo {} = {}", name, url);
+        settings.push_back(std::format("index-repo {} = {}", name, url));
     }
 
     // --rm-index-repo <NAME>
@@ -676,7 +679,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
                 if (entry.is_string() && entry.get<std::string>() == value) return;
             json["archives"].push_back(value);
         });
-        log::result("archives += {}", value);
+        settings.push_back(std::format("archives += {}", value));
     }
     if (auto dir = args.value("rm-archives")) {
         const auto raw = std::string(*dir);

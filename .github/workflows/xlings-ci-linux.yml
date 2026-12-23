@@ -17,8 +17,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # openkal 0.27.4's family, reviewed here before it is released (tools/ci/unreleased.sh); removed once it is.
-  UNRELEASED: units-names-apart
   # An xim-pkgindex branch whose packages are not published yet (a PR's,
   # while both PRs are in flight; the repository variable is unset when the
   # index PR merges): what CI installs its tools from (tools/ci/xlings_tools.sh)
@@ -269,7 +267,7 @@ jobs:
           if-no-files-found: error
 
   # The e2e cases with the ok package as the program under test on Linux x86_64 (D80): its image
-  # run by okrun 0.9.1, which this machine installs through xlings, and Linux's host door.
+  # run by okrun 0.8.0, which this machine installs through xlings, and Linux's host door.
   okb:
     needs: [plan, build, image]
     runs-on: ubuntu-24.04

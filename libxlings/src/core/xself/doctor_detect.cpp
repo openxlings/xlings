@@ -62,16 +62,18 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
 
     // The home config itself, before anything read from it is trusted: a
     // broken one explains every finding of a registry or a record it lost.
-    for (const auto& problem : home_health::problems(p.homeDir)) {
+    if (const auto config = home_health::read(p.homeDir); !config.found.empty()) {
+        std::string what;
+        for (const auto& problem : config.found)
+            what += std::format("{}{}: {}", what.empty() ? "" : "; ", problem.what, problem.consequence);
         add({
             .kind    = FindingKind::HomeConfigUnreadable,
             .level   = FindingLevel::Error,
-            .target  = problem.field.empty() ? std::string(".xlings.json") : problem.field,
-            .detail  = std::format("{} {} -- {}", Config::display_path(p.homeDir / ".xlings.json"),
-                                   problem.what, problem.consequence),
+            .target  = ".xlings.json",
+            .detail  = std::format("{} {}", Config::display_path(p.homeDir / ".xlings.json"), what),
             .remedy  = "xlings self doctor --fix",
-            .remedyNote = "keeps the file as .xlings.json.corrupt-<time>, rebuilds the version "
-                          "records from data/versions.json and the SubOS registry from subos/",
+            .remedyNote = "keeps the file as .xlings.json.corrupt-<time> and writes what was read of it, "
+                          "as the next command that changes the home does",
         });
     }
 

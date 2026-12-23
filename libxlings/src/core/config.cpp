@@ -13,6 +13,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import luban.subos.situation;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
@@ -1099,6 +1100,15 @@ void Config::reload_state_() {
 
 void Config::reload_state() { instance_().reload_state_(); }
 
+std::expected<xvm::StateLock, std::string> Config::begin_change() {
+    const auto& home = paths().homeDir;
+    auto lock = xvm::acquire_state_lock(home);
+    if (!lock) return lock;
+    if (auto whole = home_health::make_whole(home); !whole) return std::unexpected(whole.error());
+    reload_state();
+    return lock;
+}
+
 [[nodiscard]] const Config::PathInfo& Config::paths() { return instance_().paths_; }
 
 [[nodiscard]] const home::HomeContext& Config::home_context() {
@@ -1577,11 +1587,12 @@ void Config::save_versions() {
         if (!projectHomeDir.empty()) fs::create_directories(projectHomeDir);
     }
 
-    // Refuse rather than replace (home::read_json_for_update): this file
-    // also holds the mirror, the subos registry and known projects, and
-    // writing `versions` into a blank object over an unparseable one would
-    // erase all of them. The same promise the workspace writer below makes.
-    auto read = home::read_json_for_update(configPath);
+    // Never replace what could not be read: this file also holds the mirror,
+    // the subos registry and known projects, and writing `versions` into a
+    // blank object over it would erase all of them. The home's is mended
+    // first (home_health::for_change), a project's is refused, as the
+    // workspace writer below does.
+    auto read = useGlobal ? home_health::for_change(self.paths_.homeDir) : home::read_json_for_update(configPath);
     if (!read) {
         log::warn("{} -- leaving it untouched rather than overwriting it; the "
                   "version change is not recorded. Run `xlings self doctor`.",
@@ -1739,32 +1750,21 @@ std::expected<void, std::string> rmw_home_config_locked_(
     return {};
 }
 
+std::string text_of_(const nlohmann::json& config, const char* key) {
+    const auto it = config.find(key);
+    return it != config.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
 }  // namespace
 
 [[nodiscard]] std::string Config::recorded_client_version() {
-    namespace fs = std::filesystem;
-    auto configPath = instance_().paths_.homeDir / ".xlings.json";
-    if (!fs::exists(configPath)) return {};
-    try {
-        auto content = luban::platform::read_file_to_string(configPath.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (json.is_discarded() || !json.is_object()) return {};
-        auto it = json.find("version");
-        if (it == json.end() || !it->is_string()) return {};
-        return it->get<std::string>();
-    } catch (...) { return {}; }
+    return text_of_(read_home_config(instance_().paths_.homeDir), "version");
 }
 
 [[nodiscard]] nlohmann::json Config::recorded_upgrade() {
-    namespace fs = std::filesystem;
-    auto configPath = instance_().paths_.homeDir / ".xlings.json";
-    if (!fs::exists(configPath)) return nlohmann::json::object();
-    try {
-        auto json = nlohmann::json::parse(luban::platform::read_file_to_string(configPath.string()), nullptr, false);
-        if (json.is_discarded() || !json.is_object()) return nlohmann::json::object();
-        auto it = json.find("upgrade");
-        return it != json.end() && it->is_object() ? *it : nlohmann::json::object();
-    } catch (...) { return nlohmann::json::object(); }
+    const auto config = read_home_config(instance_().paths_.homeDir);
+    const auto it = config.find("upgrade");
+    return it != config.end() && it->is_object() ? *it : nlohmann::json::object();
 }
 
 std::expected<void, std::string> Config::record_upgrade(const nlohmann::json& record) {
@@ -1791,17 +1791,7 @@ Config::record_client_version(const std::string& version) {
 }
 
 [[nodiscard]] std::string Config::recorded_verified_version() {
-    namespace fs = std::filesystem;
-    auto configPath = instance_().paths_.homeDir / ".xlings.json";
-    if (!fs::exists(configPath)) return {};
-    try {
-        auto content = luban::platform::read_file_to_string(configPath.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (json.is_discarded() || !json.is_object()) return {};
-        auto it = json.find("verifiedBy");
-        if (it == json.end() || !it->is_string()) return {};
-        return it->get<std::string>();
-    } catch (...) { return {}; }
+    return text_of_(read_home_config(instance_().paths_.homeDir), "verifiedBy");
 }
 
 std::expected<void, std::string>

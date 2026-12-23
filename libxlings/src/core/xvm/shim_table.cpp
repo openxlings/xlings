@@ -89,7 +89,7 @@ ActualScan scan_actual(const std::filesystem::path& binDir,
         switch (id.state) {
             case ShimState::Current: scan.ours.insert(std::move(fname)); break;
             case ShimState::Stale:
-                scan.stale.emplace(std::move(fname), id.handoffCapable);
+                scan.stale.emplace(std::move(fname), id.hands_off());
                 break;
             case ShimState::Foreign: scan.foreign.push_back(std::move(fname)); break;
             case ShimState::Unknown: scan.unknown.push_back(std::move(fname)); break;
@@ -444,7 +444,9 @@ void write_shim_records(const std::filesystem::path& subos_dir,
     }
 
     // A home whose entry is a runner (design 2026-12-18 X7): each record is a launch record beside
-    // the name, written whole each time; a name only the xlings program can start goes, and says so.
+    // the name, written whole each time; a name only the xlings program can start goes. That is the
+    // state of such a home and not a finding: its program starts payloads by their paths, so the
+    // names are in the detailed output only.
     if (!ctx.runner_entry.empty()) {
         const auto bin = subos_dir / "bin";
         std::vector<std::string> unserved;
@@ -473,8 +475,8 @@ void write_shim_records(const std::filesystem::path& subos_dir,
         if (!unserved.empty()) {
             std::string names;
             for (const auto& n : unserved) names += (names.empty() ? "" : ", ") + n;
-            log::warn("{}: {} need the xlings program to start, which this home's runner entry is not; "
-                      "they are not in {}", subos_dir.string(), names, bin.string());
+            log::debug("{}: {} need the xlings program to start, which this home's runner entry is not; "
+                       "they are not in {}", subos_dir.string(), names, bin.string());
         }
     }
 

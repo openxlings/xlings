@@ -4,7 +4,9 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.log;
+import xlings.core.home_health;
 import xlings.core.xvm.lock;
+import xlings.entry.loose_json;
 
 namespace xlings {
 
@@ -313,7 +315,9 @@ home_config_capture(const std::filesystem::path& configPath,
     // a later caller validating against the NEW stat would receive a capture
     // of the OLD bytes.
     const auto statBefore = stat_now(configPath);
-    auto content = luban::platform::read_file_to_string(configPath.string());
+    const auto read = luban::platform::read_file(configPath);
+    if (!read) return std::make_shared<HomeConfigCapture>();   // not ok: it is there, and unreadable
+    const auto& content = *read;
     const auto after = stat_now(configPath);
 
     // Stopping at `versions` is safe only for bytes xlings itself dumped
@@ -336,6 +340,13 @@ home_config_capture(const std::filesystem::path& configPath,
     }
 
     auto capture = capture_from_content(content, abortAtVersions);
+    if (!capture->ok) {
+        auto seen = entry::loose_json::read(content);
+        seen.doc.erase(std::string(kVersionsKey));
+        capture->ok = !seen.doc.empty();
+        capture->json = std::move(seen.doc);
+        capture->mended = true;
+    }
 
     if (const auto before = stat_now(configPath);
         before && after && before->first == after->first
@@ -499,29 +510,16 @@ std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& ho
     }
     if (!result) {
         // The home config: three cases, not two. A config that is ABSENT is
-        // an observed empty database (a fresh home's legitimate shape). A
-        // config that exists but cannot be parsed is UNOBSERVED -- nullopt
-        // -- because the consumers that refuse on nullopt must keep
-        // refusing: profile.cpp's payload collector treats "could not read"
-        // as "references unknown", and treating it as empty would list live
-        // payloads for removal.
-        if (!fs::is_regular_file(configPath, ec) || ec) {
-            result = nlohmann::json::object();
-        } else {
-            try {
-                auto content = luban::platform::read_file_to_string(configPath.string());
-                auto doc = nlohmann::json::parse(content, nullptr, false);
-                if (doc.is_discarded() || !doc.is_object()) return std::nullopt;
-                if (auto it = doc.find(kVersionsKey);
-                    it != doc.end() && it->is_object()) {
-                    result = *it;
-                } else {
-                    result = nlohmann::json::object();
-                }
-            } catch (...) {
-                return std::nullopt;
-            }
-        }
+        // an observed empty database (a fresh home's legitimate shape). One
+        // that gives no version records, where a slip may be why and nothing
+        // else holds them, is UNOBSERVED -- nullopt -- because the consumers
+        // that refuse on nullopt must keep refusing: profile.cpp's payload
+        // collector treats "could not read" as "references unknown", and
+        // treating it as empty would list live payloads for removal.
+        auto reading = home_health::read(home);
+        if (!reading.records) return std::nullopt;
+        auto& versions = reading.doc[std::string(kVersionsKey)];
+        result = versions.is_object() ? std::move(versions) : nlohmann::json::object();
     }
 
     if (result && configStat && dbStat) {
@@ -536,21 +534,7 @@ std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& ho
     return result;
 }
 
-nlohmann::json read_home_config(const std::filesystem::path& home) {
-    const auto path = home_config_path(home);
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec) || ec) return nlohmann::json::object();
-    try {
-        auto content = luban::platform::read_file_to_string(path.string());
-        auto parsed = nlohmann::json::parse(content, nullptr, false);
-        if (parsed.is_discarded() || !parsed.is_object()) {
-            return nlohmann::json::object();
-        }
-        return parsed;
-    } catch (...) {
-        return nlohmann::json::object();
-    }
-}
+nlohmann::json read_home_config(const std::filesystem::path& home) { return home_health::read(home).doc; }
 
 void restamp_versions_db_if_equal(const std::filesystem::path& home,
                                   const nlohmann::json& written) {
@@ -603,7 +587,9 @@ std::expected<bool, std::string> update_home_config(const std::filesystem::path&
     auto lock = xvm::acquire_state_lock(home, timeout);
     if (!lock) return std::unexpected(lock.error());
 
-    auto json = read_home_config(home);
+    auto read = home_health::for_change(home);
+    if (!read) return std::unexpected(read.error());
+    auto& json = *read;
     if (!mutate(json)) return false;
 
     try {

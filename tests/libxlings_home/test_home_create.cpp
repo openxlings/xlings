@@ -71,6 +71,30 @@ UTest LibxlingsHome__AHomeIsMadeWithItsIndexesAndBroughtForward{"LibxlingsHome.A
     expect(fatal(static_cast<bool>(pinned))) << (pinned ? "" : pinned.error().summary);
     expect(fs::last_write_time(root / ".xlings.json") == stated) << "the home's configuration was written again";
 
+    // A configuration whose settings are lost, as one the end of a machine left empty: opening says so and changes
+    // nothing; made again, the home has its packages and environments, what the program states, and the file as
+    // it was beside it. No person corrects a program's home.
+    const auto written = tk::read_file(root / ".xlings.json");
+    tk::write_file(root / ".xlings.json", "");
+    auto refused = libxlings::Home::open(root);
+    expect(fatal(!static_cast<bool>(refused))) << "a home without a readable configuration was opened";
+    expect(eq(refused.error().code, std::string("libxlings.home_unreadable")));
+    expect(eq(tk::read_file(root / ".xlings.json"), std::string{}));
+    std::vector<std::string> warned;
+    auto mended = libxlings::Home::create(root, {.indexes = without, .mirror = "CN"}, libxlings::Call{.observer = [&](const libxlings::Event& e) {
+        if (const auto* line = std::get_if<libxlings::LogEvent>(&e); line && line->level == libxlings::LogLevel::warn) warned.push_back(line->message);
+    }});
+    expect(fatal(static_cast<bool>(mended))) << (mended ? "" : mended.error().summary);
+    expect(std::ranges::any_of(warned, [](const auto& line) { return line.contains("; the old file is .xlings.json.corrupt-"); })) << "it is not said";
+    const auto rebuilt = tk::read_file(root / ".xlings.json");
+    expect(rebuilt.contains(index.generic_string())) << rebuilt;
+    expect(rebuilt.contains("\"CN\"")) << rebuilt;
+    expect(static_cast<bool>(libxlings::Home::open(root)));
+    // A slip that takes no setting: the home is there, and the next change mends the file.
+    tk::write_file(root / ".xlings.json", rebuilt.substr(0, rebuilt.rfind('}') - 1) + ",\n}\n");
+    expect(static_cast<bool>(libxlings::Home::open(root)));
+    tk::write_file(root / ".xlings.json", written);
+
     // A home another command is changing: the call hears that it waits, from its first step on, and nothing
     // is on the program's own output (2026-12-23, a line of the wait stood before the JSON of a build tool).
     luban::platform::FileLock other;

@@ -376,16 +376,11 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
 }  // namespace
 
 int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
-    // Serialize against any other xlings mutating this home, then re-read
-    // state under the lock: Config loaded it at process start, outside the
-    // lock, so acting on that snapshot is how two commands lose each other's
-    // work. See xvm/lock.cppm.
-    auto stateLock = xvm::acquire_state_lock(Config::paths().homeDir);
+    auto stateLock = Config::begin_change();
     if (!stateLock) {
         log::error("{}", stateLock.error());
         return 1;
     }
-    Config::reload_state();
 
     if (runtime_activation_refused_(Config::versions(), target, version)) {
         return 1;
@@ -692,29 +687,12 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
         if (found != candidateActive.end() && found->second == key) candidateActive.erase(found);
     }
     reclaim_conflicting_file_bindings(candidateDb, candidateActive, to_switch, p.homeDir.string());
-    // Before an ok-form xlings becomes active, the home's entry must be able to load its image
-    // (design 2026-12-16 §5.4, ENTRY-FLOOR): probe in a temporary home; failure leaves the active
-    // version untouched and names the reinstall command.
-    if (const auto activeXlings = candidateActive.find("xlings"); activeXlings != candidateActive.end()) {
-        if (const auto* vd = get_vdata(candidateDb, "xlings", activeXlings->second); vd && vd->format == "ok" && !vd->file.empty()) {
-            auto rel = vd->file;
-            const auto host = runner::host_format();
-            const auto arch = host.substr(host.find('-') + 1);
-            for (auto at = rel.find("${arch}"); at != std::string::npos; at = rel.find("${arch}", at + arch.size()))
-                rel.replace(at, 7, arch);
-            const auto payload = fs::path(expand_path(vd->path, p.homeDir.string()));
-            const auto image = payload / rel;
-            // The door the switch moves the entry to, when it is of a later release (D150), is the one
-            // that must load the image.
-            const auto door = xself::payload_door(payload);
-            const auto through = !door.empty() && xself::door_moves_forward(xself::xlings_binary_in_home(p.homeDir), door)
-                                     ? door : fs::path{};
-            if (auto probed = xself::probe_ok_image(p.homeDir, image, strip_namespace(activeXlings->second), through); !probed) {
-                log::error("{}", probed.error());
+    if (const auto next = candidateActive.find("xlings"); next != candidateActive.end())
+        if (const auto* vd = get_vdata(candidateDb, "xlings", next->second))
+            if (auto ready = xself::ready_to_activate(p.homeDir, *vd, strip_namespace(next->second)); !ready) {
+                log::error("{}", ready.error());
                 return 1;
             }
-        }
-    }
     // Only what this switch moves: the release being used (its own links are
     // placed again, so `use` repairs them) and every name whose activation
     // changes (members, a reclaimed file binding) -- materialize's one rule.

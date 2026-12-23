@@ -11,6 +11,7 @@ import luban.journal;
 import xlings.core.config;
 import xlings.core.view.scope;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -151,7 +152,7 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
         return LinkResult::Copy;
     }
 
-    log::error("[xlings:self]: failed to create shim {} - {}",
+    log::error("[xlings:self]: the shim {} could not be made: {}",
         target.string(), copied.error().message());
     return LinkResult::Failed;
 }
@@ -356,46 +357,28 @@ void write_or_upgrade_profile_(const fs::path& home_dir, const fs::path& path, s
     (void)profile_resources::write_profile(home_dir, path, content);
 }
 
-// Read-modify-writes `<home>/.xlings.json` without taking the state lock
-// itself. Both callers reach it through `ensure_home_layout`, and the only
-// caller of that is `xself::cmd_install`, which holds the lock for its whole
-// home-rewriting stretch. Acquiring here as well would be harmless (the lock
-// is re-entrant within a process) but would suggest this is safe to call
-// from somewhere unlocked, which it is not.
-void ensure_home_config_defaults_(const fs::path& home_dir) {
-    auto config_path = home_dir / ".xlings.json";
-    nlohmann::json json = nlohmann::json::object();
-
-    if (fs::exists(config_path)) {
-        try {
-            auto content = luban::platform::read_file_to_string(config_path.string());
-            auto parsed = nlohmann::json::parse(content, nullptr, false);
-            if (!parsed.is_discarded() && parsed.is_object()) json = std::move(parsed);
-        } catch (...) {}
-    }
-
-    if (!json.contains("activeSubos") || !json["activeSubos"].is_string() ||
-        json["activeSubos"].get<std::string>().empty()) {
-        json["activeSubos"] = "default";
-    }
-    if (!json.contains("subos") || !json["subos"].is_object()) {
-        json["subos"] = nlohmann::json::object();
-    }
-    if (!json["subos"].contains("default") || !json["subos"]["default"].is_object()) {
-        json["subos"]["default"] = {{"dir", ""}};
-    }
-
-    ensure_parent_dirs_(config_path);
-    luban::platform::write_string_to_file(config_path.string(), json.dump(2));
-    // Every home-config writer carries the versions DB stamp forward when
-    // the DB still mirrors it; see restamp_versions_db_if_equal.
-    restamp_versions_db_if_equal(home_dir, json);
+// What every home's config states. Its callers, all through `ensure_home_layout`, hold the state lock for the
+// whole of what they rewrite; the lock is re-entrant within a process.
+std::expected<bool, std::string> ensure_home_config_defaults_(const fs::path& home_dir) {
+    ensure_parent_dirs_(home_dir / ".xlings.json");
+    return update_home_config(home_dir, [](nlohmann::json& json) {
+        if (json.value("activeSubos", std::string()).empty()) json["activeSubos"] = "default";
+        if (!json.contains("subos")) json["subos"] = nlohmann::json::object();
+        if (!json["subos"].contains("default") || !json["subos"]["default"].is_object())
+            json["subos"]["default"] = {{"dir", ""}};
+        return true;
+    });
 }
 
 namespace {
 bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
     std::error_code ec;
     if (home_dir.empty()) return false;
+    // Before anything is laid out: what the layout reads and writes is whole.
+    if (const auto whole = home_health::make_whole(home_dir); !whole) {
+        log::error("[xlings:self]: {}", whole.error());
+        return false;
+    }
 
     auto default_subos = luban::subos::HomeView{home_dir}.instance("default");
     auto dirs = {
@@ -483,7 +466,10 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
                               profile_resources::pwsh);
 
 
-    ensure_home_config_defaults_(home_dir);
+    if (const auto written = ensure_home_config_defaults_(home_dir); !written) {
+        log::error("[xlings:self]: {}", written.error());
+        return false;
+    }
     // The shipped example themes are xlings-owned files: self init and install refresh them from
     // the image (an okb payload carries images only; design 2026-12-16 D136/§5.5).
     (void)theme_resources::sync(home_dir, true);
@@ -887,9 +873,10 @@ bool entry_carries_(const fs::path& entry, std::string_view needle) {
 }
 }  // namespace
 
-bool entry_supports_loader(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V1"); }
+bool entry_supports_loader(const fs::path& entry) { return entry_carries_(entry, xvm::door_statement()); }
 
-bool entry_starts_programs(const fs::path& entry) { return entry_carries_(entry, "XLINGS_DOOR_LOADER_V2"); }
+// Put together here, as `door_statement` is: this library is no door and does not carry a door's words.
+bool entry_starts_programs(const fs::path& entry) { return entry_carries_(entry, std::format("XLINGS_DOOR_{}", "LOADER_V2")); }
 
 std::string entry_okrun_of(const fs::path& entry) {
     if (entry.empty()) return {};
@@ -995,6 +982,20 @@ std::expected<void, std::string> probe_ok_image(const fs::path& home,
         why, entry_reinstall_command()));
 }
 
+std::expected<void, std::string> ready_to_activate(const fs::path& home, const xvm::VData& version,
+                                                   std::string_view name) {
+    if (version.format != "ok" || version.file.empty()) return {};
+    auto file = version.file;
+    const auto host = xvm::runner::host_format();
+    const auto arch = host.substr(host.find('-') + 1);
+    for (auto at = file.find("${arch}"); at != std::string::npos; at = file.find("${arch}", at + arch.size()))
+        file.replace(at, 7, arch);
+    const auto payload = fs::path(xvm::expand_path(version.path, home.string()));
+    const auto launcher = payload_door(payload);
+    const bool moves = !launcher.empty() && door_moves_forward(xlings_binary_in_home(home), launcher);
+    return probe_ok_image(home, payload / file, name, moves ? launcher : fs::path{});
+}
+
 std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
                                                    const std::string& version,
                                                    const fs::path& image_source,
@@ -1011,6 +1012,9 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
         return set_error(std::format("host image is missing: {}", image_source.string()));
     if (!fs::is_regular_file(entry_source, ec))
         return set_error(std::format("host door entry is missing: {}", entry_source.string()));
+    // Before anything is placed: a home whose config stays unknown is left as it is.
+    auto config = home_health::for_change(home);
+    if (!config) return set_error(config.error());
 
     const auto payload = home / "data" / "xpkgs" / "xim-x-xlings" / version;
     const auto image = payload / "lib" / host_arch_() / "xlings.oke";
@@ -1063,14 +1067,7 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
     // 2. Home config: merge the seed's defaults into an existing document (keeping user fields),
     //    update the release version, and read the versions database it carries.
     const auto cfg_path = home / ".xlings.json";
-    nlohmann::json doc = nlohmann::json::object();
-    if (fs::exists(cfg_path, ec)) {
-        auto content = luban::platform::read_file_to_string(cfg_path.string());
-        doc = nlohmann::json::parse(content, nullptr, false);
-        if (doc.is_discarded() || !doc.is_object())
-            return set_error(std::format("{}: unreadable home configuration; fix or remove it before installing",
-                                         cfg_path.string()));
-    }
+    nlohmann::json doc = std::move(*config);
     if (!seed_dir.empty()) {
         const auto seed_cfg = seed_dir / ".xlings.json";
         if (fs::exists(seed_cfg, ec)) {
@@ -1388,6 +1385,8 @@ ShimSyncSummary sync_shim_tables() {
         return summary;
     }
 
+    (void)sweep_displaced_shims(Config::paths().homeDir);
+
     // Register the project BEFORE gathering contributions, so the very first
     // install into a project already reaches the global table. Done here
     // rather than at the install call sites because this is the one function
@@ -1562,6 +1561,22 @@ std::vector<fs::path> list_files_(const fs::path& dir) {
     return out;
 }
 
+// Leftovers of a displaced running image. `MOVEFILE_DELAY_UNTIL_REBOOT`
+// needs administrator rights, so for an ordinary user nothing ever
+// deletes them; they are deleted here once nothing maps them. Only files
+// that are provably xlings builds -- a name is not proof.
+std::size_t sweep_displaced_in_(const fs::path& dir, xvm::ShimClassifier& classifier) {
+    std::size_t swept = 0;
+    for (const auto& path : list_files_(dir)) {
+        if (!is_displacement_debris_(path.filename().string())) continue;
+        const auto id = classifier.classify(path);
+        if (id.state != xvm::ShimState::Stale && id.state != xvm::ShimState::Current) continue;
+        std::error_code ec;
+        if (fs::remove(path, ec) && !ec) ++swept;
+    }
+    return swept;
+}
+
 } // namespace
 
 std::vector<StaleShims> find_stale_shims(const fs::path& home) {
@@ -1578,7 +1593,7 @@ std::vector<StaleShims> find_stale_shims(const fs::path& home) {
             if (is_displacement_debris_(name)) continue;
             const auto id = classifier.classify(path);
             if (id.state == xvm::ShimState::Stale) {
-                (id.handoffCapable ? group.handoff : group.legacy)
+                (id.hands_off() ? group.handoff : group.legacy)
                     .push_back(std::move(name));
             } else if (id.state == xvm::ShimState::Unknown) {
                 group.unknown.push_back(std::move(name));
@@ -1592,6 +1607,16 @@ std::vector<StaleShims> find_stale_shims(const fs::path& home) {
         }
     }
     return out;
+}
+
+std::size_t sweep_displaced_shims(const fs::path& home) {
+    const auto entry = xlings_binary_in_home(home);
+    if (entry.empty()) return 0;
+    xvm::ShimClassifier classifier(entry);
+    auto swept = sweep_displaced_in_(home / "bin", classifier);
+    if (swept == 0) return 0;
+    for (const auto& bin : shim_bin_dirs_(home)) swept += sweep_displaced_in_(bin, classifier);
+    return swept;
 }
 
 RepointSummary repoint_stale_shims(const fs::path& home) {
@@ -1608,25 +1633,10 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
     }
 
     xvm::ShimClassifier classifier(entry);
-
-    // Leftovers of a displaced running image. `MOVEFILE_DELAY_UNTIL_REBOOT`
-    // needs administrator rights, so for an ordinary user nothing ever
-    // deletes them; they are deleted here once nothing maps them. Only files
-    // that are provably xlings builds -- a name is not proof.
-    const auto sweep = [&](const fs::path& dir) {
-        for (const auto& path : list_files_(dir)) {
-            if (!is_displacement_debris_(path.filename().string())) continue;
-            const auto id = classifier.classify(path);
-            if (id.state != xvm::ShimState::Stale
-                && id.state != xvm::ShimState::Current) continue;
-            std::error_code rec;
-            if (fs::remove(path, rec) && !rec) ++summary.swept;
-        }
-    };
-    sweep(home / "bin");
+    summary.swept += sweep_displaced_in_(home / "bin", classifier);
 
     for (const auto& bin : shim_bin_dirs_(home)) {
-        sweep(bin);
+        summary.swept += sweep_displaced_in_(bin, classifier);
         for (const auto& path : list_files_(bin)) {
             if (is_displacement_debris_(path.filename().string())) continue;
             if (classifier.classify(path).state != xvm::ShimState::Stale) {

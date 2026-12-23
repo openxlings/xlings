@@ -2,6 +2,7 @@ module xlings.core.subos.store_closure;
 
 import std;
 import xlings.core.home;
+import xlings.core.home_health;
 import xlings.core.home.evidence;
 import xlings.core.home.layers;
 import xlings.core.home.domain_producer_source;
@@ -484,7 +485,7 @@ std::expected<json, std::string> view_plan(const Inputs& inputs) {
             steps.push_back(bind_(alias, alias / ".xlings-home", alias / ".xlings-home"));
         }
         for (const auto& [sourceHome, selected] : sourceInstalled) {
-            auto primary = home::read_json_for_update(sourceHome / ".xlings.json");
+            auto primary = home_health::known(sourceHome);
             if (!primary) return std::unexpected(primary.error());
             auto versions = primary->value("versions", json::object());
             filter_versions_(versions, selected);
@@ -547,7 +548,7 @@ std::expected<json, std::string> view_plan(const Inputs& inputs) {
                 steps.push_back(bind_(guestHome, fs::canonical(entry), guestHome / "bin" / program));
         }
 
-        auto primary = home::read_json_for_update(physicalHome / ".xlings.json");
+        auto primary = home_health::known(physicalHome);
         if (!primary) return std::unexpected(primary.error());
         auto versions = xvm::versions_to_json(inputs.versions);
         auto installed = inputs.installed;

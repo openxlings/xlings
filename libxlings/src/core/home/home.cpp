@@ -6,6 +6,7 @@ import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
 import xlings.core.home.domain_producer_source;
+import xlings.entry.loose_json;
 import luban.subos.situation;
 import luban.subos.door;
 
@@ -162,9 +163,8 @@ bool declares_upstreams(const fs::path& home) {
     if (sizeError || timeError) return false;
     if (auto it = known.find(home); it != known.end() && it->second.size == size && it->second.mtime == mtime)
         return it->second.declared;
-    auto config = nlohmann::json::parse(luban::platform::read_file(file).value_or(""), nullptr, false);
-    const bool declared = !config.is_discarded() && config.is_object() && config.contains("upstreams")
-                          && config["upstreams"].is_array() && !config["upstreams"].empty();
+    const auto config = entry::loose_json::read(luban::platform::read_file(file).value_or("")).doc;
+    const bool declared = config.contains("upstreams") && config["upstreams"].is_array() && !config["upstreams"].empty();
     known[home] = {size, mtime, declared};
     return declared;
 }

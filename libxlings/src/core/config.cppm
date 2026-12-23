@@ -6,6 +6,7 @@ import nlohmann.json;
 import luban.http;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
+import xlings.core.xvm.lock;
 import xlings.core.home;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
@@ -605,6 +606,13 @@ public:
     // the state lock so a command operates on what is actually stored rather
     // than on the snapshot taken at process start.
     static void reload_state();
+
+    // WHERE A COMMAND THAT CHANGES WHAT THE HOME HOLDS BEGINS: the home's state lock, against any
+    // other xlings changing it; a whole home config, mended when there is a slip in it
+    // (home_health); and the state as it is under the lock -- this process read it at its start,
+    // outside the lock, and acting on that snapshot is how two commands lose each other's work
+    // (xvm/lock.cppm).
+    [[nodiscard]] static std::expected<xvm::StateLock, std::string> begin_change();
 
     [[nodiscard]] static const PathInfo& paths();
 

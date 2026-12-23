@@ -1379,11 +1379,7 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
 
 int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
                      bool force, bool all, std::optional<std::string> subosScope) {
-    // Serialize against any other xlings mutating this home, then re-read
-    // state under the lock: Config loaded it at process start, outside the
-    // lock, so acting on that snapshot is how two commands lose each other's
-    // work. See xvm/lock.cppm.
-    auto stateLock = xvm::acquire_state_lock(Config::paths().homeDir);
+    auto stateLock = Config::begin_change();
     if (!stateLock) {
         log::error("{}", stateLock.error());
         return 1;
@@ -1402,7 +1398,6 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
                   luban::platform::build().arch, luban::platform::host().arch,
                   luban::platform::host().str());
     }
-    Config::reload_state();
 
     auto* loaded = ensure_catalog(stream, CatalogNeed::Local);
     if (!loaded) return 1;

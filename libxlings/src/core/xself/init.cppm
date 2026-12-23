@@ -125,6 +125,13 @@ export std::string door_build_of(const std::filesystem::path& file);
 // payload has none.
 export std::filesystem::path payload_door(const std::filesystem::path& payload);
 
+// What an ok-form xlings needs before a scope selects it, whether an install or a switch does (ENTRY-FLOOR): its
+// launcher stands in its payload, where a root's `/usr/bin/xlings` leads, and the entry the home will have loads its
+// image (`probe_ok_image`): the launcher where the switch moves the entry to it (D150), else the entry it has. Called
+// before anything is projected or published; refused, the scope keeps the version it runs. Another form needs nothing.
+export std::expected<void, std::string> ready_to_activate(const std::filesystem::path& home, const xvm::VData& version,
+                                                          std::string_view name);
+
 // Whether `door` is of a later release than the home's entry `entry` (design 2026-12-17 D150): the
 // entry moves only forward, so a switch to an older version keeps the newer door, which loads it.
 export bool door_moves_forward(const std::filesystem::path& entry, const std::filesystem::path& door);
@@ -234,6 +241,11 @@ export struct RepointSummary {
 
 // Relink every stale shim to the entry. Takes the state lock (re-entrant).
 export RepointSummary repoint_stale_shims(const fs::path& home);
+
+// On Windows a program that runs keeps its file: `self update` moves the entry it is running from, and each shim that
+// is a link to the same file, to `<name>.xlings.old`. Those names are removed here, by the first change of the home
+// after that program ended -- the entry's own tells when, since all of them are one file. How many there were.
+export std::size_t sweep_displaced_shims(const fs::path& home);
 
 // A command that runs THIS home's entry binary, spelled so it can be pasted.
 //

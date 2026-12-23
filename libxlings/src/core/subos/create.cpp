@@ -8,6 +8,7 @@ import xlings.core.subos.root;
 import std;
 import xlings.core.config;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -284,11 +285,16 @@ int create(const std::string& name, const fs::path& customDir,
         }
     }
 
-    // Cheap pre-check so the common "already exists" mistake fails before we
-    // lay down directories or run mkfs. It is advisory only -- the binding
-    // check that actually decides is the one inside the locked commit below.
-    if (read_home_config(p.homeDir).value("subos", nlohmann::json::object())
-            .contains(name)) {
+    // Cheap pre-checks so that a home config that cannot be made whole, and the
+    // common "already exists" mistake, fail before we lay down directories or
+    // run mkfs. Advisory only -- the binding checks that actually decide are
+    // those of the locked commit below.
+    const auto config = home_health::for_change(p.homeDir);
+    if (!config) {
+        stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = config.error(), .recoverable = true});
+        return 1;
+    }
+    if (config->value("subos", nlohmann::json::object()).contains(name)) {
         stream.emit(ErrorEvent{
             .code = ErrorCode::InvalidInput,
             .message = "subos '" + name + "' already exists",

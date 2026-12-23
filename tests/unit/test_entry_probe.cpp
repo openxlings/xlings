@@ -5,6 +5,9 @@
 import std;
 import luban.testkit;
 import xlings.core.xself.init;
+import xlings.core.xvm.types;
+import xlings.core.xvm.runner;
+import xlings.core.xim.extract;
 import mcpplibs.os;
 
 import mcpplibs.mtest;
@@ -93,4 +96,39 @@ UTest EntryProbe__AMissingCandidateImageIsNamed{"EntryProbe.AMissingCandidateIma
     const auto probed = xlings::xself::probe_ok_image(home.dir(), image, "2.0.0");
     expect(!static_cast<bool>(probed));
     expect(ne(probed.error().find("missing.okb"), std::string::npos)) << probed.error();
+}};
+
+// What a scope selects next is loaded by the entry the home will have: the launcher of a later release than the home's
+// entry, which stands in its payload from here on. An install asked the entry of before, and placed no launcher until
+// a root had been written without it.
+UTest EntryProbe__TheNextVersionIsLoadedByTheEntryTheHomeWillHave{"EntryProbe.TheNextVersionIsLoadedByTheEntryTheHomeWillHave", tag{"area:xself"}, clause{"ENTRY-FLOOR"}, only{mcpplibs::mtest::platform::linux}, [] {
+    const auto door = [](std::string_view release, std::string_view answer) {
+        return std::format("#!/bin/sh\n# XLINGS_DOOR_LOADER_V1 XLINGS_DOOR_{}={}\n{}\n", "BUILD", release, answer);
+    };
+    auto home = tk::Home::isolated("entry-ready");
+    write_executable_(home.dir() / "bin" / "xlings", door("1.0.0", "echo 'needs a later openkal' >&2; exit 2"));
+    const auto payload = home.dir() / "data/xpkgs/xim-x-xlings/2.0.0";
+    const auto system = std::format("libexec/xlings/{}", xlings::xvm::runner::host_format());
+    fs::create_directories(payload);
+    const std::vector<xlings::xim::TarEntry> entries{
+        {.path = "libexec", .mode = 0755, .directory = true}, {.path = "libexec/xlings", .mode = 0755, .directory = true},
+        {.path = system, .mode = 0755, .directory = true},
+        {.path = system + "/xlings-door", .content = door("2.0.0", "echo 'xlings 2.0.0'"), .mode = 0644}};
+    const auto written = xlings::xim::write_tar_gz_entries(payload / "xlings.okb", entries);
+    expect(fatal(written.has_value()));
+    xlings::xvm::VData version;
+    version.path = payload.string();
+    version.format = "ok";
+    version.file = "xlings.okb";
+
+    const auto ready = xlings::xself::ready_to_activate(home.dir(), version, "2.0.0");
+    expect(static_cast<bool>(ready)) << (ready ? "" : ready.error());
+    expect(fs::is_regular_file(payload / "bin" / "xlings")) << "its launcher stands in its payload";
+
+    // The entry stays where it is of a later release, and has to load an older version.
+    write_executable_(home.dir() / "bin" / "xlings", door("3.0.0", "echo 'refused' >&2; exit 2"));
+    const auto older = xlings::xself::ready_to_activate(home.dir(), version, "2.0.0");
+    expect(!older && older.error().contains("refused"));
+    version.format = "";
+    expect(static_cast<bool>(xlings::xself::ready_to_activate(home.dir(), version, "2.0.0")));
 }};

@@ -29,6 +29,9 @@ import xlings.compat.xself;
 import xlings.compat.companions;
 
 
+// This program is an xlings entry (xlings.entry.resolve): the releases after it know its stale shims by it.
+const char* volatile kEntryMarker = xlings::entry::resolve::kMulticallMarker.data();
+
 namespace {
 // An image's host door is the native program its package carries for the system the image runs
 // on: <package>/libexec/xlings/<system>-<arch>/xlings-door (convergence D79). The image is at
@@ -69,6 +72,7 @@ void name_the_door() {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    (void)*kEntryMarker;   // read, so that the program keeps it
     name_the_door();
     // The single-file entry's first run hands the carried snapshot to this image as a start
     // argument (design 2026-12-14 E9, N3): the image runs in the entry's process, where openkal

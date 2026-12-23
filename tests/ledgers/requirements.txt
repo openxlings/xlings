@@ -588,12 +588,15 @@ SUBOS-INSTANCES-APART
 # recipe's own sudo fails at once instead of waiting), the null device as input, and Ctrl-C at
 # doctor's terminal ends them
 ELEVATION-NOBODY-TO-ASK
+# after an upgrade every shim of the home starts the entry it has now, whichever release's entry it
+# was a link to or a copy of; a file of the person's in a bin directory is left as it is (#800)
+UPGRADE-SHIMS
 # a client older than the one that last upgraded the home changes no record and says how to go
 # back to the newer one
 UPGRADE-DOWNGRADE
-# a home config that is not readable JSON, or a field of the wrong shape, is named by every
-# command with its fix; self doctor reports it; --fix keeps the file and rebuilds the version
-# records and the SubOS registry
+# a slip in the home config costs the member it is in: every command reads past it and says so in
+# one line; the first that changes the home repairs the file, keeps it as it was and goes on, as
+# self doctor --fix does; version records nothing holds stop the change, whose line names the log
 FAULT-HOME-CONFIG
 # an unreadable SubOS state stops nothing else: the other SubOS and the commands that do not need
 # it carry on

@@ -428,6 +428,7 @@ A `Problem`'s `code` is stable. These are the codes libxlings raises itself; an 
 - `libxlings.home_busy`
 - `libxlings.home_locator`
 - `libxlings.home_not_open`
+- `libxlings.home_unreadable`
 - `libxlings.internal`
 - `libxlings.invalid_input`
 - `libxlings.invalid_ref`

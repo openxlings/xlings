@@ -7,6 +7,7 @@ import xlings.core.home;
 import xlings.core.home.evidence;
 import xlings.core.home.domain_producer_source;
 import xlings.core.home_config;
+import xlings.core.home_health;
 import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.owner;
@@ -188,7 +189,7 @@ std::expected<Snapshot, std::string> read_snapshot(const fs::path& home, std::st
     std::error_code ec;
     auto canonical = fs::canonical(home, ec);
     if (ec) return std::unexpected(home.string() + ": " + ec.message());
-    auto primary = read_json_for_update(canonical / ".xlings.json");
+    auto primary = home_health::known(canonical);
     if (!primary) return std::unexpected(primary.error());
     if (primary->contains("versions")) {
         auto valid = validate_versions_((*primary)["versions"]);

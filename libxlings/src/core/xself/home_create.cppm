@@ -23,7 +23,8 @@ struct IndexSeed {
 // Writes the indexes (when given: they become the home's configured indexes, in order; one named as
 // the default index is its declared URL too) and the mirror (when given) into the configuration of
 // the home at `home`, under its lock. By path: a program states them before its process reads the
-// home. Whether the file changed, or why it could not be written.
+// home. Whether that changed the file, or why it could not be written. One with a slip in it is mended on the way,
+// as before every change: a program's home has no person to correct it, and its settings are stated here again.
 // `runner`, when given: the home's entry is that runner (`runner_entry`; design 2026-12-18 X7).
 std::expected<bool, std::string> seed_home_config(const std::filesystem::path& home,
                                                   std::span<const IndexSeed> indexes, std::string_view mirror,

@@ -9,6 +9,7 @@ import xlings.core.utils;
 import xlings.core.owner_commands;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.home_health;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import luban.runtime.cancellation;
@@ -217,11 +218,8 @@ std::expected<void, std::string> preflight_domain_at_creation_(std::string_view 
     if (selected->privateHome) {
         if (name.empty() || name == "." || name == ".." || name == "current" || name.find_first_of("/\\") != std::string_view::npos)
             return std::unexpected("invalid prefix-domain instance name");
-        auto registry = xlings::home::read_json_for_update(home_dir_() / ".xlings.json");
+        auto registry = home_health::known(home_dir_());
         if (!registry) return std::unexpected(registry.error());
-        if (registry->contains("subos") && !(*registry)["subos"].is_object())
-            return std::unexpected(std::format("{}: `subos` is not an object; xlings self doctor --fix",
-                                               (home_dir_() / ".xlings.json").string()));
         if (registry->contains("subos") && (*registry)["subos"].contains(std::string(name)))
             return std::unexpected(std::format("subos '{}' already exists", name));
         if (auto fresh = require_new_output_(luban::subos::HomeView{home_dir_()}.instance(name)); !fresh) return fresh;

@@ -11,6 +11,7 @@ import xlings.core.config;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
+import xlings.core.xvm.runner;
 import luban.subos.rootfs;
 import luban.subos.roles;
 import luban.subos.boot;
@@ -140,6 +141,7 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
     const auto h = home.string();
     std::set<fs::path> seen;
     std::vector<abi::Provider> runtimes;
+    const auto runners = Config::runners();
     bool have_xlings = false;
     for (const auto& [target, version] : workspace) {
         auto it = db.find(target);
@@ -162,17 +164,13 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
         }
         if (kind == "program" && !dest.empty()) {
             if (dest == "xlings") have_xlings = true;
-            // Arguments and the environment its recipe registered (vim's
-            // $VIM, curl's CA bundle, tmux's terminfo) have to be added at
-            // exec time: such a program keeps its shim. Nothing on the boot
-            // path has either.
-            if (!data.alias.empty() || !data.envs.empty()) {
-                in.programs.push_back({dest, entry_of(home)});
-                continue;
-            }
-            auto file = xvm::resolve_executable(source, data.path, h);
-            if (file.empty()) file = dir / source;
-            in.programs.push_back({dest, file});
+            // The name leads straight to a file the system starts as it is. Any other keeps its shim, which adds the
+            // arguments and the environment its recipe registered (vim's $VIM, curl's CA bundle, tmux's terminfo),
+            // gives a file of another format its runner, and names a file that is not there. Nothing on
+            // the boot path needs that. The shim of xlings is the launcher of the version the generation holds.
+            const bool plain = data.alias.empty() && data.envs.empty() && xvm::runner::native(data.format, runners);
+            const auto file = plain || dest == "xlings" ? xvm::resolve_executable(source, data.path, h) : fs::path{};
+            in.programs.push_back({dest, file.empty() ? entry_of(home) : file});
         } else if (kind == "lib" && !dest.empty()) {
             in.libraries.push_back({dest, dir / source});
         }

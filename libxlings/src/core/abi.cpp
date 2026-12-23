@@ -6,6 +6,7 @@ import luban.platform;
 import luban.journal;
 import xlings.core.version_order;
 import xlings.core.home;
+import xlings.core.home_config;
 import xlings.core.home_identity;
 import xlings.core.home.domain_producer_source;
 
@@ -75,10 +76,7 @@ fs::path loader_path(const fs::path& logicalHome, std::string_view tag, const fs
 
 std::map<std::string, std::string> pins(const fs::path& home) {
     std::map<std::string, std::string> out;
-    const auto text = luban::platform::read_file(home / ".xlings.json");
-    if (!text) return out;
-    const auto doc = nlohmann::json::parse(*text, nullptr, false);
-    if (!doc.is_object()) return out;
+    const auto doc = read_home_config(home);
     if (auto r = doc.find("runtime"); r != doc.end() && r->is_object())
         for (auto it = r->begin(); it != r->end(); ++it)
             if (it.value().is_string() && it.value().get<std::string>() != "latest") out[it.key()] = it.value().get<std::string>();

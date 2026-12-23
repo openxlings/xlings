@@ -271,33 +271,34 @@ std::optional<Outcome> on_first_command() {
                 out.pending.push_back({std::move(what), std::move(command), std::move(group)});
         };
 
-        // 1. The home config: everything else reads it.
-        std::vector<home_health::Problem> problems;
-        try {
-            problems = home_health::problems(home);
-        } catch (...) {
-            problems.push_back({"", "could not be read", "settings fall back to defaults"});
-        }
-        if (!problems.empty()) pend(home_health::summary(home, problems), "xlings self doctor --fix");
-
-        // 2. Derived state, rebuilt from the records (routes, a root's
-        //    generation): idempotent, so redone rather than migrated. Under
-        //    the home's lock; another xlings holding it means the next
-        //    command does this, so nothing is recorded.
-        if (problems.empty()) {
-            auto lock = xvm::acquire_state_lock(home, std::chrono::seconds(2));
-            if (!lock) return std::nullopt;
+        // Under the home's lock; another xlings holding it means the next command does this, so nothing is recorded.
+        // 1. The home config, made whole: everything else reads it.
+        // 2. Derived state, rebuilt from the records (routes, a root's generation): idempotent, so redone
+        //    rather than migrated.
+        bool whole = false;
+        if (auto lock = xvm::acquire_state_lock(home, std::chrono::seconds(2)); !lock) {
+            return std::nullopt;
+        } else if (const auto config = home_health::make_whole(home); !config) {
+            pend(config.error(), "xlings self doctor --fix");
+        } else {
+            whole = true;
             const auto format = xlings::home::format::run(home, format_steps(), {.from = last, .to = now});
             for (const auto& [step, why] : format.failed)
                 pend(std::format("bringing the home to layout {} ({}) failed: {}", xlings::home::format::kLayout, step, why),
                      "xlings self doctor --fix");
             backup = format.backup;
+            // The shims of every bin directory, the projects' too, start this release's entry. The client
+            // that replaced the entry relinks those it knows; this one knows every entry before it (#800).
+            if (const auto shims = repoint_stale_shims(home); !shims.failed.empty())
+                pend(std::format("{} shim(s) still start the previous entry ({} among them): a program holds the file",
+                                 shims.failed.size(), shims.failed.front().first.filename().string()),
+                     entry_command(home, "self doctor --fix"));
             Config::reload_state();
         }
 
         // 3. What it cannot do by itself: the doctor's errors, each with its
         //    command. Read-only.
-        if (problems.empty()) {
+        if (whole) {
             try {
                 for (auto& step : upgrade_check())
                     pend(std::move(step.what), std::move(step.command), std::move(step.group));
@@ -318,7 +319,7 @@ std::optional<Outcome> on_first_command() {
         (void)Config::record_upgrade(entry);
         // Every instance's routes, after the record: the home config is in each record's basis, so
         // a record written before this write would be stale at once (design 2026-12-17 D145, A18).
-        if (problems.empty()) {
+        if (whole) {
             try {
                 for (const auto& [name, why] : rebuild_routes_all()) {
                     auto what = std::format("the command routes of subos '{}' were not rebuilt: {}", name, why);

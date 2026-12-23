@@ -4,6 +4,7 @@ import std;
 import mcpplibs.os;
 import nlohmann.json;
 import xlings.entry.compat.v2026_12;
+import xlings.entry.loose_json;
 
 namespace xlings::entry::resolve {
 
@@ -12,7 +13,7 @@ namespace {
 nlohmann::json read_json(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return nlohmann::json();
-    return nlohmann::json::parse(in, nullptr, false);
+    return loose_json::read(std::string(std::istreambuf_iterator<char>(in), {})).doc;
 }
 
 std::string strip_namespace(std::string_view s) {

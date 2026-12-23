@@ -30,6 +30,29 @@ content. xlings opens the file with every share mode itself; a program that
 reads it on Windows should open it with `FILE_SHARE_READ | FILE_SHARE_WRITE |
 FILE_SHARE_DELETE` and close it promptly.
 
+### A slip in the home's file *(2026.12.23.1)*
+
+A person may edit the home's file. A slip in it costs the member it is in:
+
+- **Reading.** Comments, and a comma that nothing follows, are passed over. Where the text still is
+  no JSON, each member of the outermost object is read by itself. A setting whose value cannot be
+  read, or is not of its type, takes its default. The version records come from `data/versions.json`
+  and the SubOS registry from `subos/` where the file does not give all of them. A command that only
+  reads says one line when it ends and does not write the file.
+- **Changing.** Every writer of the file starts from that reading. The first one keeps the file as
+  `.xlings.json.corrupt-<time>` beside it, writes what was read, says so in one line and goes on.
+  `xlings self doctor --fix` is the same repair, on request.
+- **Unknown.** Two things are not repaired unasked: a file the system does not let xlings read, and
+  version records that neither the file nor `data/versions.json` gives while the store holds
+  packages. The change stops before it begins; its line names the log of the operation.
+
+```text
+~/.xlings/.xlings.json is not readable JSON (line 19, column 13); read without `mirror`; fix: xlings self doctor --fix
+~/.xlings/.xlings.json is not readable JSON (line 19, column 13); repaired without `mirror`; the old file is .xlings.json.corrupt-20261224-010203
+```
+
+The entry `bin/xlings` and the shims read the file the same way and say nothing.
+
 ## The home's fields
 
 | Field | Type | Meaning |

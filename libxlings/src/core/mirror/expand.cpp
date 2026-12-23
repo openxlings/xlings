@@ -10,6 +10,7 @@ module xlings.core.mirror.expand;
 import std;
 import xlings.core.utils;
 import xlings.core.config;
+import xlings.core.home_config;
 import xlings.core.log;
 import nlohmann.json;
 import luban.platform;
@@ -37,24 +38,11 @@ Mode resolve_mode_() {
     if (auto env = xlings::utils::env_cstr("XLINGS_MIRROR_FALLBACK"); env && *env)
         return parse_mode_(env);
 
-    // Read from ~/.xlings.json directly. Adding a typed field to Config
+    // Read from the home config directly. Adding a typed field to Config
     // is overkill for one optional setting most users never touch.
-    auto& paths = Config::paths();
-    auto path = paths.homeDir / ".xlings.json";
-    std::error_code ec;
-    if (std::filesystem::exists(path, ec)) {
-        try {
-            auto content = luban::platform::read_file_to_string(path.string());
-            auto json = nlohmann::json::parse(content, nullptr, false);
-            if (!json.is_discarded() && json.is_object()) {
-                if (auto it = json.find("mirror_fallback");
-                    it != json.end() && it->is_string()) {
-                    return parse_mode_(it->get<std::string>());
-                }
-            }
-        } catch (...) {}
-    }
-    return Mode::Auto;
+    const auto config = home_config_capture(home_config_path(Config::paths().homeDir), HomeCaptureMode::AbortAtVersions);
+    if (!config || !config->json.contains("mirror_fallback") || !config->json["mirror_fallback"].is_string()) return Mode::Auto;
+    return parse_mode_(config->json["mirror_fallback"].get<std::string>());
 }
 
 Mode& mode_storage_() {

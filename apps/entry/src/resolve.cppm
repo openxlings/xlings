@@ -15,7 +15,8 @@ namespace fs = std::filesystem;
 // from other programs by it (xvm.shim_identity), and a domain takes a dispatcher only with it
 // (entry_binary.refresh_mirror). The door carries it as the client does: a release's `bin/xlings` is the
 // door. Never reword it: a build is recognised by these exact bytes. A future ABI adds a second marker
-// rather than changing this one.
+// rather than changing this one. Only the two programs name it: a library that looks for it puts the text
+// together, or a program it is linked into (mcpp) would be taken for an entry.
 inline constexpr std::string_view kMulticallMarker = "xlings:multicall-shim:abi=1:caps=handoff:f615c0de";
 
 // The first argument of a start that is the Lua worker (xim.lua_boundary). The door knows it: a worker

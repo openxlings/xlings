@@ -182,8 +182,8 @@ E2E GitSource__WindowsPathsAndThePersonsGitConfigurationAreRead{"GitSource.Windo
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(index / "pkgs/h/hello.lua", std::format(R"LUA(
 package = {{ spec = '3', name = 'hello', description = 'a package whose source is a repository', type = 'package', archs = {{'x86_64', 'aarch64'}},
-  xpm = {{ windows = {{ ['2.0.0'] = {{ url = 'file://{}' }}, ['1.0.0'] = {{ url = 'https://mirrored.invalid/hello.git' }} }} }} }}
-)LUA", remote.generic_string()));
+  xpm = {{ windows = {{ ['3.0.0'] = {{ url = '{1}' }}, ['2.0.0'] = {{ url = 'file://{0}' }}, ['1.0.0'] = {{ url = '{1}' }} }} }} }}
+)LUA", remote.generic_string(), "https://mirrored.invalid/hello.git"));
     auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
     config["xim"] = {{"index-repo", index.generic_string()}};
     config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
@@ -204,5 +204,9 @@ package = {{ spec = '3', name = 'hello', description = 'a package whose source i
     r = home.xlings({"install", "hello@2.0.0", "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     expect(installed("2.0.0").starts_with("second")) << installed("2.0.0");
+    // Git Bash, and a bash step of a CI, state HOME too: `C:\Users\me`, which was read as two directories.
+    r = home.xlings({"install", "hello@3.0.0", "-y"}, {{"HOME", home.root().string()}});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(installed("3.0.0").starts_with("second")) << installed("3.0.0");
     expect(eq(tk::read_file(configuration), stated)) << "the person's git configuration was written";
 }};
