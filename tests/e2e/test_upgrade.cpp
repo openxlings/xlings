@@ -82,8 +82,9 @@ E2E Upgrade__TheFirstCommandOfANewClientUpgradesTheHomeByItselfAndSaysNothing{"U
 }};
 
 // A shim is a link to the home's entry, on Windows to its file object, which every upgrade replaces (#615). The
-// entry of the release before stands here as another build of the one under test: the door in the released form,
-// the program in a build's. As a door it read as somebody's program, and no shim followed an upgrade (#800).
+// entry of the release before stands here as another build of the one under test: the door in the released form on
+// Windows, the program in a build's. As a door it read as somebody's program, and no shim followed an upgrade
+// (#800); a stale program hands off to the entry, so the doctor only notes it.
 E2E Upgrade__EveryShimStartsTheNewEntry{"Upgrade.EveryShimStartsTheNewEntry", tag{"area:self"}, clause{"UPGRADE-SHIMS"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("upgrade-shims");
     const std::string exe = tk::is_windows ? ".exe" : "";
@@ -92,7 +93,8 @@ E2E Upgrade__EveryShimStartsTheNewEntry{"Upgrade.EveryShimStartsTheNewEntry", ta
     expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"subos", "new", "other"}).exit_code, 0)));
     const auto current = tk::read_file(entry);
-    if (!current.contains("XLINGS_DOOR_LOADER_V1")) skip("the entry of this form is a launcher script, and its shims are links");
+    if (!current.contains("xlings:multicall-shim:")) skip("the entry of this form is a launcher script, and its shims are links");
+    const bool door = current.contains("XLINGS_DOOR_LOADER_V1");
 
     std::vector<fs::path> shims;
     for (const auto* name : {"default", "other"}) shims.push_back(home.dir() / "subos" / name / "bin" / ("xlings" + exe));
@@ -128,7 +130,7 @@ E2E Upgrade__EveryShimStartsTheNewEntry{"Upgrade.EveryShimStartsTheNewEntry", ta
 
     outdate();
     const auto doctor = home.xlings({"self", "doctor"});
-    expect(ne(doctor.exit_code, 0)) << doctor.transcript();
+    expect(eq(doctor.exit_code != 0, door)) << doctor.transcript();
     expect(doctor.transcript().contains("outdated shim")) << doctor.transcript();
     (void)home.xlings({"self", "doctor", "--fix"});
     followed("the fix");
@@ -283,7 +285,7 @@ E2E FaultIsolation__UnknownRecordsStopAChangeWithALog{"FaultIsolation.UnknownRec
     expect(said.contains("nothing was changed; fix: xlings self doctor --fix; log: ")) << said;
     const auto at = said.find("; log: ");
     expect(fatal(ne(at, std::string::npos)));
-    const auto log = said.substr(at + 7, said.find('\n', at) - at - 7);
+    const auto log = said.substr(at + 7, said.find_first_of("\r\n", at) - at - 7);
     expect(tk::read_file(log).contains("home.config.unrepaired")) << log;
 }};
 

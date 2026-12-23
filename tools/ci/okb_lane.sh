@@ -37,4 +37,6 @@ echo "program under test: $XLINGS_BIN (runner $runner)"
 version="$(PATH="$XLINGS_TEST_RUNNER_DIR:$PATH" "$XLINGS_BIN" --version 2>&1)" || true
 echo "$version"
 grep -q '^xlings ' <<<"$version" || { echo "::error::the package's launcher did not answer --version"; exit 1; }
-python3 tools/ci/tests.py run --out "$out" --caps "$caps" -- --set e2e "$@"
+# Only here is a home's entry the door and a shim a hard link to it: the upgrade of such a home (#800).
+promised=(); [[ "$windows" == 1 ]] && promised=(--pass Upgrade.EveryShimStartsTheNewEntry)
+python3 tools/ci/tests.py run --out "$out" --caps "$caps" ${promised[@]+"${promised[@]}"} -- --set e2e "$@"
