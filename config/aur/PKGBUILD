@@ -12,7 +12,7 @@
 # CI builds this package from the bundle under test:
 #   XLINGS_LOCAL_TARBALL=/path/xlings-<ver>-openkal-bundle.tar.gz makepkg
 pkgname=xlings
-pkgver=2026.12.18.1
+pkgver=2026.12.23.1
 pkgrel=1
 pkgdesc="Universal package infrastructure with OS-like SubOS isolation"
 arch=('x86_64')
@@ -29,7 +29,7 @@ if [[ -n ${XLINGS_LOCAL_TARBALL:-} ]]; then
     sha256sums=('SKIP')
 else
     source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-openkal-bundle.tar.gz")
-    sha256sums=('abd8bcbaebc7c74b80a9d09d02c24eaf8afab9cbd8ac4bb7f011ddcb19c2f395')
+    sha256sums=('f359f781a83382343382c93166c95add74bbeef7a70c685ff8e0fccbab864761')
 fi
 
 package() {
