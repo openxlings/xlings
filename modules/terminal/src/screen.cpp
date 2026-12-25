@@ -35,6 +35,7 @@ struct State {
     Clock::time_point since {}, due {};
     std::string shown;                   // the frame on the terminal; empty: none
     int widest { 0 };
+    std::pair<int, int> drawn_for {};    // the window it was drawn for: columns, rows
     std::uint64_t epoch { 0 };           // console's count of what others wrote, when it was drawn
     std::condition_variable_any wake;
     std::jthread ticker;                 // last: joined before what it reads is gone
@@ -72,7 +73,10 @@ std::string opened_(State& s, const Room& r) {
     return "\033[1A\r\033[J\n" + alone;
 }
 
-std::string drawn_(State& s, const Room& r) {
+// The region's next frame, and what has to stand before it. Empty: there is none to draw.
+struct Composed { std::string opened, frame; };
+
+Composed composed_(State& s, const Room& r) {
     if (!s.draw || Clock::now() < s.due) return {};
     auto frame = s.draw(r, static_cast<std::uint64_t>((Clock::now() - s.since) / kFrame));
     if (frame.empty()) return {};
@@ -84,8 +88,31 @@ std::string drawn_(State& s, const Room& r) {
     s.widest = 0;
     for (const auto line : std::views::split(frame, '\n')) s.widest = std::max(s.widest, prose::columns(std::string_view(line)));
     s.epoch = console::foreign_output_epoch();
+    s.drawn_for = {r.width, r.height};
     s.shown = frame;
-    return opened + frame;
+    return {std::move(opened), std::move(frame)};
+}
+
+std::string drawn_(State& s, const Room& r) {
+    const auto next = composed_(s, r);
+    return next.opened + next.frame;
+}
+
+// The region brought to its next frame: row by row where it stands as it was left, else erased and drawn
+// again -- after other output, in a window of another size, or one too low to reach its first row.
+std::string redrawn_(State& s, const Room& r) {
+    const auto shown = s.shown;
+    const bool intact = !shown.empty() && s.epoch == console::foreign_output_epoch()
+                        && s.drawn_for == std::pair{r.width, r.height} && (r.width <= 0 || s.widest <= r.width)
+                        && std::ranges::count(shown, '\n') < r.height;
+    if (!intact) {
+        const auto erase = erased_(s, r);
+        return erase + drawn_(s, r);
+    }
+    const auto next = composed_(s, r);
+    if (next.frame.empty()) return erased_(s, r);
+    if (next.opened.empty()) return rewrite(shown, next.frame);
+    return std::format("\033[{}A\r\033[J", std::ranges::count(shown, '\n')) + next.opened + next.frame;
 }
 
 void tick_(std::stop_token stop) {
@@ -94,10 +121,7 @@ void tick_(std::stop_token stop) {
     while (!stop.stop_requested()) {
         if (!s.draw) { s.wake.wait(lock, stop, [&] { return static_cast<bool>(s.draw); }); continue; }
         const auto r = room();
-        if (Clock::now() >= s.due) {
-            const auto erase = erased_(s, r);
-            put_(stdout(), erase + drawn_(s, r));
-        }
+        if (Clock::now() >= s.due) put_(stdout(), redrawn_(s, r));
         s.wake.wait_for(lock, stop, kFrame, [] { return false; });
     }
 }
@@ -180,6 +204,43 @@ Room room(Stream stream) {
     r.color = out ? palette::colors_enabled() : palette::colors_enabled_err();
     r.icons = icons_();
     return r;
+}
+
+// The cursor stands below the last row before and after. It goes to the first row and down from there, so
+// that only the rows that differ are written; a row is erased as it is written, from its first column,
+// because the cursor after a row as wide as the window stands on its last cell.
+std::string rewrite(std::string_view shown, std::string_view frame) {
+    const auto rows = [](std::string_view text) {
+        std::vector<std::string_view> out;
+        for (std::size_t end; (end = text.find('\n')) != std::string_view::npos; text.remove_prefix(end + 1))
+            out.push_back(text.substr(0, end));
+        return out;
+    };
+    const auto before = rows(shown), after = rows(frame);
+    if (before == after) return {};
+    std::string out = before.empty() ? std::string() : std::format("\033[{}A", before.size());
+    std::size_t at = 0;
+    const auto down = [&](std::size_t to) {
+        if (to > at) out += std::format("\033[{}B", to - at);
+        at = to;
+        out += '\r';
+    };
+    for (std::size_t i = 0; i < std::min(before.size(), after.size()); ++i) {
+        if (before[i] == after[i]) continue;
+        down(i);
+        out += "\033[K";
+        out += after[i];
+    }
+    if (after.size() > before.size()) {
+        down(before.size());
+        for (std::size_t i = before.size(); i < after.size(); ++i) out += std::format("\033[K{}\n", after[i]);
+    } else if (after.size() < before.size()) {
+        down(after.size());
+        out += "\033[J";
+    } else {
+        down(before.size());
+    }
+    return out;
 }
 
 void write(Stream stream, Kind kind, std::string_view text) {

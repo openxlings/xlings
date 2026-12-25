@@ -1342,3 +1342,7 @@ INDEX-WRITE
 # record, the program index and the command lists; only the suffix a system gives a program's file
 # comes off (#807)
 PROGRAM-NAME-DOTTED
+
+# the region that is drawn again writes only the rows that differ from the frame before, so what a
+# person has selected in another row stays selected; its numbers change at most twice a second
+PROGRESS-CHANGED-ROWS

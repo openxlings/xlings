@@ -152,7 +152,13 @@ has none. The writer adds it: no text brings its own.
 
 **The region that is drawn again** stands at the bottom, for downloads and for what is waited on.
 
-- It appears after 300 ms and is drawn ten times a second. An operation that ends sooner shows its result only.
+- It appears after 300 ms and is composed ten times a second. An operation that ends sooner shows its result only.
+- A composed frame reaches the terminal as the rows that differ from the one before. A row that did not change gets no bytes,
+  neither its text nor an erase: a terminal drops a selection whose cells are written, so what a person has selected in it
+  stays selected, while another row changes. The region is erased and drawn again whole after other output, in a window whose
+  size changed, and in one too low to reach its first row.
+- The numbers of the row for all of them, and of a row's item, change at most twice a second; a state an item reaches, and an
+  item that comes or goes, are shown at once. An icon that turns (`Busy`) turns ten times a second.
 - An install has one region from its first package to its last: a row for each (waiting, connecting, downloading, downloaded,
   installing), at most seven, and under them one row for all of them. A row keeps its columns through every state, and the
   result that replaces it stands in the same ones.
