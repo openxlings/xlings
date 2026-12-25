@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      - uses: mcpp-community/aur-publish@library-distribution
+      - uses: mcpp-community/aur-publish@v1
         with:
           package: ${{ inputs.package }}
           check: tests/e2e/aur_package_test.sh
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      - uses: mcpp-community/aur-publish@library-distribution
+      - uses: mcpp-community/aur-publish@v1
         with:
           package: ${{ inputs.package }}
           check: tests/e2e/aur_package_test.sh
