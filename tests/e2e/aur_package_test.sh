@@ -81,7 +81,7 @@ else
   mkdir "$home"
   (cd "$home" && env -u XLINGS_HOME HOME="$home" "$bin" install -y xz) >"$work/install.log" 2>&1 \
     || { tail -60 "$work/install.log"; fail "install failed"; }
-  env -u XLINGS_HOME HOME="$home" "$home/.xlings/subos/default/bin/xz" --version \
+  (cd "$home" && env -u XLINGS_HOME HOME="$home" "$home/.xlings/subos/default/bin/xz" --version) \
     | grep -q "XZ Utils" || fail "xz does not run"
 fi
 
