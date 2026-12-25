@@ -265,7 +265,7 @@ bool of_another_system(const fs::path& home) {
     const auto dash = system.find('-');
     if (dash == std::string::npos) return false;
     const auto arch = system.substr(dash + 1);
-    return system.substr(0, dash) != luban::platform::build().os || (arch == "arm64" ? "aarch64" : arch) != arch_name();
+    return system.substr(0, dash) != luban::platform::os_name() || (arch == "arm64" ? "aarch64" : arch) != arch_name();
 }
 
 // The scope a program is called in: the SubOS whose `bin` holds the name it was called by, else the active one.
