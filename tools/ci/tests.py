@@ -200,6 +200,9 @@ def coverage_here(cmd, host):
 
 
 def main():
+    # What a program wrote is printed as it is: a Windows runner's console encoding has none of xlings' signs.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding='utf-8', errors='replace')
     argv = sys.argv[1:]
     rest = []
     if '--' in argv:
