@@ -160,10 +160,6 @@ fs::path carried_store_image(const fs::path& home, const Carried& c) {
     return home / "data" / "xpkgs" / "xim-x-xlings" / c.version / "lib" / arch / "xlings.oke";
 }
 
-std::string program_name_of(const char* argv0) {
-    return fs::path(argv0 ? argv0 : "xlings").stem().string();
-}
-
 // A variable of this process's environment, asked as the running system
 // compares names: without regard to case on Windows, where the C library is
 // case-sensitive without an ok image's fallback.
@@ -965,7 +961,7 @@ int main(int argc, char* argv[]) {
     }
     if (argc >= 5 && std::string_view(argv[1]) == "__entry-loader")
         return run_entry_loader(argv[2], argv[3], argv[4], argc - 5, argv + 5);
-    const auto name = program_name_of(argc > 0 ? argv[0] : "xlings");
+    const auto name = rec::started_as(argc > 0 && argv[0] ? argv[0] : "xlings");
     if (argc >= 2 && std::string_view(argv[1]) == "__door") return serve_door();
     if (name == "xlings-door" && argc == 1) return serve_door();
     // In a SubOS `okrun` is its package's program, as every name there is: the version selected in it runs, so that
@@ -988,7 +984,7 @@ int main(int argc, char* argv[]) {
                 if (luban::platform::on_posix()) {
                     // A supervised interactive command of xlings is handed to supervise_child, with the image
                     // path named to the child.
-                    if (command && fs::path(command->argv0).stem() == "xlings" && wants_exec_supervision(command->args))
+                    if (command && rec::takes_entry_words(command->argv0) && wants_exec_supervision(command->args))
                         return run_supervised_package(*command);
                 }
             }

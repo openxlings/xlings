@@ -41,9 +41,15 @@ std::optional<System> use_system(std::optional<System> system);
 // system's; only what runs here goes by this machine's (`luban::platform::exe_suffix()`).
 [[nodiscard]] std::string_view program_suffix();
 
+// The program a file of the home names: its name without that suffix and nothing else (`ld.mold` is
+// `ld.mold`). The inverse of `xvm::shim_filename`.
+[[nodiscard]] std::string program_name_of(std::string_view file);
+
 }  // namespace xlings
 
 module :private;
+
+import xlings.entry.record;
 
 namespace xlings {
 
@@ -98,5 +104,7 @@ std::optional<System> use_system(std::optional<System> system) {
 }
 
 std::string_view program_suffix() { return current_system().os == "windows" ? ".exe" : ""; }
+
+std::string program_name_of(std::string_view file) { return entry::record::program_name_of(file, program_suffix()); }
 
 }  // namespace xlings

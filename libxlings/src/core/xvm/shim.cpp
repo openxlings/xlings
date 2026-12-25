@@ -18,6 +18,7 @@ import luban.platform;
 import mcpplibs.os;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
+import xlings.core.system;   // program_name_of
 import xlings.core.xvm.errors;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.runner;
@@ -31,6 +32,7 @@ import xlings.core.xvm.shim_table;
 import xlings.core.xvm.shim_view;
 import xlings.core.xvm.bound_view;
 import xlings.entry.exec;
+import xlings.entry.record;
 import xlings.core.home_config;
 import xlings.core.home_identity;
 import luban.subos.rootfs;
@@ -71,9 +73,9 @@ bool is_xlings_binary(std::string_view name) {
     return name == "xlings";
 }
 
+// `argv[0]` is the running machine's, so the suffix taken off is this machine's.
 std::string extract_program_name(const char* argv0) {
-    auto p = std::filesystem::path(argv0);
-    return p.stem().string();
+    return entry::record::started_as(argv0);
 }
 
 std::optional<std::filesystem::path>
@@ -226,9 +228,9 @@ bool home_knows_program(const std::filesystem::path& home,
             && idx->is_object()) {
             if (idx->contains(program)) return true;
             for (auto it = idx->begin(); it != idx->end(); ++it) {
-                // The stem, because the shim file's name may differ from
-                // the DB key (VInfo::filename) -- the same comparison the
-                // slow path below performs.
+                // The value too, because the shim file's name may differ
+                // from the DB key (VInfo::filename) -- the same comparison
+                // the slow path below performs.
                 if (it->is_string()
                     && it->get<std::string>() == program) {
                     return true;
@@ -254,7 +256,7 @@ bool home_knows_program(const std::filesystem::path& home,
         if (!e.is_object()) continue;
         if (!e.contains("filename") || !e["filename"].is_string()) continue;
         auto fn = e["filename"].get<std::string>();
-        if (!fn.empty() && fs::path(fn).stem().string() == program
+        if (!fn.empty() && program_name_of(fn) == program
             && has_versions(e)) {
             return true;
         }
@@ -744,12 +746,19 @@ void report_passthrough_(const std::string& program_name,
 // has no escape on a command line.
 std::optional<int> confined_(const std::vector<std::string>& args, std::string_view shown);
 
+bool has_windows_suffix_(const std::filesystem::path& program) {
+    auto ext = program.extension().string();
+    for (auto& c : ext) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return ext == ".exe" || ext == ".bat" || ext == ".cmd" || ext == ".com";
+}
+
 int run_windows_(std::vector<std::string> args) {
     if (auto confined = confined_(args, args.front())) return *confined;
     // A file without a suffix beside one with it (a payload's POSIX script
     // `bin/gcc` next to `bin/gcc.exe`) is not what Windows runs: cmd.exe
-    // used to pick the suffixed one, so the program is the same here.
-    if (const std::filesystem::path program(args.front()); program.extension().empty()) {
+    // used to pick the suffixed one, so the program is the same here. A name
+    // may hold a dot (`ld.mold`), so only an executable suffix counts as one.
+    if (const std::filesystem::path program(args.front()); !has_windows_suffix_(program)) {
         for (const auto ext : executable_extensions_()) {
             if (ext.empty()) continue;
             std::error_code ec;

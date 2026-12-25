@@ -105,7 +105,7 @@ sequenceDiagram
 |---|---|
 | 版本数据库 | 每个目标（程序或库）：已注册的版本、路径、同一发布组成员之间的绑定 |
 | workspace | 按作用域（项目 > SubOS > 全局）：每个目标的活跃版本，以及那里装了什么 |
-| shim | `bin/<program>` 是指向 xlings 的链接；以某个程序名运行时，它查到活跃版本并从 payload 运行它 |
+| shim | `bin/<program>` 是指向 xlings 的链接（Windows home 中为 `<program>.exe`）；以某个程序名运行时（取整个名字：`ld.mold` 不是 `ld`），它查到活跃版本并从 payload 运行它 |
 
 在某个作用域里没有安装的版本，在那里不可见，即使数据库知道它。shim 表是只有一个写入者的派生表，每次 install、use、remove 时由 workspace 重建。
 

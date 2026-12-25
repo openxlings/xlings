@@ -80,10 +80,15 @@ std::vector<std::pair<fs::path, std::string>> runtime_declarations_to_bring_(con
     return out;
 }
 
+bool program_index_stale_(const nlohmann::json& doc, const fs::path& home) {
+    if (!doc.is_object() || !doc.contains("versions") || !doc.contains("dbIndex")) return false;
+    return doc["dbIndex"] != xvm::program_index_to_json(xvm::versions_from_record(doc["versions"], home.string()));
+}
+
 }  // namespace
 
 std::span<const home::format::Step> format_steps() {
-    static const std::array<home::format::Step, 8> value{{
+    static const std::array<home::format::Step, 9> value{{
         // The layout before SubOSes (up to 0.4.7): first, before the layout makes subos/default/bin.
         {"data-tree",
          [](const fs::path& h) { return compat::data_tree::v0_4::stale(h); },
@@ -178,6 +183,28 @@ std::span<const home::format::Step> format_steps() {
                  return std::unexpected(path.string() + ": " + e.what());
              }
              return std::string("the home's registrations name their payload by identity");
+         },
+         [](const fs::path& h) { return std::vector<fs::path>{h / ".xlings.json"}; }},
+        // The cached program index (`dbIndex`) is derived from `versions`. A release up to
+        // 2026.12.25.1 wrote `ld` for a program named `ld.mold`; the next write of `versions`
+        // corrects it, and this corrects it before there is one.
+        {"program-index",
+         [](const fs::path& h) {
+             auto doc = home::read_json_for_update(h / ".xlings.json");
+             return doc && program_index_stale_(*doc, h);
+         },
+         [](const fs::path& h) -> std::expected<std::string, std::string> {
+             const auto path = h / ".xlings.json";
+             auto doc = home::read_json_for_update(path);
+             if (!doc) return std::unexpected(doc.error());
+             if (!program_index_stale_(*doc, h)) return std::string("the program index is current");
+             (*doc)["dbIndex"] = xvm::program_index_to_json(xvm::versions_from_record((*doc)["versions"], h.string()));
+             try {
+                 luban::platform::write_file_atomic(path.string(), doc->dump(2));
+             } catch (const std::exception& e) {
+                 return std::unexpected(path.string() + ": " + e.what());
+             }
+             return std::string("the home's program index names programs by their whole names");
          },
          [](const fs::path& h) { return std::vector<fs::path>{h / ".xlings.json"}; }},
         // What a person was told lives in state/notices.json, not in the home config, which every

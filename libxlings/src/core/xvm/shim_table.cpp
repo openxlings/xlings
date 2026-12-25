@@ -23,10 +23,7 @@ namespace xlings::xvm {
 
 // A shim is a file of the home: its name takes the suffix of the home's system.
 std::string shim_filename(std::string_view name) {
-    std::string fn(name);
-    const auto ext = program_suffix();
-    if (!ext.empty() && !fn.ends_with(ext)) fn += ext;
-    return fn;
+    return program_name_of(name) + std::string(program_suffix());
 }
 
 std::set<std::string> compute_desired(
@@ -330,7 +327,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
 
     for (const auto& name : desired) {
         if (name.empty()) continue;
-        const auto program = fs::path(name).stem().string();
+        const auto program = program_name_of(name);
         rec::Record r;
         r.name = program;
         r.format = "native";
@@ -345,7 +342,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
         } else {
             for (const auto& [target, v] : effective) {
                 if (v.empty()) continue;
-                if (fs::path(shim_filename(target)).stem().string() != program) continue;
+                if (program_name_of(shim_filename(target)) != program) continue;
                 if (const auto* found = find_vdata(db, target, v)) {
                     data = found;
                     version = v;
@@ -433,7 +430,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
     // Names a project brings into this table are not this scope's own: a record that falls back
     // keeps dispatch's project and ambient rules intact.
     for (const auto& name : desired) {
-        const auto program = fs::path(name).stem().string();
+        const auto program = program_name_of(name);
         if (!written.contains(program + ".json")) {
             rec::Record r;
             r.name = program;

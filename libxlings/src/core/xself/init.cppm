@@ -35,6 +35,9 @@ inline constexpr std::array<std::string_view, 0> SHIM_NAMES_OPTIONAL = {};
 export enum class LinkResult { Symlink, Hardlink, Copy, Failed };
 
 export bool is_builtin_shim(std::string_view name);
+// The command names a shim directory holds, sorted: each file's program name, without the entry's
+// own, `xvm-alias` and the launch records a runner home keeps beside the names.
+export std::vector<std::string> command_names_in(const fs::path& bin_dir);
 export bool is_bootstrap_home_root(const fs::path& root);
 export fs::path xlings_binary_in_home(const fs::path& home_dir);
 // Deployment S (design part 2 §5): the running binary is a system package's

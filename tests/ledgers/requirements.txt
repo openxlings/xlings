@@ -1337,3 +1337,8 @@ QUICK-INSTALL-BUNDLE
 # every arch) and latest from the .okb sidecar alone; a missing sidecar writes nothing and a
 # second run changes nothing
 INDEX-WRITE
+
+# a command name that holds a dot (`ld.mold`, `python3.12`) is that name everywhere: its shim, its
+# record, the program index and the command lists; only the suffix a system gives a program's file
+# comes off (#807)
+PROGRAM-NAME-DOTTED

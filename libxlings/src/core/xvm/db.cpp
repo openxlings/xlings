@@ -6,6 +6,7 @@ import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
 import xlings.core.semver;
+import xlings.core.system;   // program_name_of
 
 namespace xlings::xvm {
 
@@ -1444,14 +1445,12 @@ nlohmann::json program_index_to_json(const VersionDB& db) {
         // Same rule as home_knows_program's slow path: an entry with no
         // versions does not make the home "know" the program.
         if (it->second.versions.empty()) continue;
-        // The stem, because the shim file's name is what PATH dispatches on
-        // and the DB key may differ from it (VInfo::filename); home
-        // lookup falls back to that same stem comparison.
-        std::string stem;
-        if (!it->second.filename.empty()) {
-            stem = std::filesystem::path(it->second.filename).stem().string();
-        }
-        j[it->first] = stem;
+        // The program's name, because the shim file's name is what PATH
+        // dispatches on and the DB key may differ from it (VInfo::filename);
+        // home lookup falls back to that same comparison.
+        std::string program;
+        if (!it->second.filename.empty()) program = program_name_of(it->second.filename);
+        j[it->first] = program;
     }
     return j;
 }

@@ -117,7 +117,7 @@ Every hook's commands write to `<home>/logs/hooks/<pkg>.<hook>.log`.
 |---|---|
 | version database | every target (program or library): its registered versions, their paths, bindings between members of a release |
 | workspace | per scope (project > SubOS > global): the active version of each target, and what is installed there |
-| shim | `bin/<program>` is a link to xlings; run under a program's name it looks up the active version and runs it from the payload |
+| shim | `bin/<program>` is a link to xlings (`<program>.exe` in a Windows home); run under a program's name, the whole of it (`ld.mold`, not `ld`), it looks up the active version and runs it from the payload |
 
 A version not installed in a scope is invisible there, even when the database
 knows it. The shim table is a derived table with one writer, rebuilt from the

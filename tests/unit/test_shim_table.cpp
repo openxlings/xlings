@@ -24,7 +24,13 @@ import std;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim_table;
+import xlings.core.xvm.shim;
+import xlings.core.system;
+import xlings.core.xself;
+import xlings.core.xself.upgrade;
+import xlings.home.format;
 import xlings.entry.record;
+import nlohmann.json;
 import luban.platform;
 
 import mcpplibs.mtest;
@@ -437,6 +443,103 @@ UTest ShimRecords__OkProgramNamesTheLoaderOnlyWhereTheEntryStartsPrograms{"ShimR
     const auto r = rec::read(rec::record_file(scope, "tool"));
     expect(fatal(r.has_value()));
     expect(r->fallback);
+    std::error_code ec;
+    fs::remove_all(root, ec);
+}};
+
+// A program's name may hold a dot (#807): only the suffix the system gives a program's file is
+// taken off a name, so `ld.mold` is not `ld` with an extension.
+UTest ShimNames__OnlyTheProgramSuffixComesOff{"ShimNames.OnlyTheProgramSuffixComesOff", clause{"PROGRAM-NAME-DOTTED"}, [] {
+    namespace rec = xlings::entry::record;
+    for (const std::string_view name : {"ld.mold", "python3.12", "g++-16.2", "a.b.c", "gcc", ".hidden"}) {
+        const std::string n(name);
+        expect(eq(rec::program_name_of(n, ""), n));
+        expect(eq(rec::program_name_of("/home/u/.xlings/subos/default/bin/" + n, ""), n));
+        for (const std::string_view suffix : {".exe", ".EXE", ".Exe"})
+            expect(eq(rec::program_name_of(n + std::string(suffix), ".exe"), n));
+        expect(eq(rec::program_name_of(n, ".exe"), n)) << "started without the suffix";
+        // The machine's own forms, and the inverse of the shim's file name.
+        expect(eq(rec::program_name_of(named(n)), n));
+        expect(eq(xvm::extract_program_name(named(n).c_str()), n));
+        expect(eq(xvm::shim_filename(n), named(n)));
+        expect(eq(xlings::program_name_of(xvm::shim_filename(n)), n));
+    }
+    expect(eq(rec::program_name_of(".exe", ".exe"), std::string(".exe")));
+    // xlings' own file under another extension is still xlings; a name that only begins alike is not.
+    for (const std::string_view file : {"/opt/xlings/lib/x86_64/xlings.oke", "xlings.real", "xlings"})
+        expect(eq(xvm::extract_program_name(std::string(file).c_str()), std::string("xlings"))) << file;
+    expect(eq(xvm::extract_program_name("xlings-door"), std::string("xlings-door")));
+}};
+
+UTest ShimRecords__ADottedNameHasItsOwnRecord{"ShimRecords.ADottedNameHasItsOwnRecord", clause{"PROGRAM-NAME-DOTTED"}, [] {
+    namespace rec = xlings::entry::record;
+    auto root = make_temp_dir("dotted-records");
+    const auto payload = root / "data" / "xpkgs" / "xim-x-mold" / "1.0.0";
+    fs::create_directories(payload / "bin");
+    { std::ofstream out(payload / "bin" / named("ld.mold")); out << "mold"; }
+    auto db = db_with_program("ld.mold", "1.0.0");
+    db.at("ld.mold").versions.at("1.0.0").path = payload.string();
+    const xvm::Workspace active{{"ld.mold", "1.0.0"}};
+    const auto scope = root / "subos" / "default";
+    fs::create_directories(scope / "bin");
+    // What releases up to 2026.12.25.1 wrote for it: a record `ld` that falls back.
+    rec::Record stale;
+    stale.name = "ld";
+    stale.fallback = true;
+    expect(rec::write(rec::record_file(scope, "ld"), stale).has_value());
+
+    xvm::ShimRecordContext ctx;
+    ctx.home_dir = root;
+    xvm::write_shim_records(scope, active, db, {}, ctx);
+    const auto r = rec::read(rec::record_file(scope, "ld.mold"));
+    expect(fatal(r.has_value())) << (r ? std::string{} : r.error());
+    expect(!r->fallback);
+    expect(eq(r->name, std::string("ld.mold")));
+    expect(eq(fs::path(r->file).filename().string(), named("ld.mold")));
+    std::error_code ec;
+    expect(!fs::exists(rec::record_file(scope, "ld"), ec)) << "nothing is named `ld` here";
+
+    // An `ld` that is wanted keeps its own record.
+    { std::ofstream out(payload / "bin" / named("ld")); out << "ld"; }
+    auto both = db;
+    xvm::add_version(both, "ld", "1.0.0", payload.string(), "program", "", "");
+    xvm::write_shim_records(scope, {{"ld.mold", "1.0.0"}, {"ld", "1.0.0"}}, both, {}, ctx);
+    const auto ld = rec::read(rec::record_file(scope, "ld"));
+    expect(fatal(ld.has_value()));
+    expect(!ld->fallback);
+    expect(eq(fs::path(ld->file).filename().string(), named("ld")));
+    fs::remove_all(root, ec);
+}};
+
+UTest ShimNames__TheCommandListAndTheProgramIndexKeepWholeNames{"ShimNames.TheCommandListAndTheProgramIndexKeepWholeNames", clause{"PROGRAM-NAME-DOTTED"}, [] {
+    auto root = make_temp_dir("dotted-index");
+    const auto bin = root / "subos" / "default" / "bin";
+    fs::create_directories(bin);
+    for (const auto& file : {named("ld.mold"), named("python3.12"), named("xlings"), named("xvm-alias"),
+                             std::string("ld.mold.okrun")}) {
+        std::ofstream out(bin / file);
+    }
+    expect(eq(xlings::xself::command_names_in(bin), std::vector<std::string>{"ld.mold", "python3.12"}));
+
+    auto db = db_with_program("ld.mold", "1.0.0");
+    db.at("ld.mold").filename = named("ld.mold");
+    const auto index = xvm::program_index_to_json(db);
+    expect(eq(index.value("ld.mold", std::string{}), std::string("ld.mold")));
+
+    // A home of an earlier release holds the short name; the upgrade step writes the index again.
+    nlohmann::json config;
+    config["versions"] = xvm::versions_to_record(db, root.string());
+    config["dbIndex"] = nlohmann::json{{"ld.mold", "ld"}};
+    { std::ofstream out(root / ".xlings.json"); out << config.dump(); }
+    const auto steps = xlings::xself::upgrade::format_steps();
+    const auto step = std::ranges::find(steps, std::string_view("program-index"), &xlings::home::format::Step::name);
+    expect(fatal(step != steps.end()));
+    expect(step->needed(root));
+    expect(step->apply(root).has_value());
+    expect(!step->needed(root));
+    std::ifstream in(root / ".xlings.json");
+    const auto now = nlohmann::json::parse(in, nullptr, false);
+    expect(eq(now["dbIndex"].value("ld.mold", std::string{}), std::string("ld.mold")));
     std::error_code ec;
     fs::remove_all(root, ec);
 }};

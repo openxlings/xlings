@@ -1,6 +1,7 @@
 export module xlings.entry.record;
 
 import std;
+import mcpplibs.os;
 import nlohmann.json;
 
 // A scope's shim records (design 2026-12-14 E7, supplement six D100/N1): beside a scope's shim
@@ -39,10 +40,30 @@ struct Record {
 // The scope's record directory: `<scope>/shim-records`, beside `<scope>/bin`.
 inline fs::path record_dir(const fs::path& scope_dir) { return scope_dir / "shim-records"; }
 
-// `name` without an executable suffix (`gcc.exe` -> `gcc`).
-inline std::string program_name_of(std::string_view file_name) {
-    auto p = fs::path(std::string(file_name)).stem().string();
-    return p;
+// The program a file's name names: the name without the suffix its system gives a program
+// (`suffix`: `.exe` on Windows, in any case; none elsewhere), and nothing else. A program's name
+// may hold a dot (`ld.mold`, `python3.12`), so no other part of it is taken for an extension.
+inline std::string program_name_of(std::string_view path, std::string_view suffix) {
+    auto name = fs::path(std::string(path)).filename().string();
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    if (!suffix.empty() && name.size() > suffix.size()
+        && std::ranges::equal(std::string_view(name).substr(name.size() - suffix.size()), suffix, {}, lower, lower))
+        name.resize(name.size() - suffix.size());
+    return name;
+}
+
+// The same for a file of the machine that runs this: what a process was started as (`argv[0]`).
+inline std::string program_name_of(std::string_view path) {
+    return program_name_of(path, mcpplibs::os::conventions().exe_suffix);
+}
+
+// The program a process was started as. xlings' own file is xlings under whatever extension it was
+// given -- its image (`xlings.oke`), a copy a wrapper starts (`xlings.real`) -- as it was before
+// names kept their dots.
+inline std::string started_as(std::string_view argv0) {
+    auto name = program_name_of(argv0);
+    if (name.starts_with("xlings.")) name = "xlings";
+    return name;
 }
 
 inline fs::path record_file(const fs::path& scope_dir, std::string_view program_name) {
@@ -54,7 +75,7 @@ inline fs::path record_file(const fs::path& scope_dir, std::string_view program_
 // okrun starts it, with the name it was called by and its arguments (measured: mcpp's okb answered
 // `unknown command '__entry-home'` to every command its record started).
 inline bool takes_entry_words(std::string_view argv0) {
-    return fs::path(std::string(argv0)).stem() == "xlings";
+    return started_as(argv0) == "xlings";
 }
 
 inline nlohmann::json to_json(const Record& r) {

@@ -82,14 +82,7 @@ struct SubosCounts {
 SubosCounts count_subos_(const fs::path& dir, bool withPackages) {
     SubosCounts counts;
 
-    auto binDir = dir / "bin";
-    if (fs::exists(binDir)) {
-        for (auto& e : luban::platform::dir_entries(binDir)) {
-            auto stem = e.path().stem().string();
-            if (!xself::is_builtin_shim(stem) && stem != "xvm-alias")
-                ++counts.commands;
-        }
-    }
+    counts.commands = static_cast<int>(xself::command_names_in(dir / "bin").size());
     if (!withPackages) return counts;
 
     // Per release, not per name. A release is identified by its binding group

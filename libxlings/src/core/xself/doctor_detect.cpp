@@ -24,6 +24,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
+import xlings.core.xvm.shim_table;   // shim_filename
 import xlings.core.xvm.inspect;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.lock;
@@ -263,10 +264,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
 
         std::vector<std::string> staleOrphan, staleAnchor, staleUnknown;
         for (const auto& fname : diff.toRemove) {
-            auto base = fname;
-            if (!shim_ext_().empty() && base.ends_with(shim_ext_())) {
-                base = base.substr(0, base.size() - shim_ext_().size());
-            }
+            const auto base = program_name_of(fname);
             const auto* vi = xvm::get_vinfo(st.db, base);
             if (vi == nullptr || !xvm::has_program_kind(st.db, base)) {
                 staleUnknown.push_back(fname);
@@ -394,7 +392,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         std::error_code bec;
         auto canonicalBootstrap = fs::weakly_canonical(st.xlingsBin, bec);
         for (auto alias : compat::xself::v0_4_8::LEGACY_ALIAS_NAMES) {
-            auto path = p.binDir / shim_filename_(std::string(alias));
+            auto path = p.binDir / xvm::shim_filename(alias);
             if (!compat::xself::v0_4_8::is_legacy_alias_symlink_to_bootstrap(
                     path, canonicalBootstrap)) continue;
             add({
@@ -663,10 +661,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             std::error_code ec;
             if (!entry.is_regular_file(ec) && !entry.is_symlink(ec)) continue;
             auto fname = entry.path().filename().string();
-            std::string base = fname;
-            if (!shim_ext_().empty() && base.ends_with(shim_ext_())) {
-                base = base.substr(0, base.size() - shim_ext_().size());
-            }
+            const auto base = program_name_of(fname);
             if (xvm::is_xlings_binary(base)) continue;
             if (!xvm::has_program_kind(st.db, base)) continue;
 
