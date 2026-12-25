@@ -189,7 +189,7 @@ goes, so a setting never travels with a repository.
 | Clause | Text | Case |
 |---|---|---|
 | XT-48 | `update <package>` of a declared package moves it to the newest version its constraint admits, and the lock with it. Where the constraint is a version alone, which is what `install` writes, nothing newer is admitted, and what follows depends on whose the file is. In a home SubOS the package moves to the newest version of the index and the entry is written anew. In a project the file stays, since it is what the people of the project agreed on, and a newer version is named with the command that declares it: `xlings install <package>@<version>` | `SCOPE-DECLARATION-EDIT` |
-| XT-49 | A version that is declared and not installed is that, in `list` (`not installed`) and in `self doctor` (whose way out is `xlings install`), and no damage of the SubOS. `self doctor` in a project checks what the project's own files select: the environment it is laid on (XT-34) is checked from outside it | `SCOPE-PIN-PRECEDENCE` |
+| XT-49 | A version that is declared and not installed is that, in `list` (`not installed`) and in `self doctor` (whose way out is `xlings install`), and no damage of the SubOS. `self doctor` in a project checks what the project's own files select: the environment it is laid on (XT-34) is checked from outside it. Whether it is installed is asked of the package's `configured` record, not of the programs it registers: a package whose programs have other names (`powershell`: `pwsh`) is not reported | `SCOPE-PIN-PRECEDENCE` |
 
 ### Programs the declaration does not name
 

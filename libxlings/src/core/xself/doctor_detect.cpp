@@ -53,6 +53,29 @@ import luban.subos.home_view;
 
 namespace xlings::xself {
 
+// Whether the scope's configured records hold a version of the declared package `target` (`[<ns>:]<name>`)
+// that the declaration `declared` asks for.
+static bool declared_package_installed_(std::string_view target, const std::string& declared) {
+    const auto colon = target.find(':');
+    const auto wantNs = colon == std::string_view::npos ? std::string_view{} : target.substr(0, colon);
+    const auto wantName = colon == std::string_view::npos ? target : target.substr(colon + 1);
+    const std::string key(wantName);
+    xvm::VersionDB records;
+    for (const auto& identity : Config::configured_identities()) {
+        const auto at = identity.rfind('@');
+        if (at == std::string::npos) continue;
+        const auto coordinate = std::string_view(identity).substr(0, at);
+        const auto c = coordinate.find(':');
+        const auto ns = c == std::string_view::npos ? std::string_view{} : coordinate.substr(0, c);
+        const auto name = c == std::string_view::npos ? coordinate : coordinate.substr(c + 1);
+        if (name != wantName || (!wantNs.empty() && ns != wantNs)) continue;
+        records[key].versions[identity.substr(at + 1)] = {};
+    }
+    if (!records.contains(key)) return false;
+    const auto asked = xvm::strip_namespace(declared);
+    return asked == "latest" || !xvm::match_version(records, key, asked).empty();
+}
+
 Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
              const AuditSelection& audit) {
     auto& p = Config::paths();
@@ -966,6 +989,9 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
     auto bindingFindings = xvm::inspect_binding_state(st.db, st.ws);
     std::erase_if(bindingFindings, [&](const xvm::BindingFinding& f) {
         if (f.code != "xvm-active-version-missing" || !Config::version_origin(f.target).fromDeclaration) return false;
+        // A package may register only programs of other names (`powershell`: `pwsh`), and the version database
+        // then has nothing under the declared one. Its configured record says whether it is installed.
+        if (declared_package_installed_(f.target, f.version)) return true;
         add({
             .kind    = FindingKind::DeclarationNotInstalled,
             .level   = FindingLevel::Error,
