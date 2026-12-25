@@ -95,7 +95,7 @@ E2E DeclarationWrite__InstallAddsThePackageAndTheLockAndSaysWhereItWent{"Declara
     expect(eq(tk::read_file(project / "xlings.toml"), std::string(kHand) + "tool = \"2.0.0\"\n"));
     // Said once, where it went and the file it wrote; nothing about a project that is absent, nothing "global".
     expect(has_(added.out, "installed in project app")) << added.transcript();
-    expect(has_(added.out, "declared in xlings.toml")) << added.transcript();
+    expect(has_(added.out, "declared in project app")) << added.transcript();
     expect(!has_(added.transcript(), "global")) << added.transcript();
     expect(!has_(added.transcript(), "no project")) << added.transcript();
     // The lock holds both, as installed on this platform.
@@ -132,7 +132,8 @@ E2E DeclarationWrite__AConstraintIsWrittenAsTypedAndServedByTheHighestInstalled{
     expect(has_(listed.out, "xim:demo@2.0.0 [inactive]")) << listed.transcript();
     const auto info = in_(home, project, {"info", "demo"});
     expect(has_(info.out, "1.0.0 (active)")) << info.transcript();
-    expect(has_(info.out, "[dependencies] demo")) << info.transcript();
+    expect(has_(info.out, "project app")) << info.transcript();
+    expect(!has_(info.out, "xlings.toml")) << info.transcript();
     // `use` of what the declaration does not select is refused, with the one command that changes it.
     const auto use = in_(home, project, {"use", "demo", "2.0.0"});
     expect(eq(use.exit_code, 1)) << use.transcript();
@@ -157,8 +158,8 @@ E2E DeclarationWrite__TheScopeIsTheEnvironmentTheCommandActedOn{"DeclarationWrit
     // -g installs into the shell's home SubOS and declares it there, not in the project.
     const auto global = in_(home, project, {"install", "-g", "tool@1.0.0"});
     expect(fatal(eq(global.exit_code, 0))) << global.transcript();
-    expect(has_(global.out, "in home SubOS default, not in this project")) << global.transcript();
-    expect(has_(global.out, "declared in subos/default/xlings.toml")) << global.transcript();
+    expect(has_(global.out, "in subos default, not in this project")) << global.transcript();
+    expect(has_(global.out, "declared in subos default")) << global.transcript();
     expect(has_(tk::read_file(env_file), "tool = \"1.0.0\"")) << tk::read_file(env_file);
     expect(eq(tk::read_file(project / "xlings.toml"), std::string("[dependencies]\n")));
     // Outside any project the target is the shell's SubOS, and the line says nothing of a project.
@@ -169,13 +170,13 @@ E2E DeclarationWrite__TheScopeIsTheEnvironmentTheCommandActedOn{"DeclarationWrit
     expect(has_(plain.out, "1 package(s) installed")) << plain.transcript();
     expect(!has_(plain.out, " in project")) << plain.transcript();
     expect(!has_(plain.transcript(), "no project")) << plain.transcript();
-    expect(has_(plain.out, "declared in subos/default/xlings.toml")) << plain.transcript();
+    expect(has_(plain.out, "declared in subos default")) << plain.transcript();
     expect(has_(tk::read_file(env_file), "demo = \"1.0.0\"")) << tk::read_file(env_file);
     // --subos names the SubOS, in a project or not.
     expect(fatal(eq(home.xlings({"subos", "new", "work"}).exit_code, 0)));
     const auto named = in_(home, project, {"install", "--subos", "work", "tool@2.0.0"});
     expect(fatal(eq(named.exit_code, 0))) << named.transcript();
-    expect(has_(named.out, "in home SubOS work")) << named.transcript();
+    expect(has_(named.out, "in subos work")) << named.transcript();
     expect(has_(tk::read_file(home.dir() / "subos" / "work" / "xlings.toml"), "tool = \"2.0.0\"")) << tk::read_file(home.dir() / "subos" / "work" / "xlings.toml");
 }};
 
@@ -200,7 +201,7 @@ E2E DeclarationWrite__RemoveTakesTheWholePackageOutOfTheFileAndTheLock{"Declarat
     expect(has_(tk::read_file(project / "xlings.lock"), "xim:tool"));
     const auto r = in_(home, project, {"remove", "tool", "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
-    expect(has_(r.out, "removed from xlings.toml")) << r.transcript();
+    expect(has_(r.out, "removed from project ")) << r.transcript();
     expect(eq(tk::read_file(project / "xlings.toml"), std::string(kHand)));
     expect(!has_(tk::read_file(project / "xlings.lock"), "xim:tool")) << tk::read_file(project / "xlings.lock");
     expect(has_(tk::read_file(project / "xlings.lock"), "xim:demo"));
@@ -288,7 +289,8 @@ E2E DeclarationWrite__SubosInfoSaysWhereTheCommandsOfTheDirectoryAct{"Declaratio
     tk::write_file(project / "xlings.toml", kHand);
     const auto inside = in_(home, project, {"subos", "info"});
     expect(eq(inside.exit_code, 0)) << inside.transcript();
-    expect(has_(inside.out, "project app (xlings.toml)")) << inside.transcript();
+    expect(has_(inside.out, "project app")) << inside.transcript();
+    expect(!has_(inside.out, "xlings.toml")) << inside.transcript();
     const auto outside = in_(home, home.root(), {"subos", "info"});
     expect(eq(outside.exit_code, 0)) << outside.transcript();
     expect(!has_(outside.out, "(xlings.toml)")) << outside.transcript();
@@ -304,11 +306,12 @@ E2E DeclarationWrite__AProgramTheProjectDoesNotDeclareIsTheShellsAndSaysSo{"Decl
     const auto ran = program_(home, project, "demo");
     expect(has_(ran.out, "demo 1.0.0")) << ran.transcript();
     const auto info = in_(home, project, {"info", "demo"});
-    expect(has_(info.out, "(ambient)")) << info.transcript();
+    expect(has_(info.out, "subos default (ambient)")) << info.transcript();
     // A declared program is the project's own, not ambient.
     const auto own = in_(home, project, {"info", "tool"});
     expect(!has_(own.out, "(ambient)")) << own.transcript();
-    expect(has_(own.out, "[dependencies] tool")) << own.transcript();
+    expect(has_(own.out, "project project")) << own.transcript();
+    expect(!has_(own.out, "xlings.toml")) << own.transcript();
     // Closed (CI): the same program is not given, and the refusal names the two ways to declare it.
     const auto closed = program_(home, project, "demo", {{"XLINGS_CLOSED", "1"}});
     expect(eq(closed.exit_code, 1)) << closed.transcript();

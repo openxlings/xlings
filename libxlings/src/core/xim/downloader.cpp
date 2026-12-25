@@ -547,6 +547,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
                 write_meta_sidecar_(sidecarPath, {}, static_cast<std::int64_t>(fs::file_size(destFile, sec)),
                                     task.cacheIdentity, task.url);
             result.success = true;
+            result.cached = true;
             return result;
         }
         // sha mismatch: stale/corrupt cache. Remove before falling through
@@ -584,6 +585,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (task.sha256.empty() && !sec && !task.cacheIdentity.empty())
             write_meta_sidecar_(sidecarPath, {}, static_cast<std::int64_t>(size), task.cacheIdentity, task.url);
         result.success = true;
+        result.cached = true;
         return result;
     }
 
@@ -616,6 +618,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
                 log::debug("already downloaded (HEAD cache hit, size={}): {}",
                            localSize, destFile.string());
                 result.success = true;
+                result.cached = true;
                 return result;
             }
             // Stale: retain the previous committed pair until the replacement
@@ -636,6 +639,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
                           probedMeta.error.empty() ? "unknown" : probedMeta.error,
                           destFile.string());
                 result.success = true;
+                result.cached = true;
                 return result;
             }
         }
@@ -944,9 +948,9 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
             // What a consumer can see change: bytes and the three flags.
             std::string key;
             for (auto const& p : progState)
-                key += std::format("{}:{}:{}{}{};", p.totalBytes, p.downloadedBytes,
-                                   p.started ? 1 : 0, p.finished ? 1 : 0,
-                                   p.success ? 1 : 0) + std::format("{}:{};", p.sourceHost, p.sourceAttempt);
+                key += std::format("{}:{}:{}{}{}{};", p.totalBytes, p.downloadedBytes,
+                                   p.started ? 1 : 0, p.finished ? 1 : 0, p.success ? 1 : 0,
+                                   p.cached ? 1 : 0) + std::format("{}:{};", p.sourceHost, p.sourceAttempt);
             return key + (sizesReady.load() ? "r" : "");
         };
         std::string lastKey;
@@ -1031,6 +1035,7 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
                 std::lock_guard lock(mutex);
                 progState[i].finished = true;
                 progState[i].success = result.success;
+                progState[i].cached = result.cached;
                 update_sizes_ready();
                 results[i] = std::move(result);
                 --activeCount;

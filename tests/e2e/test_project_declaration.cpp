@@ -201,9 +201,10 @@ E2E ProjectDeclaration__TheDeclarationComesBeforeItsLayersSelections{"ProjectDec
     expect(ne(use.transcript().find("xlings use demo 2.0.0 -g"), std::string::npos)) << use.transcript();
     auto ran = program_(home, project, "demo");
     expect(ne(ran.out.find("demo 1.0.0"), std::string::npos)) << ran.transcript();
-    // info names where the version in effect comes from: the file and the key (XT-8).
+    // info names where the version in effect comes from: the project, not its files (XT-8).
     const auto info = in_(home, project, {"info", "demo"});
-    expect(ne(info.out.find("./xlings.toml -> [dependencies] demo"), std::string::npos)) << info.transcript();
+    expect(ne(info.out.find("project project"), std::string::npos)) << info.transcript();
+    expect(eq(info.out.find("xlings.toml"), std::string::npos)) << info.transcript();
     const auto listed = in_(home, project, {"list"});
     expect(ne(listed.out.find("declared"), std::string::npos)) << listed.transcript();
     // A declared version not installed in the project: no other version runs in its place (#765).

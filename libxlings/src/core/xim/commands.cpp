@@ -706,7 +706,8 @@ DownloadProgressSink download_progress_sink(EventStream& stream, std::string str
                 {"finished", p.finished},
                 {"success", p.success},
                 {"sourceHost", p.sourceHost},
-                {"sourceAttempt", p.sourceAttempt}
+                {"sourceAttempt", p.sourceAttempt},
+                {"cached", p.cached}
             });
         }
         nlohmann::json payload;

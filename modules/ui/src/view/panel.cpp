@@ -80,13 +80,17 @@ std::vector<Field> here_(const json& facts, bool all, Next& next) {
     std::vector<Field> out;
     if (!active.empty()) {
         out.push_back({.label = "active", .value = {{active, Role::Plain, true, true}}});
-        // `<file> -> <key>`: the file is enough, the key is the package's name.
-        const auto origin = facts.value("from", "");
-        if (const auto from = origin.substr(0, origin.find(" ->")); !from.empty())
-            out.back().remark = {{"from " + from.substr(0, from.find_last_not_of(' ') + 1), Role::Muted}};
+        if (const auto place = facts.value("place", ""); !place.empty()) out.back().remark = {{"in " + place, Role::Muted}};
     }
     if (auto installed = list_(facts, "installed"); !installed.empty()) out.push_back({.label = "installed", .list = std::move(installed), .folded = !all});
-    if (auto users = list_(facts, "used_by"); !users.empty()) out.push_back({.label = "used by", .list = std::move(users), .folded = !all});
+    // The SubOSes that have it, the shell's first; with `--all`, each with the version it uses.
+    if (auto names = list_(facts, "used_by"); !names.empty()) {
+        if (const auto uses = facts.find("used_versions"); all && uses != facts.end())
+            for (auto& name : names)
+                if (const auto version = uses->value(name.front().text, ""); !version.empty())
+                    name.push_back({" " + version, Role::Muted, false, true});
+        out.push_back({.label = "subos", .list = std::move(names), .folded = !all});
+    }
     if (const auto version = facts.value("incomplete", ""); !version.empty()) {
         out.push_back({.label = "incomplete", .value = {{version + ": its files are here, its registration is not"}}, .mark = Mark::Warn});
         next.emplace_back(std::format("xlings install {}@{}", coordinate, version), "register it");
@@ -186,7 +190,7 @@ void show_panel_(const json& j) {
 
 // Rows of a package, what qualifies it, its description. No title: the command just typed says it.
 void show_list_(const json& j) {
-    Rows block{.columns = {{Overflow::Keep}, {Overflow::Keep}, {Overflow::Cut}}, .symbols = j.value("numbered", false)};
+    Rows block{.columns = {{Overflow::Keep}, {Overflow::Shorten}, {Overflow::Cut}}, .symbols = j.value("numbered", false)};
     for (const auto& item : j.value("items", json::array())) {
         const auto cell = [&](std::size_t i) { return item.is_array() && item.size() > i ? item[i].get<std::string>() : std::string(); };
         const auto name = item.is_string() ? item.get<std::string>() : cell(0);

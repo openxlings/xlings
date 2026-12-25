@@ -713,10 +713,12 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         if (!activeVer.empty()) {
             addField(extraJson, "active", activeVer, true);
             facts["active"] = activeVer;
-            // Which layer's file and key it comes from: a declaration, or a selection (XT-8).
+            // Which SubOS or project it comes from; the layer's file and key are for a program, as `from`.
             if (const auto origin = Config::version_origin(target); !origin.source.empty()) {
-                addField(extraJson, "from", origin.ambient ? origin.source + "  (ambient)" : origin.source);
+                const auto place = origin.ambient ? origin.place + " (ambient)" : origin.place;
+                addField(extraJson, "from", place);
                 facts["from"] = origin.source;
+                facts["place"] = place;
             }
         }
 
@@ -791,7 +793,15 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                 refStr += s;
             }
             addField(extraJson, "subos", refStr);
+            // For a person: the shell's SubOS first, and the version each of them uses.
+            const auto current = Config::global_subos_dir().filename().string();
+            std::ranges::stable_partition(subosRefs, [&](const auto& s) { return s == current; });
             facts["used_by"] = subosRefs;
+            nlohmann::json uses = nlohmann::json::object();
+            for (const auto& snapshot : profile::load_subos_snapshots(Config::paths().homeDir))
+                if (const auto it = snapshot.workspace.active.find(target); it != snapshot.workspace.active.end())
+                    uses[snapshot.name] = it->second;
+            facts["used_versions"] = std::move(uses);
         }
     }
 

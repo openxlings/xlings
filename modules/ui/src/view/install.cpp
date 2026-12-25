@@ -73,15 +73,25 @@ void advance_(Work& work) {
 struct Download {
     std::string name, host;
     double total { 0 }, have { 0 };
-    bool started { false }, finished { false }, success { false };
+    bool started { false }, finished { false }, success { false }, cached { false };
 };
 
 std::vector<Download> downloads_(const json& j) {
     std::vector<Download> out;
     for (const auto& f : j.value("files", json::array()))
         out.push_back({f.value("name", ""), f.value("sourceHost", ""), f.value("totalBytes", 0.0), f.value("downloadedBytes", 0.0),
-                       f.value("started", false), f.value("finished", false), f.value("success", false)});
+                       f.value("started", false), f.value("finished", false), f.value("success", false), f.value("cached", false)});
     return out;
+}
+
+// A conclusion is one row of a terminal: the time leaves it first, then the size; a place that is no more than
+// a name leaves last, since the line that says what was declared names it too.
+void fit_(const Text& words, std::string& place, std::string& size, std::string& time, const Room& room) {
+    if (!room.terminal) return;
+    const auto over = [&] { return screen::kText + prose::columns(words) + prose::columns(place + size + time) > room.width; };
+    if (over()) time.clear();
+    if (over()) size.clear();
+    if (over() && !place.contains('(') && !place.contains(',')) place.clear();
 }
 
 }  // namespace
@@ -134,6 +144,7 @@ void show_downloads_(const json& j) {
         item.have = d.finished && d.success ? d.total : d.have;
         item.state = d.finished ? (d.success ? Fetched : Failed) : d.started ? Fetching : Waiting;
         item.doing = item.state == Fetching ? d.host : "";
+        item.cached = d.cached;
         run.work.failed = run.work.failed || item.state == Failed;
     }
     run.work.seconds = std::max(run.work.seconds, seconds);
@@ -191,9 +202,13 @@ void show_step(std::string_view what, std::string_view verb, std::size_t n, std:
     // One package is a sentence of its own. Of several, each is a row, and the last line says the verb.
     auto text = prose::coordinate(what);
     if (of == 1) {
-        text.push_back({std::format(" {}{}{}", verb, scope.empty() ? "" : " ", scope)});
-        if (bytes > 0) text.push_back({"   " + size_text(bytes), Role::Muted});
-        if (took.count() > 0) text.push_back({(bytes > 0 ? " in " : "   in ") + time_text(took), Role::Muted});
+        text.push_back({std::format(" {}", verb)});
+        std::string place = scope.empty() ? "" : " " + scope, size = bytes > 0 ? "   " + size_text(bytes) : "",
+                    time = took.count() > 0 ? (bytes > 0 ? " in " : "   in ") + time_text(took) : "";
+        fit_(text, place, size, time, screen::room());
+        text.push_back({std::move(place)});
+        text.push_back({std::move(size), Role::Muted});
+        text.push_back({std::move(time), Role::Muted});
     } else {
         text.push_back({std::string(static_cast<std::size_t>(std::max(names - prose::columns(text), 0)), ' ') + size_column(bytes > 0 ? size_text(bytes) : ""), Role::Muted});
         if (verb != "installed") text.push_back({std::format("   {}", verb), Role::Muted});
@@ -221,7 +236,8 @@ void after_question() {
 // and not without one, where the results say the same names a moment later.
 void show_install_plan_(const json& j) {
     const auto room = screen::room();
-    Rows plan{.columns = {{Overflow::Keep}, {Overflow::Wrap}}, .symbols = true};
+    // A description gives way; a package's row stays one row at any width.
+    Rows plan{.columns = {{Overflow::Keep}, {Overflow::Cut}}, .symbols = true};
     const auto packages = j.value("packages", json::array());
     for (const auto& p : packages)
         if (p.is_array() && p.size() >= 2) plan.rows.push_back({.cells = {prose::coordinate(p[0].get<std::string>()), {{p[1].get<std::string>(), Role::Muted}}}});
@@ -273,8 +289,10 @@ void show_install_summary_(const json& j) {
     if (failed > 0) show_result(Stream::Out, Mark::Failed, packages(failed) + " failed");
     if (refused > 0) show_result(Stream::Out, Mark::Failed, packages(refused) + " refused");
     if (success == 0) return;
-    const auto said = std::format("{} installed{}{}", packages(success), scope.empty() ? "" : " " + scope,
-                                  took.count() > 0 ? " in " + time_text(took) : "");
+    const auto installed = std::format("{} installed", packages(success));
+    std::string place = scope.empty() ? "" : " " + scope, size, time = took.count() > 0 ? " in " + time_text(took) : "";
+    fit_({{installed}}, place, size, time, room);
+    const auto said = installed + place + time;
     if (planned > kNamed) show_result(Stream::Out, Mark::Done, said);
     else show_total(Stream::Out, said);
 }

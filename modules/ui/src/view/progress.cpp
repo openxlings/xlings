@@ -1,4 +1,4 @@
-// What is under way: the packages of a command, each on a row, and one picture over all of them.
+// What is under way: the packages of a command, each on a row, and under them one row for all of them.
 module xlings.ui;
 
 import std;
@@ -13,8 +13,12 @@ namespace {
 
 using State = Work::State;
 
-constexpr dots::Size kPicture{48, 8};   // two rows of text of 24 characters
+constexpr dots::Size kPicture{40, 4};   // one row of text of 20 characters
 constexpr int kPictureWidth = kPicture.width / 2;
+
+// The dots of the bar: a cell that is finished, the one the work is at, one that waits. An ASCII
+// terminal has `#` and `-`.
+constexpr std::string_view kDone = "⣿", kCurrent = "⡇", kWaiting = "⠄";
 
 struct Unit { double bytes; std::string_view name; };
 
@@ -40,6 +44,8 @@ std::size_t count_(const Work& work, std::initializer_list<State> states) {
 }
 
 bool fetching_(const Work& work) { return count_(work, {State::Fetching}) > 0 || (work.seconds > 0 && count_(work, {State::Waiting}) > 0); }
+
+bool here_(const Work::Item& i) { return i.state == State::Fetched || i.state == State::Busy || i.state == State::Done; }
 
 // The items a window has room for: those something happens to, then those that wait, then those that are
 // fetched; in the order they were given.
@@ -92,31 +98,55 @@ Text fitting_(std::vector<Span> parts, int width) {
     return row;
 }
 
-// The two rows of numbers. While something is fetched: how much, of how many, how fast; then: how many are
-// installed, and for how long it has gone on.
-std::array<Text, 2> numbers_(const Work& work, std::uint64_t tick, int width) {
+// The numbers of the row for all of them. While something is fetched: the share of the bytes, how many
+// packages are here, how much of what is fetched, how fast, how long still; then: how many are installed,
+// and for how long it has gone on. One package is named where several are counted, its name cut to fit.
+std::vector<Text> numbers_(const Work& work, std::uint64_t tick, int width) {
     const auto n = work.items.size();
     const auto lone = n == 1 ? std::optional(work.items.front()) : std::nullopt;
+    const auto named = [&](int room) {
+        const auto text = prose::coordinate(lone->name);
+        return prose::columns(text) <= room ? text : Text{{prose::elide(lone->name, std::max(room, 8)), Role::Plain, true}};
+    };
+    const auto quiet = [](std::string text) { return Text{{std::move(text), Role::Muted}}; };
     if (!fetching_(work)) {
         const auto elapsed = time_text(std::chrono::seconds(tick / 10));
-        const auto doing = !lone ? "" : lone->doing.empty() ? "installing" : lone->doing;
-        return {fitting_({{lone ? lone->name : std::format("{} of {} installed", count_(work, {State::Done}), n), Role::Plain, true}}, width),
-                fitting_({{doing, Role::Muted}, {elapsed, Role::Muted}}, width)};
+        if (!lone) return {{{std::format("{} of {} installed", count_(work, {State::Done}), n)}}, quiet(elapsed)};
+        const auto doing = lone->doing.empty() ? std::string("installing") : lone->doing;
+        return {named(width - prose::columns(doing) - prose::columns(elapsed) - 4), quiet(doing), quiet(elapsed)};
     }
     double total = 0, have = 0;
     bool sized = true;
     for (const auto& i : work.items) {
+        if (i.cached) continue;
         total += i.total;
-        have += i.have;
-        sized = sized && (i.total > 0 || i.state == State::Fetched || i.state == State::Done);
+        have += here_(i) ? i.total : i.have;
+        sized = sized && (i.total > 0 || here_(i));
     }
     const double speed = work.seconds > 0.5 ? have / work.seconds : 0;
-    std::vector<Span> first{{percent_(work.fetched()), Role::Plain, true},
-                            {lone ? lone->name : std::format("{} of {} downloaded", count_(work, {State::Fetched, State::Busy, State::Done}), n)}};
-    std::vector<Span> second{{sized && total > 0 ? size_text(have, total) : have > 0 ? size_text(have) : "", Role::Muted},
-                             {speed > 0 ? size_text(speed) + "/s" : "", Role::Muted},
-                             {sized && speed > 0 && have < total ? time_text(std::chrono::seconds(static_cast<long long>((total - have) / speed))) + " left" : "", Role::Muted}};
-    return {fitting_(std::move(first), width), fitting_(std::move(second), width)};
+    const Text share{{percent_(work.fetched()), Role::Plain, true}};
+    const auto counted = lone ? named(width - prose::columns(share) - 2)
+                              : Text{{std::format("{} of {}", std::ranges::count_if(work.items, here_), n)}};
+    return {share, counted,
+            quiet(sized && total > 0 ? size_text(have, total) : have > 0 ? size_text(have) : ""),
+            quiet(speed > 0 ? size_text(speed) + "/s" : ""),
+            quiet(sized && speed > 0 && have < total ? time_text(std::chrono::seconds(static_cast<long long>((total - have) / speed))) + " left" : "")};
+}
+
+// The parts of the row that fit, two columns apart, the last of them leaving first.
+Text fitting_(std::span<const Text> parts, int width) {
+    Text row;
+    int used = 0;
+    for (const auto& part : parts) {
+        const int more = prose::columns(part);
+        if (more == 0) continue;
+        const int gap = row.empty() ? 0 : 2;
+        if (used + gap + more > width) break;
+        if (gap > 0) row.push_back({std::string(static_cast<std::size_t>(gap), ' ')});
+        used += gap + more;
+        row.append_range(part);
+    }
+    return row;
 }
 
 palette::Rgb between_(palette::Rgb a, palette::Rgb b) {
@@ -153,15 +183,19 @@ void ground_(dots::Screen& screen) {
     }
 }
 
-// Two bands of dots, each of its own colour: what is fetched, and under it what is installed.
-void bar_(dots::Screen& screen, const Work& work) {
-    const int width = screen.size().width;
-    const auto band = [&](int top, double fraction, dots::Colour colour) {
-        const auto filled = static_cast<int>(std::clamp(fraction, 0.0, 1.0) * width);
-        for (int i = 0; i < width * 2; ++i) screen.set(i / 2, top + i % 2, i / 2 < filled ? (work.failed ? dots::Colour::Failed : colour) : dots::Colour::Dark);
+// The bar: the cells finished, the one the work is at, and those that wait.
+std::string bar_(const Work& work, const Room& room) {
+    const bool ascii = room.icons == glyph::Set::Ascii;
+    const auto filled = static_cast<int>(std::clamp(work.fetched(), 0.0, 1.0) * kPictureWidth);
+    const auto cells = [](std::string_view cell, int n) {
+        std::string out;
+        for (int i = 0; i < n; ++i) out += cell;
+        return out;
     };
-    band(2, work.fetched(), dots::Colour::Cyan);
-    band(4, work.done(), dots::Colour::Green);
+    const auto role = work.failed ? Role::Error : Role::Accent;
+    const int current = !ascii && filled < kPictureWidth ? 1 : 0;
+    return prose::paint({{cells(ascii ? "#" : kDone, filled), role}, {cells(kCurrent, current), role},
+                         {cells(ascii ? "-" : kWaiting, kPictureWidth - filled - current), Role::Muted}}, room.color);
 }
 
 }  // namespace
@@ -170,16 +204,18 @@ double Work::done() const { return items.empty() ? 0 : static_cast<double>(count
 
 double Work::fetched() const {
     double total = 0, have = 0, parts = 0;
+    std::size_t n = 0;
     bool sized = true;
     for (const auto& i : items) {
-        const bool all = i.state == State::Fetched || i.state == State::Busy || i.state == State::Done;
+        if (i.cached) continue;   // it was here: nothing of it is fetched
+        ++n;
         total += i.total;
-        have += all ? i.total : i.have;
-        parts += all ? 1 : i.total > 0 ? std::min(i.have / i.total, 1.0) : 0;
-        sized = sized && (i.total > 0 || all);
+        have += here_(i) ? i.total : i.have;
+        parts += here_(i) ? 1 : i.total > 0 ? std::min(i.have / i.total, 1.0) : 0;
+        sized = sized && (i.total > 0 || here_(i));
     }
-    if (seconds <= 0) return done();
-    return std::max(said, sized && total > 0 ? have / total : items.empty() ? 0 : parts / static_cast<double>(items.size()));
+    if (seconds <= 0 || n == 0) return std::max(said, done());
+    return std::max(said, sized && total > 0 ? have / total : parts / static_cast<double>(n));
 }
 
 std::string size_text(double bytes) {
@@ -196,7 +232,7 @@ std::string size_text(double have, double total) {
 
 std::string draw_work(const Work& work, const Room& room, std::span<const std::string> picture, std::uint64_t tick) {
     std::string out;
-    // One item is said by the numbers beside the picture.
+    // One item is said by the row for all of them.
     if (work.items.size() > 1) {
         const auto items = shown_(work, static_cast<std::size_t>(std::clamp(room.height - 7, 1, 7)));
         int names = 0;
@@ -205,49 +241,38 @@ std::string draw_work(const Work& work, const Room& room, std::span<const std::s
         for (const auto* item : items) out += item_(*item, names, room, tick);
         if (!items.empty()) out += '\n';
     }
-    const bool beside = picture.size() == 2 && room.width >= screen::kText + prose::columns(picture[0]) + 2 + 20;
-    const int at = screen::kText + (beside ? prose::columns(picture[0]) + 2 : 0);
-    const auto numbers = numbers_(work, tick, room.width - at);
-    for (std::size_t i = 0; i < numbers.size(); ++i)
-        out += std::string(screen::kText, ' ') + (beside ? picture[i] + "  " : "") + prose::paint(numbers[i], room.color) + "\n";
+    const bool beside = !picture.empty() && room.width >= screen::kText + kPictureWidth + 2 + 24;
+    const int at = screen::kText + (beside ? kPictureWidth + 2 : 0);
+    const auto numbers = fitting_(numbers_(work, tick, room.width - at), room.width - at);
+    out += std::string(screen::kText, ' ') + (beside ? picture.front() + "  " : "") + prose::paint(numbers, room.color) + "\n";
     return out;
 }
 
 Picture::Picture(std::string_view name, std::uint64_t seed) : name_(name) {
-    constexpr std::array<std::string_view, 3> kChosen{"chomp", "stack", "ions"};
-    if (name_ == "plain" || name_ == "bar") return;
-    if (!std::ranges::contains(kChosen, name_)) name_ = kChosen[seed % kChosen.size()];
-    animation_ = dots::make(name_, seed, kPicture);
+    if (std::ranges::contains(std::array<std::string_view, 3>{"chomp", "stack", "ions"}, name_))
+        animation_ = dots::make(name_, seed, kPicture);
 }
 
 std::vector<std::string> Picture::next(const Work& work, const Room& room, std::uint64_t tick) {
     if (name_ == "plain" || room.height < 6) return {};
-    const double fraction = work.fetched();
-    if (room.icons == glyph::Set::Ascii) {
-        const auto filled = static_cast<std::size_t>(std::clamp(fraction, 0.0, 1.0) * kPictureWidth);
-        return {prose::paint({{std::string(filled, '#'), Role::Accent}, {std::string(kPictureWidth - filled, '-'), Role::Muted}}, room.color), std::string(kPictureWidth, ' ')};
-    }
+    if (!animation_ || room.icons == glyph::Set::Ascii) return {bar_(work, room)};
     dots::Screen screen(kPicture);
-    if (animation_) {
-        // What arrived since the last frame, and of which item the most: what is laid down has its colour, one
-        // of those that are no verdict's.
-        constexpr std::array<dots::Colour, 5> kParts{dots::Colour::Cyan, dots::Colour::Magenta, dots::Colour::Blue, dots::Colour::White, dots::Colour::Red};
-        have_.resize(work.items.size());
-        double arrived = 0, most = 0;
-        for (std::size_t i = 0; i < have_.size(); ++i) {
-            const double more = work.items[i].have - std::exchange(have_[i], work.items[i].have);
-            arrived += std::max(more, 0.0);
-            if (more > most) { most = more; animation_->part(kParts[i % kParts.size()]); }
-        }
-        animation_->update({.dt = static_cast<double>(tick - std::min(tick_, tick)) / 10.0,
-                            .finished = arrived > 0 ? static_cast<std::size_t>(std::clamp(arrived / (64.0 * 1024.0), 1.0, 40.0)) : 0,
-                            .fraction = fraction, .failed = work.failed});
-        tick_ = tick;
-        animation_->draw(screen);
-        ground_(screen);
-    } else {
-        bar_(screen, work);
+    // What arrived since the last frame, and of which item the most: what is laid down has its colour, one
+    // of those that are no verdict's.
+    constexpr std::array<dots::Colour, 5> kParts{dots::Colour::Cyan, dots::Colour::Magenta, dots::Colour::Blue, dots::Colour::White, dots::Colour::Red};
+    have_.resize(work.items.size());
+    double arrived = 0, most = 0;
+    for (std::size_t i = 0; i < have_.size(); ++i) {
+        const double more = work.items[i].have - std::exchange(have_[i], work.items[i].have);
+        arrived += std::max(more, 0.0);
+        if (more > most) { most = more; animation_->part(kParts[i % kParts.size()]); }
     }
+    animation_->update({.dt = static_cast<double>(tick - std::min(tick_, tick)) / 10.0,
+                        .finished = arrived > 0 ? static_cast<std::size_t>(std::clamp(arrived / (64.0 * 1024.0), 1.0, 40.0)) : 0,
+                        .fraction = work.fetched(), .failed = work.failed});
+    tick_ = tick;
+    animation_->draw(screen);
+    ground_(screen);
     return screen.lines(room.color ? dots::Paint(paint_) : dots::Paint{});
 }
 

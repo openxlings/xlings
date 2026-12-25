@@ -304,6 +304,9 @@ std::string shown_file_(const Declaring& d, const fs::path& file) {
 
 std::string shown_(const Declaring& d) { return shown_file_(d, d.file); }
 
+// The environment a command acted on, as ordinary output names it (never its files).
+std::string place_(const Declaring& d) { return (d.project ? "project " : "subos ") + d.name; }
+
 nlohmann::json scope_json_(const Declaring& d) {
     return {{"kind", d.project ? "project" : "subos"}, {"name", d.name}, {"label", d.label}};
 }
@@ -425,13 +428,12 @@ Declaring declaring_(bool global, const std::string& subos, bool no_declare, boo
         d.name = dir.filename().string();
         d.file = view::environment_declaration(dir);
         d.label = "home SubOS " + d.name;
-        if (!subos.empty()) d.phrase = "in home SubOS " + d.name;
-        else if (global) d.phrase = "in home SubOS " + d.name + (project_here ? ", not in this project" : "");
+        d.phrase = "in subos " + d.name;
+        if (global && subos.empty() && project_here) d.phrase += ", not in this project";
     }
     d.lock = view::lock_file(d.file);
     d.active = !no_declare;
-    if (no_declare && !d.phrase.empty()) d.phrase += " (not declared)";
-    else if (no_declare) d.phrase = "(not declared)";
+    if (no_declare) d.phrase += " (not declared)";
     return d;
 }
 
@@ -621,9 +623,9 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
     }
     // The lines a person reads: the file written, and with -v the lock.
     const bool wroteDeclaration = std::ranges::any_of(entries, [](const nlohmann::json& e) { return e.value("change", "") != "none"; });
-    if (wroteDeclaration) ui::print_note("declared in " + shown_(d));
+    if (wroteDeclaration) ui::print_note("declared in " + place_(d));
     if (verbose && record["lock"].is_object())
-        ui::print_note(std::format("locked in {}{}{}{}", d.lock.filename().string(),
+        ui::print_note(std::format("versions locked in {}{}{}{}", place_(d),
                              delta.added ? std::format(" +{}", delta.added) : "",
                              delta.removed ? std::format(" -{}", delta.removed) : "",
                              delta.changed ? std::format(" ~{}", delta.changed) : ""));
@@ -656,7 +658,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
                                                {"sha256_before", luban::sha256::hex(text)}, {"sha256_after", luban::sha256::hex(edited->text)}});
     record["declared"] = nlohmann::json::array({{{"file", shown_(d)}, {"key", key.spelling}, {"value", edited->outcome.before},
                                                  {"change", "remove"}}});
-    ui::print_note("removed from " + shown_(d));
+    ui::print_note("removed from " + place_(d));
     auto lock = view::lock::read(d.lock);
     if (!lock || lock->rows.empty()) return record;
     const auto before = *lock;
@@ -666,7 +668,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
         record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
         luban::journal::ops::event("lock", {{"file", shown_file_(d, d.lock)}, {"added", delta.added}, {"removed", delta.removed},
                                             {"changed", delta.changed}, {"reason", "remove"}});
-        if (verbose) ui::print_note(std::format("locked in {} -{}", d.lock.filename().string(), delta.removed));
+        if (verbose) ui::print_note(std::format("versions locked in {} -{}", place_(d), delta.removed));
     }
     return record;
 }
@@ -849,7 +851,7 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
     if (!whole_package) {
         if (!before || met()) return 0;
         if (d.project) {
-            ui::print_note("still declared in " + shown_(d));
+            ui::print_note("still declared in " + place_(d));
             return 0;
         }
     }

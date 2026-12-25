@@ -1,12 +1,14 @@
 # Terminal output
 
 > Status: in force since 2026.12.22.2; the width, the space, the icons and the region of §3 to §5 since 2026.12.23.1
-> (design `2026-12-23-command-line-look`).
+> (design `2026-12-23-command-line-look`); the names of places (§3), the one row of progress (§5) and `info`'s SubOSes
+> since 2026.12.25.1.
 > Implemented in `modules/terminal` (`glyph`, `prose`, `screen`, `theme`, `uimode`), `modules/ui` (blocks and
 > screens), `modules/dots` (the pictures of progress), `libxlings/src/core/log.cppm` (what a line is) and `src/front.cpp`
 > (who shows it); asserted by `tests/unit/test_prose.cpp`, `tests/unit/test_ui_blocks.cpp`,
 > `tests/unit/test_progress_output.cpp`, `tests/unit/test_dots.cpp`, `tests/unit/test_theme.cpp`,
-> `tests/e2e/tui_output_contract_test.sh`, `tests/e2e/download_progress_frames_test.sh` and `tools/lint_terminal_output.sh`.
+> `tests/e2e/tui_output_contract_test.sh`, `tests/e2e/download_progress_frames_test.sh`, `tests/e2e/test_screens.cpp` and
+> `tools/lint_terminal_output.sh`.
 
 This specification covers what xlings writes for a person. The formats for programs are
 [NDJSON interface v1](interface-ndjson-v1.md) and the documents of `--json`; a problem's content is
@@ -89,6 +91,18 @@ A package is named one way wherever it is named: in `ns:name@version` the name s
 
 A command shows no title that repeats what was typed: `list` and `search` have none and end with their total.
 
+Where something is, ordinary output says with the name of the SubOS or of the project (`installed in subos default`,
+`declared in project app`, `info`'s `in subos default`), in plain text as on a terminal. A configuration or declaration
+file is named by warnings, errors, the notes that ask something of the file itself (a project's `.xlings.json` no longer
+read, a lock to commit), the commands whose subject is the file (`config`, `--help`) and the formats for programs, which
+keep the file and the key.
+
+`info`'s SubOSes that have the package are one list, `subos`, the shell's first; with `--all`, each with the version it
+uses.
+
+The row of a package in a plan and in `list` and `search` is one row: its name stands out, its description is quiet and is
+cut to the width.
+
 ## 4. Text and icons
 
 **Width.** A character of East Asian width W or F takes two columns, a combining one none, any other one.
@@ -98,8 +112,8 @@ a path that is wider than a row. A package coordinate, a version and a command a
 are wider than the window: they are copied from the screen.
 
 **Overflow.** A column of `Rows` that does not fit moves to a line of its own, in every row alike. The value of a `Field` that
-does not fit beside its label stands under it. Only the description in `list` and `search` is shortened, which `…` says and
-`info` gives in full. The window's width is the only limit a row has; a window under 24 columns is drawn as 24.
+does not fit beside its label stands under it. The description in `list`, `search` and an install's plan is shortened, which `…` says and
+`info` gives in full; `list`'s status is shortened too, and takes a line of its own where under twelve columns are left. The window's width is the only limit a row has; a window under 24 columns is drawn as 24.
 
 **Colour.** Each role has one meaning ([Themes §3](themes.md)). A verdict colours its icon and not its sentence. Nothing is said
 by colour alone.
@@ -136,15 +150,18 @@ has none. The writer adds it: no text brings its own.
 
 - It appears after 300 ms and is drawn ten times a second. An operation that ends sooner shows its result only.
 - An install has one region from its first package to its last: a row for each (waiting, connecting, downloading, downloaded,
-  installing), at most seven, and under them two rows for all of them. A row keeps its columns through every state, and the
+  installing), at most seven, and under them one row for all of them. A row keeps its columns through every state, and the
   result that replaces it stands in the same ones.
-- The two rows are a picture beside its numbers: the share and the count; the bytes, the speed and the time left. The picture is
-  the progress: how far the chomper has come (`chomp`), how far the stack is filled (`stack`), how far the deposit reaches (`ions`).
-  One of the three is taken by chance; `XLINGS_PROGRESS` names one, or `bar` (a band for what is downloaded over one for what is
-  installed) or `plain` (numbers alone). With the `ascii` icons it is `####----`.
-- The share counts bytes once every size is known, and packages until then. One that was shown never goes back.
+- The row for all of them is a bar of twenty cells and its numbers on one line:
+  `⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  6 s left`. A finished cell is `⣿`, the one the
+  work is at `⡇`, a waiting one `⠄`; with the `ascii` icons the bar is `#` and `-`. `XLINGS_PROGRESS` names an animation in its
+  place, drawn on the same row: how far the chomper has come (`chomp`), how far the stack is filled (`stack`), how far the
+  deposit reaches (`ions`); `bar` or no value is the bar, and `plain` the numbers alone. One package alone is named where
+  several are counted; once nothing is fetched any more the numbers are `3 of 5 installed` and the time.
+- The share is of what is to be fetched: an archive the download cache or an archive directory had is no part of it. It
+  counts bytes once every size is known, and packages until then. One that was shown never goes back.
 - Every row of it fits the window. Its secondary numbers leave first, the time left before the speed; a window of fewer than 50
-  columns has the numbers without the picture.
+  columns has the numbers without the bar.
 - What is written meanwhile stands above it.
 - At the end it is gone, and the results remain: one for each package up to eight, one for all of them beyond, and one for each
   failure always.

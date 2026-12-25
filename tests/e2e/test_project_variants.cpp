@@ -89,7 +89,7 @@ E2E ProjectVariants__AVariantDeclaresAndLocksOnItsOwn{"ProjectVariants.AVariantD
     const auto added = in_(home, project, {"install", "--subos", "ci", "tool@2.0.0"});
     expect(fatal(eq(added.exit_code, 0))) << added.transcript();
     expect(has_(added.out, "installed in project app-ci")) << added.transcript();
-    expect(has_(added.out, "declared in xlings.ci.toml")) << added.transcript();
+    expect(has_(added.out, "declared in project app-ci")) << added.transcript();
     expect(eq(tk::read_file(project / "xlings.ci.toml"), std::string("[subos]\nname = \"app-ci\"\n\n[dependencies]\ntool = \"2.0.0\"\n")));
     expect(eq(tk::read_file(project / "xlings.toml"), std::string(kDefault)));
     const auto ci_lock = tk::read_file(project / "xlings.ci.lock");
@@ -155,12 +155,13 @@ E2E ProjectVariants__TheProjectsSubosesAreListedInfoedEnteredAndKept{"ProjectVar
     expect(has_(listed.out, "this project's SubOSes: the default (this one) and ci")) << listed.transcript();
     const auto agent = in_(home, project, {"--agent", "subos", "list"});
     expect(has_(agent.out, "ci (SubOS of project app, xlings.ci.toml)")) << agent.transcript();
-    // Info names the file it acts on and what that is built on.
+    // Info names the project it acts on and what that is built on, not their files.
     const auto info = in_(home, project, {"subos", "info", "ci"});
     expect(eq(info.exit_code, 0)) << info.transcript();
-    expect(has_(info.out, "project app-ci (xlings.ci.toml)")) << info.transcript();
+    expect(has_(info.out, "project app-ci")) << info.transcript();
     expect(has_(info.out, "built on")) << info.transcript();
-    expect(has_(info.out, "xlings.toml")) << info.transcript();
+    expect(has_(info.out, "the default")) << info.transcript();
+    expect(!has_(info.out, ".toml")) << info.transcript();
     // Entered, the shell carries which SubOS of the project it is in; the default carries none.
     const auto entered = in_(home, project, {"subos", "use", "ci", "--cmd", "printf '[%s]' \"$XLINGS_PROJECT_SUBOS\""});
     expect(eq(entered.exit_code, 0)) << entered.transcript();
@@ -171,12 +172,13 @@ E2E ProjectVariants__TheProjectsSubosesAreListedInfoedEnteredAndKept{"ProjectVar
     // Commands in that shell act on it; in another project the shell walks into, the choice is not carried (its `ci` is another file).
     const auto xlings = (home.dir() / "bin" / "xlings").string();
     const auto inside = in_(home, project, {"subos", "use", "ci", "--cmd", xlings + " subos info"});
-    expect(has_(inside.out, "project app-ci (xlings.ci.toml)")) << inside.transcript();
+    expect(has_(inside.out, "project app-ci")) << inside.transcript();
     const auto other = home.root() / "other";
     tk::write_file(other / "xlings.toml", "[subos]\nname = \"other\"\n\n[dependencies]\n");
     tk::write_file(other / "xlings.ci.toml", "[subos]\nname = \"other-ci\"\n\n[dependencies]\n");
     const auto walked = in_(home, project, {"subos", "use", "ci", "--cmd", "cd '" + other.string() + "' && " + xlings + " subos info"});
-    expect(has_(walked.out, "project other (xlings.toml)")) << walked.transcript();
+    expect(has_(walked.out, "project other")) << walked.transcript();
+    expect(!has_(walked.out, "project other-ci")) << walked.transcript();
     const auto sandboxed = in_(home, project, {"subos", "use", "ci", "--sandbox", "--cmd", "true"});
     expect(ne(sandboxed.exit_code, 0)) << sandboxed.transcript();
     expect(has_(sandboxed.transcript(), "put [policy] in xlings.ci.toml")) << sandboxed.transcript();

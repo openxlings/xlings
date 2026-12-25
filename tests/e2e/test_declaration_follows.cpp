@@ -139,7 +139,7 @@ E2E DeclarationFollows__ARemovalLeavesAProjectsFileAndDeletesThePayload{"Declara
     expect(fatal(at.stored("demo", "1.0.0")));
     const auto removed = done(at({"remove", "demo@1.0.0", "-y"}));
     expect(eq(at.declaration(), std::string(kFile)));
-    expect(says(removed, "still declared in xlings.toml")) << removed.transcript();
+    expect(says(removed, "still declared in project project")) << removed.transcript();
     // The project's xlings.toml is no record of what is installed: read as one, it kept every payload.
     expect(!says(removed, "could not be read")) << removed.transcript();
     expect(!at.stored("demo", "1.0.0")) << removed.transcript();

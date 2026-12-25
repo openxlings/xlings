@@ -48,8 +48,9 @@ struct Fields {
 };
 
 // Rows of one shape. A column that does not fit moves to a line of its own under the row, with those
-// after it, in every row alike; `Cut` is for a description, which `info` gives in full.
-enum class Overflow { Keep, Wrap, Cut };
+// after it, in every row alike; `Cut` is for a description, which `info` gives in full; `Shorten` is cut
+// too, but takes a line of its own rather than be left out.
+enum class Overflow { Keep, Wrap, Cut, Shorten };
 struct Column {
     Overflow overflow { Overflow::Keep };
     bool right { false };

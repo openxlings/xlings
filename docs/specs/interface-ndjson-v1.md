@@ -36,6 +36,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.22 | (next) | added: each operation libxlings offers is a capability with the same record (design 2026-12-18 X9): `adopt_index` (`index_adopted`), `index_mirror` and `set_index_mirror` (`index_mirror`), `index_status` (`index_status`) (features `index_adopt`, `index_mirror`, `index_status`); `collect_store` (`store_collected`), `store_upstreams` and `set_store_upstreams` (`store_upstreams`), `store_duplicates`, `link_to_upstream` (`store_linked`), `download_packages` (`bundle_written`) and `install_packages`' `bundle` (features `store_collect`, `store_upstreams`, `store_bundle`); `environment_info`, `pin_runtime` (`runtime_pinned`; features `environment_info`, `runtime_pin`); `init_home` (`home_created`; feature `home_create`); `add_repo` and `remove_repo` report `repo_added` and `repo_removed` (feature `repo_records`; §7.8) |
 | 1.23 | (next) | added: `install_packages` takes `keepSelection`: the payload, its version record and its configuration, and no version selected in the scope, not even the first of a program, for a client that uses payloads by path (feature `install_keep_selection`; mcpp design 2026-12-18 §5.13) |
 | 1.24 | (next) | added: `install_declared` makes the project's SubOS (`XLINGS_PROJECT_DIR`, `XLINGS_PROJECT_SUBOS`) what its `xlings.toml` and the files it is built on declare, with the versions their locks keep, and writes neither file; a lock that does not satisfy the declaration is `scope.lock_stale` (feature `install_declared`; [xlings-lock](xlings-lock.md) XL-9); `init_home` takes `bundle`, whose index snapshots answer what the creation asks of an index (feature `home_create_bundle`; mcpp design 2026-12-18 §5.7) |
+| 1.25 | (next) | added: `download_progress`'s `files[].cached`: the file was in the download cache or in an archive directory and nothing was fetched, so a share of bytes counts without it (§6.3.2) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -347,7 +348,7 @@ installed.
 | failed | integer | nodes that failed |
 | refused | integer | (1.20) nodes a gate refused; nothing was changed for them |
 | findings | integer | (1.20) what the checks found about the installed payloads (the closure rules, `arch-unstated`, `hook-call-failed`); each is in `<home>/logs/findings.ndjson` |
-| scope_phrase | string | (1.21) where the packages landed, when that says something (`project app`, `home SubOS work`); absent in the home's own default SubOS |
+| scope_phrase | string | (1.21) where the packages landed, in words (`in project app`, `in subos work`); since xlings 2026.12.25.1 the home's default SubOS too (`in subos default`) |
 | declaration_follows | boolean | (1.21) the command also declares them: a `declaration` data event follows |
 
 **`declaration`** (1.21): what `install`, `remove` and `update` did to the SubOS's `xlings.toml`
@@ -475,6 +476,7 @@ event when the fetch completes, whether or not the size was known during it.
 | files[].totalBytes | number | the total; meaningless while `sizesReady` is false |
 | files[].downloadedBytes | number | bytes downloaded |
 | files[].started / finished / success | boolean | the task's lifecycle |
+| files[].cached | boolean | (1.25+) the file was in the download cache or an archive directory: nothing was fetched. Known when the task finishes; a share of the bytes counts the other tasks only |
 | nameWidth | number | the label column width for alignment; structured clients may ignore it |
 | elapsedSec | number | seconds since this refresh / install began |
 | sizesReady | boolean | whether totals are known (not before the server's response headers) |

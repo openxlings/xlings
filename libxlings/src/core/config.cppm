@@ -923,6 +923,8 @@ public:
         // The shell's environment gives it, not what the project declares (design 2026-12-15 D121): marked
         // `ambient` where it is told.
         bool ambient { false };
+        // Where that is, as ordinary output names it: "project <name>" or "subos <name>", never a file.
+        std::string place;
     };
     [[nodiscard]] static VersionOrigin version_origin(const std::string& target);
 
