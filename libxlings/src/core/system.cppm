@@ -26,6 +26,10 @@ struct System {
 // The same architecture under another of its names, or the same system.
 [[nodiscard]] bool same_system(const System& a, const System& b);
 
+// The architecture as images have it, and what they share, on every system (`lib/aarch64`, `openkal-aarch64`):
+// aarch64 where the packages of macOS and of Windows say arm64.
+[[nodiscard]] std::string image_arch(const System& system);
+
 // The system whose packages this process takes: the one a call states, else the home's, else this machine's.
 // `Config` states the home's when it is constructed; `Config::system()` is the same answer for its readers.
 [[nodiscard]] System current_system();
@@ -63,6 +67,11 @@ std::expected<System, std::string> parse_system(std::string_view text) {
 
 bool same_system(const System& a, const System& b) {
     return a.os == b.os && mcpplibs::xpkg::arch_matches(a.arch, b.arch);
+}
+
+std::string image_arch(const System& system) {
+    const auto* known = mcpplibs::xpkg::find_arch(system.arch);
+    return known ? std::string(known->name) : system.arch;
 }
 
 namespace {

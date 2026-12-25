@@ -94,15 +94,16 @@ local function relative(to, from)
 end
 function install()
     local root = pkginfo.install_dir()
+    local arch = pkginfo.arch() == 'arm64' and 'aarch64' or pkginfo.arch()   -- as images have it, on every system
     local record = pkginfo.resolved_dep('xim:okrt')
     local runtime = record and record.source == 'scope' and record.libdirs[1]
-        or path.join(pkginfo.dep_install_dir('xim:okrt'), 'lib', pkginfo.arch())
+        or path.join(pkginfo.dep_install_dir('xim:okrt'), 'lib', arch)
     local lib = path.join(root, 'lib')
     fs.mkdir(lib)
     if pkginfo.platform() == 'windows' then
-        system.exec({ 'cmd', '/c', 'mklink', '/J', (path.join(lib, pkginfo.arch()):gsub('/', '\\')), (runtime:gsub('/', '\\')) })
+        system.exec({ 'cmd', '/c', 'mklink', '/J', (path.join(lib, arch):gsub('/', '\\')), (runtime:gsub('/', '\\')) })
     else
-        fs.symlink(relative(runtime, lib), path.join(lib, pkginfo.arch()))
+        fs.symlink(relative(runtime, lib), path.join(lib, arch))
     end
     return true
 end

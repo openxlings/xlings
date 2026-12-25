@@ -3,6 +3,7 @@ module xlings.core.abi;
 import std;
 import nlohmann.json;
 import luban.platform;
+import mcpplibs.os;
 import luban.journal;
 import xlings.core.version_order;
 import xlings.core.home;
@@ -347,8 +348,9 @@ std::expected<Switched, std::string> refresh_junctions_(const fs::path& home, co
         fs::create_directories(link.parent_path(), ec);
         if (ec) return std::unexpected(std::format("cannot write {}: {}", link.parent_path().string(), ec.message()));
         std::string error;
-        // A junction whose target is gone cannot be given another: it is made anew.
-        if (fs::exists(fs::symlink_status(link, ec)) && !fs::exists(link, ec)) fs::remove(link, ec);
+        // Made anew: a junction whose target is gone, which cannot be given another, and any link by an image, whose
+        // system interface makes links and gives none another target.
+        if (fs::exists(fs::symlink_status(link, ec)) && (mcpplibs::os::is_image || !fs::exists(link, ec))) fs::remove(link, ec);
         if (!luban::platform::create_dir_link(f.libc.libdir, link, error))
             return std::unexpected(std::format("cannot switch {}: {}", link.string(), error));
         moved = true;

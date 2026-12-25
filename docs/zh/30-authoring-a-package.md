@@ -100,7 +100,8 @@ xlings config --remove-xpkg hello
 - payload 里没有硬链接（Android 和 FAT 拒绝 `link(2)`）。
 - **运行时属于环境。** 依赖 `glibc`（或 `musl`、`gcc-runtime`）的包，经 `<home>/abi/<家族>` 绑定到它所在环境的运行时，
   而不是安装时那一份 glibc：一个 payload 服务所有环境，环境换运行时也不改写它。不带版本的运行时依赖，由环境已有的运行时满足。
-- **包可以声明一个运行时族。** 文件被别的包加载的包这样声明它，`${arch}` 是这个 home 的架构：
+- **包可以声明一个运行时族。** 文件被别的包加载的包这样声明它，`${arch}` 是这个 home 的架构，
+  取各系统上 image 的写法 `x86_64` 或 `aarch64`（macOS 上 `pkginfo.arch()` 回答 `arm64`）：
 
   ```lua
   exports = { runtime = { abi = "openkal-${arch}", libdirs = { "lib/${arch}" } } }

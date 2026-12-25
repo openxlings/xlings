@@ -9,6 +9,7 @@ import xlings.core.xim.catalog;
 import xlings.core.xim.install_state;
 import xlings.core.xim.logical_home;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.xim.compatibility;
 import xlings.core.log;
 import xlings.core.semver;
@@ -497,8 +498,9 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
                 node.exports.libdirs_declared = exIt->second.runtime.libdirs_declared;
                 node.exports.abi     = exIt->second.runtime.abi;
                 node.exports.host_libdirs = exIt->second.runtime.host_libdirs;
-                // `${arch}` in an export is the architecture of the home (one archive serves several).
-                const auto placed = [arch = Config::system().arch](std::string& word) {
+                // `${arch}` in an export is the home's architecture by the name images and their run-time families
+                // have for it on every system, as in `xvm.add`'s `file` (one archive serves several).
+                const auto placed = [arch = image_arch(Config::system())](std::string& word) {
                     constexpr std::string_view kArch = "${arch}";
                     for (auto at = word.find(kArch); at != std::string::npos; at = word.find(kArch, at + arch.size()))
                         word.replace(at, kArch.size(), arch);

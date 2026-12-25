@@ -151,7 +151,8 @@ xlings config --remove-xpkg hello
   A dependency on a runtime without a version is met by the runtime the environment
   already has.
 - **A package can state a run-time family.** A package whose files others load
-  states it, `${arch}` being the home's architecture:
+  states it, `${arch}` being the home's architecture as images have it on every
+  system, `x86_64` or `aarch64` (`pkginfo.arch()` answers `arm64` on macOS):
 
   ```lua
   exports = { runtime = { abi = "openkal-${arch}", libdirs = { "lib/${arch}" } } }
