@@ -30,6 +30,7 @@ import xlings.core.xself.init;
 import xlings.core.xvm.shim_table;
 import xlings.core.xvm.shim_view;
 import xlings.core.xvm.bound_view;
+import xlings.entry.exec;
 import xlings.core.home_config;
 import xlings.core.home_identity;
 import luban.subos.rootfs;
@@ -172,6 +173,11 @@ handoff_target(const std::filesystem::path& ownImage) {
     if (sizeA == sizeB && timeA == timeB) return std::nullopt;
 
     return entry;
+}
+
+void leave_given_directories() {
+    for (const auto name : xlings::entry::exec::kGivenDirectories)
+        luban::platform::unset_env_variable(std::string(name));
 }
 
 bool consume_handoff_marker() {
@@ -802,6 +808,7 @@ std::optional<int> confined_(const std::vector<std::string>& args, std::string_v
 
 int become_or_run_(const std::vector<std::string>& args, std::string_view shown, int failed) {
     if (auto confined = confined_(args, shown)) return *confined;
+    leave_given_directories();
     (void)luban::platform::become(args);
     // Returned: the exec failed.
     log::error("xlings: failed to exec '{}'", shown);

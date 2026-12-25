@@ -16,6 +16,12 @@ struct Request {
     std::vector<std::pair<std::string, std::string>> env;
 };
 
+// openkal hands a program directories it holds open in these variables: their descriptors and names, and what they
+// carry, each value for one process number (openkal-linux, fs.cpp). xlings takes them at its first look at a file and
+// keeps the descriptors to itself, so a process that replaces itself removes both first: what it becomes keeps the
+// number, and would believe a list whose descriptors are gone (#805).
+inline constexpr std::array<std::string_view, 2> kGivenDirectories{"KAL_PREOPENS", "KAL_GRANT_RIGHTS"};
+
 // The request path the entry named at the image's start; empty when none was named.
 void set_handoff(fs::path file);
 fs::path handoff();

@@ -198,6 +198,7 @@ int main(int argc, char* argv[]) {
                     std::cerr << "xlings: handoff " << own.string() << " -> "
                               << entry->string() << std::endl;
                 }
+                xlings::xvm::leave_given_directories();
                 if (auto rc = luban::platform::handoff_exec(*entry, argc, argv)) {
                     return *rc;
                 }

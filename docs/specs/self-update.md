@@ -46,6 +46,12 @@ An older client's registration of an okb payload (its payload root registered as
 `bindir`, with `xlings.okb` there) is read as that okb until the home step `self-registration`
 brings it to the ok form (`apps/entry/src/compat`, drop in 2027.6).
 
+A shim or a home's entry that replaces itself with a program, the program itself or a loader
+of it, removes `KAL_PREOPENS` and `KAL_GRANT_RIGHTS` from the environment first
+(*2026.12.25.1*). The two name directories a starter gave to one process; the program keeps the
+shim's process number, and the descriptors do not survive the replacement. It is given what a
+shell would give it, and a restriction the system enforces on the process stays.
+
 ## 3. The entry moves only forward
 
 A door names the release it was built for in the marker `XLINGS_DOOR_BUILD=<version>`, read from

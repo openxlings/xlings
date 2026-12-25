@@ -537,7 +537,14 @@ void apply_env(const rec::Record& r) {
     luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 }
 
+// Before this process replaces itself (xlings.entry.exec).
+void leave_given_directories() {
+    for (const auto name : xlings::entry::exec::kGivenDirectories)
+        luban::platform::unset_env_variable(std::string(name));
+}
+
 int exec_target(const std::string& file, int argc, char** argv) {
+    leave_given_directories();
     std::vector<std::string> storage;
     storage.push_back(file);
     for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
@@ -553,6 +560,7 @@ int exec_target(const std::string& file, int argc, char** argv) {
 // the one `apply_env` made, which openkal fixes when a program starts (N1, E7).
 int exec_loader(const std::string& self, const fs::path& home, const std::string& argv0,
                 const std::string& image, int argc, char** argv) {
+    leave_given_directories();
     std::vector<std::string> storage;
     storage.push_back(self);
     storage.push_back("__entry-loader");
