@@ -7,6 +7,7 @@ import std;
 import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.terminal.glyph;
 import nlohmann.json;
 import xlings.core.log;
@@ -122,7 +123,7 @@ DoctorState load_state_() {
         st.otherSnapshots.push_back(std::move(snapshot));
     }
 
-    st.xlingsBin = p.homeDir / "bin" / (luban::platform::on_windows() ? "xlings.exe" : "xlings");
+    st.xlingsBin = p.homeDir / "bin" / shim_filename_("xlings");
     if (!fs::exists(st.xlingsBin)) st.xlingsBin = p.homeDir / "xlings";
 
     // Was this database written for another root?
@@ -190,7 +191,7 @@ bool payload_has_any_executable_(const fs::path& dir) {
         for (auto& e : luban::platform::dir_entries(d)) {
             std::error_code fec;
             if (!e.is_regular_file(fec) && !e.is_symlink(fec)) continue;
-            if (luban::platform::on_windows()) {
+            if (current_system().os == "windows") {
                 auto ext = e.path().extension().string();
                 if (ext == ".exe" || ext == ".bat" || ext == ".cmd") return true;
             } else {

@@ -6,6 +6,7 @@ import std;
 import luban.subos.home_view;
 
 import xlings.core.log;
+import xlings.core.system;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim_identity;
@@ -20,11 +21,10 @@ import nlohmann.json;
 
 namespace xlings::xvm {
 
-// The running system's executable suffix (mcpplibs.os' conventions): an image
-// names its shims as the system it was loaded upon does.
+// A shim is a file of the home: its name takes the suffix of the home's system.
 std::string shim_filename(std::string_view name) {
     std::string fn(name);
-    const auto ext = luban::platform::exe_suffix();
+    const auto ext = program_suffix();
     if (!ext.empty() && !fn.ends_with(ext)) fn += ext;
     return fn;
 }
@@ -222,7 +222,7 @@ std::filesystem::path program_file_of(const VData& vdata, const std::string& hom
         const auto base = std::filesystem::path(expand_path(vdata.path, home));
         if (std::filesystem::exists(base / name, ec)) return base / name;
         if (std::filesystem::exists(base / "bin" / name, ec)) return base / "bin" / name;
-        if (luban::platform::on_windows()) {
+        if (current_system().os == "windows") {
             for (auto ext : {".exe", ".bat", ".cmd"}) {
                 if (std::filesystem::exists(base / (name + ext), ec)) return base / (name + ext);
                 if (std::filesystem::exists(base / "bin" / (name + ext), ec)) return base / "bin" / (name + ext);
@@ -458,7 +458,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             const auto text = record ? launch_record_text(*record) : std::string{};
             const auto launch = bin / (name + ".okrun");
             if (text.empty()) {
-                const auto link = bin / (name + std::string(luban::platform::exe_suffix()));
+                const auto link = bin / (name + std::string(program_suffix()));
                 if (fs::exists(fs::symlink_status(link, ec)) && runner.classify(link).state == ShimState::Current)
                     fs::remove(link, ec);
                 fs::remove(launch, ec);

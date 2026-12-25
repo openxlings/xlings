@@ -3,6 +3,7 @@ module xlings.core.xim.hook_context;
 import std;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.log;
 import xlings.core.xself;
 import xlings.core.xim.payload;
@@ -24,7 +25,7 @@ namespace {
 void ensure_entry_in_bin(const std::filesystem::path& bin) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const auto dst = bin / ("xlings" + std::string(luban::platform::exe_suffix()));
+    const auto dst = bin / ("xlings" + std::string(program_suffix()));
     if (fs::exists(fs::symlink_status(dst, ec))) return;
     auto entry = xself::xlings_binary_in_home(Config::paths().homeDir);
     if (entry.empty() && !Config::paths().systemLayer.empty())

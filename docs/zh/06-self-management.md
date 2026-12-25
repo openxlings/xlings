@@ -214,7 +214,9 @@ XLINGS_HOME=~/.xlings/systems/linux-aarch64 xlings list    # the same home
 
 这项陈述在建立 home 时写入，之后不变：与它不同的 `--system` 被拒绝。该 home 读取上一级 home 的下载与
 软件包索引，软件包、环境与版本则是它自己的；它的任何内容都不在上一级 home 中登记。软件包描述及其钩子
-读到的是该 home 的系统（`os.host()`、`pkginfo.arch()`）。
+读到的是该 home 的系统（`os.host()`、`pkginfo.arch()`），它的文件也按那个系统的规则写：Windows home 中是
+`.exe` 名字，Linux 或 macOS home 中的名字是符号链接。它的入口是它自己的 `xlings` 包
+（`xlings --system <系统>-<架构> install xlings`）。
 
 对在别处运行的 home（本机以外系统的 home，或在其系统中位于别处的 home，见下文 `--at`）：
 

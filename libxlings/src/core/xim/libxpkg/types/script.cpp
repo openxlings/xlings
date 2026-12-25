@@ -6,6 +6,7 @@ import luban.platform;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.catalog;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.log;
 import xlings.core.xself;
 import xlings.core.xvm.db;
@@ -89,7 +90,7 @@ bool default_uninstall(const std::string& name, const std::string& version) {
     if (!removal) return false;
 
     auto paths = Config::paths();
-    const std::string_view shim_ext = luban::platform::exe_suffix();
+    const std::string_view shim_ext = program_suffix();
     std::string shim_name = name;
     if (!shim_ext.empty() && !shim_name.ends_with(shim_ext))
         shim_name += std::string(shim_ext);

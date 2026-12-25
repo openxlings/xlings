@@ -3,6 +3,7 @@ module xlings.core.xvm.commands;
 import std;
 import xlings.core.view.transaction;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.home;
 import xlings.home.format;
 import xlings.core.home.layers;
@@ -783,7 +784,7 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     // get two spellings depending on which path created it, and only one of
     // them dispatches: `shim_dispatch` looks the name up in the workspace,
     // which is keyed by target. `sync_shim_tables` has one spelling.
-    const std::string_view shim_ext = luban::platform::exe_suffix();
+    const std::string_view shim_ext = program_suffix();
     auto xlings_bin = p.homeDir / "bin" / ("xlings" + std::string(shim_ext));
     if (!fs::exists(xlings_bin)) {
         xlings_bin = p.homeDir / "xlings";

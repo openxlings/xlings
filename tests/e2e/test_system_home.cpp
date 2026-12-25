@@ -43,6 +43,7 @@ struct Extra {
     bool linked{false};                       // a symbolic link to the library
     std::string dep;                          // a run-time dependency
     std::vector<xim::TarEntry> entries;       // paths relative to the package's directory
+    bool windows{false};                      // also a table for Windows, x86_64
 };
 
 // `<name>-1.0.0-<arch>.tar.gz` for both architectures and a recipe that lands the one asked for. Each holds a
@@ -68,10 +69,22 @@ void package_(const fs::path& index, const fs::path& served, const std::string& 
         entries[arch] = std::format("{{ url = '{}/{}-1.0.0-{}.tar.gz', sha256 = '{}' }}", base, name, arch,
                                     luban::sha256::hex(tk::read_file(file)));
     }
+    std::string windows;
+    if (extra.windows) {
+        const auto top = name + "-1.0.0";
+        const std::vector<xim::TarEntry> tar{
+            {.path = top, .mode = 0755, .directory = true},
+            {.path = top + "/bin", .mode = 0755, .directory = true},
+            {.path = top + "/bin/" + name + ".exe", .content = "MZ " + name + " for windows\n", .mode = 0755}};
+        const auto file = served / std::format("{}-1.0.0-windows.tar.gz", name);
+        if (auto written = xim::write_tar_gz_entries(file, tar); !written) throw std::runtime_error(written.error());
+        windows = std::format("windows = {{ strip = 1, ['1.0.0'] = {{ x86_64 = {{ url = '{}/{}-1.0.0-windows.tar.gz', sha256 = '{}' }} }} }},",
+                              base, name, luban::sha256::hex(tk::read_file(file)));
+    }
     tk::write_file(index / "pkgs" / name.substr(0, 1) / (name + ".lua"), std::format(R"LUA(
 package = {{
     spec = '3', name = '{0}', type = 'package', archs = {{ 'x86_64', 'aarch64' }},
-    xpm = {{ linux = {{ strip = 1, {4}['1.0.0'] = {{ x86_64 = {1}, aarch64 = {2} }} }} }},
+    xpm = {{ linux = {{ strip = 1, {4}['1.0.0'] = {{ x86_64 = {1}, aarch64 = {2} }} }}, {5} }},
 }}
 import('xim.libxpkg.path')
 import('xim.libxpkg.pkginfo')
@@ -84,7 +97,8 @@ function config()
     return true
 end
 )LUA", name, entries["x86_64"], entries["aarch64"], config,
-                                       extra.dep.empty() ? std::string() : std::format("deps = {{ '{}' }}, ", extra.dep)));
+                                       extra.dep.empty() ? std::string() : std::format("deps = {{ '{}' }}, ", extra.dep),
+                                       windows));
 }
 
 struct Fixture {
@@ -113,12 +127,12 @@ std::unique_ptr<Fixture> fixture_(std::string_view name) {
         "fs.write(path.join(pkginfo.install_dir(), 'facts'), pkginfo.platform() .. ' ' .. pkginfo.arch() .. '\\n')\n"
         "    fs.write(path.join(pkginfo.install_dir(), 'where.sh'), 'ROOT=' .. pkginfo.install_dir() .. '\\n')";
     package_(index, served, server->url(), "probe", told, {.linked = true});
-    package_(index, served, server->url(), "plain", told);
+    package_(index, served, server->url(), "plain", told, {.windows = true});
     package_(index, served, server->url(), "middle", told, {.dep = "xim:plain"});
     package_(index, served, server->url(), "top", told, {.dep = "xim:middle"});
     package_(index, served, server->url(), "selfrun",
              "system.exec({ path.join(pkginfo.install_dir(), 'bin', 'selfrun'), '--check' })");
-    package_(index, served, server->url(), "xlings", "");
+    package_(index, served, server->url(), "xlings", "", {.windows = true});
     const nlohmann::json config = {
         {"mirror", "GLOBAL"},
         {"xim", {{"index-repo", index.generic_string()}}},
@@ -163,14 +177,15 @@ E2E SystemHome__AnotherSystemHasAHomeOfItsOwnBeneathThisOne{"SystemHome.AnotherS
     // No program of this machine is placed in it.
     expect(!fs::exists(fs::symlink_status(home / "bin" / "xlings"))) << "this machine's xlings does not run there";
 
-    // That system's own xlings, installed in it, is the entry its programs start through.
-    if (!tk::is_windows) {
-        const auto entry = xlings({"--system", other, "install", "xlings", "-y"});
-        expect(eq(entry.exit_code, 0)) << entry.transcript();
-        expect(fs::exists(home / "bin" / "xlings")
-               && tk::read_file(home / "bin" / "xlings") == "#!/bin/sh\necho xlings " + other_arch() + "\n")
-            << entry.transcript();
-    }
+    // That system's own xlings, installed in it, is the entry its programs start through: under that system's
+    // names and links, whatever this machine's are.
+    const auto entry = xlings({"--system", other, "install", "xlings", "-y"});
+    expect(eq(entry.exit_code, 0)) << entry.transcript();
+    expect(fs::exists(home / "bin" / "xlings")
+           && tk::read_file(home / "bin" / "xlings") == "#!/bin/sh\necho xlings " + other_arch() + "\n")
+        << entry.transcript();
+    expect(!fs::exists(fs::symlink_status(home / "bin" / "xlings.exe")));
+    expect(fs::is_symlink(fs::symlink_status(home / "subos" / "default" / "bin" / "probe"))) << entry.transcript();
 
     // The home states its system: named by XLINGS_HOME it is the same, and it is no other system's.
     const auto named = xlings({"--agent", "list"}, home);
@@ -184,6 +199,23 @@ E2E SystemHome__AnotherSystemHasAHomeOfItsOwnBeneathThisOne{"SystemHome.AnotherS
     const auto native = xlings({"--system", own, "install", "probe", "-y"});
     expect(eq(native.exit_code, 0)) << native.transcript();
     expect(eq(payload_(xlings.of(own), "probe", "facts"), "linux " + own_arch() + "\n")) << native.transcript();
+}};
+
+// A home of Windows has Windows' files: its programs' names end in `.exe`, and no name of them is a symbolic link.
+E2E SystemHome__AHomeOfWindowsHasTheFilesOfWindows{"SystemHome.AHomeOfWindowsHasTheFilesOfWindows", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-windows");
+    const auto& xlings = *at;
+    const auto entry = xlings({"--system", "windows-x86_64", "install", "xlings", "-y"});
+    expect(fatal(eq(entry.exit_code, 0))) << entry.transcript();
+    const auto installed = xlings({"--system", "windows-x86_64", "install", "plain", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto home = xlings.of("windows-x86_64");
+    expect(fs::exists(home / "bin" / "xlings.exe") && tk::read_file(home / "bin" / "xlings.exe") == "MZ xlings for windows\n")
+        << installed.transcript();
+    expect(!fs::exists(fs::symlink_status(home / "bin" / "xlings")));
+    const auto shim = fs::symlink_status(home / "subos" / "default" / "bin" / "plain.exe");
+    expect(fs::is_regular_file(shim)) << installed.transcript();
+    expect(!fs::exists(fs::symlink_status(home / "subos" / "default" / "bin" / "plain")));
 }};
 
 // The same facts where no link can be made: nothing of this package needs the right.

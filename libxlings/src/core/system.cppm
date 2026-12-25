@@ -33,6 +33,10 @@ void set_home_system(std::optional<System> system);
 // For one call: returns the previous one.
 std::optional<System> use_system(std::optional<System> system);
 
+// The suffix of a program's file in the home. A home's files are written by its system's rules, so it is that
+// system's; only what runs here goes by this machine's (`luban::platform::exe_suffix()`).
+[[nodiscard]] std::string_view program_suffix();
+
 }  // namespace xlings
 
 module :private;
@@ -83,5 +87,7 @@ void set_home_system(std::optional<System> system) { home_system_() = std::move(
 std::optional<System> use_system(std::optional<System> system) {
     return std::exchange(call_system_(), std::move(system));
 }
+
+std::string_view program_suffix() { return current_system().os == "windows" ? ".exe" : ""; }
 
 }  // namespace xlings

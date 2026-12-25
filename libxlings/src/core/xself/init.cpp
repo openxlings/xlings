@@ -9,6 +9,7 @@ import xlings.core.view.content;
 import luban.subos.roles;
 import luban.journal;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home_config;
 import xlings.core.home_health;
@@ -56,11 +57,11 @@ bool is_bootstrap_home_root(const fs::path& root) {
     std::error_code ec;
     if (root.empty() || !fs::exists(root / ".xlings.json", ec)) return false;
     if (!fs::exists(root / "bin", ec) || !fs::is_directory(root / "bin", ec)) return false;
-    return fs::exists(root / "bin" / ("xlings" + std::string(luban::platform::exe_suffix())), ec);
+    return fs::exists(root / "bin" / ("xlings" + std::string(program_suffix())), ec);
 }
 
 fs::path xlings_binary_in_home(const fs::path& home_dir) {
-    const auto name = "xlings" + std::string(luban::platform::exe_suffix());
+    const auto name = "xlings" + std::string(program_suffix());
     auto bin = home_dir / "bin" / name;
     if (fs::exists(bin)) return bin;
 
@@ -120,11 +121,13 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     }
     ec.clear();
 
-    if (luban::platform::on_posix()) {
+    // The kind of link is the home's system's, as its name is.
+    if (current_system().os != "windows") {
         // Unix: prefer relative symlink
         auto rel = fs::relative(source, target.parent_path(), ec);
         if (!ec && !rel.empty()) {
-            fs::create_symlink(rel, target, ec);
+            // Spelled with `/`, which that system reads wherever the link was made.
+            fs::create_symlink(fs::path(rel.generic_string()), target, ec);
             if (!ec) return LinkResult::Symlink;
         }
         ec.clear();
@@ -719,7 +722,7 @@ xvm::TableDiff plan_shim_table(
     const bool runnerHome = !Config::runner_entry().empty();
     std::vector<fs::path> formers;
     if (runnerHome) {
-        formers.push_back(Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix())));
+        formers.push_back(Config::paths().homeDir / "bin" / ("xlings" + std::string(program_suffix())));
         for (auto& other : other_versions_of_(Config::runner_entry())) formers.push_back(std::move(other));
     }
     auto actual = xvm::scan_actual(subos_dir / "bin", entry, std::move(formers));
@@ -904,7 +907,7 @@ fs::path payload_door(const fs::path& payload) {
         const auto own = xlings::entry::resolve::door_of(payload, xvm::runner::host_format());
         if (fs::is_regular_file(own, ec)) return own;
     }
-    const auto exe = std::string("xlings") + std::string(luban::platform::exe_suffix());
+    const auto exe = std::string("xlings") + std::string(program_suffix());
     const auto placed = payload / "bin" / exe;
     if (fs::is_regular_file(placed, ec)) {
         if ((fs::status(placed, ec).permissions() & fs::perms::owner_exec) == fs::perms::none)
@@ -951,6 +954,8 @@ std::expected<void, std::string> probe_ok_image(const fs::path& home,
     // An entry from before the door's loader role cannot load an okb itself; those homes run the
     // old client's alias branch. Only an entry that carries the hidden loader command is probed.
     if (!entry_supports_loader(entry)) return {};
+    // Nothing of a home made to be run elsewhere is run here.
+    if (Config::made_for_elsewhere() && same_path_(Config::paths().homeDir, home)) return {};
     if (!fs::is_regular_file(image, ec))
         return std::unexpected(std::format("the candidate image is missing: {}", image.string()));
     const auto tmp_root = fs::temp_directory_path(ec);
@@ -1845,8 +1850,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
 
 std::string entry_command(const fs::path& home, std::string_view args) {
     auto entry = xlings_binary_in_home(home);
-    if (entry.empty()) entry = home / "bin" / (luban::platform::os_name() == "windows"
-                                                   ? "xlings.exe" : "xlings");
+    if (entry.empty()) entry = home / "bin" / ("xlings" + std::string(program_suffix()));
     const auto quoted = luban::platform::shell_quote(entry.string());
     if (luban::platform::on_windows()) {
         return std::format("& {} {}", quoted, args);

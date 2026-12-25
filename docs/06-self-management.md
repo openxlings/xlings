@@ -257,7 +257,10 @@ The statement is written when the home is made and does not change: a
 `--system` that differs from it is refused. The home reads the downloads and
 package indices of the home above it and keeps its own packages, environments
 and versions; nothing of it is registered in the home above. Recipes and their
-hooks read the home's system (`os.host()`, `pkginfo.arch()`).
+hooks read the home's system (`os.host()`, `pkginfo.arch()`), and its files are
+written by that system's rules: `.exe` names in a Windows home, symbolic links
+for the names of a Linux or macOS one. Its entry is its own `xlings` package's
+(`xlings --system <os>-<arch> install xlings`).
 
 For a home made to be run elsewhere, one of a system other than this machine's
 or one that lies elsewhere in its system (`--at`, below):

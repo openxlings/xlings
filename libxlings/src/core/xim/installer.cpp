@@ -28,6 +28,7 @@ import xlings.core.log;
 import luban.platform;
 import luban.platform.target;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
@@ -794,7 +795,7 @@ std::expected<void, std::string> cleanup_removed_xvm_program_artifacts(
         if (xvm::has_usable_workspace_version(currentDb, installed, target)) {
             continue;
         }
-        const std::string_view shimExtension = luban::platform::exe_suffix();
+        const std::string_view shimExtension = program_suffix();
         std::string shimName = target;
         if (!shimExtension.empty() && !shimName.ends_with(shimExtension)) {
             shimName += shimExtension;
