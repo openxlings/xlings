@@ -930,7 +930,7 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus,
                                 const std::string& name) {
     ExtractOptions options;
-    options.faithful = Config::foreign_system();
+    options.faithful = Config::made_for_elsewhere();
     options.copyFileSymlinksWhenUnavailable = luban::platform::on_windows() && !options.faithful;
     if (onStatus) {
         options.onProgress = [&onStatus, name](const ExtractProgress& p) {

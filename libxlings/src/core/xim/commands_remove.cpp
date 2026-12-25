@@ -1376,6 +1376,11 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
             // warn-ok: the removal is done; what the cache lacks is `self doctor`'s finding
             log::warn("loader cache: {}", f);
     }
+    // A home made for another place states that place in what the removal wrote (design 2026-12-25 §12.2).
+    if (const auto restated = relocate_home(Config::paths().homeDir, Config::logical_home()); !restated) {
+        log::error("{}", restated.error());
+        return 1;
+    }
     return rc;
 }
 

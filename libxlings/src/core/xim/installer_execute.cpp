@@ -1844,6 +1844,13 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     for (const auto& w : refreshed->what) log::info("runtime {}", w);
         }
 
+        // A home made for another place states that place in what was written into the payload, once its
+        // hooks have run (design 2026-12-25 §12.2).
+        const std::array payload{ctx.install_dir};
+        if (const auto restated = relocate_to_logical(payload, Config::paths().homeDir, Config::logical_home());
+            !restated)
+            return std::unexpected(std::format("{}: {}", node.name, restated.error()));
+
         if (onStatus) {
             onStatus({ .name = node.name,
                        .phase = InstallPhase::Done,
@@ -1869,7 +1876,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     // by running the runtime's ldconfig over paths as they are on this machine:
     // a home of another system, or one that lies elsewhere there, has it made
     // in that system.
-    const bool elsewhere = Config::foreign_system() || Config::logical_home() != Config::paths().homeDir;
+    const bool elsewhere = Config::made_for_elsewhere();
     if (luban::platform::on_linux() && !elsewhere && !filesOnly_) {
         const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
         const bool declares = std::ranges::any_of(plan.nodes, [](const PlanNode& n) {
@@ -1909,13 +1916,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             broken.front()));
     }
 
-    // A home made for another place states that place in what was written (design 2026-12-25 §12.2).
-    if (const auto& home = Config::paths().homeDir; Config::logical_home() != home) {
-        const luban::subos::HomeView view{home};
-        const std::array roots{dataDir / "xpkgs", view.subos_root(), view.config_root(), home / "abi", home / "bin"};
-        const auto restated = relocate_to_logical(roots, home, Config::logical_home());
-        log::debug("{} files restated for {}", restated, Config::logical_home().generic_string());
-    }
+    // What the run wrote of the home itself states where it lies, as each payload does (above).
+    if (const auto restated = relocate_home(Config::paths().homeDir, Config::logical_home()); !restated)
+        return std::unexpected(restated.error());
 
     return {};
 }

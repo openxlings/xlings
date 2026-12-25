@@ -233,9 +233,10 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   asked (`linux`, `macosx` or `windows`, and an architecture), beneath the caller's directory as
   `<namespace>-x-<name>/<version>`, and returns each with its directory, dependencies first. It
   registers nothing in the home and runs no configuration hook; a payload already there is kept.
-  Install hooks run to place files; for a system other than this machine's, a hook that would run a
-  program of a package fails the call, as does a file system that cannot hold a package's links or
-  names. Build-only dependencies are fetched only for this machine's system (feature `store_fetch`).
+  Install hooks run to place files; for a home made to be run elsewhere (of a system other than this
+  machine's, or lying elsewhere in its system), a hook that would run a program of a package fails the
+  call, as does a file system that cannot hold a package's links or names. Build-only dependencies are
+  fetched only for this machine's system (feature `store_fetch`).
 - `network::endpoints` reads configuration only; `network::probe` makes one small request and
   reports an unreachable URL as its answer, not as a problem. A probe reads nothing of the home, so
   probes run together, beside each other and beside another operation; every other operation of a

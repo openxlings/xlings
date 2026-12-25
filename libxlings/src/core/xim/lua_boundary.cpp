@@ -224,7 +224,7 @@ xpkg::shell::HostSpawn process_layer_spawn_port() {
 // A home of another system (design 2026-12-25 §12.2) holds programs this machine does not run. A hook that
 // would start one is refused, naming the command: its work on files goes on as for any home.
 struct ForeignHome {
-    std::string system;
+    std::string why;               // said of a program that is refused
     std::vector<fs::path> roots;   // what lies beneath one is a package's
 };
 std::optional<fs::path>& fetch_store_() {
@@ -232,10 +232,15 @@ std::optional<fs::path>& fetch_store_() {
     return value;
 }
 std::optional<ForeignHome> foreign_home_() {
-    if (!Config::foreign_system()) return std::nullopt;
+    if (!Config::made_for_elsewhere()) return std::nullopt;
     const auto& paths = Config::paths();
     // A home, the downloads its hooks unpack beside, and the directory a fetch places payloads in.
-    ForeignHome out{Config::system().str(), {paths.homeDir, Config::downloads_dir(paths.dataDir)}};
+    ForeignHome out{Config::foreign_system()
+                        ? std::format("is a program of a package for {}, which this machine does not run",
+                                      Config::system().str())
+                        : std::format("is a program of a package in a home that lies at {} in its system: it is not "
+                                      "run where the home is made", Config::logical_home().generic_string()),
+                    {paths.homeDir, Config::downloads_dir(paths.dataDir)}};
     if (fetch_store_()) out.roots.push_back(*fetch_store_());
     return out;
 }
@@ -309,9 +314,8 @@ xpkg::shell::HostSpawn refusing_package_programs_(xpkg::shell::HostSpawn run, Fo
                 said.clear();
                 for (const auto& argument : command.argv) said += said.empty() ? argument : " " + argument;
             }
-            refused_command_() = std::format("the hook runs `{}`, and {} is a program of a package for {}, which this "
-                                             "machine does not run", said,
-                                             program.lexically_normal().string(), foreign.system);
+            refused_command_() = std::format("the hook runs `{}`, and {} {}", said,
+                                             program.lexically_normal().string(), foreign.why);
             Run result;
             result.status.kind = Status::Kind::Refused;
             result.status.message = *refused_command_();
@@ -753,7 +757,7 @@ struct Worker {
         if (const auto foreign = foreign_home_()) {
             auto roots = Json::array();
             for (const auto& root : foreign->roots) roots.push_back(root.generic_string());
-            request["foreign"] = {{"system", foreign->system}, {"roots", std::move(roots)}};
+            request["foreign"] = {{"why", foreign->why}, {"roots", std::move(roots)}};
         }
         auto wire = process->exchange(request.dump());
         if (audit_state->failed.load()) {
@@ -1558,7 +1562,7 @@ int worker_main(int argc, char* argv[]) {
             if (request.at("protocol").get<int>() != xpkg::kHookBoundaryProtocol)
                 throw std::runtime_error("unsupported Lua worker protocol");
             if (const auto foreign = request.find("foreign"); foreign != request.end()) {
-                ForeignHome home{foreign->at("system").get<std::string>(), {}};
+                ForeignHome home{foreign->at("why").get<std::string>(), {}};
                 for (const auto& root : foreign->at("roots")) home.roots.emplace_back(root.get<std::string>());
                 worker.set_host_ports(host_ports(std::move(home)));
             }

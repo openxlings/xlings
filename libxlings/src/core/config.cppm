@@ -200,6 +200,9 @@ public:
     [[nodiscard]] static System system();
     // That system is not this machine's: nothing of its packages can run here.
     [[nodiscard]] static bool foreign_system();
+    // The home is made here to be run elsewhere: it is for another system, or lies elsewhere in its system.
+    // Nothing of its packages is run by this machine.
+    [[nodiscard]] static bool made_for_elsewhere();
     // Where the home lies in its own system: what a path written into a file of a package states.
     [[nodiscard]] static std::filesystem::path logical_home();
     // The downloads and indices this home takes: its own, or those of the home it shares them with.

@@ -36,6 +36,7 @@ import xlings.core.xim.catalog;
 import xlings.core.xim.payload;
 import xlings.core.xim.install_state;
 import xlings.core.xim.commands;
+import xlings.core.xim.logical_home;
 import xlings.core.profile;
 import luban.subos.manifest;
 import xlings.core.xim.repo;
@@ -152,6 +153,11 @@ DoctorState load_state_() {
             const bool same = fs::equivalent(a, b, ec);
             return !ec && same;
         });
+    // A home made for another place names that place in its records: it lies there in its system, and has
+    // not moved.
+    if (st.relocation && Config::logical_home() != p.homeDir
+        && xvm::same_path_text(st.relocation->oldRoot, Config::logical_home().generic_string()))
+        st.relocation.reset();
     return st;
 }
 
@@ -983,7 +989,23 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
     return out;
 }
 
+namespace {
+int cmd_doctor_(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, bool showOk, bool deep, std::optional<std::string> scope, std::optional<std::string> subos);
+}  // namespace
+
 int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, bool showOk, bool deep, std::optional<std::string> scope, std::optional<std::string> subos) {
+    const int rc = cmd_doctor_(stream, fix, resetMetadata, dryRun, showOk, deep, std::move(scope), std::move(subos));
+    // A home made for another place states that place in what a repair wrote (design 2026-12-25 §12.2).
+    if (fix && !dryRun)
+        if (const auto restated = xim::relocate_home(Config::paths().homeDir, Config::logical_home()); !restated) {
+            log::error("{}", restated.error());
+            return 1;
+        }
+    return rc;
+}
+
+namespace {
+int cmd_doctor_(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, bool showOk, bool deep, std::optional<std::string> scope, std::optional<std::string> subos) {
     // `--subos <name>` anchors this WHOLE process to that subos before
     // anything else reads Config -- `load_state_` below is what derives the
     // workspace, the shim table and the sysroot scope from it, and Config's
@@ -1642,5 +1664,6 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
     return (after.issues() == 0 && outstanding == 0 && !repair.regressed)
         ? 0 : 1;
 }
+}  // namespace
 
 }

@@ -64,6 +64,9 @@ UTest HomeContext__AHigherLayoutAllowsOnlyReadOnlyCommands{"HomeContext.AHigherL
     using v = std::vector<std::string_view>;
     auto ro = [](v a) { return h::is_read_only_command(a); };
     expect(static_cast<bool>(ro({"list"})));
+    expect(static_cast<bool>(ro({"--agent", "list"}))) << "an option every command takes may stand before it";
+    expect(static_cast<bool>(ro({"--ui-mode", "cli", "-q", "search", "x"})));
+    expect(!static_cast<bool>(ro({"--agent", "install", "x"})));
     expect(static_cast<bool>(ro({"--version"})));
     expect(static_cast<bool>(ro({"subos", "list"})));
     expect(static_cast<bool>(ro({"subos", "status", "x"})));

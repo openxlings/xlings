@@ -259,14 +259,20 @@ package indices of the home above it and keeps its own packages, environments
 and versions; nothing of it is registered in the home above. Recipes and their
 hooks read the home's system (`os.host()`, `pkginfo.arch()`).
 
-For a system other than this machine's:
+For a home made to be run elsewhere, one of a system other than this machine's
+or one that lies elsewhere in its system (`--at`, below):
 
-- a hook that would run a program of a package is refused, naming the package
-  and the command; its work on files goes on as for any home;
+- a hook that would run a program of a package is refused, naming the package,
+  the command and which of the two the home is; its work on files goes on as
+  for any home;
 - a package is refused where the file system cannot hold one of its symbolic
   links, or two of its names that differ only in case;
-- this machine's xlings is not placed in the home, and the dynamic loader's
-  cache is not made; that system makes it (`xlings self doctor --fix`).
+- the dynamic loader's cache is not made; that system makes it
+  (`xlings self doctor --fix`).
+
+This machine's xlings is not placed in a home of another system.
+
+A command that only reads (`list`, `search`, `info`) makes no home.
 
 A home composed on one machine for a place it has on another, such as the root
 of a container or a disk image, states that place when it is made:
@@ -278,7 +284,10 @@ xlings --system linux-aarch64 --at /xlings install gcc
 The files stay under `<home>/systems/linux-aarch64/`; what is written into
 them (interpreters and run paths of ELF files, scripts, records) names
 `/xlings`, and links within the home are relative, so that the directory is
-usable as it stands once it is there. `--at` takes an absolute path, needs
+usable as it stands once it is there. A file is restated once the hooks that
+write it have run; it is replaced by one with its mode and time. The home's
+records of this machine's work (`logs/`, `run/`) stay as written. A file that
+cannot be restated fails the command, naming the file and the reason. `--at` takes an absolute path, needs
 `--system`, and does not change afterwards.
 
 ## What a command did

@@ -291,6 +291,11 @@ std::expected<nlohmann::json, std::string> read_json_for_update(const fs::path& 
 }
 
 bool is_read_only_command(std::span<const std::string_view> argv) {
+    // The options every command takes may stand before it (`--agent list`).
+    static constexpr std::array<std::string_view, 7> general{
+        "-y", "--yes", "--agent", "--verbose", "-q", "--quiet", "--ui-mode"};
+    while (argv.size() > 1 && std::ranges::find(general, argv[0]) != general.end())
+        argv = argv.subspan(argv[0] == "--ui-mode" && argv.size() > 2 ? 2 : 1);
     if (argv.empty()) return true;
     const auto first = argv[0];
     static constexpr std::array<std::string_view, 12> reads{

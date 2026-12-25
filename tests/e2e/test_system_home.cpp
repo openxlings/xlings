@@ -11,6 +11,7 @@ import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
 import xlings.core.xim.logical_home;
+import luban.okelf;
 import luban.platform.target;
 
 import mcpplibs.mtest;
@@ -28,20 +29,40 @@ std::string own_arch() { return host_is_x86_64() ? "x86_64" : "aarch64"; }
 std::string other_arch() { return host_is_x86_64() ? "aarch64" : "x86_64"; }
 bool host_is_linux() { return luban::platform::build().os == std::string_view("linux"); }
 
+// Whether this user may make a symbolic link here (on Windows, a right of its own).
+bool may_link_(const fs::path& dir) {
+    std::error_code ec;
+    fs::create_symlink("nothing", dir / "may-link", ec);
+    if (ec) return false;
+    fs::remove(dir / "may-link", ec);
+    return true;
+}
+
+// What a package of the fixture has beyond its program and library.
+struct Extra {
+    bool linked{false};                       // a symbolic link to the library
+    std::string dep;                          // a run-time dependency
+    std::vector<xim::TarEntry> entries;       // paths relative to the package's directory
+};
+
 // `<name>-1.0.0-<arch>.tar.gz` for both architectures and a recipe that lands the one asked for. Each holds a
-// program `bin/<name>` that says its architecture, a library and a symbolic link to it.
+// program `bin/<name>` that says its architecture, a library and what `extra` adds.
 void package_(const fs::path& index, const fs::path& served, const std::string& base, const std::string& name,
-              std::string_view config) {
+              std::string_view config, const Extra& extra = {}) {
     std::map<std::string, std::string> entries;
     for (const std::string arch : {"x86_64", "aarch64"}) {
         const auto top = name + "-1.0.0";
-        const std::vector<xim::TarEntry> tar{
+        std::vector<xim::TarEntry> tar{
             {.path = top, .mode = 0755, .directory = true},
             {.path = top + "/bin", .mode = 0755, .directory = true},
             {.path = top + "/bin/" + name, .content = "#!/bin/sh\necho " + name + " " + arch + "\n", .mode = 0755},
             {.path = top + "/lib", .mode = 0755, .directory = true},
-            {.path = top + "/lib/lib" + name + ".so", .link = "lib" + name + ".so.1"},
             {.path = top + "/lib/lib" + name + ".so.1", .content = arch + "\n", .mode = 0644}};
+        if (extra.linked) tar.push_back({.path = top + "/lib/lib" + name + ".so", .link = "lib" + name + ".so.1"});
+        for (auto entry : extra.entries) {
+            entry.path = top + "/" + entry.path;
+            tar.push_back(std::move(entry));
+        }
         const auto file = served / std::format("{}-1.0.0-{}.tar.gz", name, arch);
         if (auto written = xim::write_tar_gz_entries(file, tar); !written) throw std::runtime_error(written.error());
         entries[arch] = std::format("{{ url = '{}/{}-1.0.0-{}.tar.gz', sha256 = '{}' }}", base, name, arch,
@@ -50,7 +71,7 @@ void package_(const fs::path& index, const fs::path& served, const std::string& 
     tk::write_file(index / "pkgs" / name.substr(0, 1) / (name + ".lua"), std::format(R"LUA(
 package = {{
     spec = '3', name = '{0}', type = 'package', archs = {{ 'x86_64', 'aarch64' }},
-    xpm = {{ linux = {{ strip = 1, ['1.0.0'] = {{ x86_64 = {1}, aarch64 = {2} }} }} }},
+    xpm = {{ linux = {{ strip = 1, {4}['1.0.0'] = {{ x86_64 = {1}, aarch64 = {2} }} }} }},
 }}
 import('xim.libxpkg.path')
 import('xim.libxpkg.pkginfo')
@@ -62,7 +83,8 @@ function config()
     xvm.add('{0}', {{ bindir = path.join(pkginfo.install_dir(), 'bin') }})
     return true
 end
-)LUA", name, entries["x86_64"], entries["aarch64"], config));
+)LUA", name, entries["x86_64"], entries["aarch64"], config,
+                                       extra.dep.empty() ? std::string() : std::format("deps = {{ '{}' }}, ", extra.dep)));
 }
 
 struct Fixture {
@@ -77,7 +99,9 @@ struct Fixture {
     fs::path of(const std::string& system) const { return home.dir() / "systems" / system; }
 };
 
-// A home with an index of `probe`, which writes what its hook was told, and `selfrun`, whose hook runs itself.
+// A home with an index of `probe`, which has a link and writes what its hook was told; `plain`, the same without
+// the link; `middle`, which needs `plain`, and `top`, which needs `middle`; `selfrun`, whose hook runs itself;
+// and `xlings`.
 std::unique_ptr<Fixture> fixture_(std::string_view name) {
     auto home = tk::Home::isolated(std::string(name));
     const auto index = home.root() / "index", served = home.root() / "served";
@@ -85,9 +109,13 @@ std::unique_ptr<Fixture> fixture_(std::string_view name) {
     auto server = tk::fixture::Server::start(served);
     expect(fatal(static_cast<bool>(server))) << (server ? std::string() : server.error());
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
-    package_(index, served, server->url(), "probe",
-             "fs.write(path.join(pkginfo.install_dir(), 'facts'), pkginfo.platform() .. ' ' .. pkginfo.arch() .. '\\n')\n"
-             "    fs.write(path.join(pkginfo.install_dir(), 'where.sh'), 'ROOT=' .. pkginfo.install_dir() .. '\\n')");
+    const std::string_view told =
+        "fs.write(path.join(pkginfo.install_dir(), 'facts'), pkginfo.platform() .. ' ' .. pkginfo.arch() .. '\\n')\n"
+        "    fs.write(path.join(pkginfo.install_dir(), 'where.sh'), 'ROOT=' .. pkginfo.install_dir() .. '\\n')";
+    package_(index, served, server->url(), "probe", told, {.linked = true});
+    package_(index, served, server->url(), "plain", told);
+    package_(index, served, server->url(), "middle", told, {.dep = "xim:plain"});
+    package_(index, served, server->url(), "top", told, {.dep = "xim:middle"});
     package_(index, served, server->url(), "selfrun",
              "system.exec({ path.join(pkginfo.install_dir(), 'bin', 'selfrun'), '--check' })");
     package_(index, served, server->url(), "xlings", "");
@@ -112,6 +140,7 @@ std::string payload_(const fs::path& home, std::string_view name, std::string_vi
 E2E SystemHome__AnotherSystemHasAHomeOfItsOwnBeneathThisOne{"SystemHome.AnotherSystemHasAHomeOfItsOwnBeneathThisOne", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
     const auto at = fixture_("system-home");
     const auto& xlings = *at;
+    if (!may_link_(xlings.home.root())) skip("no right to make symbolic links, which the package has one of");
     const auto other = "linux-" + other_arch(), own = "linux-" + own_arch();
     const auto installed = xlings({"--system", other, "install", "probe", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
@@ -157,6 +186,17 @@ E2E SystemHome__AnotherSystemHasAHomeOfItsOwnBeneathThisOne{"SystemHome.AnotherS
     expect(eq(payload_(xlings.of(own), "probe", "facts"), "linux " + own_arch() + "\n")) << native.transcript();
 }};
 
+// The same facts where no link can be made: nothing of this package needs the right.
+E2E SystemHome__APackageWithoutALinkIsTakenByAUserWhoMayNotMakeOne{"SystemHome.APackageWithoutALinkIsTakenByAUserWhoMayNotMakeOne", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-plain");
+    const auto& xlings = *at;
+    const auto other = "linux-" + other_arch();
+    const auto installed = xlings({"--system", other, "install", "plain", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(eq(payload_(xlings.of(other), "plain", "facts"), "linux " + other_arch() + "\n")) << installed.transcript();
+    expect(eq(payload_(xlings.of(other), "plain", "lib/libplain.so.1"), other_arch() + "\n"));
+}};
+
 E2E SystemHome__AHookThatWouldRunAProgramOfThePackageIsRefused{"SystemHome.AHookThatWouldRunAProgramOfThePackageIsRefused", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
     const auto at = fixture_("system-hooks");
     const auto& xlings = *at;
@@ -173,19 +213,195 @@ E2E SystemHome__AHookThatWouldRunAProgramOfThePackageIsRefused{"SystemHome.AHook
     else expect(here.transcript().contains("is a program of a package for " + own)) << here.transcript();
 }};
 
+// The same holds for a home of this system that is made here to lie elsewhere: what a hook ran there would name
+// this machine's paths, and the restated files name that system's.
+E2E SystemHome__NothingOfAHomeMadeForAnotherPlaceIsRun{"SystemHome.NothingOfAHomeMadeForAnotherPlaceIsRun", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-elsewhere");
+    const auto& xlings = *at;
+    const auto own = "linux-" + own_arch();
+    const auto refused = xlings({"--system", own, "--at", "/opt/target-home", "install", "selfrun", "-y"});
+    const auto said = refused.transcript();
+    expect(ne(refused.exit_code, 0)) << said;
+    expect(said.contains("--check")) << said;
+    const std::string_view why = host_is_linux() ? "lies at /opt/target-home in its system" : "is a program of a package for ";
+    expect(said.contains(why)) << said;
+}};
+
 E2E SystemHome__WhatIsWrittenStatesWhereTheHomeLiesInItsSystem{"SystemHome.WhatIsWrittenStatesWhereTheHomeLiesInItsSystem", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
     const auto at = fixture_("system-place");
     const auto& xlings = *at;
     const auto other = "linux-" + other_arch();
-    const auto installed = xlings({"--system", other, "--at", "/opt/target-home", "install", "probe", "-y"});
+    const auto installed = xlings({"--system", other, "--at", "/opt/target-home", "install", "plain", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
-    const auto where = payload_(xlings.of(other), "probe", "where.sh");
-    expect(eq(where, std::string("ROOT=/opt/target-home/data/xpkgs/xim-x-probe/1.0.0\n"))) << where;
+    const auto where = payload_(xlings.of(other), "plain", "where.sh");
+    expect(eq(where, std::string("ROOT=/opt/target-home/data/xpkgs/xim-x-plain/1.0.0\n"))) << where;
     const auto moved = xlings({"--system", other, "--at", "/opt/elsewhere", "list"});
     expect(eq(moved.exit_code, 1)) << moved.transcript();
     expect(moved.transcript().contains("was stated when the home was made")) << moved.transcript();
     const auto alone = xlings({"--at", "/opt/target-home", "list"});
     expect(eq(alone.exit_code, 2)) << alone.transcript();
+}};
+
+// The files of a home, but its records of this machine's work, that name `needle`.
+std::vector<std::string> naming_(const fs::path& home, std::string_view needle) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(home, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path() == home / "logs" || it->path() == home / "run") {
+            it.disable_recursion_pending();
+            continue;
+        }
+        std::error_code fec;
+        if (it->is_symlink(fec)) {
+            if (fs::read_symlink(it->path(), fec).generic_string().contains(needle)) out.push_back(it->path().generic_string());
+        } else if (it->is_regular_file(fec) && tk::read_file(it->path()).contains(needle)) {
+            out.push_back(it->path().generic_string());
+        }
+    }
+    return out;
+}
+
+E2E SystemHome__AHomeMadeForAnotherPlaceStaysSoThroughLaterCommands{"SystemHome.AHomeMadeForAnotherPlaceStaysSoThroughLaterCommands", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-later");
+    const auto& xlings = *at;
+    const auto other = "linux-" + other_arch();
+    const auto home = xlings.of(other);
+    const auto none = [&](std::string_view after) {
+        const auto named = naming_(home, home.generic_string());
+        std::string listed;
+        for (const auto& file : named) listed += "\n  " + file;
+        expect(named.empty()) << "after " << after << ", these name where the home was made:" << listed;
+    };
+    const auto first = xlings({"--system", other, "--at", "/opt/target-home", "install", "middle", "-y"});
+    expect(fatal(eq(first.exit_code, 0))) << first.transcript();
+    none("install middle");
+    // The record of `middle` names `plain` as that system has it; a later install reads it back.
+    expect(payload_(home, "middle", ".xlings-resolution.json").contains("/opt/target-home/data/xpkgs/xim-x-plain/1.0.0"))
+        << payload_(home, "middle", ".xlings-resolution.json");
+    const auto second = xlings({"--system", other, "install", "top", "-y"});
+    expect(fatal(eq(second.exit_code, 0))) << second.transcript();
+    expect(!second.transcript().contains("reinstall")) << second.transcript();
+    none("install top");
+    const auto used = xlings({"--system", other, "use", "middle", "1.0.0"});
+    expect(eq(used.exit_code, 0)) << used.transcript();
+    none("use");
+    const auto removed = xlings({"--system", other, "remove", "top", "-y"});
+    expect(eq(removed.exit_code, 0)) << removed.transcript();
+    expect(!fs::exists(home / "data" / "xpkgs" / "xim-x-top" / "1.0.0"));
+    none("remove top");
+    // What it reports is what that system makes when the home arrives (`self doctor --fix`): the manifest of
+    // its SubOS and its shims. No payload, record or link is found wanting.
+    const auto doctor = xlings({"--system", other, "--agent", "self", "doctor"});
+    std::istringstream found(doctor.out);
+    for (std::string line; std::getline(found, line);)
+        if (line.contains("✗"))
+            expect(line.contains("subos manifest") || line.contains("shim table")) << doctor.transcript();
+    none("self doctor");
+}};
+
+E2E SystemHome__AFileThatMayNotBeWrittenAndOneNamedRunAreRestated{"SystemHome.AFileThatMayNotBeWrittenAndOneNamedRunAreRestated", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-modes");
+    const auto& xlings = *at;
+    const auto other = "linux-" + other_arch();
+    const auto home = xlings.of(other);
+    const auto made = (home / "data" / "xpkgs" / "xim-x-modes" / "1.0.0").generic_string();
+    const std::string there = "/opt/target-home/data/xpkgs/xim-x-modes/1.0.0";
+    Extra extra{.entries = {
+        {.path = "share", .mode = 0755, .directory = true},
+        {.path = "share/modes.pc", .content = "prefix=" + made + "\n", .mode = 0444},
+        {.path = "share/logs", .mode = 0755, .directory = true},
+        {.path = "share/logs/place", .content = made + "\n", .mode = 0644},
+        {.path = "bin/run", .content = "#!/bin/sh\nROOT=" + made + "\n", .mode = 0555}}};
+    // A program whose interpreter and run path lie in the payload: made from one of this machine's.
+    const bool elf = host_is_linux() && fs::exists("/bin/true");
+    if (elf) {
+        const auto program = xlings.home.root() / "program";
+        fs::copy_file("/bin/true", program);
+        fs::permissions(program, fs::perms::owner_write, fs::perm_options::add);
+        luban::okelf::Edits edits;
+        edits.interpreter = made + "/lib/ld.so";
+        edits.rpath = luban::okelf::RpathEdit{luban::okelf::RpathEdit::Mode::set, made + "/lib", false};
+        expect(fatal(static_cast<bool>(luban::okelf::edit(program, edits))));
+        extra.entries.push_back({.path = "bin/program", .content = tk::read_file(program), .mode = 0755});
+    }
+    package_(xlings.home.root() / "index", xlings.home.root() / "served", xlings.server.url(), "modes", "", extra);
+    const auto installed = xlings({"--system", other, "--at", "/opt/target-home", "install", "modes", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(eq(payload_(home, "modes", "share/modes.pc"), "prefix=" + there + "\n"));
+    expect(eq(payload_(home, "modes", "share/logs/place"), there + "\n")) << "a package's `logs` is the package's";
+    expect(eq(payload_(home, "modes", "bin/run"), "#!/bin/sh\nROOT=" + there + "\n")) << "and its `run`";
+    if (!tk::is_windows) {
+        const auto mode = [&](std::string_view file) {
+            return static_cast<unsigned>(fs::status(fs::path(made) / file).permissions() & fs::perms::all);
+        };
+        expect(eq(mode("share/modes.pc"), 0444u));
+        expect(eq(mode("bin/run"), 0555u));
+    }
+    if (elf) {
+        const auto facts = luban::okelf::inspect(fs::path(made) / "bin" / "program");
+        expect(fatal(static_cast<bool>(facts)));
+        expect(eq(facts->interpreter, there + "/lib/ld.so"));
+        expect(eq(facts->runpath.value_or(""), there + "/lib"));
+    }
+}};
+
+E2E SystemHome__ACommandThatOnlyReadsMakesNoHome{"SystemHome.ACommandThatOnlyReadsMakesNoHome", tag{"area:xim"}, tag{"medium"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-reads");
+    const auto& xlings = *at;
+    const auto other = "linux-" + other_arch();
+    const auto listed = xlings({"--system", other, "--agent", "list"});
+    expect(eq(listed.exit_code, 0)) << listed.transcript();
+    expect(!listed.out.contains("@1.0.0")) << listed.transcript();
+    expect(!fs::exists(xlings.home.dir() / "systems")) << listed.transcript();
+}};
+
+E2E SystemHome__WhatCannotBeRestatedIsSaid{"SystemHome.WhatCannotBeRestatedIsSaid", tag{"area:xim"}, [] {
+    auto home = tk::Home::isolated("system-said");
+    const auto root = home.root() / "h";
+    tk::write_file(root / "logs" / "place", root.generic_string());
+    tk::write_file(root / "pkg" / "run" / "place", root.generic_string());
+    const std::array roots{root};
+    const auto done = xim::relocate_to_logical(roots, root, "/there");
+    expect(fatal(static_cast<bool>(done))) << (done ? std::string() : done.error());
+    expect(eq(*done, std::size_t{1}));
+    expect(eq(tk::read_file(root / "logs" / "place"), root.generic_string())) << "the home's own records";
+    expect(eq(tk::read_file(root / "pkg" / "run" / "place"), std::string("/there")));
+
+    const auto held = root / "held";
+    tk::write_file(held / "place", root.generic_string());
+    fs::permissions(held, fs::perms::owner_read | fs::perms::owner_exec);
+    if (std::ofstream(held / "probe")) skip("a directory without the right to write it is written here");
+    const auto refused = xim::relocate_to_logical(roots, root, "/there");
+    fs::permissions(held, fs::perms::owner_all);
+    expect(fatal(!static_cast<bool>(refused)));
+    expect(refused.error().contains("cannot restate") && refused.error().contains("place")) << refused.error();
+    expect(eq(tk::read_file(held / "place"), root.generic_string())) << "as it was";
+}};
+
+// A file system that cannot hold what a package has is none this machine can offer; what it holds is stated.
+E2E SystemHome__AFileSystemThatCannotHoldThePackageRefusesIt{"SystemHome.AFileSystemThatCannotHoldThePackageRefusesIt", tag{"area:xim"}, [] {
+    auto home = tk::Home::isolated("system-holds");
+    const auto archive = home.root() / "package.tar.gz";
+    const std::vector<xim::TarEntry> tar{
+        {.path = "p", .mode = 0755, .directory = true},
+        {.path = "p/Name", .content = "one\n", .mode = 0644},
+        {.path = "p/name", .content = "two\n", .mode = 0644},
+        {.path = "p/link", .link = "Name"}};
+    expect(fatal(static_cast<bool>(xim::write_tar_gz_entries(archive, tar))));
+    const auto taken = [&](const char* into, xim::FsHolds holds) {
+        xim::ExtractOptions options;
+        options.faithful = true;
+        options.holds = holds;
+        return xim::extract_archive_detailed(archive, home.root() / into, options);
+    };
+    const auto no_case = taken("no-case", {.symlinks = true, .caseNames = false});
+    expect(fatal(!static_cast<bool>(no_case)));
+    expect(no_case.error().message.contains("does not tell names that differ in case apart")) << no_case.error().message;
+    expect(no_case.error().message.contains("p/Name") && no_case.error().message.contains("p/name"))
+        << no_case.error().message;
+    const auto no_link = taken("no-link", {.symlinks = false, .caseNames = true});
+    expect(fatal(!static_cast<bool>(no_link)));
+    expect(no_link.error().message.contains("cannot hold the symbolic link p/link")) << no_link.error().message;
 }};
 
 E2E SystemHome__APathIsRestatedOnlyWhereItIsTheHomes{"SystemHome.APathIsRestatedOnlyWhereItIsTheHomes", tag{"area:xim"}, [] {

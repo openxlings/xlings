@@ -90,7 +90,12 @@ takes every package fact from it: the entry of a recipe, `os.host()`,
 `shared_home` it reads that home's downloads and index trees, and takes that
 home's mirror, language and index settings where its own file states none; its
 packages, environments and versions are its own. The statement is read when a
-command starts, however the home was chosen (`--system`, `XLINGS_HOME`).
+command starts, however the home was chosen (`--system`, `XLINGS_HOME`). A
+command that only reads takes the statement of `--system` and `--at` for its
+run and writes no home.
+
+No program of a package is run in a home that states a `system` other than this
+machine's, or a `system_home` other than the place where it lies here.
 
 ### `versions` entries
 

@@ -237,6 +237,8 @@ System Config::system() {
 
 bool Config::foreign_system() { return !same_system(system(), machine_system()); }
 
+bool Config::made_for_elsewhere() { return foreign_system() || logical_home() != paths().homeDir; }
+
 std::filesystem::path Config::logical_home() {
     const auto& p = instance_().paths_;
     return p.systemHome.empty() ? p.homeDir : p.systemHome;
@@ -263,10 +265,12 @@ void Config::enter_system_home_() {
         const auto home = paths_.homeDir / "systems" / asked->first.str();
         std::error_code ec;
         if (!fs::exists(home / ".xlings.json", ec)) {
-            fs::create_directories(home / "data", ec);
             nlohmann::json own{{"activeSubos", "default"}, {"shared_home", "../.."}, {"system", asked->first.str()}};
             if (asked->second) own["system_home"] = asked->second->generic_string();
-            try {
+            // A command that only reads makes no home: the statement is this run's.
+            if (reads_only_()) statement = std::move(own);
+            else try {
+                fs::create_directories(home / "data", ec);
                 luban::platform::write_file_atomic((home / ".xlings.json").string(), own.dump(2) + "\n");
             } catch (const std::exception& e) {
                 paths_.systemError = std::format("cannot make the home of {} at {}: {}", asked->first.str(), home.string(), e.what());
@@ -274,7 +278,7 @@ void Config::enter_system_home_() {
             }
         }
         paths_.homeDir = home;
-        statement = system_statement_(home);
+        if (!statement) statement = system_statement_(home);
         if (!statement) {
             paths_.systemError = std::format("{} is a home that states no system; --system makes its own there", home.string());
             return;
