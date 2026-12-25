@@ -1012,6 +1012,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             std::string reason = "Lua worker isolation unavailable";
             for (const auto& missing : compiled.error().missing)
                 reason += "; " + missing.dimension + ": " + missing.reason;
+            if (luban::platform::on_linux() && !fence) reason += "; `xlings self doctor --isolation --fix` sets it up";
             return std::unexpected(reason);
         }
         auto sandbox = std::move(*compiled);
