@@ -163,7 +163,10 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
         }
     }
     std::string error;
+    const auto began = std::chrono::steady_clock::now();
     if (!lock.lock_.acquire(path, timeout, {}, error, onWait)) {
+        // Not a wait that ended: the lock could not be asked for.
+        if (timeout.count() == 0 || std::chrono::steady_clock::now() - began < timeout) return std::unexpected(error);
         return std::unexpected(std::format(
             "another xlings process is changing this installation{}; waited "
             "{}s. Wait for it to finish, raise {} (seconds, 0 = wait "
