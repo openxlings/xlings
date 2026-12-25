@@ -226,8 +226,8 @@ int main(int argc, char* argv[]) {
     const bool is_cli = xlings::xvm::is_xlings_binary(program_name);
 
     // `--system <os>-<arch>` (with `--at <dir>`, where that home lies in its system): the home of another
-    // system beneath this run's home. Taken out here as `--home` is, and only before the command word:
-    // `install --system` is another thing (the system layer).
+    // system beneath this run's home. Taken out here as `--home` is, before the command or after it.
+    // `install --system` with no system after it is that command's own: the machine's system layer.
     //
     // `--home <DIR>`: this run's home, exactly as if XLINGS_HOME were set for
     // this process (ecosystem SPEC-010; mcpp has the same flag). Taken out of
@@ -260,7 +260,9 @@ int main(int argc, char* argv[]) {
                 global = value;
                 continue;
             }
-            if (word == 0 && (a == "--system" || a.starts_with("--system=") || a == "--at" || a.starts_with("--at="))) {
+            const bool layer = a == "--system" && std::ranges::contains(kept, std::string_view("install"), [](const char* w) { return std::string_view(w); })
+                && (i + 1 == args.size() || !xlings::Config::names_a_system(args[i + 1]));
+            if (!layer && (a == "--system" || a.starts_with("--system=") || a == "--at" || a.starts_with("--at="))) {
                 const bool isSystem = a.starts_with("--system");
                 auto& into = isSystem ? system : at;
                 if (const auto eq = a.find('='); eq != std::string_view::npos) into = std::string(a.substr(eq + 1));

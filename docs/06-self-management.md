@@ -250,7 +250,9 @@ by.
 A home belongs to one system, an operating system and an architecture: this
 machine's, unless the home states another. `--system <os>-<arch>` acts on the
 home of that system beneath the home chosen, `<home>/systems/<os>-<arch>/`, and
-makes it the first time.
+makes it the first time. It is written before the command or after it;
+`install --system` with no system after it is the [system layer](12-roots-and-generations.md)
+of this machine.
 
 ```bash
 xlings --system linux-aarch64 install openssl

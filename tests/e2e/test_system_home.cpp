@@ -362,13 +362,16 @@ E2E SystemHome__AFileThatMayNotBeWrittenAndOneNamedRunAreRestated{"SystemHome.AF
     expect(eq(payload_(home, "modes", "share/modes.pc"), "prefix=" + there + "\n"));
     expect(eq(payload_(home, "modes", "share/logs/place"), there + "\n")) << "a package's `logs` is the package's";
     expect(eq(payload_(home, "modes", "bin/run"), "#!/bin/sh\nROOT=" + there + "\n")) << "and its `run`";
-    if (!tk::is_windows) {
-        const auto mode = [&](std::string_view file) {
-            return static_cast<unsigned>(fs::status(fs::path(made) / file).permissions() & fs::perms::all);
-        };
-        expect(eq(mode("share/modes.pc"), 0444u));
-        expect(eq(mode("bin/run"), 0555u));
-    }
+    // The mode is that of the same file where nothing is restated. An openkal program sets only whether a file may be
+    // started (openkal, clause 7), so what an archive states beyond that is this form's to say, and not fixed here.
+    const auto own = "linux-" + own_arch();
+    const auto plain = xlings({"--system", own, "install", "modes", "-y"});
+    expect(fatal(eq(plain.exit_code, 0))) << plain.transcript();
+    const auto mode = [&](const fs::path& of, std::string_view file) {
+        return static_cast<unsigned>(fs::status(of / "data" / "xpkgs" / "xim-x-modes" / "1.0.0" / file).permissions() & fs::perms::all);
+    };
+    for (const auto* file : {"share/modes.pc", "bin/run"})
+        expect(eq(mode(home, file), mode(xlings.of(own), file))) << file;
     if (elf) {
         const auto facts = luban::okelf::inspect(fs::path(made) / "bin" / "program");
         expect(fatal(static_cast<bool>(facts)));
@@ -441,10 +444,19 @@ E2E SystemHome__APathIsRestatedOnlyWhereItIsTheHomes{"SystemHome.APathIsRestated
     expect(eq(xim::as_logical("rpath=/h/a/lib", "/h/a", "/h/a"), std::string("rpath=/h/a/lib")));
 }};
 
-E2E SystemHome__ASystemAfterInstallSystemIsRefusedWithTheFormThatIsMeant{"SystemHome.ASystemAfterInstallSystemIsRefusedWithTheFormThatIsMeant", tag{"area:xim"}, cap::xlings_bin, [] {
-    auto home = tk::Home::isolated("system-word");
-    const auto refused = home.xlings({"install", "--system", "linux-aarch64", "openssl", "-y"});
-    const auto said = refused.transcript();
-    expect(eq(refused.exit_code, 2)) << said;
-    expect(said.contains("xlings --system linux-aarch64 install openssl")) << said;
+// `install --system` has a meaning of its own, the system layer of the machine. The word after it tells the two apart,
+// so the option is taken where a person writes it.
+E2E SystemHome__TheSystemMayBeWrittenAfterTheCommand{"SystemHome.TheSystemMayBeWrittenAfterTheCommand", tag{"area:xim"}, cap::xlings_bin, [] {
+    const auto at = fixture_("system-word");
+    const auto& xlings = *at;
+    const auto other = "linux-" + other_arch();
+    const auto installed = xlings({"install", "--system", other, "plain", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(eq(payload_(xlings.of(other), "plain", "facts"), "linux " + other_arch() + "\n")) << installed.transcript();
+    const auto listed = xlings({"list", "--agent", "--system", other});
+    expect(listed.out.contains("plain@1.0.0")) << listed.transcript();
+    const auto none = xlings({"list", "--system", "sparc"});
+    expect(eq(none.exit_code, 2)) << none.transcript();
+    const auto layer = xlings({"install", "--system", "-y"});
+    expect(layer.transcript().contains("install --system needs the packages to install")) << layer.transcript();
 }};

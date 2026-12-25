@@ -207,7 +207,8 @@ Luban 系统的 home 属于管理员，不读取定位文件。
 ## 其他系统的软件包
 
 一个 home 属于一个系统（操作系统与架构）：缺省为本机，除非 home 另有陈述。`--system <系统>-<架构>`
-作用于所选 home 之下该系统的 home `<home>/systems/<系统>-<架构>/`，第一次使用时建立。
+作用于所选 home 之下该系统的 home `<home>/systems/<系统>-<架构>/`，第一次使用时建立。它写在命令之前或之后均可；
+`install --system` 之后没有系统时，指本机的[系统层](12-roots-and-generations.md)。
 
 ```bash
 xlings --system linux-aarch64 install openssl
