@@ -71,7 +71,7 @@ struct Fixture {
     }
     // What a program opens through the link beside its image.
     std::string opened() const {
-        return tk::read_file(payload("program", "1.0.0") / "lib" / arch_() / "libokrt-1.okso");
+        return tk::read_file(payload("program", "1.0.0") / "lib" / arch_() / "libokrt.okso");
     }
     nlohmann::json record(std::string_view name, std::string_view version) const {
         return nlohmann::json::parse(tk::read_file(payload(name, version) / ".xlings-resolution.json"));
@@ -122,8 +122,8 @@ std::unique_ptr<Fixture> fixture_(std::string_view name) {
     std::map<std::string, std::string> okrt;
     for (const std::string version : {"1.0.0", "2.0.0"})
         okrt[version] = archive_(served, base, "okrt", version,
-                                 {{"lib/x86_64/libokrt-1.okso", version + " x86_64"},
-                                  {"lib/aarch64/libokrt-1.okso", version + " aarch64"}});
+                                 {{"lib/x86_64/libokrt.okso", version + " x86_64"},
+                                  {"lib/aarch64/libokrt.okso", version + " aarch64"}});
     recipe_(index, "okrt", okrt,
             "strip = 1, exports = { runtime = { abi = 'openkal-${arch}', libdirs = { 'lib/${arch}' } } }, ",
             "function config() xvm.add('okrt', { type = 'group' }) return true end\n"
@@ -197,7 +197,7 @@ E2E RuntimeFamily__AProgramRunsInASubosByItsStorePath{"RuntimeFamily.AProgramRun
     const auto& xlings = *at;
     expect(fatal(eq(xlings({"install", "program", "-y"}).exit_code, 0)));
     expect(fatal(eq(xlings({"subos", "new", "work"}).exit_code, 0)));
-    const auto through = (xlings.payload("program", "1.0.0") / "lib" / arch_() / "libokrt-1.okso").string();
+    const auto through = (xlings.payload("program", "1.0.0") / "lib" / arch_() / "libokrt.okso").string();
     const auto plain = xlings({"subos", "exec", "work", "--", "/bin/cat", through});
     expect(eq(plain.exit_code, 0)) << plain.transcript();
     expect(plain.out.contains("1.0.0 " + arch_())) << plain.transcript();
@@ -208,7 +208,7 @@ E2E RuntimeFamily__AProgramRunsInASandboxByItsStorePath{"RuntimeFamily.AProgramR
     const auto& xlings = *at;
     expect(fatal(eq(xlings({"install", "program", "-y"}).exit_code, 0)));
     expect(fatal(eq(xlings({"subos", "new", "box"}).exit_code, 0)));
-    const auto through = (xlings.payload("program", "1.0.0") / "lib" / arch_() / "libokrt-1.okso").string();
+    const auto through = (xlings.payload("program", "1.0.0") / "lib" / arch_() / "libokrt.okso").string();
     for (const std::string preset : {"--sandbox=dev", "--sandbox=locked"}) {
         const auto boxed = xlings({"subos", "exec", "box", preset, "--", "/bin/cat", through});
         expect(eq(boxed.exit_code, 0)) << preset << "\n" << boxed.transcript();

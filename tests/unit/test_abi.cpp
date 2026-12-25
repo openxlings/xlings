@@ -245,12 +245,12 @@ namespace {
 fs::path provider(const fs::path& home, std::string_view ns, std::string_view name, std::string_view version,
                   std::string_view word = "openkal-x86_64") {
     const auto payload = home / "data/xpkgs" / std::format("{}-x-{}", ns, name) / version;
-    tk::write_file(payload / "lib/x86_64/libokrt-1.okso", std::format("{} {}", name, version));
+    tk::write_file(payload / "lib/x86_64/libokrt.okso", std::format("{} {}", name, version));
     record(payload, {{"package", std::format("{}:{}@{}", ns, name, version)}, {"deps", nlohmann::json::array()},
                      {"runtime", {{"abi", word}, {"libdirs", {"lib/x86_64"}}}}});
     return payload;
 }
-std::string bound(const fs::path& home) { return tk::read_file(home / "abi/openkal-x86_64/libokrt-1.okso"); }
+std::string bound(const fs::path& home) { return tk::read_file(home / "abi/openkal-x86_64/libokrt.okso"); }
 void pin(const fs::path& home, const nlohmann::json& pins) {
     auto doc = nlohmann::json::parse(tk::read_file(home / ".xlings.json"), nullptr, false);
     if (!doc.is_object()) doc = nlohmann::json::object();
