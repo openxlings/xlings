@@ -309,7 +309,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.23.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.25.1";
 
 // This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
 // taken as a domain's dispatcher by it.

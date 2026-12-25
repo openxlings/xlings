@@ -13,7 +13,7 @@
 [package]
 namespace = "xlings"
 name      = "libxlings"
-version   = "2026.12.23.1"
+version   = "2026.12.25.1"
 description = "The package manager of xlings as a library"
 license   = "Apache-2.0"
 repo      = "https://github.com/openxlings/xlings"
