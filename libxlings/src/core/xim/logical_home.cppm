@@ -41,15 +41,72 @@ namespace {
 namespace fs = std::filesystem;
 using Restated = std::expected<bool, std::string>;
 
-// Each way the machine that writes spells the directory: with `/`, and with its own separator.
-std::vector<std::string> spellings_(const fs::path& path) {
-    std::vector<std::string> out{path.generic_string()};
-    if (const auto native = path.string(); native != out.front()) out.push_back(native);
-    return out;
+// A directory as text names it. One of Windows is named with either separator, written twice where a string is
+// escaped (JSON), in whatever mixture the programs that wrote it make; a letter of its name has no case.
+struct Named_ {
+    std::string text;       // with `/`
+    bool windows;           // it begins with a drive
+
+    explicit Named_(const fs::path& path) : text(path.generic_string()) {
+        windows = text.size() > 2 && std::isalpha(static_cast<unsigned char>(text[0])) && text[1] == ':'
+            && (text[2] == '/' || text[2] == '\\');
+        if (windows) std::ranges::replace(text, '\\', '/');
+        while (text.size() > 1 && text.ends_with('/')) text.pop_back();
+    }
+};
+
+// How many characters at `at` are one separator: `/`, a backslash, or two of them (escaped).
+std::size_t separator_(std::string_view text, std::size_t at) {
+    if (at >= text.size() || (text[at] != '/' && text[at] != '\\')) return 0;
+    return text[at] == '\\' && at + 1 < text.size() && text[at + 1] == '\\' ? 2 : 1;
 }
 
-bool mentions_(std::string_view text, const fs::path& physical, const fs::path& logical) {
-    return as_logical(text, physical, logical) != text;
+char lower_(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+
+// Where a mention of `directory` that begins at `at` ends, or npos.
+std::size_t matches_(std::string_view text, std::size_t at, const Named_& directory) {
+    if (!directory.windows)
+        return text.substr(at).starts_with(directory.text) ? at + directory.text.size() : std::string_view::npos;
+    for (const char c : directory.text) {
+        const auto width = c == '/' ? separator_(text, at) : at < text.size() && lower_(text[at]) == lower_(c) ? 1 : 0;
+        if (width == 0) return std::string_view::npos;
+        at += width;
+    }
+    return at;
+}
+
+// The next mention of `directory` from `at` on: the whole directory, or what is under it. `/h/a` is none in `/h/ab`.
+std::optional<std::pair<std::size_t, std::size_t>> mention_(std::string_view text, std::size_t at, const Named_& directory) {
+    // What a mention cannot be without, found at once in a long text: the whole name, or the drive's colon.
+    const std::string_view sign = directory.windows ? std::string_view(directory.text).substr(1, 1)
+                                                    : std::string_view(directory.text);
+    const std::size_t before = directory.windows ? 1 : 0;
+    for (auto hit = text.find(sign, at + before); hit != std::string_view::npos; hit = text.find(sign, hit + 1)) {
+        const auto end = matches_(text, hit - before, directory);
+        if (end == std::string_view::npos) continue;
+        const bool longer = end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end]))
+            || text[end] == '_' || text[end] == '-' || text[end] == '.');
+        if (!longer) return std::pair{hit - before, end};
+    }
+    return std::nullopt;
+}
+
+// What follows a directory of Windows in a path, written as another system has it: up to the first character that
+// ends a path in text. Returns where it ends.
+std::size_t follow_(std::string_view text, std::size_t at, std::string& out) {
+    constexpr std::string_view kEnds = "/\\\"'`;:,<>|*?()[]{}=";
+    for (auto width = separator_(text, at); width != 0; width = separator_(text, at)) {
+        out += '/';
+        at += width;
+        while (at < text.size() && static_cast<unsigned char>(text[at]) > ' ' && kEnds.find(text[at]) == std::string_view::npos)
+            out += text[at++];
+    }
+    return at;
+}
+
+bool mentions_(std::string_view text, const fs::path& physical) {
+    const Named_ directory(physical);
+    return !directory.text.empty() && mention_(text, 0, directory).has_value();
 }
 
 std::unexpected<std::string> cannot_(const fs::path& path, std::string_view why) {
@@ -81,8 +138,9 @@ Restated relocate_link_(const fs::path& link, const fs::path& physical, const fs
     std::error_code ec;
     const auto target = fs::read_symlink(link, ec);
     if (ec) return cannot_(link, ec.message());
-    if (!target.is_absolute() || !mentions_(target.generic_string(), physical, logical)) return false;
-    auto restated = target.lexically_relative(link.parent_path());
+    // A home of Windows may be written by an image, to which a path with a drive is a relative name.
+    if (!mentions_(target.generic_string(), physical)) return false;
+    auto restated = fs::path(Named_(target).text).lexically_relative(Named_(link.parent_path()).text);
     if (restated.empty()) restated = as_logical(target.generic_string(), physical, logical);
     const bool directory = fs::is_directory(link, ec);
     const auto made = beside_(link);
@@ -102,11 +160,11 @@ Restated relocate_elf_(const fs::path& file, const fs::path& physical, const fs:
     const auto facts = ok::inspect(file);
     if (!facts) return cannot_(file, facts.error().reason);
     ok::Edits edits;
-    if (mentions_(facts->interpreter, physical, logical))
+    if (mentions_(facts->interpreter, physical))
         edits.interpreter = as_logical(facts->interpreter, physical, logical);
     // Of the two tags the loader takes DT_RUNPATH where a file has both.
     if (const auto& path = facts->runpath ? facts->runpath : facts->rpath;
-        path && mentions_(*path, physical, logical))
+        path && mentions_(*path, physical))
         edits.rpath = ok::RpathEdit{ok::RpathEdit::Mode::set, as_logical(*path, physical, logical), !facts->runpath};
     if (edits.empty()) return false;
     std::error_code ec;
@@ -158,7 +216,7 @@ Restated relocate_file_(const fs::path& file, const fs::path& physical, const fs
     const std::string content{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (in.bad()) return cannot_(file, "it cannot be read");
     in.close();
-    if (!mentions_(content, physical, logical)) return false;
+    if (!mentions_(content, physical)) return false;
     if (content.starts_with("\x7f" "ELF")) return relocate_elf_(file, physical, logical);
     if (content.find('\0') != std::string::npos) return false;
     return relocate_text_(file, content, physical, logical);
@@ -168,23 +226,17 @@ Restated relocate_file_(const fs::path& file, const fs::path& physical, const fs
 
 std::string as_logical(std::string_view text, const std::filesystem::path& physical,
                        const std::filesystem::path& logical) {
-    const auto to = logical.generic_string();
-    std::string out(text);
-    for (const auto& from : spellings_(physical)) {
-        if (from.empty() || from == to) continue;
-        for (std::size_t at = out.find(from); at != std::string::npos; at = out.find(from, at)) {
-            const auto after = at + from.size();
-            // `/h/a` is no mention of the home in `/h/ab`.
-            const bool whole = after == out.size() || !(std::isalnum(static_cast<unsigned char>(out[after]))
-                || out[after] == '_' || out[after] == '-' || out[after] == '.');
-            if (!whole) {
-                at = after;
-                continue;
-            }
-            out.replace(at, from.size(), to);
-            at += to.size();
+    const Named_ from(physical), to(logical);
+    std::string out;
+    std::size_t at = 0;
+    if (!from.text.empty() && from.text != to.text)
+        while (const auto found = mention_(text, at, from)) {
+            out += text.substr(at, found->first - at);
+            out += to.text;
+            // A path of another system has that system's separators to its end.
+            at = from.windows && !to.windows ? follow_(text, found->second, out) : found->second;
         }
-    }
+    out += text.substr(at);
     return out;
 }
 

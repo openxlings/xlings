@@ -210,8 +210,9 @@ E2E SystemHome__AHomeOfWindowsHasTheFilesOfWindows{"SystemHome.AHomeOfWindowsHas
     const auto installed = xlings({"--system", "windows-x86_64", "install", "plain", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     const auto home = xlings.of("windows-x86_64");
-    expect(fs::exists(home / "bin" / "xlings.exe") && tk::read_file(home / "bin" / "xlings.exe") == "MZ xlings for windows\n")
-        << installed.transcript();
+    expect(fs::exists(home / "bin" / "xlings.exe")) << installed.transcript();
+    // On another machine it is that package's; on this one a home has this xlings, whatever package it installs.
+    if (!tk::is_windows) expect(eq(tk::read_file(home / "bin" / "xlings.exe"), std::string("MZ xlings for windows\n"))) << installed.transcript();
     expect(!fs::exists(fs::symlink_status(home / "bin" / "xlings")));
     const auto shim = fs::symlink_status(home / "subos" / "default" / "bin" / "plain.exe");
     expect(fs::is_regular_file(shim)) << installed.transcript();
@@ -442,6 +443,16 @@ E2E SystemHome__AFileSystemThatCannotHoldThePackageRefusesIt{"SystemHome.AFileSy
 E2E SystemHome__APathIsRestatedOnlyWhereItIsTheHomes{"SystemHome.APathIsRestatedOnlyWhereItIsTheHomes", tag{"area:xim"}, [] {
     expect(eq(xim::as_logical("/h/a/data:/h/ab:/h/a.", "/h/a", "/xlings"), std::string("/xlings/data:/h/ab:/h/a.")));
     expect(eq(xim::as_logical("rpath=/h/a/lib", "/h/a", "/h/a"), std::string("rpath=/h/a/lib")));
+
+    // A home made on Windows for another system: every way a program there writes a path, and what follows the home in
+    // that system's own.
+    const auto there = [](std::string_view text) { return xim::as_logical(text, R"(C:\Users\U~1\h/sys)", "/opt/t"); };
+    expect(eq(there(R"(ROOT=C:\Users\U~1\h\sys\data\x 1)"), std::string("ROOT=/opt/t/data/x 1")));
+    expect(eq(there(R"("dir": "C:\\Users\\U~1\\h\\sys/data\\x", "n": "a\\b")"), std::string(R"("dir": "/opt/t/data/x", "n": "a\\b")")));
+    expect(eq(there("prefix=c:/users/U~1/h/sys/lib;C:/Users/U~1/h/sys"), std::string("prefix=/opt/t/lib;/opt/t")));
+    expect(eq(there(R"(C:\Users\U~1\h\system)"), std::string(R"(C:\Users\U~1\h\system)")));
+    // For a place of Windows a path keeps the separators it has.
+    expect(eq(xim::as_logical(R"(C:/h\data\x)", R"(C:\h)", "D:/there"), std::string(R"(D:/there\data\x)")));
 }};
 
 // `install --system` has a meaning of its own, the system layer of the machine. The word after it tells the two apart,
