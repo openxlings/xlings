@@ -136,6 +136,9 @@ is written beside the declaration then. The home records the project with that s
 that reads a known project's records (a removal's check, the routing rebuild) reads them there. The
 working directory never chooses a project scope, and an install into it does not activate a version
 unless `install::Options::activate` says so; the payload's path is `resolve::payloads`'s answer.
+A declaration that cannot be read is not read as an empty one: the operations of the scope fail with the diagnostic the
+command line has for it (`scope.declaration_unreadable`, or an `env.*` code), which names the file and the reason, and
+nothing is done for the project ([xlings.toml](xlings-toml.md) XT-24).
 
 **What opening a home does to the process.** `Home::open` names the home to the core and reads it
 once. It creates nothing: a path that holds no home is refused, `xlings self init` makes one. The
