@@ -237,3 +237,111 @@ UTest Abi__TheLoaderCacheIsTheLoadersFormat{"Abi.TheLoaderCacheIsTheLoadersForma
     expect(ne(bytes.find("glibc-ld.so.cache"), std::string::npos)) << "the loader's cache format";
     expect(ne(bytes.find((link / "lib" / "libz.so.1").string()), std::string::npos)) << "the declared library";
 }};
+
+// A family a package states (`exports.runtime.abi`): openkal's run-time, whose directory the home links as a
+// whole, so that a program that names it through `<home>/abi/<family>` takes the version the home has.
+namespace {
+// A provider's payload and its resolution record, as an install writes them.
+fs::path provider(const fs::path& home, std::string_view ns, std::string_view name, std::string_view version,
+                  std::string_view word = "openkal-x86_64") {
+    const auto payload = home / "data/xpkgs" / std::format("{}-x-{}", ns, name) / version;
+    tk::write_file(payload / "lib/x86_64/libokrt-1.okso", std::format("{} {}", name, version));
+    record(payload, {{"package", std::format("{}:{}@{}", ns, name, version)}, {"deps", nlohmann::json::array()},
+                     {"runtime", {{"abi", word}, {"libdirs", {"lib/x86_64"}}}}});
+    return payload;
+}
+std::string bound(const fs::path& home) { return tk::read_file(home / "abi/openkal-x86_64/libokrt-1.okso"); }
+void pin(const fs::path& home, const nlohmann::json& pins) {
+    auto doc = nlohmann::json::parse(tk::read_file(home / ".xlings.json"), nullptr, false);
+    if (!doc.is_object()) doc = nlohmann::json::object();
+    if (pins.empty()) doc.erase("runtime");
+    else doc["runtime"] = pins;
+    tk::write_file(home / ".xlings.json", doc.dump());
+}
+}  // namespace
+
+UTest Abi__AStatedFamilyIsTheDirectoryOfItsNewestOrPinnedProvider{"Abi.AStatedFamilyIsTheDirectoryOfItsNewestOrPinnedProvider", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, clause{"RUNTIME-PIN"}, [] {
+    auto home = tk::Home::isolated("abi-stated");
+    const auto h = home.dir();
+    provider(h, "xim", "libokrt", "1.0.0");
+    expect(fatal(static_cast<bool>(rt::refresh(h, "install libokrt"))));
+    expect(eq(bound(h), std::string("libokrt 1.0.0")));
+    // A newer version: the same name answers with it, with nothing installed again.
+    provider(h, "xim", "libokrt", "1.1.0");
+    const auto moved = rt::refresh(h, "update");
+    expect(fatal(static_cast<bool>(moved))) << (moved ? std::string() : moved.error());
+    expect(eq(bound(h), std::string("libokrt 1.1.0")));
+    expect(fatal(eq(moved->what.size(), 1u)));
+    expect(moved->what.front().contains("openkal-x86_64 xim:libokrt@1.0.0 -> xim:libokrt@1.1.0")) << moved->what.front();
+    pin(h, {{"libokrt", "1.0.0"}});
+    expect(fatal(static_cast<bool>(rt::refresh(h, "pin"))));
+    expect(eq(bound(h), std::string("libokrt 1.0.0")));
+    pin(h, nlohmann::json::object());
+    expect(fatal(static_cast<bool>(rt::refresh(h, "unpin"))));
+    expect(eq(bound(h), std::string("libokrt 1.1.0")));
+    expect(static_cast<bool>(rt::provides_family(h, "libokrt")));
+    expect(!static_cast<bool>(rt::provides_family(h, "glibc")));
+}};
+
+UTest Abi__ASecondProviderOfAFamilyTakesItOnlyWhenPinned{"Abi.ASecondProviderOfAFamilyTakesItOnlyWhenPinned", tag{"area:xim"}, clause{"RUNTIME-PIN"}, [] {
+    auto home = tk::Home::isolated("abi-providers");
+    const auto h = home.dir();
+    provider(h, "xim", "libokrt", "1.0.0");
+    expect(fatal(static_cast<bool>(rt::refresh(h, "first"))));
+    // Another package states the word: by name it comes first and its version is higher, and the home keeps
+    // the provider it has.
+    provider(h, "xim", "acme-okrt", "9.0.0");
+    expect(fatal(static_cast<bool>(rt::refresh(h, "second"))));
+    expect(eq(bound(h), std::string("libokrt 1.0.0")));
+    pin(h, {{"acme-okrt", "9.0.0"}});
+    expect(fatal(static_cast<bool>(rt::refresh(h, "pin"))));
+    expect(eq(bound(h), std::string("acme-okrt 9.0.0")));
+    // The one it has gone, the official index's is preferred to another index's.
+    pin(h, nlohmann::json::object());
+    provider(h, "other", "aaa-okrt", "2.0.0");
+    fs::remove_all(h / "data/xpkgs/xim-x-acme-okrt");
+    expect(fatal(static_cast<bool>(rt::refresh(h, "remove"))));
+    expect(eq(bound(h), std::string("libokrt 1.0.0")));
+}};
+
+UTest Abi__AFamilyIsWhatAPackageStatesAndTheLibcFamiliesStayByName{"Abi.AFamilyIsWhatAPackageStatesAndTheLibcFamiliesStayByName", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, [] {
+    expect(static_cast<bool>(rt::states_family("libokrt", "openkal-x86_64")));
+    expect(!static_cast<bool>(rt::states_family("glibc", "linux-x86_64-glibc")));
+    expect(!static_cast<bool>(rt::states_family("sysroot", "linux-x86_64-glibc"))) << "a libc's family is the libc's";
+    expect(!static_cast<bool>(rt::states_family("libokrt", "")));
+    expect(!static_cast<bool>(rt::states_family("libokrt", "../x")));
+    expect(!static_cast<bool>(rt::states_family("libokrt", "openkal-${arch}"))) << "a word the client did not fill in";
+
+    // What a root holds: the families of its payloads, and of what their records bound through the environment.
+    auto home = tk::Home::isolated("abi-root");
+    const auto h = home.dir();
+    const auto okrt = provider(h, "xim", "libokrt", "1.0.0");
+    const auto program = h / "data/xpkgs/xim-x-program/1.0.0";
+    record(program, {{"package", "xim:program@1.0.0"},
+                     {"deps", {{{"name", "xim:libokrt"}, {"version", "1.0.0"}, {"source", "scope"},
+                                {"install_dir", okrt.string()}}}}});
+    const std::array payloads{program};
+    const auto families = rt::stated_by(payloads);
+    expect(fatal(eq(families.size(), 1u)));
+    const auto links = rt::links(families);
+    expect(fatal(eq(links.size(), 1u)));
+    expect(eq(links.front().first, fs::path("openkal-x86_64")));
+    expect(eq(links.front().second, okrt / "lib/x86_64"));
+}};
+
+// A home of an earlier release has its libc families and no record that states one: nothing of it moves.
+UTest Abi__AHomeWithoutAStatedFamilyIsNotWrittenAgain{"Abi.AHomeWithoutAStatedFamilyIsNotWrittenAgain", tag{"area:xim"}, clause{"RUNTIME-SCOPE"}, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "the libc families are Linux's").str());
+    auto home = tk::Home::isolated("abi-earlier");
+    const auto h = home.dir();
+    glibc(h, "2.44.3");
+    gcc_runtime(h, "15.1.0");
+    record(h / "data/xpkgs/xim-x-glibc/2.44.3", {{"package", "xim:glibc@2.44.3"}, {"deps", nlohmann::json::array()}});
+    expect(fatal(static_cast<bool>(rt::refresh(h, "as before"))));
+    const auto state = tk::read_file(h / "abi.json");
+    const auto again = rt::refresh(h, "first command of this release");
+    expect(fatal(static_cast<bool>(again)));
+    expect(!static_cast<bool>(again->changed));
+    expect(eq(fs::read_symlink(h / "abi"), fs::path("abi.gen/1")));
+    expect(eq(tk::read_file(h / "abi.json"), state));
+}};

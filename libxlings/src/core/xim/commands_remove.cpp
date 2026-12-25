@@ -1362,7 +1362,7 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
     // (part 3 §4), so nothing bound through <home>/abi names a payload gone.
     auto bare = target.substr(0, target.find('@'));
     if (const auto colon = bare.find(':'); colon != std::string::npos) bare = bare.substr(colon + 1);
-    if (abi::is_runtime(bare))
+    if (abi::is_runtime(bare) || abi::provides_family(Config::paths().homeDir, bare))
         if (auto moved = abi::refresh(Config::paths().homeDir, std::format("remove {}", target)); moved)
             for (const auto& w : moved->what) log::info("runtime {}", w);
     // The runtime loader's cache (design 2026-12-18, D167) follows what the

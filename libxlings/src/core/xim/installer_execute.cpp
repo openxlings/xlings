@@ -605,13 +605,19 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // indirection, <home>/abi/<family>, not by its payload's path. The
         // links are made current first, so this node's hooks run against
         // them. A home whose links cannot be made binds by path, as before.
+        // A family a package states (openkal-<arch>) is bound the same way, on every system.
         std::optional<std::string> scopeFamily;
         bool scopeBinding = false;
-        if (luban::platform::on_linux() && !filesOnly_) {
-            if (std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
-                    const auto* d = detail_::dep_node_for_(plan, node, spec);
-                    return d && abi::is_runtime(d->name);
-                })) {
+        const auto needs = [&](const auto& of) {
+            return std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
+                const auto* d = detail_::dep_node_for_(plan, node, spec);
+                return d && of(*d);
+            });
+        };
+        const auto states = [](const PlanNode& d) { return abi::states_family(d.name, d.exports.abi); };
+        if (!filesOnly_) {
+            if (needs(states)
+                || (luban::platform::on_linux() && needs([](const PlanNode& d) { return abi::is_runtime(d.name); }))) {
                 // Inside a root the runtime is its generation's, mounted at
                 // <home>/abi: bound through it, never switched from here.
                 const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
@@ -689,7 +695,17 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 // Bound through the environment's runtime: the record says so
                 // (`source: scope`), and its search path is the indirection.
                 std::optional<mcpplibs::xpkg::DepExport> scoped;
-                if (scopeBinding && abi::is_runtime(depNode.name)) {
+                // Inside a root a family its generation does not carry is not bound through: the dependent
+                // names the dependency's own directory.
+                if (std::error_code bec; scopeBinding && states(depNode)
+                    && std::filesystem::exists(abi::dir(Config::paths().homeDir, depNode.exports.abi), bec)) {
+                    const auto via = abi::dir(Config::paths().homeDir, depNode.exports.abi);
+                    r.libdirs = {via.string()};
+                    r.source = "scope";
+                    scoped = mcpplibs::xpkg::DepExport{};
+                    scoped->abi = depNode.exports.abi;
+                    scoped->libdirs = {via.string()};
+                } else if (scopeBinding && luban::platform::on_linux() && abi::is_runtime(depNode.name)) {
                     const auto provider = abi::provider_at(depNode.name, depNode.version, depInstallDir);
                     const auto family = provider ? abi::family_of(*provider) : std::nullopt;
                     const auto tag = family ? family->tag
@@ -772,16 +788,17 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     if (entry.value("source", std::string{}) == "scope") {
                         const auto provider = abi::provider_at(dep.name, dep.version, dep.install_dir);
                         const auto family = provider ? abi::family_of(*provider) : std::nullopt;
+                        const auto matching = std::ranges::find_if(plan.nodes, [&](const auto& candidate) {
+                            return candidate.canonicalName == dep.name && candidate.version == dep.version;
+                        });
                         const auto tag = family ? family->tag
+                                       : matching != plan.nodes.end() && states(*matching) ? matching->exports.abi
                                        : std::format("linux-{}-glibc", Config::system().arch);
                         const auto via = abi::dir(Config::paths().homeDir, tag);
                         dep.source = "scope";
                         dep.libdirs = {via.string()};
                         mcpplibs::xpkg::DepExport exports;
                         exports.libdirs = dep.libdirs;
-                        const auto matching = std::ranges::find_if(plan.nodes, [&](const auto& candidate) {
-                            return candidate.canonicalName == dep.name && candidate.version == dep.version;
-                        });
                         if (matching != plan.nodes.end()) exports.abi = matching->exports.abi;
                         if (family && provider)
                             exports.loader = abi::loader_path(Config::paths().homeDir, tag, provider->loader).string();
@@ -1837,9 +1854,11 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // A toolchain bound through them starts, whether or not anything
         // installed after it had a runtime dep. Inside a root they are its
         // generation's, never switched from here.
-        if (luban::platform::on_linux() && !filesOnly_) {
+        if (!filesOnly_) {
             const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
-            if (abi::is_runtime(node.name) && !(rootInstance && *rootInstance))
+            if (((luban::platform::on_linux() && abi::is_runtime(node.name))
+                 || abi::states_family(node.name, node.exports.abi))
+                && !(rootInstance && *rootInstance))
                 if (auto refreshed = abi::refresh(Config::paths().homeDir, std::format("install {}", node.name)))
                     for (const auto& w : refreshed->what) log::info("runtime {}", w);
         }

@@ -497,6 +497,16 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
                 node.exports.libdirs_declared = exIt->second.runtime.libdirs_declared;
                 node.exports.abi     = exIt->second.runtime.abi;
                 node.exports.host_libdirs = exIt->second.runtime.host_libdirs;
+                // `${arch}` in an export is the architecture of the home (one archive serves several).
+                const auto placed = [arch = Config::system().arch](std::string& word) {
+                    constexpr std::string_view kArch = "${arch}";
+                    for (auto at = word.find(kArch); at != std::string::npos; at = word.find(kArch, at + arch.size()))
+                        word.replace(at, kArch.size(), arch);
+                };
+                placed(node.exports.loader);
+                placed(node.exports.abi);
+                for (auto& dir : node.exports.libdirs) placed(dir);
+                for (auto& dir : node.exports.host_libdirs) placed(dir);
             }
 
             // What the recipe promises this package provides. Verified after

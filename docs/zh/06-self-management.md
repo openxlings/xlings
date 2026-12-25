@@ -112,6 +112,9 @@ xlings config --runtime glibc@latest   # follow the newest installed again
 这个 home 里绑定 glibc 的包都运行在同一个运行时上：锁定的版本，否则是已安装的最新版本。改变它只是切换链接
 （`<home>/abi`），不改写任何包；`abi.json` 说明当前是什么，`logs/abi.ndjson` 记录何时、为何改变。
 
+包也可以声明自己的一个运行时族，例如 openkal 程序的共享运行时；它以同样的方式选择和锁定，写的是这个包的名字
+（`xlings config --runtime libokrt@<版本>`），各系统上都一样（[运行时族](../specs/derived-state.md#9-a-homes-run-time-families)）。
+
 ```bash
 xlings self doctor --fix --dry-run    # what it would do, changing nothing
 ```
