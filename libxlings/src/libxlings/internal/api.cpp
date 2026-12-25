@@ -108,6 +108,10 @@ Outcome run(std::string_view environment, const libxlings::Call& call, const Bod
 
 void hear(const libxlings::Call& call, const std::function<void()>& body) {
     std::lock_guard one(gOne_);
+    // The call's variables are in force here too (XLINGS_LOCK_TIMEOUT for a wait for the state lock), and
+    // never this program's environment: the library has not claimed a home yet, so it is said here (D7).
+    utils::embed_environment();
+    const Stated_ stated(call.variables);
     log::set_sink([&](const log::Line& line, std::string_view plain) {
         if (call.observer) call.observer(Event{said_(line, plain)});
     });

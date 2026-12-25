@@ -48,6 +48,7 @@ import xlings.core.config;
 import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
+import xlings.core.home_health;
 import xlings.core.home.domain_producer_source;
 import xlings.core.profile;
 import xlings.runtime;
@@ -232,14 +233,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             + " scope): " + w.error});
     }
 
-    // Everything that reads or writes THIS HOME is below this line. The
-    // catalog work above reads the index only.
-    auto stateLock = Config::begin_change();
-    if (!stateLock) {
-        log::error("{}", stateLock.error());
-        return 1;
-    }
-
     auto platform = detect_platform();
     std::vector<std::string> targetVec(targets.begin(), targets.end());
     std::vector<PackageMatch> requestedMatches;
@@ -278,7 +271,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     //
     // Read once. Nothing registers while a plan is being computed, so one
     // snapshot is correct for every node in it.
-    const std::string declaredRuntime_ = [] -> std::string {
+    const auto read_declared_runtime_ = [] -> std::string {
         auto doc = subosmf::read_document(Config::paths().subosDir);
         if (!doc) return {};
         auto runtime = subosmf::parse(*doc).runtime;
@@ -286,7 +279,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // reason to invent one here. Malformed is likewise not this function's
         // problem to report; doctor owns that.
         return subosmf::is_binding(runtime) ? runtime : std::string{};
-    }();
+    };
+    std::string declaredRuntime_ = read_declared_runtime_();
 
     bool declaredConflictReported_ = false;
 
@@ -345,8 +339,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         });
     };
 
-    for (auto& target : targetVec) {
-        auto pinned = pin_to_subos_if_satisfies_(target);
+    const auto resolve_pinned_ = [&](const std::string& target, const std::string& pinned) {
         auto match = catalog.resolve_target(pinned, platform);
         if (!match && pinned != target) {
             // Active version no longer in the catalog (xpm declaration changed
@@ -354,6 +347,124 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // still gets a useful resolve / error / fuzzy-match path.
             match = catalog.resolve_target(target, platform);
         }
+        return match;
+    };
+
+    // What the plan would install, as it is shown.
+    //
+    // Each entry is `[coordinate, note, revision]`. The note says why a
+    // payload that is on disk is installed again (#620); the third element is
+    // the recipe's packaging revision, appended so that readers of the first
+    // two are unaffected.
+    const auto show_plan_ = [&](const InstallPlan& shown) {
+        nlohmann::json planPackages = nlohmann::json::array();
+        for (auto& node : shown.nodes) {
+            if (!node.alreadyInstalled) {
+                std::string nameVer = node.canonicalName;
+                if (!node.version.empty()) nameVer += "@" + node.version;
+                std::string note;
+                if (!node.staleReason.empty()) {
+                    note = "reinstall: " + node.staleReason;
+                } else if (!node.rebindReason.empty()) {
+                    note = "reinstall: " + node.rebindReason;
+                }
+                planPackages.push_back({nameVer, note, node.revision});
+            }
+        }
+        nlohmann::json planPayload;
+        planPayload["packages"] = std::move(planPackages);
+        if (!install_context().scope.empty()) planPayload["scope"] = install_context().scope;
+        if (Nesting_::nested()) planPayload["nested"] = true;
+        stream.emit(DataEvent{"install_plan", planPayload.dump()});
+    };
+    const auto pending_keys_ = [](const InstallPlan& of) {
+        std::set<std::string> keys;
+        for (const auto& node : of.nodes)
+            if (!node.alreadyInstalled) keys.insert(detail_::plan_key_(node));
+        return keys;
+    };
+    const auto proceeds_ = [&](int& rc) {
+        return confirmed_or_refused_(stream, "confirm_install",
+                                     std::string(i18n::tr("Proceed with installation?")), "y",
+                                     "install the packages listed above",
+                                     WhenNobodyCanAnswer::Proceed, &rc);
+    };
+    DownloaderConfig dlConfig;
+    if (const auto mirror = Config::mirror(); !mirror.empty()) dlConfig.preferredMirror = mirror;
+    // Download progress: a batch's state as data on the EventStream
+    // (protocol 1.3). The CLI consumer draws it, the agent TUI summarises it,
+    // and each keeps its own frame state under the batch's stream id. The id
+    // is per batch rather than per command because a hook can start a nested
+    // install, whose downloads are a second batch drawn as their own frame.
+    const auto progress_sink_ = [&] {
+        static std::atomic<int> installBatches{0};
+        return download_progress_sink(stream, std::format("install:{}", ++installBatches));
+    };
+
+    // #801: what the plan downloads is fetched before the state lock is taken, so the home is locked for what
+    // writes it and not for what a source answers. This first resolution decides only what to fetch, and what
+    // to ask before fetching it; the one under the lock resolves again and is what is installed. An archive
+    // only that one needs is fetched there.
+    std::set<std::string> agreed;   // the packages shown here, and agreed to
+    Fetched fetched;
+    // A view inside a Luban system installs nothing of its own; a home that cannot be read is the lock's to say.
+    if (!dryRun && !Nesting_::nested() && Config::paths().systemLayer.empty()
+            && home_health::healthy(Config::paths().homeDir)) {
+        std::vector<PackageMatch> matches;
+        std::vector<std::string> pinned;
+        for (const auto& target : targetVec) {
+            // A name this does not resolve is left to the locked part: it refreshes the index, asks, or refuses.
+            const auto match = resolve_pinned_(target, pin_to_subos_if_satisfies_(target));
+            if (!match) break;
+            matches.push_back(*match);
+            pinned.push_back(match->version.empty() ? match->canonicalName : match->canonicalName + "@" + match->version);
+        }
+        // Where everything asked for is here already, the locked part is the whole of the install, as it was: a
+        // second resolution is not spent on finding nothing to fetch.
+        const bool missing = std::ranges::any_of(matches, [](const PackageMatch& match) {
+            return !match.installed || match.payloadForeign;
+        });
+        if (missing && pinned.size() == targetVec.size()) {
+            const auto first = resolve(catalog, pinned, platform, subos_version_of_);
+            const auto tasks = first && !first->has_errors()
+                ? Installer(catalog).archives_to_fetch(*first, dlConfig) : std::vector<DownloadTask>{};
+            if (!tasks.empty()) {
+                show_plan_(*first);
+                if (int rc = 0; !yes && !proceeds_(rc)) {
+                    for (std::size_t i = 0; report && i < matches.size() && i < report->size(); ++i) {
+                        (*report)[i].namespaceName = matches[i].namespaceName;
+                        (*report)[i].name = matches[i].name;
+                        (*report)[i].version = matches[i].version;
+                    }
+                    return rc;
+                }
+                agreed = pending_keys_(*first);
+                luban::journal::Timed fetchTimed("fetch (before the state lock)");
+                const auto results = download_all(tasks, dlConfig, progress_sink_(), nullptr, cancel);
+                for (std::size_t i = 0; i < tasks.size() && i < results.size(); ++i)
+                    fetched.emplace(tasks[i].name, std::pair{tasks[i], results[i]});
+                if (Config::home_context().user_owned())
+                    luban::subos::door::give_to_invoker(Config::paths().homeDir);
+                if (luban::runtime::stop_requested() || (cancel && cancel->is_cancelled())) {
+                    stream.emit(ErrorEvent{.code = ErrorCode::Cancelled, .message = "cancelled; nothing was installed",
+                                           .recoverable = true});
+                    return 1;
+                }
+            }
+        }
+    }
+
+    // Everything that writes THIS HOME, and every answer that is acted on, is below this line.
+    auto stateLock = Config::begin_change();
+    if (!stateLock) {
+        log::error("{}", stateLock.error());
+        return 1;
+    }
+    declaredRuntime_ = read_declared_runtime_();
+
+    for (auto& target : targetVec) {
+        auto pinned = pin_to_subos_if_satisfies_(target);
+        auto match = resolve_pinned_(target, pinned);
         // C2 (#366 UX): a target absent from the current catalog may simply be
         // newer than the local index (package/version just published). Refresh
         // the index once and retry before giving up, so `install <fresh-pkg>`
@@ -902,33 +1013,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
     }
 
-    // Show install plan with themed UI
-    //
-    // Each entry is `[coordinate, note, revision]`. The note says why a
-    // payload that is on disk is installed again (#620); the third element is
-    // the recipe's packaging revision, appended so that readers of the first
-    // two are unaffected.
-    if (!allAlreadyInstalled) {
-        nlohmann::json planPackages = nlohmann::json::array();
-        for (auto& node : plan.nodes) {
-            if (!node.alreadyInstalled) {
-                std::string nameVer = node.canonicalName;
-                if (!node.version.empty()) nameVer += "@" + node.version;
-                std::string note;
-                if (!node.staleReason.empty()) {
-                    note = "reinstall: " + node.staleReason;
-                } else if (!node.rebindReason.empty()) {
-                    note = "reinstall: " + node.rebindReason;
-                }
-                planPackages.push_back({nameVer, note, node.revision});
-            }
-        }
-        nlohmann::json planPayload;
-        planPayload["packages"] = std::move(planPackages);
-        if (!install_context().scope.empty()) planPayload["scope"] = install_context().scope;
-        if (Nesting_::nested()) planPayload["nested"] = true;
-        stream.emit(DataEvent{"install_plan", planPayload.dump()});
-    }
+    // Shown and agreed to before the fetch, unless this plan asks for more than that one did.
+    const bool shown = !agreed.empty() && std::ranges::includes(agreed, pending_keys_(plan));
+    if (!allAlreadyInstalled && !shown) show_plan_(plan);
 
     // dry-run stops here — clients (plan_install) only want the plan.
     if (dryRun) {
@@ -990,29 +1077,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     std::map<std::string, ExtractClock> extractClocks;
 
     // Confirm via EventStream prompt
-    if (!allAlreadyInstalled && !yes) {
-        int rc = 0;
-        if (!confirmed_or_refused_(stream, "confirm_install",
-                                   std::string(i18n::tr("Proceed with installation?")), "y",
-                                   "install the packages listed above",
-                                   WhenNobodyCanAnswer::Proceed, &rc)) {
-            return rc;
-        }
+    if (!allAlreadyInstalled && !yes && !shown) {
+        if (int rc = 0; !proceeds_(rc)) return rc;
     }
 
     // Execute install
     Installer installer(catalog);
-    DownloaderConfig dlConfig;
-    auto mirror = Config::mirror();
-    if (!mirror.empty()) dlConfig.preferredMirror = mirror;
-
-    // Download progress: the batch's state as data on the EventStream
-    // (protocol 1.3). The CLI consumer draws it, the agent TUI summarises it,
-    // and each keeps its own frame state under this batch's stream id. The id
-    // is per batch rather than per command because a hook can start a nested
-    // install, whose downloads are a second batch drawn as their own frame.
-    static std::atomic<int> installBatches{0};
-    DownloadProgressSink dlSink = download_progress_sink(stream, std::format("install:{}", ++installBatches));
+    DownloadProgressSink dlSink = progress_sink_();
 
     luban::journal::Timed executeTimed("install (download, hooks, registration)");
     // Steps its recipes declared only an administrator may take: settled
@@ -1187,7 +1258,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
             }
         },
-        dlSink, cancel, useAfterInstall, reconfig);
+        dlSink, cancel, useAfterInstall, reconfig, fetched);
     record_report();
     if (!adminSteps.empty()) (void)admin_steps::settle(Config::paths().homeDir, std::move(adminSteps), yes, stream);
     for (const auto& [cause, names] : cascades) {

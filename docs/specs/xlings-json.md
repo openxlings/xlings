@@ -327,6 +327,30 @@ of `archives`, and takes the first file whose sha256 is the archive's identity:
 
 The network is asked after every directory, and not at all offline (below).
 
+### The state lock and an install's downloads
+
+A command that changes a home holds the home's state lock (`<XLINGS_HOME>/.xlings.lock`)
+while it does; a command that only reads takes no lock.
+
+`install` of a package that is not installed yet resolves its plan, asks what it
+asks, and fetches the plan's archives into the download cache **before** it
+takes the lock, each archive under the download cache's own lock of that file,
+so one archive is fetched by one process at a time (*2026.12.25.1*; before, the
+lock was held from the plan to the registration, downloads included). It then
+takes the lock, resolves the plan again, and installs: what it reads and writes
+under the lock is that second plan. An archive only the second resolution needs
+is fetched there; a source that failed the first fetch is not asked again in the
+same run; a plan that asks for more than was agreed to is shown and asked about
+again.
+
+Fetched under the lock, as before: a git source; what an install still finds to
+fetch when every package it was asked for is already installed; and everything
+in a view inside a Luban system.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `XLINGS_LOCK_TIMEOUT` | `600` (s) | how long a command waits for the state lock before it fails. `0` waits without a bound. A libxlings call states it in `Call::variables`, `Home::create` included |
+
 ### `xim`
 
 Written by `xlings self install`; says where **the default index itself** comes

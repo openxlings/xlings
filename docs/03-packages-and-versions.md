@@ -213,6 +213,17 @@ version or an `installed[]` entry whose registration is gone (left by a hand
 edit or an interrupted removal) is dropped, and the install says so. It used to
 refuse every later install of a package that registers the same command.
 
+### Two commands at once
+
+A home is changed by one command at a time. `install` of a package that is not
+installed yet first downloads the archives of its plan, without holding the
+home, and only then takes the home's lock to install them; a second `install` downloads beside it and waits for the
+lock only afterwards. Two installs that want the same archive download it once.
+
+A command that has to wait says `waiting for another command in this home` and
+gives up after ten minutes. `XLINGS_LOCK_TIMEOUT` states that bound in seconds;
+`0` waits without one.
+
 ### Picture
 
 ```mermaid
