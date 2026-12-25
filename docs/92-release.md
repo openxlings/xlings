@@ -33,17 +33,38 @@ an xlings already installed takes.
   `xlings install xlings` and `xlings self update`. The release appends the four host doors under
   `libexec/xlings/<os>-<arch>/` as extra archive members; loaders read the images, while an older
   client's `xlings.lua` recipe extracts the host door as its native `xlings` entry.
+- **source archive** — `xlings-<version>.tar.gz` (unpacked to `xlings-<version>/`): the released
+  tree, which the AUR package `xlings` builds from.
+
 The platform single-file archives (`xlings-<version>-<os>-<arch>.tar.gz`, `.zip` on Windows) are
 no longer released (design 2026-12-17 D159). The install scripts fall back to them only for a
-version that has no openkal bundle (HTTP 404), so pinned historical versions stay installable; the
-AUR package (`config/aur/PKGBUILD`) installs the openkal bundle's door and image, unstripped, and
-takes the released version and the bundle's sha256 after the release.
+version that has no openkal bundle (HTTP 404), so pinned historical versions stay installable.
 
 The openkal bundle and the okb share the ok images built once on Linux and are checked by the
 release workflow's candidate on every system. The release is published only when the website's
 one-line installers (`https://d2learn.org/xlings-install.sh`, `…/xlings-install.ps1.txt`) are the
 commit's `tools/other/quick_install.sh` and `.ps1` byte for byte; `tools/ci/hosted_installers.sh
 [<ref>]` checks it and names each copy to sync.
+
+## Arch Linux packages
+
+`.github/workflows/aur-publish.yml` brings two packages of the AUR to the latest release with
+[`mcpp-community/aur-publish`](https://github.com/mcpp-community/aur-publish):
+
+| Package | Where the files come from |
+| --- | --- |
+| `xlings-bin` | the openkal bundle's door and image of the machine's architecture, unstripped |
+| `xlings` | built from the source archive by the release's steps (`tools/ci/okb_package.sh`), with the mcpp the release pins in `.xlings.json` |
+
+Both install `/usr/bin/xlings` and `/usr/lib/xlings/<arch>/xlings.oke`, for `x86_64` and `aarch64`,
+and conflict with each other. Before a push `tests/e2e/aur_package_test.sh` checks the package on
+both architectures, and `xlings` is pushed only when its two files are the release's byte for byte.
+
+The templates are `config/aur/<package>/PKGBUILD`; the workflow writes the version and the
+checksums. It runs after a release, every six hours and on request. A run on request reports unless
+`publish` is `true`, or `create` for the first publication of a package; the other runs publish only
+while the repository variable `AUR_AUTOPUBLISH` is `true`. The key of the AUR account is the secret
+`AUR_CI_AUR_AUTOPUBLISH`.
 
 ## Upgrades
 

@@ -208,13 +208,16 @@ UTest Deployment__TheSystemConfigIsADefaultTheHomeOverrides{"Deployment.TheSyste
 
 // #640 F14: the AUR package made its shared config world-writable (766).
 UTest Deployment__ThePackageRecipesInstallNothingWorldWritable{"Deployment.ThePackageRecipesInstallNothingWorldWritable", tag{"area:home"}, clause{"F14"}, [] {
-    const auto recipe = fs::current_path() / "config" / "aur" / "PKGBUILD";
-    if (!fs::exists(recipe)) skip((std::ostringstream{} << "not run from the repository root").str());
-    const auto text = tk::read_file(recipe);
+    const auto recipes = fs::current_path() / "config" / "aur";
+    if (!fs::exists(recipes)) skip((std::ostringstream{} << "not run from the repository root").str());
     // chmod with an octal mode whose last digit grants others write (2, 3, 6, 7).
     const std::regex world_writable(R"(chmod\s+(-\w+\s+)*0?[0-7]?[0-7][0-7][2367]\b|chmod\s+(-\w+\s+)*[ao]?\+w|-m\s*0?[0-7]?[0-7][0-7][2367]\b)");
-    std::smatch m;
-    expect(!static_cast<bool>(std::regex_search(text, m, world_writable))) << m.str();
+    for (const auto package : {"xlings-bin", "xlings"}) {
+        const auto text = tk::read_file(recipes / package / "PKGBUILD");
+        std::smatch m;
+        expect(fatal(ne(text.find("package()"), std::string::npos))) << package;
+        expect(!static_cast<bool>(std::regex_search(text, m, world_writable))) << package << ": " << m.str();
+    }
 }};
 
 // SPEC-010 for xlings (2026-10-26): `--home` is this run's home, exactly as

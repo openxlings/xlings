@@ -1,4 +1,4 @@
-# Maintainer: sunrisepeak <speakshen@163.com>
+# Maintainer: openxlings <https://github.com/openxlings/xlings>
 #
 # Deployment S (SubOS design part 2 §5): /usr/bin/xlings belongs to pacman.
 # Each user still has a home of their own (~/.xlings); the first command that
@@ -9,31 +9,28 @@
 # loads (design 2026-12-17 D159): a user's home is created by xlings on first
 # use, and it is user data -- removing this package never touches it.
 #
-# CI builds this package from the bundle under test:
-#   XLINGS_LOCAL_TARBALL=/path/xlings-<ver>-openkal-bundle.tar.gz makepkg
-pkgname=xlings
+# A template: .github/workflows/aur-publish.yml writes pkgver and the checksum
+# when it publishes the package.
+pkgname=xlings-bin
 pkgver=2026.12.23.1
 pkgrel=1
-pkgdesc="Universal package infrastructure with OS-like SubOS isolation"
-arch=('x86_64')
+pkgdesc="Universal package infrastructure with OS-like SubOS isolation (release binaries)"
+arch=('x86_64' 'aarch64')
 url="https://github.com/openxlings/xlings"
 license=('Apache-2.0')
 depends=()
 optdepends=('bubblewrap: kernel-enforced SubOS sandboxes'
             'passt: private networks (net=nat) for SubOS sandboxes')
+provides=("xlings=$pkgver")
+conflicts=('xlings')
 # The image is an ok image whose notes describe its own segments; stripped, it no longer loads.
 # Both files are installed as released.
 options=('!strip' '!debug')
-if [[ -n ${XLINGS_LOCAL_TARBALL:-} ]]; then
-    source=("$XLINGS_LOCAL_TARBALL")
-    sha256sums=('SKIP')
-else
-    source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-openkal-bundle.tar.gz")
-    sha256sums=('f359f781a83382343382c93166c95add74bbeef7a70c685ff8e0fccbab864761')
-fi
+source=("https://github.com/openxlings/xlings/releases/download/v${pkgver}/xlings-${pkgver}-openkal-bundle.tar.gz")
+sha256sums=('f359f781a83382343382c93166c95add74bbeef7a70c685ff8e0fccbab864761')
 
 package() {
   local bundle="$srcdir/xlings-${pkgver}-openkal-bundle"
-  install -Dm755 "$bundle/libexec/xlings/linux-x86_64/xlings-door" "$pkgdir/usr/bin/xlings"
-  install -Dm644 "$bundle/lib/x86_64/xlings.oke" "$pkgdir/usr/lib/xlings/x86_64/xlings.oke"
+  install -Dm755 "$bundle/libexec/xlings/linux-$CARCH/xlings-door" "$pkgdir/usr/bin/xlings"
+  install -Dm644 "$bundle/lib/$CARCH/xlings.oke" "$pkgdir/usr/lib/xlings/$CARCH/xlings.oke"
 }

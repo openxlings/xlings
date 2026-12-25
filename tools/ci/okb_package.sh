@@ -4,8 +4,9 @@
 # and serving as host door, runner and shim dispatcher) beside them. A lane runs the e2e cases with
 # the package's launcher as the program under test; the launcher uses the package's own entry.
 #
-#   tools/ci/okb_package.sh image <out-dir>     build the images (x86_64, aarch64) and pack them:
-#                                               <out-dir>/xlings-okb.tar.gz, the package's directory
+#   tools/ci/okb_package.sh image <out-dir>     build the images (x86_64, aarch64; OKB_ARCHS names fewer)
+#                                               and pack them: <out-dir>/xlings-okb.tar.gz, the package's
+#                                               directory
 #   tools/ci/okb_package.sh door <package-dir>  build this system's xlings-door (apps/door) and place
 #                                               it at libexec/xlings/<os>-<arch>/ (OKB_DOOR_ARCH: cross-built for
 #                                               another architecture of Linux)
@@ -15,7 +16,8 @@
 #
 # The launcher `mcpp pack` writes starts the image with the runner and its arguments; xlings
 # dispatches a shim by the name it was started as, so the launcher passes that name (`okrun
-# --argv0`). mcpp's launcher does not yet (an issue of mcpp's, xlings#741); this adds it.
+# --argv0`; mcpp does since 2026.12.24.1, and this adds it for an earlier one, xlings#741) and hands
+# the call to the package's own entry where it has one.
 set -euo pipefail
 cmd="${1:?usage: okb_package.sh image|door|fetch <dir>}"
 dir="${2:?usage: okb_package.sh image|door|fetch <dir>}"
@@ -26,29 +28,33 @@ image)
   mkdir -p "$dir"
   log="$(mktemp)"
   stamp="$(mktemp)"
-  if ! mcpp pack --target x86_64-openkal --target aarch64-openkal --pkg-format okb -o "$dir/" >"$log" 2>&1; then
+  read -r -a archs <<<"${OKB_ARCHS:-x86_64 aarch64}"
+  targets=()
+  for arch in "${archs[@]}"; do targets+=(--target "$arch-openkal"); done
+  if ! mcpp pack "${targets[@]}" --pkg-format okb -o "$dir/" >"$log" 2>&1; then
     cat "$log"; exit 1
   fi
   tail -n 5 "$log"
   pkg="$(find "$root/target/dist" -maxdepth 1 -type d -name 'xlings-*-openkal' -newer "$stamp" | head -1)"
   [[ -n "$pkg" && -f "$pkg/mcpp-package.json" ]] || { echo "okb_package: no package directory under target/dist" >&2; exit 1; }
   launcher="$pkg/bin/xlings"
-  grep -q 'exec "$runner" "$image" "$@"' "$launcher" \
-    || { echo "okb_package: the launcher's start line is not the one this script knows" >&2; exit 1; }
   python3 - "$launcher" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
-old = 'exec "$runner" "$image" "$@"'
+# The start line of a launcher: mcpp's since 2026.12.24.1, and before.
+known = ['exec "$runner" \'--argv0=\'"$0" "$image" "$@"', 'exec "$runner" "$image" "$@"']
+old = next((line for line in known if line in s), None)
+if old is None:
+    sys.exit("okb_package: the launcher's start line is not one this script knows")
 new = """door="$top/libexec/xlings/$os-$arch/xlings-door"
 [ -x "$door" ] || door="$door.exe"
 if [ -x "$door" ]; then exec "$door" --argv0="$0" -- "$image" "$@"; fi
 exec "$runner" --argv0="$0" "$image" "$@" """
 new = new.rstrip(" ")
-assert old in s, "launcher line"
 open(p, "w").write(s.replace(old, new, 1))
 PY
-  for arch in x86_64 aarch64; do
+  for arch in "${archs[@]}"; do
     [[ -f "$pkg/lib/$arch/xlings.oke" ]] || { echo "okb_package: no $arch image in $pkg" >&2; exit 1; }
   done
   rm -rf "$dir/xlings-okb"

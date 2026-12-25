@@ -24,13 +24,32 @@ xlings 的一个版本怎样到达用户。release 工作流变绿并不代表�
   `x86_64/xlings.oke`、`aarch64/xlings.oke`）。它是所有 `xlings install xlings` 与 `xlings self update` 的载荷。
   发布流程把四个宿主门以额外成员的形式追加在 `libexec/xlings/<os>-<arch>/` 下：加载器只读镜像，
   旧客户端的 `xlings.lua` 配方则从中解出宿主门作为其原生 `xlings` 入口。
+- **源码归档**——`xlings-<version>.tar.gz`（解压为 `xlings-<version>/`）：发布的源码树，AUR 包 `xlings`
+  由它构建。
+
 平台单文件归档（`xlings-<version>-<os>-<arch>.tar.gz`，Windows 为 `.zip`）不再发布（设计 2026-12-17 D159）。
-安装脚本只在某个版本没有 openkal bundle（HTTP 404）时回退到它们，因此固定的历史版本仍可安装；AUR 包（`config/aur/PKGBUILD`）
-安装 openkal bundle 中的门与镜像，不剥离，并在发布之后写入发布的版本与 bundle 的 sha256。
+安装脚本只在某个版本没有 openkal bundle（HTTP 404）时回退到它们，因此固定的历史版本仍可安装。
 
 openkal bundle 与 okb 共用 Linux 上构建一次的 ok 镜像，并由发布工作流在每个系统的候选中检查。网站托管的一行安装脚本
 （`https://d2learn.org/xlings-install.sh`、`…/xlings-install.ps1.txt`）与该提交的 `tools/other/quick_install.sh`、
 `.ps1` 逐字节相同时，发布才会公开；`tools/ci/hosted_installers.sh [<ref>]` 检查这一点，并写出需要同步的副本。
+
+## Arch Linux 软件包
+
+`.github/workflows/aur-publish.yml` 以 [`mcpp-community/aur-publish`](https://github.com/mcpp-community/aur-publish)
+使 AUR 上的两个软件包跟到最新的发布：
+
+| 软件包 | 文件的来源 |
+| --- | --- |
+| `xlings-bin` | openkal bundle 中本机架构的门与镜像，不剥离 |
+| `xlings` | 以发布在 `.xlings.json` 中指明的 mcpp，按发布的步骤（`tools/ci/okb_package.sh`）由源码归档构建 |
+
+两者都安装 `/usr/bin/xlings` 与 `/usr/lib/xlings/<arch>/xlings.oke`，支持 `x86_64` 与 `aarch64`，彼此冲突。推送之前
+`tests/e2e/aur_package_test.sh` 在两种架构上检查软件包；`xlings` 只有在两个文件与发布的逐字节相同时才推送。
+
+模板为 `config/aur/<软件包>/PKGBUILD`，版本与校验值由工作流写入。工作流在发布之后、每六小时与手动时运行。手动运行只作
+报告，除非 `publish` 为 `true`（软件包的第一次发布用 `create`）；其余运行只在仓库变量 `AUR_AUTOPUBLISH` 为 `true`
+时推送。AUR 账号的私钥是机密 `AUR_CI_AUR_AUTOPUBLISH`。
 
 ## 升级
 

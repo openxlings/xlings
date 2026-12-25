@@ -21,19 +21,20 @@ bad()  { printf '  ✗ %s\n' "$*"; FAIL=1; }
 ok()   { printf '  ✓ %s\n' "$*"; }
 
 # The release forms (design 2026-12-17 D159): the cross-platform bundle and the raw ok package,
-# each with its sidecar; the script names every required asset instead of counting only.
-note "1. GitHub release assets (bundle, raw okb + 2 sha256 sidecars)"
+# and the source archive, each with its sidecar; the script names every required asset instead of
+# counting only.
+note "1. GitHub release assets (bundle, raw okb, source + 3 sha256 sidecars)"
 ASSETS=$(gh api "repos/openxlings/xlings/releases" --jq \
   ".[] | select(.tag_name==\"v$V\") | .assets[].name" 2>/dev/null | sort)
 N=$(printf '%s\n' "$ASSETS" | grep -c . )
 printf '%s\n' "$ASSETS" | sed 's/^/    /'
-EXPECTED="xlings-$V-openkal-bundle.tar.gz xlings-$V.okb"
+EXPECTED="xlings-$V-openkal-bundle.tar.gz xlings-$V.okb xlings-$V.tar.gz"
 for a in $EXPECTED; do
   for sidecar in "$a" "$a.sha256"; do
     if printf '%s\n' "$ASSETS" | grep -qx "$sidecar"; then :; else bad "missing release asset: $sidecar"; fi
   done
 done
-[ "$N" -eq 4 ] && ok "4 assets" || bad "expected 4 assets, got $N"
+[ "$N" -eq 6 ] && ok "6 assets" || bad "expected 6 assets, got $N"
 
 note "2. sha256 computed here, vs the published sidecar"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

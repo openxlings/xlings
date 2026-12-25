@@ -107,6 +107,12 @@ jobs:
         with: {pattern: xlings-door-*, merge-multiple: true, path: target/okb-doors}
       - name: The bundle and the raw okb
         run: bash tools/ci/bundle_package.sh "${{ needs.version.outputs.version }}" target/okb-images target/okb-doors target/assets
+      # What the AUR package `xlings` builds from (config/aur/xlings): GitHub's tag archives are
+      # made on demand and have no published checksum.
+      - name: The source archive
+        run: |
+          ver="${{ needs.version.outputs.version }}"
+          git archive --format=tar.gz --prefix="xlings-$ver/" -o "target/assets/xlings-$ver.tar.gz" HEAD
       - name: Sidecars
         run: bash tools/gen_release_sidecars.sh target/assets target/assets && cat target/assets/*.sha256
       - uses: actions/upload-artifact@v4
@@ -185,6 +191,7 @@ jobs:
           files: |
             assets/xlings-*-openkal-bundle.tar.gz
             assets/xlings-*.okb
+            assets/xlings-${{ needs.version.outputs.version }}.tar.gz
             assets/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
