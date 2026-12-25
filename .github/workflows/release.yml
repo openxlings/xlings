@@ -52,7 +52,7 @@ jobs:
         with:
           sandbox: 'false'
           save: 'false'
-          mcpp-cache: mcpp-v4-release-okb-
+          mcpp-cache: mcpp-v5-release-okb-
       - name: The ok package (x86_64 and aarch64 images)
         run: bash tools/ci/okb_package.sh image target/okb
       - uses: actions/upload-artifact@v4

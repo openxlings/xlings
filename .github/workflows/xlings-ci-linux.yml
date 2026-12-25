@@ -131,7 +131,7 @@ jobs:
       - name: Linux toolchain
         uses: ./.github/actions/linux-toolchain
         with:
-          mcpp-cache: mcpp-v4-ci-linux-release-
+          mcpp-cache: mcpp-v5-ci-linux-release-
 
       # The candidate the downstream lanes run, from the last round's release
       # build when there is one (only what changed is rebuilt; a published
@@ -252,7 +252,7 @@ jobs:
           # Its own mcpp home: the image toolchain (llvm, the openkal sysroot) is laid
           # out over the native jobs' otherwise, and a home another job saved half
           # of refuses the sysroot update ("unobserved entry preserved").
-          mcpp-cache: mcpp-v4-ci-image-
+          mcpp-cache: mcpp-v5-ci-image-
 
       - name: The ok package (x86_64 and aarch64 images)
         run: bash tools/ci/okb_package.sh image target/okb
@@ -331,7 +331,7 @@ jobs:
         uses: ./.github/actions/linux-toolchain
         with:
           save: 'false'
-          mcpp-cache: mcpp-v4-ci-okb-aarch64-
+          mcpp-cache: mcpp-v5-ci-okb-aarch64-
 
       - name: The test programs
         run: bash tools/ci/dev_build.sh dev
@@ -384,7 +384,7 @@ jobs:
       - name: Linux toolchain
         uses: ./.github/actions/linux-toolchain
         with:
-          mcpp-cache: mcpp-v4-ci-linux-asan-
+          mcpp-cache: mcpp-v5-ci-linux-asan-
           sandbox: 'false'
           room: 'true'
 
@@ -983,7 +983,7 @@ jobs:
         uses: ./.github/actions/linux-toolchain
         with:
           save: 'false'
-          mcpp-cache: mcpp-v4-ci-linux-asan-
+          mcpp-cache: mcpp-v5-ci-linux-asan-
           sandbox: 'false'
           room: 'true'
 
