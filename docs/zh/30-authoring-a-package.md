@@ -111,14 +111,16 @@ xlings config --remove-xpkg hello
   image 旁边建一个指向这个目录的链接，运行时更新后不必重装就用上新版本。目录取 `pkginfo.resolved_dep(依赖)`
   给出的那个：`source == "scope"` 时是 `libdirs[1]`（xlings 2026.12.25.1 起），否则是依赖自身 `install_dir`
   下的 `lib/<arch>`。索引的 `xim.pkgindex.library` 替 recipe 做这件事。
-- **插件按它的接口注册。** 接口 `acme::Filter` 的插件是放在这个名字（`::` 写作 `.`）的目录里的库：
+- **插件按它的接口注册。** 接口 `acme::Filter` 的插件是这个名字（`::` 写作 `.`）的目录下的一个目录，以它的包命名，
+  其中放着插件需要在旁边的文件：
 
   ```lua
-  xvm.add("acme-blur.plugin", { type = "lib", bindir = path.join(pkginfo.install_dir(), "lib"),
-                               filename = "openkal/plugins/acme.Filter/blur.okso" })
+  xvm.files{ src = "lib/x86_64-openkal/shared", dst = "lib/openkal/plugins/acme.Filter/acme-blur",
+             binding = "acme-blur@" .. pkginfo.version() }
   ```
 
-  程序在 `XLINGS_SUBOS_LIB` 下找到它。两个包给出同一个文件名时，和两个同名的库一样：后注册的那个在位。
+  程序在 `XLINGS_SUBOS_LIB` 下的 `openkal/plugins/acme.Filter/` 中找到它。`mcpp pack` 写出的包由索引的
+  `xim.pkgindex.library` 登记。
 - **hook 在什么里运行。** hook 看到的是包所安装进的那个系统：xlings 自用时是这台机器，Windows、macOS 上是
   Luban host machine（静态的 xlings、busybox 与环境的运行时，没有这台电脑的任何工具），系统里是那个系统。
   这个根在标准 loader 路径（`/lib64/ld-linux-x86-64.so.2`、`/lib/ld-linux-aarch64.so.1`）上有 glibc 时，

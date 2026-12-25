@@ -167,16 +167,16 @@ xlings config --remove-xpkg hello
   `lib/<arch>` of the dependency's own `install_dir`. The index's
   `xim.pkgindex.library` does this for a recipe.
 - **A plugin is registered under its interface.** A plugin of an interface
-  `acme::Filter` is a library in the directory of that name, `.` for `::`:
+  `acme::Filter` is a directory beneath the one of that name, `.` for `::`,
+  named after its package and holding what the plugin needs beside it:
 
   ```lua
-  xvm.add("acme-blur.plugin", { type = "lib", bindir = path.join(pkginfo.install_dir(), "lib"),
-                               filename = "openkal/plugins/acme.Filter/blur.okso" })
+  xvm.files{ src = "lib/x86_64-openkal/shared", dst = "lib/openkal/plugins/acme.Filter/acme-blur",
+             binding = "acme-blur@" .. pkginfo.version() }
   ```
 
-  Programs find it under `XLINGS_SUBOS_LIB`. Two packages that give one file
-  name collide as two libraries of one name do: the later registration is the
-  one in place.
+  Programs find it under `XLINGS_SUBOS_LIB`, in `openkal/plugins/acme.Filter/`.
+  The index's `xim.pkgindex.library` does this for a package `mcpp pack` wrote.
 - **What a hook runs in.** A hook sees the system its package is installed into:
   the machine in xlings' own use, the Luban host machine on Windows and macOS (a
   static xlings, busybox and the environment's runtime -- none of the machine's
