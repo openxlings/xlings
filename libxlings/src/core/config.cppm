@@ -208,6 +208,8 @@ public:
     // The downloads and indices this home takes: its own, or those of the home it shares them with.
     [[nodiscard]] static std::filesystem::path downloads_dir(const std::filesystem::path& dataRoot);
     [[nodiscard]] static std::filesystem::path index_data_dir();
+    // `<os>-<arch>`, as `--system` takes it.
+    [[nodiscard]] static bool names_a_system(std::string_view word);
     // Before the first Config use (`--system`, `--at`): the home of that system beneath the home chosen,
     // made if it is not there.
     // Refused when `system` names none; `at` is where that home lies in its system.

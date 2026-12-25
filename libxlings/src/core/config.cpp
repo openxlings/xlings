@@ -223,6 +223,8 @@ std::optional<nlohmann::json> system_statement_(const std::filesystem::path& hom
 }
 }  // namespace
 
+bool Config::names_a_system(std::string_view word) { return parse_system(word).has_value(); }
+
 std::expected<void, std::string> Config::select_system(std::string_view system, std::optional<std::filesystem::path> at) {
     auto parsed = parse_system(system);
     if (!parsed) return std::unexpected(parsed.error());

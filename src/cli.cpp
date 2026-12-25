@@ -351,6 +351,15 @@ std::optional<int> run_in_domain_(const std::string& name, const std::vector<std
 int install_into_system_layer_(const std::vector<std::string>& targets, bool yes, bool reconfig,
                                const std::string& from) {
     namespace fs = std::filesystem;
+    // Another system's home is `--system <os>-<arch>`, before the command; here the word would be a package.
+    if (const auto system = std::ranges::find_if(targets, Config::names_a_system); system != targets.end()) {
+        std::string rest;
+        for (const auto& other : targets)
+            if (other != *system) rest += " " + other;
+        log::error("`install --system` installs into this machine's system layer; for the home of {}: "
+                   "xlings --system {} install{}", *system, *system, rest);
+        return 2;
+    }
     const char* named = std::getenv("XLINGS_SYSTEM_LAYER");
     const auto layer = fs::path(named && *named ? named : "/xlings");
     if (targets.empty()) {

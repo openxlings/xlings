@@ -440,3 +440,11 @@ E2E SystemHome__APathIsRestatedOnlyWhereItIsTheHomes{"SystemHome.APathIsRestated
     expect(eq(xim::as_logical("/h/a/data:/h/ab:/h/a.", "/h/a", "/xlings"), std::string("/xlings/data:/h/ab:/h/a.")));
     expect(eq(xim::as_logical("rpath=/h/a/lib", "/h/a", "/h/a"), std::string("rpath=/h/a/lib")));
 }};
+
+E2E SystemHome__ASystemAfterInstallSystemIsRefusedWithTheFormThatIsMeant{"SystemHome.ASystemAfterInstallSystemIsRefusedWithTheFormThatIsMeant", tag{"area:xim"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("system-word");
+    const auto refused = home.xlings({"install", "--system", "linux-aarch64", "openssl", "-y"});
+    const auto said = refused.transcript();
+    expect(eq(refused.exit_code, 2)) << said;
+    expect(said.contains("xlings --system linux-aarch64 install openssl")) << said;
+}};
