@@ -32,7 +32,9 @@
 module xlings.core.entry_binary;
 
 import std;
+import xlings.core.config;
 import xlings.core.log;
+import xlings.core.system;
 import xlings.core.version_order;
 import luban.platform;
 import mcpplibs.os;
@@ -44,7 +46,7 @@ import luban.sha.sha256;
 namespace xlings::entry_binary {
 
 fs::path path_of(const fs::path& homeDir) {
-    const auto name = std::string("xlings") + std::string(luban::platform::exe_suffix());
+    const auto name = std::string("xlings") + std::string(program_suffix());
     auto p = homeDir / "bin" / name;
     if (!fs::exists(p)) p = homeDir / name;
     return p;
@@ -52,7 +54,7 @@ fs::path path_of(const fs::path& homeDir) {
 
 std::string version_of(const fs::path& entry) {
     std::error_code ec;
-    if (!fs::exists(entry, ec) || ec) return {};
+    if (Config::made_for_elsewhere() || !fs::exists(entry, ec) || ec) return {};
     auto [rc, out] = luban::platform::run_command_capture(
         luban::platform::shell_quote(entry.string()) + " --version 2>&1");
     if (rc != 0) return {};

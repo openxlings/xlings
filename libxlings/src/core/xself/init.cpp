@@ -9,6 +9,7 @@ import xlings.core.view.content;
 import luban.subos.roles;
 import luban.journal;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home_config;
 import xlings.core.home_health;
@@ -56,11 +57,11 @@ bool is_bootstrap_home_root(const fs::path& root) {
     std::error_code ec;
     if (root.empty() || !fs::exists(root / ".xlings.json", ec)) return false;
     if (!fs::exists(root / "bin", ec) || !fs::is_directory(root / "bin", ec)) return false;
-    return fs::exists(root / "bin" / ("xlings" + std::string(luban::platform::exe_suffix())), ec);
+    return fs::exists(root / "bin" / ("xlings" + std::string(program_suffix())), ec);
 }
 
 fs::path xlings_binary_in_home(const fs::path& home_dir) {
-    const auto name = "xlings" + std::string(luban::platform::exe_suffix());
+    const auto name = "xlings" + std::string(program_suffix());
     auto bin = home_dir / "bin" / name;
     if (fs::exists(bin)) return bin;
 
@@ -113,18 +114,20 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     //
     // displace_locked_file renames the occupant aside on Windows, which works
     // on a running image, and is a plain unlink on POSIX.
-    if (!luban::platform::displace_locked_file(target)) {
+    if (!free_shim_path(target)) {
         log::error("[xlings:self]: cannot free shim path {} "
                    "(a process is holding it open)", target.string());
         return LinkResult::Failed;
     }
     ec.clear();
 
-    if (luban::platform::on_posix()) {
+    // The kind of link is the home's system's, as its name is.
+    if (current_system().os != "windows") {
         // Unix: prefer relative symlink
         auto rel = fs::relative(source, target.parent_path(), ec);
         if (!ec && !rel.empty()) {
-            fs::create_symlink(rel, target, ec);
+            // Spelled with `/`, which that system reads wherever the link was made.
+            fs::create_symlink(fs::path(rel.generic_string()), target, ec);
             if (!ec) return LinkResult::Symlink;
         }
         ec.clear();
@@ -477,7 +480,8 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
     // A home whose entry is a runner has no xlings program among its names: the table alone, with
     // its launch records (design 2026-12-18 X7).
     const bool runnerHome = home_dir == Config::paths().homeDir && !Config::runner_entry().empty();
-    if (!runnerHome) ensure_system_entry_link(home_dir);
+    // A home of another system is given no program of this one.
+    if (!runnerHome && !Config::foreign_system()) ensure_system_entry_link(home_dir);
     auto xlings_bin = runnerHome ? Config::runner_entry() : xlings_binary_in_home(home_dir);
     if (runnerHome && sync_routes) {
         const auto sync = sync_shim_tables();
@@ -718,7 +722,7 @@ xvm::TableDiff plan_shim_table(
     const bool runnerHome = !Config::runner_entry().empty();
     std::vector<fs::path> formers;
     if (runnerHome) {
-        formers.push_back(Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix())));
+        formers.push_back(Config::paths().homeDir / "bin" / ("xlings" + std::string(program_suffix())));
         for (auto& other : other_versions_of_(Config::runner_entry())) formers.push_back(std::move(other));
     }
     auto actual = xvm::scan_actual(subos_dir / "bin", entry, std::move(formers));
@@ -903,7 +907,7 @@ fs::path payload_door(const fs::path& payload) {
         const auto own = xlings::entry::resolve::door_of(payload, xvm::runner::host_format());
         if (fs::is_regular_file(own, ec)) return own;
     }
-    const auto exe = std::string("xlings") + std::string(luban::platform::exe_suffix());
+    const auto exe = std::string("xlings") + std::string(program_suffix());
     const auto placed = payload / "bin" / exe;
     if (fs::is_regular_file(placed, ec)) {
         if ((fs::status(placed, ec).permissions() & fs::perms::owner_exec) == fs::perms::none)
@@ -950,6 +954,8 @@ std::expected<void, std::string> probe_ok_image(const fs::path& home,
     // An entry from before the door's loader role cannot load an okb itself; those homes run the
     // old client's alias branch. Only an entry that carries the hidden loader command is probed.
     if (!entry_supports_loader(entry)) return {};
+    // Nothing of a home made to be run elsewhere is run here.
+    if (Config::made_for_elsewhere() && same_path_(Config::paths().homeDir, home)) return {};
     if (!fs::is_regular_file(image, ec))
         return std::unexpected(std::format("the candidate image is missing: {}", image.string()));
     const auto tmp_root = fs::temp_directory_path(ec);
@@ -1561,20 +1567,44 @@ std::vector<fs::path> list_files_(const fs::path& dir) {
     return out;
 }
 
+// In a home's `bin/`: something put aside in one of its other bin directories may still be there. A change lists
+// `bin/` once, and only this file or a name put aside there makes it read the others (#802).
+constexpr std::string_view kPutAsideNote = ".xlings-put-aside";
+
+struct Swept {
+    std::size_t removed {};
+    bool left { false };   // one of ours is still held by a running program
+};
+
 // Leftovers of a displaced running image. `MOVEFILE_DELAY_UNTIL_REBOOT`
 // needs administrator rights, so for an ordinary user nothing ever
 // deletes them; they are deleted here once nothing maps them. Only files
 // that are provably xlings builds -- a name is not proof.
-std::size_t sweep_displaced_in_(const fs::path& dir, xvm::ShimClassifier& classifier) {
-    std::size_t swept = 0;
+void sweep_displaced_in_(const fs::path& dir, xvm::ShimClassifier& classifier, Swept& swept) {
     for (const auto& path : list_files_(dir)) {
         if (!is_displacement_debris_(path.filename().string())) continue;
         const auto id = classifier.classify(path);
         if (id.state != xvm::ShimState::Stale && id.state != xvm::ShimState::Current) continue;
         std::error_code ec;
-        if (fs::remove(path, ec) && !ec) ++swept;
+        if (fs::remove(path, ec) && !ec) ++swept.removed;
+        else swept.left = true;
     }
-    return swept;
+}
+
+void note_put_aside_(const fs::path& home, bool left) {
+    const auto note = home / "bin" / kPutAsideNote;
+    std::error_code ec;
+    if (!left) fs::remove(note, ec);
+    else if (!fs::exists(note, ec)) std::ofstream{note};
+}
+
+// Every bin directory of the home: its own, each SubOS's and each known project's.
+std::size_t sweep_every_bin_(const fs::path& home, xvm::ShimClassifier& classifier) {
+    Swept swept;
+    sweep_displaced_in_(home / "bin", classifier, swept);
+    for (const auto& bin : shim_bin_dirs_(home)) sweep_displaced_in_(bin, classifier, swept);
+    note_put_aside_(home, swept.left);
+    return swept.removed;
 }
 
 } // namespace
@@ -1609,14 +1639,81 @@ std::vector<StaleShims> find_stale_shims(const fs::path& home) {
     return out;
 }
 
+bool free_shim_path(const fs::path& target) {
+    if (!luban::platform::displace_locked_file(target)) return false;
+    if (luban::platform::on_windows()) {
+        auto aside = target;
+        aside += ".xlings.old";
+        std::error_code ec;
+        if (fs::exists(aside, ec)) note_put_aside_(Config::paths().homeDir, true);
+    }
+    return true;
+}
+
+namespace {
+bool gThisProgramIsXlings = false;
+}
+
+void this_program_is_xlings() { gThisProgramIsXlings = true; }
+
+namespace {
+// A single file is entry and image in one, and what a home holds is the two apart: they come out of the file as its
+// first run in an empty home writes them (apps/door).
+std::expected<void, std::string> place_carried_(const fs::path& home, const fs::path& file) {
+    const auto staging = home / ".xlings-bootstrap";
+    std::error_code ec;
+    fs::remove_all(staging, ec);
+    const int rc = luban::platform::run_argv({file.string(), "__carried-files", staging.string()});
+    auto placed = rc == 0
+        ? bootstrap_ok_home(home, std::string(Info::VERSION), staging / "xlings.oke", staging / "entry",
+                            "lib/${arch}/xlings.oke", {})
+        : std::unexpected(std::format("{} did not write the files it carries into {}", Config::display_path(file),
+                                      Config::display_path(staging)));
+    fs::remove_all(staging, ec);
+    return placed;
+}
+}  // namespace
+
+std::expected<bool, std::string> ensure_home_entry() {
+    const auto home = Config::paths().homeDir;
+    // A runner home's names are its runner's, and a view's are made with the system's entry. A home of another
+    // system takes its entry from its own `xlings` package: this program does not run there.
+    if (home.empty() || !Config::runner_entry().empty() || Config::foreign_system()) return false;
+    if (const auto entry = shim_entry_(); !entry.empty() || !gThisProgramIsXlings) return false;
+    const auto place = home / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+    if (!ensure_system_entry_link(home)) {
+        if constexpr (mcpplibs::os::is_image) {
+            const auto image = mcpplibs::os::env::image();
+            const auto door = luban::subos::door::program();
+            std::error_code ec;
+            if (!image || door.empty() || !fs::is_regular_file(door, ec))
+                return std::unexpected(std::string("this image runs without xlings' native entry beside it"));
+            if (auto placed = same_path_(*image, door)
+                    ? place_carried_(home, door)
+                    : bootstrap_ok_home(home, std::string(Info::VERSION), *image, door, "lib/${arch}/xlings.oke", {});
+                !placed)
+                return std::unexpected(placed.error());
+        } else if (!luban::platform::atomic_replace_executable(luban::platform::get_executable_path(), place)) {
+            return std::unexpected(std::format("cannot write {}", Config::display_path(place)));
+        }
+    }
+    if (!ensure_home_layout(home))
+        return std::unexpected(std::format("the directories of {} could not be made", Config::display_path(home)));
+    Config::reload_state();
+    return true;
+}
+
 std::size_t sweep_displaced_shims(const fs::path& home) {
     const auto entry = xlings_binary_in_home(home);
     if (entry.empty()) return 0;
+    const auto own = list_files_(home / "bin");
+    if (std::ranges::none_of(own, [](const fs::path& path) {
+            const auto name = path.filename().string();
+            return name == kPutAsideNote || is_displacement_debris_(name);
+        }))
+        return 0;
     xvm::ShimClassifier classifier(entry);
-    auto swept = sweep_displaced_in_(home / "bin", classifier);
-    if (swept == 0) return 0;
-    for (const auto& bin : shim_bin_dirs_(home)) swept += sweep_displaced_in_(bin, classifier);
-    return swept;
+    return sweep_every_bin_(home, classifier);
 }
 
 RepointSummary repoint_stale_shims(const fs::path& home) {
@@ -1633,10 +1730,7 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
     }
 
     xvm::ShimClassifier classifier(entry);
-    summary.swept += sweep_displaced_in_(home / "bin", classifier);
-
     for (const auto& bin : shim_bin_dirs_(home)) {
-        summary.swept += sweep_displaced_in_(bin, classifier);
         for (const auto& path : list_files_(bin)) {
             if (is_displacement_debris_(path.filename().string())) continue;
             if (classifier.classify(path).state != xvm::ShimState::Stale) {
@@ -1649,6 +1743,8 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
             ++summary.repointed;
         }
     }
+    // After the relinking, which puts aside what runs: what is still held is said for a later change.
+    summary.swept = sweep_every_bin_(home, classifier);
     return summary;
 }
 
@@ -1740,8 +1836,11 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             const auto home_owner = luban::subos::door::owner(root);
             const auto entry_owner = luban::subos::door::owner(entry);
             const auto uid = luban::subos::door::user_ids().uid;
-            if (!home_owner || !entry_owner ||
-                (uid != 0 && (*home_owner != uid || *entry_owner != uid))) {
+            // A home with no entry yet (one of another system, design 2026-12-25 §12.2) has none to own.
+            std::error_code eec;
+            const bool absent = fs::symlink_status(entry, eec).type() == fs::file_type::not_found;
+            if (!home_owner || (!entry_owner && !absent) ||
+                (uid != 0 && (*home_owner != uid || (entry_owner && *entry_owner != uid)))) {
                 log::error("shared entry activation requires the home owner's authority");
                 return false;
             }
@@ -1771,8 +1870,7 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
 
 std::string entry_command(const fs::path& home, std::string_view args) {
     auto entry = xlings_binary_in_home(home);
-    if (entry.empty()) entry = home / "bin" / (luban::platform::os_name() == "windows"
-                                                   ? "xlings.exe" : "xlings");
+    if (entry.empty()) entry = home / "bin" / ("xlings" + std::string(program_suffix()));
     const auto quoted = luban::platform::shell_quote(entry.string());
     if (luban::platform::on_windows()) {
         return std::format("& {} {}", quoted, args);

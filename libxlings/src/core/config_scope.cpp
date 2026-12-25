@@ -482,6 +482,11 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
         return it != ws.end() && !it->second.empty();
     };
 
+    const auto project = [&] {
+        return "project " + (project_name().empty() ? project_dir().filename().string() : project_name());
+    };
+    const auto environment = [&] { return "subos " + self.environment_layer_()->name; };
+
     // Walk the layers in the order `merged_workspace` resolves them, LAST
     // writer first: whoever the merge would let win is the one to name. Asking
     // in the other order names a layer that is being overridden, which is
@@ -501,14 +506,14 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
             return { self.projectDeclaration_.filename() == "xlings.toml"
                          ? "./xlings.toml  ->  [dependencies] " + target
                          : "./.xlings.json  ->  workspace." + target,
-                     true, "this project" };
+                     true, "this project", false, project() };
         }
         if (claims(self.projectSubosWorkspace_)) {
             // NOT `fromDeclaration`: a bare `xlings install` does not read
             // this file, so offering it as the fix would exit 0 and change
             // nothing here.
             return { display_path(self.project_subos_dir_() / ".xlings.json"),
-                     false };
+                     false, {}, false, project() };
         }
         // What a program the project does not declare resolves from (D121): closed, nothing; else the shell's environment, ambient.
         if (self.projectBase_.kind == view::Base::Kind::None) return {};
@@ -516,15 +521,15 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
         // install` here installs the project's, not the base's.
         if (const auto env = self.environment_layer_()) {
             if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
-                return { display_path(d.file) + "  ->  [dependencies] " + target, false, {}, true };
+                return { display_path(d.file) + "  ->  [dependencies] " + target, false, {}, true, environment() };
         }
         if (claims(self.project_base_layer_()))
-            return { display_path(self.environment_layer_()->dir / ".xlings.json"), false, {}, true };
+            return { display_path(self.environment_layer_()->dir / ".xlings.json"), false, {}, true, environment() };
         return {};
     } else if (const auto env = self.environment_layer_()) {
         // The environment's declaration: a bare `xlings install` outside a project installs it.
         if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
-            return { display_path(d.file) + "  ->  [dependencies] " + target, true, "this SubOS" };
+            return { display_path(d.file) + "  ->  [dependencies] " + target, true, "this SubOS", false, environment() };
     }
     if (claims(self.globalWorkspace_)) {
         // The global workspace lives in the ACTIVE SUBOS's file, not in
@@ -534,7 +539,8 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
         // Reachable WITH a project config present: the project may declare
         // other packages and say nothing about this one. That is why the flag
         // below cannot be `hasProjectConfig_`.
-        return { display_path(self.paths_.subosDir / ".xlings.json"), false, {}, self.acts_on_project_() };
+        return { display_path(self.paths_.subosDir / ".xlings.json"), false, {}, self.acts_on_project_(),
+                 "subos " + self.paths_.subosDir.filename().string() };
     }
     return {};
 }

@@ -211,7 +211,106 @@ bool& reads_only_() {
     static bool v = false;
     return v;
 }
+std::optional<std::pair<System, std::optional<std::filesystem::path>>>& system_selection_() {
+    static std::optional<std::pair<System, std::optional<std::filesystem::path>>> v;
+    return v;
+}
+// The home's statement of its system: its configuration, when that names one.
+std::optional<nlohmann::json> system_statement_(const std::filesystem::path& home) {
+    auto cap = home_config_capture(home / ".xlings.json", HomeCaptureMode::AbortAtVersions);
+    if (!cap || !cap->ok || !cap->json.contains("system") || !cap->json["system"].is_string()) return std::nullopt;
+    return cap->json;
+}
 }  // namespace
+
+bool Config::names_a_system(std::string_view word) { return parse_system(word).has_value(); }
+
+std::expected<void, std::string> Config::select_system(std::string_view system, std::optional<std::filesystem::path> at) {
+    auto parsed = parse_system(system);
+    if (!parsed) return std::unexpected(parsed.error());
+    system_selection_() = std::pair(std::move(*parsed), std::move(at));
+    return {};
+}
+
+System Config::system() {
+    (void)instance_();   // the home's statement is read
+    return current_system();
+}
+
+bool Config::foreign_system() { return !same_system(system(), machine_system()); }
+
+bool Config::made_for_elsewhere() { return foreign_system() || logical_home() != paths().homeDir; }
+
+std::filesystem::path Config::logical_home() {
+    const auto& p = instance_().paths_;
+    return p.systemHome.empty() ? p.homeDir : p.systemHome;
+}
+
+std::filesystem::path Config::downloads_dir(const std::filesystem::path& dataRoot) {
+    const auto& p = instance_().paths_;
+    if (!p.sharedHome.empty() && dataRoot == p.dataDir) return p.sharedHome / "data" / "runtimedir";
+    return dataRoot / "runtimedir";
+}
+
+std::filesystem::path Config::index_data_dir() {
+    const auto& shared = instance_().paths_.sharedHome;
+    return shared.empty() ? global_data_dir() : shared / "data";
+}
+
+// `--system`: beneath the home chosen, a home of its own for that system. Its statement is written when it is
+// made and does not change; the downloads and indices stay those of the home above it.
+void Config::enter_system_home_() {
+    namespace fs = std::filesystem;
+    auto statement = system_statement_(paths_.homeDir);
+    const auto& asked = system_selection_();
+    if (asked && !statement) {
+        const auto home = paths_.homeDir / "systems" / asked->first.str();
+        std::error_code ec;
+        if (!fs::exists(home / ".xlings.json", ec)) {
+            nlohmann::json own{{"activeSubos", "default"}, {"shared_home", "../.."}, {"system", asked->first.str()}};
+            if (asked->second) own["system_home"] = asked->second->generic_string();
+            // A command that only reads makes no home: the statement is this run's.
+            if (reads_only_()) statement = std::move(own);
+            else try {
+                fs::create_directories(home / "data", ec);
+                luban::platform::write_file_atomic((home / ".xlings.json").string(), own.dump(2) + "\n");
+            } catch (const std::exception& e) {
+                paths_.systemError = std::format("cannot make the home of {} at {}: {}", asked->first.str(), home.string(), e.what());
+                return;
+            }
+        }
+        paths_.homeDir = home;
+        if (!statement) statement = system_statement_(home);
+        if (!statement) {
+            paths_.systemError = std::format("{} is a home that states no system; --system makes its own there", home.string());
+            return;
+        }
+    }
+    if (!statement) return;
+    const auto parsed = parse_system((*statement)["system"].get<std::string>());
+    if (!parsed) {
+        paths_.systemError = std::format("{}: {}", (paths_.homeDir / ".xlings.json").string(), parsed.error());
+        return;
+    }
+    const auto text = [&](const char* key) {
+        const auto it = statement->find(key);
+        return it != statement->end() && it->is_string() ? it->template get<std::string>() : std::string();
+    };
+    paths_.system = *parsed;
+    set_home_system(*parsed);
+    paths_.systemLayer.clear();   // a home of one system takes nothing from a layer of another
+    if (const auto at = text("system_home"); !at.empty()) paths_.systemHome = at;
+    if (const auto shared = text("shared_home"); !shared.empty())
+        paths_.sharedHome = (fs::path(shared).is_absolute() ? fs::path(shared) : paths_.homeDir / shared).lexically_normal();
+    if (!asked) return;
+    if (!same_system(asked->first, *parsed))
+        paths_.systemError = std::format("{} is a home for {}, and --system asks for {}: a home belongs to one system",
+                                         paths_.homeDir.string(), parsed->str(), asked->first.str());
+    else if (const auto here = paths_.systemHome.empty() ? paths_.homeDir : paths_.systemHome;
+             asked->second && asked->second->lexically_normal() != here.lexically_normal())
+        paths_.systemError = std::format("{} lies at {} in its system, and --at names {}: that was stated when the home was made",
+                                         paths_.homeDir.string(), here.string(), asked->second->string());
+}
 
 void Config::command_reads_only(bool readsOnly) { reads_only_() = readsOnly; }
 
@@ -834,6 +933,8 @@ Config::Config() {
         }
     }
 
+    enter_system_home_();
+
     // A system install's defaults (/etc/xlings/config.json, design §4): read
     // first, so this home's own file overrides every key it sets.
     {
@@ -845,6 +946,15 @@ Config::Config() {
     }
 
     auto configPath = paths_.homeDir / ".xlings.json";
+    // A home of another system downloads as the home it shares with does, unless it states its own.
+    if (!paths_.sharedHome.empty())
+        if (auto cap = home_config_capture(paths_.sharedHome / ".xlings.json", HomeCaptureMode::AbortAtVersions);
+            cap && cap->ok) {
+            if (cap->json.contains("mirror") && cap->json["mirror"].is_string())
+                mirror_ = cap->json["mirror"].template get<std::string>();
+            if (cap->json.contains("lang") && cap->json["lang"].is_string())
+                lang_ = cap->json["lang"].template get<std::string>();
+        }
     // The cheap capture, not a full parse: it stops before `versions`,
     // which is ~90% of the bytes on a real home and which nothing here
     // reads anymore (globalVersions_ loads on first use, from the versions
@@ -943,6 +1053,22 @@ void Config::ensure_index_config_() {
     if (auto cap = home_config_capture(configPath, HomeCaptureMode::SkipVersions);
         cap && cap->ok) {
         json = cap->json;
+    }
+    // A home of another system reads the indices of the home it shares them with, as that home configures
+    // them; what it states of its own stands over that.
+    if (!paths_.sharedHome.empty()) {
+        if (auto cap = home_config_capture(paths_.sharedHome / ".xlings.json", HomeCaptureMode::SkipVersions);
+            cap && cap->ok) {
+            auto merged = cap->json;
+            // Directories that home states relative to itself are its own.
+            if (const auto it = merged.find("index_repos"); it != merged.end() && it->is_array())
+                for (auto& repo : *it)
+                    if (repo.is_object() && repo.contains("dir") && repo["dir"].is_string())
+                        if (const std::filesystem::path dir = repo["dir"].template get<std::string>(); dir.is_relative())
+                            repo["dir"] = (paths_.sharedHome / dir).lexically_normal().generic_string();
+            for (auto it = json.begin(); it != json.end(); ++it) merged[it.key()] = *it;
+            json = std::move(merged);
+        }
     }
     // The home's declaration over its selections (XT-3); a user's view takes the system's index.
     if (paths_.systemLayer.empty())
@@ -1430,7 +1556,7 @@ void Config::stop_index_snapshots() {
         const auto base = projectScope ? project_dir() : paths().homeDir;
         return (base / repo.dir).lexically_normal();
     }
-    auto root = projectScope ? project_data_dir() : global_data_dir();
+    auto root = projectScope ? project_data_dir() : index_data_dir();
     auto dirName = repo.name == DEFAULT_INDEX_REPO_NAME ? DEFAULT_INDEX_REPO_DIR : repo.name;
     return root / dirName;
 }

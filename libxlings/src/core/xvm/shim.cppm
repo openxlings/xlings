@@ -78,6 +78,10 @@ resolve_dispatch_home(const std::string& program, const char* argv0);
 std::optional<std::filesystem::path>
 handoff_target(const std::filesystem::path& ownImage);
 
+// Removes the directories a starter gave this process from its environment (xlings.entry.exec), before it replaces
+// itself with another program.
+void leave_given_directories();
+
 // True when this process was started by a handoff. Clears the marker so that
 // nothing this process starts inherits it: a tool that runs another shim must
 // see that shim make its own decision.

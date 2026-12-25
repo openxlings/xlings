@@ -372,6 +372,50 @@ void settle_directory_links_(const std::vector<std::filesystem::path>& links) {
         if (!settled) break;
     }
 }
+// What the destination holds, asked of it: symbolic links as the platform measures them, and case by writing a
+// name one way and looking for it another.
+FsHolds holds_of_(const std::filesystem::path& dest) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(dest, ec);
+    FsHolds out;
+    const auto caps = luban::platform::fs_caps(dest);
+    out.symlinks = !caps.measured || caps.symlinks;
+    const auto probe = dest / ".xlings-case";
+    if (std::ofstream(probe).good()) {
+        out.caseNames = !fs::exists(dest / ".XLINGS-CASE", ec);
+        fs::remove(probe, ec);
+    }
+    return out;
+}
+
+// Whether a package's members can all be there as they are: asked of each in turn.
+class Faithful {
+    FsHolds holds_;
+    std::unordered_map<std::string, std::string> spelled_;   // each name stated, by its lower-case spelling
+
+public:
+    explicit Faithful(FsHolds holds) : holds_(holds) {}
+
+    // Why the package cannot be placed with this member in it, or nothing.
+    std::optional<std::string> refusal(std::string_view member, bool symlink) {
+        const auto name = std::filesystem::path(member).lexically_normal().generic_string();
+        if (symlink && !holds_.symlinks)
+            return std::format("this file system cannot hold the symbolic link {} of the package", name);
+        if (holds_.caseNames) return std::nullopt;
+        std::filesystem::path prefix;
+        for (const auto& part : std::filesystem::path(name)) {
+            prefix /= part;
+            const auto stated = prefix.generic_string();
+            auto lower = stated;
+            for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (const auto [it, fresh] = spelled_.try_emplace(lower, stated); !fresh && it->second != stated)
+                return std::format("this file system cannot hold both {} and {} of the package: it does not tell "
+                                   "names that differ in case apart", it->second, stated);
+        }
+        return std::nullopt;
+    }
+};
 } // namespace detail_
 
 std::expected<std::filesystem::path, ExtractError>
@@ -413,6 +457,9 @@ extract_archive_detailed(const std::filesystem::path& archive,
         const auto caps = luban::platform::fs_caps(canonicalDest);
         copyFileSymlinks = caps.measured && !caps.symlinks;
     }
+
+    std::optional<detail_::Faithful> faithful;
+    if (options.faithful) faithful.emplace(options.holds ? *options.holds : detail_::holds_of_(canonicalDest));
 
     struct archive* src = ::archive_read_new();
     struct archive* dst = ::archive_write_disk_new();
@@ -563,6 +610,12 @@ extract_archive_detailed(const std::filesystem::path& archive,
         }
         const auto entryPath = (canonicalDest / *safeRel).lexically_normal();
         const auto entryType = ::archive_entry_filetype(entry);
+        if (faithful) {
+            if (auto why = faithful->refusal(*safeRel, entryType == AE_IFLNK)) {
+                cleanup();
+                return std::unexpected(ExtractError{ExtractErrorKind::LocalWriteFailure, std::move(*why)});
+            }
+        }
         if (copyFileSymlinks) {
             regularFiles.erase(entryPath);
             if (entryType == AE_IFLNK) {

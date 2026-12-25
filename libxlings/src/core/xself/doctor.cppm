@@ -7,6 +7,7 @@ import xlings.core.xself.init;   // create_shim, LinkResult
 import xlings.compat.xself;
 
 import xlings.core.config;
+import xlings.core.system;
 import xlings.terminal.glyph;
 import xlings.runtime;
 import xlings.core.elf_same_source;
@@ -474,7 +475,7 @@ struct DoctorState {
     std::optional<xvm::HomeRelocation> relocation;
 };
 
-inline std::string_view shim_ext_() { return luban::platform::exe_suffix(); }
+inline std::string_view shim_ext_() { return program_suffix(); }
 
 
 // ── detection ────────────────────────────────────────────────────────

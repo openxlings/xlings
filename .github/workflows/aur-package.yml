@@ -1,0 +1,51 @@
+name: aur-package
+
+# One AUR package: built and checked on aarch64, where Arch has no image and nothing is published,
+# then on x86_64 in an Arch container, from which it is published.
+on:
+  workflow_call:
+    inputs:
+      package:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: string
+      ref:
+        required: true
+        type: string
+    secrets:
+      ssh-key:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  aarch64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: mcpp-community/aur-publish@v1
+        with:
+          package: ${{ inputs.package }}
+          check: tests/e2e/aur_package_test.sh
+
+  publish:
+    needs: aarch64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: mcpp-community/aur-publish@v1
+        with:
+          package: ${{ inputs.package }}
+          check: tests/e2e/aur_package_test.sh
+          publish: ${{ inputs.publish }}
+          ssh-key: ${{ secrets.ssh-key }}
+          ssh-key-name: AUR_CI_AUR_AUTOPUBLISH

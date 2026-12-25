@@ -30,6 +30,12 @@ struct ExtractProgress {
     std::uint64_t total { 0 };
 };
 
+// What a file system can hold of a package's names.
+struct FsHolds {
+    bool symlinks { true };
+    bool caseNames { true };   // two names that differ in case only are two files
+};
+
 struct ExtractOptions {
     // How a hard-link entry is materialised.
     //   Auto  link it; where the filesystem refuses links (Android's app
@@ -48,6 +54,12 @@ struct ExtractOptions {
     // Package installation may copy regular-file targets when the destination
     // cannot create symbolic links. General extraction preserves links.
     bool copyFileSymlinksWhenUnavailable { false };
+    // The files as they are, or nothing (packages of another system, design 2026-12-25 §12.2): a symbolic link
+    // the destination cannot hold, and two names that differ in case only on a file system that does not tell
+    // them apart, are refused.
+    bool faithful { false };
+    // What the destination holds, for `faithful`; unset: asked of it.
+    std::optional<FsHolds> holds;
     // Called each time the consumed share of the archive crosses another
     // whole percent; at most 101 calls per archive.
     std::function<void(const ExtractProgress&)> onProgress;

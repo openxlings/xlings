@@ -331,7 +331,7 @@ PackageCatalog* ensure_catalog(EventStream& stream, CatalogNeed need) {
 }
 
 std::string detect_platform() {
-    return std::string(luban::platform::build().os);
+    return Config::system().os;
 }
 
 bool index_refresh_cooldown_elapsed() {
@@ -706,7 +706,8 @@ DownloadProgressSink download_progress_sink(EventStream& stream, std::string str
                 {"finished", p.finished},
                 {"success", p.success},
                 {"sourceHost", p.sourceHost},
-                {"sourceAttempt", p.sourceAttempt}
+                {"sourceAttempt", p.sourceAttempt},
+                {"cached", p.cached}
             });
         }
         nlohmann::json payload;
@@ -830,7 +831,7 @@ std::optional<std::string> overlay_refusal_(PackageCatalog& catalog, const std::
 
 int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
     namespace fs = std::filesystem;
-    auto localRepoDir = Config::global_data_dir() / "xim-pkgindex-local";
+    auto localRepoDir = Config::index_data_dir() / "xim-pkgindex-local";
     auto pkgsDir = localRepoDir / "pkgs";
     fs::path luaFile;
 
@@ -944,7 +945,7 @@ int cmd_add_xpkg(const std::string& fileOrUrl, EventStream& stream) {
     // snapshot them -- a stale copy would be its own silent-divergence bug. Falls
     // back to a directory copy where symlinks need privileges (Windows).
     {
-        auto primaryLibs = Config::global_data_dir() / "xim-pkgindex" / "libs";
+        auto primaryLibs = Config::index_data_dir() / "xim-pkgindex" / "libs";
         auto localLibs = localRepoDir / "libs";
         std::error_code lec;
         if (fs::is_directory(primaryLibs, lec) && !fs::exists(localLibs, lec)) {

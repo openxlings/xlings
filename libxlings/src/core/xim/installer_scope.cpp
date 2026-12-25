@@ -26,6 +26,7 @@ import xlings.core.log;
 import luban.platform;
 import luban.platform.target;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
@@ -803,7 +804,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             resolve_xpkg_filesystem_effect(effectDb, effectWorkspace, effect);
         if (!resolved || !resolved->active || !xvm::is_xlings_binary(resolved->target))
             continue;
-        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+        const auto entry = Config::paths().homeDir / "bin" / ("xlings" + std::string(program_suffix()));
         if (xself::entry_supports_loader(entry)) {
             // The door stays in place and moves only forward, to a later release's (D150).
             if (auto moved = xself::advance_entry(Config::paths().homeDir, std::filesystem::path(resolved->path), effect.version);
@@ -813,15 +814,22 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             continue;
         }
         auto sourceName = resolved->sourceName;
-        if (!sourceName.ends_with(luban::platform::exe_suffix()))
-            sourceName += luban::platform::exe_suffix();
+        if (!sourceName.ends_with(program_suffix()))
+            sourceName += program_suffix();
         const auto source = std::filesystem::path(resolved->path) / sourceName;
+        std::error_code entryError;
+        const bool first = !std::filesystem::exists(entry, entryError);
         if (std::filesystem::exists(source) &&
             !xself::replace_entry_binary(source, entry, resolved->target + "@" + effect.version,
                                          effect.version,
                                          {registration->batch.provider, node.sourceHome})) {
             return std::unexpected(roll_back(std::format("{}: the entry binary {} was not replaced",
                                                          node.name, entry.string())));
+        }
+        // A home that had no entry (one of another system) has no names yet: they are made now that there is one.
+        if (first) {
+            if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty())
+                return std::unexpected(roll_back(std::format("{}: {}", node.name, sync.root_error)));
         }
     }
     for (auto& changed : applied) {
@@ -888,7 +896,13 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
         HookHeartbeat_ heartbeat(onStatus, node.name, plan_key_(node),
                                  "config", ctx.hook_log);
         luban::journal::Timed timed(plan_key_(node) + " config hook");
+        (void)lua_boundary::take_refused_command();
         hookResult = executor.run_hook(mcpplibs::xpkg::HookType::Config, ctx);
+    }
+    // As for install(): a refused program fails the hook, whatever the recipe made of the answer.
+    if (auto refused = lua_boundary::take_refused_command()) {
+        hookResult.success = false;
+        hookResult.error = std::move(*refused);
     }
     const auto hookLog = std::exchange(ctx.hook_log, {});
     if (notices && hookLogs) collect_hook_report_("config", hookResult, hookLog, *notices, *hookLogs);

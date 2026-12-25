@@ -148,6 +148,13 @@ bool write_bytes(const fs::path& path, const unsigned char* data, std::size_t si
     return true;
 }
 
+// The image and the entry this file carries, as files of `directory`, from which xlings installs itself into a home
+// (xself::bootstrap_carried_home, xself::ensure_home_entry).
+bool write_carried(const Carried& c, const fs::path& directory) {
+    return write_bytes(directory / "xlings.oke", c.image, static_cast<std::size_t>(c.image_size), false)
+        && write_bytes(directory / "entry", c.entry, static_cast<std::size_t>(c.entry_size), true);
+}
+
 fs::path carried_store_image(const fs::path& home, const Carried& c) {
     const auto arch = arch_name();
     return home / "data" / "xpkgs" / "xim-x-xlings" / c.version / "lib" / arch / "xlings.oke";
@@ -247,6 +254,20 @@ std::string active_subos_of(const fs::path& home) {
     return active != config.end() && active->is_string() ? active->get<std::string>() : "default";
 }
 
+// Whether the packages of `home` are another system's (`"system"` of its configuration, xlings.core.system): the
+// xlings installed in it does not run here.
+bool of_another_system(const fs::path& home) {
+    std::ifstream in(home / ".xlings.json", std::ios::binary);
+    const auto config = xlings::entry::loose_json::read(std::string(std::istreambuf_iterator<char>(in), {})).doc;
+    const auto stated = config.find("system");
+    if (stated == config.end() || !stated->is_string()) return false;
+    const auto system = stated->get<std::string>();
+    const auto dash = system.find('-');
+    if (dash == std::string::npos) return false;
+    const auto arch = system.substr(dash + 1);
+    return system.substr(0, dash) != luban::platform::os_name() || (arch == "arm64" ? "aarch64" : arch) != arch_name();
+}
+
 // The scope a program is called in: the SubOS whose `bin` holds the name it was called by, else the active one.
 fs::path scope_of(const fs::path& home, int argc, char** argv) {
     const auto called = argc > 0 && argv[0] ? fs::path(argv[0]) : fs::path{};
@@ -288,7 +309,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.23.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.25.1";
 
 // This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
 // taken as a domain's dispatcher by it.
@@ -362,8 +383,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
             const auto staging = home / ".xlings-bootstrap";
             fs::remove_all(staging, ec);
             fs::create_directories(staging, ec);
-            write_bytes(staging / "xlings.oke", carried->image, static_cast<std::size_t>(carried->image_size), false);
-            write_bytes(staging / "entry", carried->entry, static_cast<std::size_t>(carried->entry_size), true);
+            (void)write_carried(*carried, staging);
             options.carried = 1;
             const auto stagingText = staging.string();
             std::vector<const char*> boot;
@@ -410,9 +430,16 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     // The xlings selection decides which image runs (design 2026-12-17 D143, D144): the shim record
     // of the scope, then the home's (the default SubOS's), name this version's image or a native
     // rollback target; without a usable record the registrations are read.
-    const auto scope = scope_of(home, argc, argv);
+    // A home of another system is worked on by the xlings of the home this entry is in, else of its package.
+    const auto selecting = [&] {
+        if (!of_another_system(home)) return home;
+        const auto entry = luban::platform::get_executable_path();
+        const auto own = home_around(entry);
+        return own.empty() ? resolve::package_of(entry) : own;
+    }();
+    const auto scope = scope_of(selecting, argc, argv);
     std::vector<fs::path> recordScopes{scope};
-    if (const auto homeScope = home / "subos" / "default"; homeScope != scope) recordScopes.push_back(homeScope);
+    if (const auto homeScope = selecting / "subos" / "default"; homeScope != scope) recordScopes.push_back(homeScope);
     for (const auto& recordScope : recordScopes) {
         // A scope with a selection of its own (a root system's xlings) never runs the home's.
         if (recordScope != scope && !resolve::selection_of(scope, "xlings").empty()) break;
@@ -461,7 +488,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
             }
         }
     }
-    const auto target = find_xlings_target(home, scope);
+    const auto target = find_xlings_target(selecting, scope);
     if (target.kind == resolve::Target::Kind::Native) {
         std::error_code cec;
         if (fs::weakly_canonical(target.file, cec) != fs::weakly_canonical(luban::platform::get_executable_path(), cec))
@@ -537,7 +564,14 @@ void apply_env(const rec::Record& r) {
     luban::platform::set_env_variable("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 }
 
+// Before this process replaces itself (xlings.entry.exec).
+void leave_given_directories() {
+    for (const auto name : xlings::entry::exec::kGivenDirectories)
+        luban::platform::unset_env_variable(std::string(name));
+}
+
 int exec_target(const std::string& file, int argc, char** argv) {
+    leave_given_directories();
     std::vector<std::string> storage;
     storage.push_back(file);
     for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
@@ -553,6 +587,7 @@ int exec_target(const std::string& file, int argc, char** argv) {
 // the one `apply_env` made, which openkal fixes when a program starts (N1, E7).
 int exec_loader(const std::string& self, const fs::path& home, const std::string& argv0,
                 const std::string& image, int argc, char** argv) {
+    leave_given_directories();
     std::vector<std::string> storage;
     storage.push_back(self);
     storage.push_back("__entry-loader");
@@ -923,6 +958,10 @@ int main(int argc, char* argv[]) {
         std::vector<std::string> args;
         for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
         return luban::subos::session::network_holder(args);
+    }
+    if (argc == 3 && std::string_view(argv[1]) == "__carried-files") {
+        const auto carried = carried_data();
+        return carried && write_carried(*carried, argv[2]) ? 0 : 1;
     }
     if (argc >= 5 && std::string_view(argv[1]) == "__entry-loader")
         return run_entry_loader(argv[2], argv[3], argv[4], argc - 5, argv + 5);

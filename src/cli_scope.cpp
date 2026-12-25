@@ -304,6 +304,9 @@ std::string shown_file_(const Declaring& d, const fs::path& file) {
 
 std::string shown_(const Declaring& d) { return shown_file_(d, d.file); }
 
+// The environment a command acted on, as ordinary output names it (never its files).
+std::string place_(const Declaring& d) { return (d.project ? "project " : "subos ") + d.name; }
+
 nlohmann::json scope_json_(const Declaring& d) {
     return {{"kind", d.project ? "project" : "subos"}, {"name", d.name}, {"label", d.label}};
 }
@@ -404,7 +407,7 @@ void record_closures_(view::lock::Lock& lock, const Declaring& d, std::span<cons
 
 Declaring declaring_(bool global, const std::string& subos, bool no_declare, bool system) {
     Declaring d;
-    d.platform = luban::platform::host().str();
+    d.platform = Config::foreign_system() ? Config::system().str() : luban::platform::host().str();
     if (system) {
         d.label = "the system layer";
         d.phrase = "in the system layer";
@@ -425,19 +428,18 @@ Declaring declaring_(bool global, const std::string& subos, bool no_declare, boo
         d.name = dir.filename().string();
         d.file = view::environment_declaration(dir);
         d.label = "home SubOS " + d.name;
-        if (!subos.empty()) d.phrase = "in home SubOS " + d.name;
-        else if (global) d.phrase = "in home SubOS " + d.name + (project_here ? ", not in this project" : "");
+        d.phrase = "in subos " + d.name;
+        if (global && subos.empty() && project_here) d.phrase += ", not in this project";
     }
     d.lock = view::lock_file(d.file);
     d.active = !no_declare;
-    if (no_declare && !d.phrase.empty()) d.phrase += " (not declared)";
-    else if (no_declare) d.phrase = "(not declared)";
+    if (no_declare) d.phrase += " (not declared)";
     return d;
 }
 
 Declaring declaring_project_(const std::filesystem::path& root, bool no_declare) {
     Declaring d;
-    d.platform = luban::platform::host().str();
+    d.platform = Config::foreign_system() ? Config::system().str() : luban::platform::host().str();
     d.project = true;
     d.name = root.filename().string();
     if (Config::has_project_config() && Config::project_dir() == root && !Config::project_name().empty()) d.name = Config::project_name();
@@ -521,7 +523,7 @@ std::optional<std::string> declared_constraint_(const Declaring& d, std::string_
 }
 
 nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> installed, const IndexOf& index_of,
-                        bool verbose, bool edit_declaration, int* rc) {
+                        bool verbose, bool edit_declaration, bool place_named, int* rc) {
     *rc = 0;
     nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
     if (!d.active) return record;
@@ -621,9 +623,10 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
     }
     // The lines a person reads: the file written, and with -v the lock.
     const bool wroteDeclaration = std::ranges::any_of(entries, [](const nlohmann::json& e) { return e.value("change", "") != "none"; });
-    if (wroteDeclaration) ui::print_note("declared in " + shown_(d));
+    // Said where the conclusion did not say where: the declaration is at the place the run acted on.
+    if (wroteDeclaration && !place_named) ui::print_note("declared in " + place_(d));
     if (verbose && record["lock"].is_object())
-        ui::print_note(std::format("locked in {}{}{}{}", d.lock.filename().string(),
+        ui::print_note(std::format("versions locked in {}{}{}{}", place_(d),
                              delta.added ? std::format(" +{}", delta.added) : "",
                              delta.removed ? std::format(" -{}", delta.removed) : "",
                              delta.changed ? std::format(" ~{}", delta.changed) : ""));
@@ -631,7 +634,7 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
 }
 
 
-nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool verbose, int* rc) {
+nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool verbose, bool place_named, int* rc) {
     *rc = 0;
     nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
     if (!d.active) return record;
@@ -656,7 +659,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
                                                {"sha256_before", luban::sha256::hex(text)}, {"sha256_after", luban::sha256::hex(edited->text)}});
     record["declared"] = nlohmann::json::array({{{"file", shown_(d)}, {"key", key.spelling}, {"value", edited->outcome.before},
                                                  {"change", "remove"}}});
-    ui::print_note("removed from " + shown_(d));
+    if (!place_named) ui::print_note("removed from " + place_(d));
     auto lock = view::lock::read(d.lock);
     if (!lock || lock->rows.empty()) return record;
     const auto before = *lock;
@@ -666,7 +669,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
         record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
         luban::journal::ops::event("lock", {{"file", shown_file_(d, d.lock)}, {"added", delta.added}, {"removed", delta.removed},
                                             {"changed", delta.changed}, {"reason", "remove"}});
-        if (verbose) ui::print_note(std::format("locked in {} -{}", d.lock.filename().string(), delta.removed));
+        if (verbose) ui::print_note(std::format("versions locked in {} -{}", place_(d), delta.removed));
     }
     return record;
 }
@@ -760,6 +763,7 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         Config::set_declaring(std::move(pending));
     }
     std::vector<InstalledTarget> installed;
+    ui::forget_place();
     const int rc = run(asked, installed);
     set_context({}, false, {});
     Config::set_declaring({});
@@ -779,7 +783,9 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         if (const int refused = lock_verified_(d, installed, index_of); refused >= 0) return refused;
     bring_project_forward_();
     int wrote = 0;
-    const auto record = declare_(d, installed, index_of, verbose, edit_declaration, &wrote);
+    // With nothing left to install, each "is already installed" line said the place.
+    const bool named = ui::place_said() || (!concluded && !installed.empty());
+    const auto record = declare_(d, installed, index_of, verbose, edit_declaration, named, &wrote);
     if (concluded && follows) log::println("");
     if (!record.is_null()) emit(record);
     return wrote;
@@ -844,17 +850,18 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
     const auto declared = whole_package || !d.active ? std::nullopt : declared_constraint_(d, package);
     const auto met = [&] { return declared && admitted(spelled_(package).name, *declared); };
     const bool before = met();
+    ui::forget_place();
     const int rc = run();
     if (rc != 0 || !d.active) return rc;
     if (!whole_package) {
         if (!before || met()) return 0;
         if (d.project) {
-            ui::print_note("still declared in " + shown_(d));
+            ui::print_note("still declared in " + place_(d));
             return 0;
         }
     }
     int wrote = 0;
-    const auto record = undeclare_(d, package, verbose, &wrote);
+    const auto record = undeclare_(d, package, verbose, ui::place_said(), &wrote);
     if (!record.is_null()) emit(record);
     return wrote;
 }

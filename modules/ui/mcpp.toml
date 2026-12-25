@@ -22,7 +22,7 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "9e145b8f6e2c471c9e7e77dc2469b128664d3b3d" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "014384dc2d2abb91c0da3051c2c741dff4a09d3a" }
 xlings.i18n     = { path = "../i18n" }
 xlings.runtime  = { path = "../runtime" }   # the events the agent rendering reads
 xlings.terminal = { path = "../terminal" }   # the palette, glyphs, console and theme under the frames

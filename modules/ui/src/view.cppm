@@ -39,6 +39,9 @@ void show_message(screen::Stream stream, const Message& message);
 void show_step(std::string_view what, std::string_view verb, std::size_t n, std::size_t of);
 
 void print_note(std::string_view message);     // besides the conclusion: the file a command wrote
+// A place is said once: whether a conclusion of an install or a removal named it since `forget_place()`.
+void forget_place();
+bool place_said();
 void print_tip(std::string_view message);
 void print_usage(std::string_view usage);
 
@@ -62,24 +65,25 @@ struct Work {
         State state { State::Waiting };
         double total { 0 }, have { 0 };   // bytes; a total of 0 is not known
         std::string doing;                // of a busy one: "extracting 40%"; of one that is fetched: from where
+        bool cached { false };            // its file was here already: it is no part of what is fetched
     };
     std::vector<Item> items;
     double seconds { 0 };                 // the downloads have taken
     double said { 0 };                    // the share last shown: one that is shown never goes back
     bool failed { false };
 
-    // Of the bytes, once every size is known, until then of the items alike; where nothing is fetched, of the
-    // items done.
+    // Of the bytes to be fetched, once every size is known, until then of the items to be fetched alike;
+    // where nothing is fetched, of the items done.
     [[nodiscard]] double fetched() const;
     [[nodiscard]] double done() const;
 };
 
-// The rows of the items, and under them the picture beside the numbers for all of them. `picture` is two rows
-// of text of one width, or empty where a window has no room for one.
+// The rows of the items, and under them one row for all of them: the picture and the numbers. `picture` is one
+// row of text of 20 columns, or empty where a window has no room for one.
 [[nodiscard]] std::string draw_work(const Work& work, const Room& room, std::span<const std::string> picture, std::uint64_t tick);
 
-// The picture of a run: one of three animations (xlings.dots), chosen by chance, or what `XLINGS_PROGRESS`
-// names: `chomp`, `stack`, `ions`, `bar`, or `plain` for none.
+// The picture of a run: the bar of finished, current and waiting cells, or the animation (xlings.dots) that
+// `XLINGS_PROGRESS` names: `chomp`, `stack`, `ions`; `plain` for none.
 class Picture {
 public:
     explicit Picture(std::string_view name, std::uint64_t seed);

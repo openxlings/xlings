@@ -14,8 +14,17 @@ export module xlings.core.xim.bundle;
 
 import std;
 import xlings.runtime;
+import xlings.core.system;
+import luban.runtime.cancellation;
 
 export namespace xlings::xim {
+
+// The files of the targets and of what they need to run, as they are for `system`, placed beneath `into` as
+// `<namespace>-x-<name>/<version>` (design 2026-12-25 §12.2). Nothing is registered: no version record, program or
+// link of the home changes and no configuration hook runs; a payload already there is kept. Emits `fetched`,
+// `[{namespace, name, version, dir}]`, dependencies first.
+int cmd_fetch(std::span<const std::string> targets, const System& system, const std::filesystem::path& into,
+              EventStream& stream, luban::runtime::CancellationToken* cancel = nullptr);
 
 int cmd_download(std::span<const std::string> targets,
                  const std::filesystem::path& to,

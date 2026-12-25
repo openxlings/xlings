@@ -406,6 +406,15 @@ SHIM-ARGV-INTACT
 # xlings and a shim started where the working directory has been removed run (the shim becomes its
 # program with its arguments); nothing aborts reading the directory
 SHIM-REMOVED-CWD
+# a shim started with directories a program gave it (KAL_PREOPENS, KAL_GRANT_RIGHTS) runs its program or its
+# image as one started by a shell does: what it becomes is not told of descriptors the shim no longer has (#805)
+SHIM-GIVEN-DIRECTORIES
+# the first install into a home that does not exist yet leaves a command that runs: the home gets its entry
+# program and its directories, `self doctor` has nothing to report, no shell profile is written; where the entry
+# cannot be placed, the install fails before it installs anything (M83)
+INSTALL-FIRST-HOME
+# a command run in a container, where its process number is small, ends as it does anywhere (V40)
+CONTAINER-COMMAND-ENDS
 # a request to end a shim ends its program (POSIX): a native shim becomes it, an image's runs it
 # bound to itself and passes the request on; `timeout` on a shim returns at its limit
 SHIM-TERM-PASSED
@@ -1275,8 +1284,14 @@ LIBXLINGS-FLOW
 LIBXLINGS-WORKER
 
 # a program that links libxlings makes a home with the indexes and the mirror it states, and opens it;
-# one that is there already is brought to the current format and keeps what it has
+# one that is there already is brought to the current format and keeps what it has. A call's variables
+# hold from its first step: its XLINGS_LOCK_TIMEOUT bounds the wait for a home another command holds
 LIBXLINGS-HOME-CREATE
+
+# an install fetches its archives before it takes the home's state lock (#801): another command of the home
+# goes on while a source does not answer; two installs of a package fetch its archive once; a refused archive
+# is not asked for again under the lock; an install that is declined fetches nothing
+INSTALL-FETCH-UNLOCKED
 
 # a home whose entry is a runner: each program an environment provides is a link to the runner and a
 # launch record beside it states its target, arguments and values; the home has no xlings program

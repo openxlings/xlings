@@ -118,3 +118,28 @@ UTest LibxlingsHome__AHomeIsMadeWithItsIndexesAndBroughtForward{"LibxlingsHome.A
     expect(fatal(!waits.empty())) << "the wait was not heard";
     expect(waits.front().starts_with("waiting for another command in this home")) << waits.front();
 }};
+
+// The wait for the state lock is bounded by the call's XLINGS_LOCK_TIMEOUT, from the first step that takes it
+// (#801), and the variable is the call's: this program's environment does not have it afterwards.
+UTest LibxlingsHome__TheCallsLockTimeoutBoundsTheWaitOfCreate{"LibxlingsHome.TheCallsLockTimeoutBoundsTheWaitOfCreate", tag{"area:libxlings"}, clause{"LIBXLINGS-HOME-CREATE"}, [] {
+    // The home the case above claimed for this process, or a new one when this case runs alone.
+    auto fixture = tk::Home::isolated("libxlings-create-timeout");
+    const auto root = fixture.root() / "made";
+    const std::vector<libxlings::IndexSource> indexes{{.name = "other", .url = fixture.root().generic_string(), .source = "git"}};
+    fs::create_directories(root);
+
+    luban::platform::FileLock other;
+    std::string error;
+    expect(fatal(other.acquire(root / ".xlings.lock", std::chrono::seconds{5}, {}, error))) << error;
+    std::jthread done([&](std::stop_token stop) {   // released at last, so a wait without the bound ends too
+        for (int i = 0; i < 300 && !stop.stop_requested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        other.release();
+    });
+    const auto started = std::chrono::steady_clock::now();
+    const auto refused = libxlings::Home::create(root, {.indexes = indexes},
+                                                 libxlings::Call{.variables = {{"XLINGS_LOCK_TIMEOUT", "1"}}});
+    const auto took = std::chrono::steady_clock::now() - started;
+    expect(!static_cast<bool>(refused)) << "the home was made while another command held it";
+    expect(took < std::chrono::seconds{15}) << std::chrono::duration_cast<std::chrono::seconds>(took).count() << " s";
+    expect(std::getenv("XLINGS_LOCK_TIMEOUT") == nullptr);
+}};

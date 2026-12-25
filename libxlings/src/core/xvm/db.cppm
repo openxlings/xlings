@@ -5,6 +5,7 @@ import std;
 import xlings.core.xvm.types;
 import nlohmann.json;
 import luban.platform;
+import xlings.core.system;
 
 export namespace xlings::xvm {
 
@@ -436,8 +437,8 @@ resolve_platform_workspace_value_(const nlohmann::json& value) {
     if (!value.is_object()) {
         return std::nullopt;
     }
-    if (!luban::platform::os_name().empty()) {
-        auto platformIt = value.find(std::string(luban::platform::os_name()));
+    if (const auto os = current_system().os; !os.empty()) {
+        auto platformIt = value.find(os);
         if (platformIt != value.end() && platformIt->is_string()) {
             return platformIt->get<std::string>();
         }

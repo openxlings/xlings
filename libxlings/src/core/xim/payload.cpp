@@ -9,9 +9,10 @@ import xlings.core.log;
 
 namespace xlings::xim {
 
-std::string_view host_platform_tag() {
-    // The system this runs on: a native build's, or the one that loaded an image.
-    return luban::platform::build().os;
+std::string host_platform_tag() {
+    // The system of the home's packages: this machine's (a native build's, or the one that loaded an image)
+    // unless the home states another.
+    return Config::system().os;
 }
 
 std::string_view executable_format_(const std::filesystem::path& file) {

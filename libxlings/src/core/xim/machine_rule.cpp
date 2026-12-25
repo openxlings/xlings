@@ -9,6 +9,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.registration;
+import xlings.core.system;
 
 namespace xlings::xim::machine_rule {
 
@@ -78,9 +79,11 @@ Surface of_database_entry(const xvm::VInfo& info, const xvm::VData& data,
 }
 
 std::vector<Foreign> foreign(const Surface& surface) {
-    if (!luban::platform::on_linux()) return {};
-    // A build of an architecture the table lacks: nothing to compare with.
-    return foreign(surface, luban::platform::build().arch);
+    // What the home's system runs: an ELF file is judged for a Linux home.
+    const auto system = current_system();
+    if (system.os != "linux") return {};
+    // An architecture the table lacks: nothing to compare with.
+    return foreign(surface, system.arch);
 }
 
 Surface of_payload(const fs::path& payload) {
@@ -125,14 +128,16 @@ std::vector<Foreign> foreign(const Surface& surface, std::string_view machine) {
 }
 
 std::string host_machine() {
-    if (const auto* host = mcpplibs::xpkg::find_arch(luban::platform::build().arch)) return std::string(host->name);
-    return std::string(luban::platform::build().arch);
+    const auto arch = current_system().arch;
+    if (const auto* host = mcpplibs::xpkg::find_arch(arch)) return std::string(host->name);
+    return arch;
 }
 
 std::string describe(std::string_view package, const std::vector<Foreign>& files) {
     if (files.empty()) return {};
-    std::string out = std::format("{}: {} is for {}, and this machine is {}", package, files.front().file,
-                                  files.front().machine, host_machine());
+    const bool other = !same_system(current_system(), machine_system());
+    std::string out = std::format("{}: {} is for {}, and {} {}", package, files.front().file, files.front().machine,
+                                  other ? "this home is for" : "this machine is", host_machine());
     for (std::size_t i = 1; i < files.size() && i < 3; ++i)
         out += std::format("; {} is for {}", files[i].file, files[i].machine);
     if (files.size() > 3) out += std::format("; and {} more", files.size() - 3);

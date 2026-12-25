@@ -1,0 +1,46 @@
+name: aur-publish
+
+# Keeps the AUR packages xlings-bin (the release's files) and xlings (built from the release's source
+# archive) at the latest release. The two automatic triggers report only until the repository
+# variable AUR_AUTOPUBLISH is `true`; a manual run reports unless told to publish, and `create`
+# also makes the first publication of a package.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'false reports; true publishes; create also makes a new package'
+        type: choice
+        options: ['false', 'true', 'create']
+        default: 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur-publish
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'openxlings/xlings' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [xlings-bin, xlings]
+    name: ${{ matrix.package }}
+    uses: ./.github/workflows/aur-package.yml
+    with:
+      package: config/aur/${{ matrix.package }}
+      publish: >-
+        ${{ github.event_name == 'workflow_dispatch' && inputs.publish
+        || vars.AUR_AUTOPUBLISH == 'true' && 'true' || 'false' }}
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets:
+      ssh-key: ${{ secrets.AUR_CI_AUR_AUTOPUBLISH }}

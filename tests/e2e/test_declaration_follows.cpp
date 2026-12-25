@@ -15,8 +15,9 @@ using Json = nlohmann::json;
 
 namespace {
 
-// A package of 1.0.0 and 2.0.0 whose program of its name prints its name and version.
-std::string recipe_(std::string_view name) {
+// A package of 1.0.0 and 2.0.0 whose program (of its name, or `program`) prints that name and the version.
+std::string recipe_(std::string_view name, std::string_view program = {}) {
+    if (program.empty()) program = name;
     return std::format(R"LUA(
 package = {{ spec = '1', name = '{0}', description = '{0}', type = 'package', archs = {{'x86_64', 'aarch64'}},
   xpm = {{ linux = {{ ['latest'] = {{ ref = '2.0.0' }}, ['2.0.0'] = {{}}, ['1.0.0'] = {{}} }} }} }}
@@ -25,15 +26,15 @@ import('xim.libxpkg.xvm')
 function install()
   local bin = path.join(pkginfo.install_dir(), 'bin')
   os.mkdir(bin)
-  io.writefile(path.join(bin, '{0}'), '#!/bin/sh\necho {0} ' .. pkginfo.version() .. '\n')
-  os.exec('chmod +x ' .. path.join(bin, '{0}'))
+  io.writefile(path.join(bin, '{1}'), '#!/bin/sh\necho {1} ' .. pkginfo.version() .. '\n')
+  os.exec('chmod +x ' .. path.join(bin, '{1}'))
   return true
 end
 function config()
-  xvm.add('{0}', {{ bindir = path.join(pkginfo.install_dir(), 'bin') }})
+  xvm.add('{1}', {{ bindir = path.join(pkginfo.install_dir(), 'bin') }})
   return true
 end
-)LUA", name);
+)LUA", name, program);
 }
 
 struct Place {
@@ -65,6 +66,8 @@ Place place_(std::string_view name, std::string_view project = {}) {
     tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
     tk::write_file(index / "pkgs" / "d" / "demo.lua", recipe_("demo"));
     tk::write_file(index / "pkgs" / "t" / "tool.lua", recipe_("tool"));
+    // Its program has another name, as `powershell` has `pwsh`: nothing is registered under its own.
+    tk::write_file(index / "pkgs" / "w" / "wrapper.lua", recipe_("wrapper", "wrapped"));
     auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
     config["xim"] = {{"index-repo", index.generic_string()}};
     config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
@@ -139,7 +142,7 @@ E2E DeclarationFollows__ARemovalLeavesAProjectsFileAndDeletesThePayload{"Declara
     expect(fatal(at.stored("demo", "1.0.0")));
     const auto removed = done(at({"remove", "demo@1.0.0", "-y"}));
     expect(eq(at.declaration(), std::string(kFile)));
-    expect(says(removed, "still declared in xlings.toml")) << removed.transcript();
+    expect(says(removed, "still declared in project project")) << removed.transcript();
     // The project's xlings.toml is no record of what is installed: read as one, it kept every payload.
     expect(!says(removed, "could not be read")) << removed.transcript();
     expect(!at.stored("demo", "1.0.0")) << removed.transcript();
@@ -163,6 +166,22 @@ E2E DeclarationFollows__ADoctorInAProjectChecksWhatTheProjectSelects{"Declaratio
     expect(says(at({"list"}), "not installed · declared"));
     done(at({"install", "-y"}));
     expect(eq(at({"self", "doctor"}).exit_code, 0));
+}};
+
+E2E DeclarationFollows__ADoctorAsksWhetherTheDeclaredPackageIsInstalled{"DeclarationFollows.ADoctorAsksWhetherTheDeclaredPackageIsInstalled", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-PIN-PRECEDENCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    for (const auto* asked : {"1.0.0", "^1"}) {
+        const auto at = place_("doctor-other-name", std::format("[dependencies]\nwrapper = \"{}\"\n", asked));
+        done(at({"install", "-y"}));
+        expect(fatal(at.stored("wrapper", "1.0.0")));
+        const auto well = at({"self", "doctor"});
+        expect(eq(well.exit_code, 0)) << asked << "\n" << well.transcript();
+        expect(!says(well, "not installed") && !says(well, "not registered")) << asked << "\n" << well.transcript();
+
+        done(at({"remove", "wrapper@1.0.0", "-y"}));
+        const auto wanting = at({"self", "doctor"});
+        expect(eq(wanting.exit_code, 1)) << asked << "\n" << wanting.transcript();
+        expect(says(wanting, "is declared and not installed")) << asked << "\n" << wanting.transcript();
+    }
 }};
 
 // What only a project uses is in use wherever a command is given (docs/specs/store-roots.md §1).

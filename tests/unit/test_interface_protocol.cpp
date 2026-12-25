@@ -158,7 +158,7 @@ UTest InterfaceProtocol__VersionFlagPrintsProtocolVersion{"InterfaceProtocol.Ver
     auto j = nlohmann::json::parse(out, nullptr, false);
     expect(fatal(!static_cast<bool>(j.is_discarded()))) << "non-JSON output: " << out;
     expect(fatal(static_cast<bool>(j.contains("protocol_version"))));
-    expect(eq(j["protocol_version"].get<std::string>(), "1.24"));
+    expect(eq(j["protocol_version"].get<std::string>(), "1.25"));
     // 1.21: the handshake in opencaps' words.
     expect(static_cast<bool>(j.contains("provides") && j["provides"].is_array()));
     expect(static_cast<bool>(j.contains("needs") && j["needs"].is_array()));

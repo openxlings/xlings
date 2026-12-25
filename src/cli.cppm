@@ -50,7 +50,7 @@ struct Declaring {
     std::vector<std::filesystem::path> bases;        // the declarations it is built on, nearest first: their locks are where its versions start (D124)
     std::string name;                    // the project's name, or the environment's
     std::string label;                   // `project app`, `home environment dev`
-    std::string phrase;                  // the conclusion line's scope words; empty when the scope needs none
+    std::string phrase;                  // the conclusion line's words for where: `in subos <name>`, `in project <name>`
     std::string platform;                // `linux-x86_64`
 };
 // What an install reported for one requested package.

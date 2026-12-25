@@ -3,6 +3,7 @@ module xlings.core.xvm.commands;
 import std;
 import xlings.core.view.transaction;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.home;
 import xlings.home.format;
 import xlings.core.home.layers;
@@ -30,6 +31,7 @@ import xlings.core.xvm.runner;
 import xlings.core.xvm.graph;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.materialize;
+import xlings.core.xim.logical_home;
 import xlings.i18n;
 
 namespace xlings::xvm {
@@ -375,7 +377,22 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
 
 }  // namespace
 
+namespace {
+int cmd_use_(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force);
+}  // namespace
+
 int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
+    const int rc = cmd_use_(target, version, stream, strict, force);
+    // A home made for another place states that place in what the switch wrote (design 2026-12-25 §12.2).
+    if (const auto restated = xim::relocate_home(Config::paths().homeDir, Config::logical_home()); !restated) {
+        log::error("{}", restated.error());
+        return 1;
+    }
+    return rc;
+}
+
+namespace {
+int cmd_use_(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
     auto stateLock = Config::begin_change();
     if (!stateLock) {
         log::error("{}", stateLock.error());
@@ -767,7 +784,7 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
     // get two spellings depending on which path created it, and only one of
     // them dispatches: `shim_dispatch` looks the name up in the workspace,
     // which is keyed by target. `sync_shim_tables` has one spelling.
-    const std::string_view shim_ext = luban::platform::exe_suffix();
+    const std::string_view shim_ext = program_suffix();
     auto xlings_bin = p.homeDir / "bin" / ("xlings" + std::string(shim_ext));
     if (!fs::exists(xlings_bin)) {
         xlings_bin = p.homeDir / "xlings";
@@ -955,6 +972,7 @@ int cmd_use(const std::string& target, const std::string& version, EventStream& 
 
     return 0;
 }
+}  // namespace
 
 std::expected<VersionCandidates, int>
 collect_version_candidates_(const std::string& target, bool all) {

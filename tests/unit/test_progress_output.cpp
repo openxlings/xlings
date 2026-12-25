@@ -200,17 +200,151 @@ UTest ProgressOutput__TheWholeIsCountedInBytesOnceTheyAreKnown{"ProgressOutput.T
     expect(eq(work.fetched(), 0.5)) << "a share that was shown is kept until the work has passed it";
 }};
 
-// `XLINGS_PROGRESS` names the picture; any other word leaves it to chance, and an ASCII terminal gets a bar of its own.
-UTest ProgressOutput__APictureIsNamedOrChosen{"ProgressOutput.APictureIsNamedOrChosen", [] {
+// Without a word the picture is the bar of finished, current and waiting cells; `XLINGS_PROGRESS` names an
+// animation, or `plain` for none. All of them are one row of one width, and an ASCII terminal has a bar of its own.
+UTest ProgressOutput__APictureIsTheBarOrNamed{"ProgressOutput.APictureIsTheBarOrNamed", [] {
     const auto work = run_of(4, 2);
     const screen::Room dots{.width = 100, .height = 24, .terminal = true}, ascii{.width = 100, .height = 24, .terminal = true, .icons = glyph::Set::Ascii};
-    for (const std::string_view name : {"chomp", "stack", "ions", "bar", "another"}) {
+    const auto bar = picture(work, dots, "");
+    expect(fatal(eq(bar.size(), std::size_t{1})));
+    expect(eq(bar[0], std::string("⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄")));
+    expect(eq(picture(work, dots, "bar"), bar));
+    expect(eq(picture(work, dots, "another"), bar)) << "a word that names nothing is the bar, never chance";
+    for (const std::string_view name : {"", "chomp", "stack", "ions"}) {
         const auto rows = picture(work, dots, name);
-        expect(fatal(eq(rows.size(), std::size_t{2}))) << name;
-        expect(eq(prose::columns(rows[0]), prose::columns(rows[1]))) << name;
+        expect(fatal(eq(rows.size(), std::size_t{1}))) << name;
+        expect(eq(prose::columns(rows[0]), 20)) << name << ": " << rows[0];
         for (const auto& row : picture(work, ascii, name)) expect(std::ranges::all_of(row, [](unsigned char c) { return c < 0x80; })) << name << ": " << row;
     }
+    expect(eq(picture(work, ascii, "").front(), std::string("############--------")));
     expect(picture(work, dots, "plain").empty());
     const screen::Room narrow{.width = 40, .height = 24, .terminal = true};
-    expect(eq(ui::draw_work(work, narrow, picture(work, narrow, "chomp"), 1), ui::draw_work(work, narrow, {}, 1))) << "a window without the room for both has the numbers";
+    expect(eq(ui::draw_work(work, narrow, picture(work, narrow, ""), 1), ui::draw_work(work, narrow, {}, 1))) << "a window without the room for both has the numbers";
+}};
+
+// The share counts what is fetched: an archive that was here already is no part of it (design 2026-12-25 §12.1).
+UTest ProgressOutput__ACachedArchiveIsNoPartOfTheShare{"ProgressOutput.ACachedArchiveIsNoPartOfTheShare", [] {
+    ui::Work work{.items = {{.name = "a", .state = State::Fetched, .cached = true},
+                            {.name = "b", .state = State::Fetching, .total = 10e6, .have = 0},
+                            {.name = "c", .state = State::Waiting}}, .seconds = 1.0};
+    expect(eq(work.fetched(), 0.0)) << "one of three was here, and nothing is fetched yet";
+    work.items[1].have = 5e6;
+    work.items[2] = {.name = "c", .state = State::Fetching, .total = 10e6, .have = 0};
+    expect(le(std::abs(work.fetched() - 0.25), 1e-9));
+    const screen::Room room{.width = 120, .height = 24, .terminal = true};
+    const auto drawn = ui::draw_work(work, room, {}, 1);
+    expect(drawn.contains("25%  1 of 3  4.7 / 19.0 MB")) << drawn;
+    // Nothing at all to fetch: the share is of the packages installed.
+    ui::Work here{.items = {{.name = "a", .state = State::Done, .cached = true}, {.name = "b", .state = State::Busy, .cached = true}}, .seconds = 1.0};
+    expect(eq(here.fetched(), 0.5));
+}};
+
+namespace {
+
+constexpr double kMiB = 1024.0 * 1024.0;
+
+// What the region shows at `width` columns without colour, `seconds` into the downloads.
+std::string region_(const ui::Work& work, int width, std::uint64_t tick = 64) {
+    const screen::Room room{.width = width, .height = 24, .terminal = true, .icons = glyph::Set::Line};
+    return ui::draw_work(work, room, ui::Picture("", 7).next(work, room, tick), tick);
+}
+
+ui::Work one_() {
+    return {.items = {{.name = "xim:gcc@16.1.0", .state = State::Fetching, .total = 75.4 * kMiB, .have = 39.4 * kMiB, .doing = "github.com"}}, .seconds = 6.4};
+}
+
+ui::Work five_() {
+    return {.items = {{.name = "xim:binutils@2.45", .state = State::Done, .total = 10 * kMiB, .have = 10 * kMiB},
+                      {.name = "xim:glibc@2.44", .state = State::Busy, .total = 20 * kMiB, .have = 20 * kMiB, .doing = "extracting 40%"},
+                      {.name = "xim:linux-headers@6.17", .state = State::Fetched, .total = 5.4 * kMiB, .have = 5.4 * kMiB},
+                      {.name = "xim:gcc@16.1.0", .state = State::Fetching, .total = 30 * kMiB, .have = 4 * kMiB, .doing = "github.com"},
+                      {.name = "xim:gcc-runtime@16.1.0", .state = State::Waiting, .total = 10 * kMiB}},
+            .seconds = 6.4};
+}
+
+}  // namespace
+
+// The screens of a run, recorded: one package, several and one that failed, at four widths, on a terminal
+// without colour (design 2026-12-25 §12.1, V15). The rows of the packages, and one row for all of them; the
+// package that is installed is among the results above them.
+UTest ProgressOutput__TheRecordedScreensOfARun{"ProgressOutput.TheRecordedScreensOfARun", [] {
+    struct Screen { int width; std::string_view one, five, failing; };
+    constexpr std::array<Screen, 4> kRecorded{{
+        {40,
+R"(    52%  xim:gcc@16.1.0  39.4 / 75.4 MB
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠈⠕ xim:gcc@16.1.0                 13%
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    52%  3 of 5  39.4 / 75.4 MB
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠕⠅ xim:gcc@16.1.0             30.0 MB
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    52%  3 of 5  39.4 / 75.4 MB
+)"},
+        {80,
+R"(    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  xim:gcc@16.1.0  39.4 / 75.4 MB  6.1 MB/s
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠈⠕ xim:gcc@16.1.0                 13%   4.0 / 30.0 MB
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠕⠅ xim:gcc@16.1.0             30.0 MB   failed
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)"},
+        {120,
+R"(    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  xim:gcc@16.1.0  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠈⠕ xim:gcc@16.1.0                 13%   4.0 / 30.0 MB
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠕⠅ xim:gcc@16.1.0             30.0 MB   failed
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)"},
+        {200,
+R"(    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  xim:gcc@16.1.0  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠈⠕ xim:gcc@16.1.0                 13%   4.0 / 30.0 MB
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)",
+R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
+ ⠢⠊ xim:linux-headers@6.17      5.4 MB
+ ⠕⠅ xim:gcc@16.1.0             30.0 MB   failed
+ ⠐⠂ xim:gcc-runtime@16.1.0     10.0 MB
+
+    ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  5 s left
+)"},
+    }};
+    auto failing = five_();
+    failing.items[3].state = State::Failed;
+    failing.failed = true;
+    for (const auto& screen : kRecorded) {
+        expect(eq(region_(one_(), screen.width), std::string(screen.one))) << screen.width;
+        expect(eq(region_(five_(), screen.width), std::string(screen.five))) << screen.width;
+        expect(eq(region_(failing, screen.width), std::string(screen.failing))) << screen.width;
+    }
 }};

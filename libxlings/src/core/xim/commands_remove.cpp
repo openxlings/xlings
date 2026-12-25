@@ -24,6 +24,7 @@ import mcpplibs.xpkg.loader;
 import xlings.core.xim.catalog;
 import xlings.core.xim.payload;
 import xlings.core.xim.install_state;
+import xlings.core.xim.logical_home;
 import xlings.core.xim.host_facts;
 import xlings.core.xim.compatibility;
 import xlings.core.xim.inventory;
@@ -333,7 +334,8 @@ RemovalCheck removal_check(PackageCatalog& catalog,
                     // then it runs whichever one PATH finds.
                     if (d.value("version", std::string{}) != version) {
                         std::error_code gone_ec;
-                        const auto recorded = d.value("install_dir", std::string{});
+                        const auto recorded = as_logical(d.value("install_dir", std::string{}),
+                                                         Config::logical_home(), Config::paths().homeDir);
                         if (!recorded.empty() && !fs::exists(recorded, gone_ec)) {
                             program_only(rec.canonicalName, rec.version,
                                          constraint_of(d.value("spec", std::string{})));
@@ -1360,7 +1362,7 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
     // (part 3 §4), so nothing bound through <home>/abi names a payload gone.
     auto bare = target.substr(0, target.find('@'));
     if (const auto colon = bare.find(':'); colon != std::string::npos) bare = bare.substr(colon + 1);
-    if (abi::is_runtime(bare))
+    if (abi::is_runtime(bare) || abi::provides_family(Config::paths().homeDir, bare))
         if (auto moved = abi::refresh(Config::paths().homeDir, std::format("remove {}", target)); moved)
             for (const auto& w : moved->what) log::info("runtime {}", w);
     // The runtime loader's cache (design 2026-12-18, D167) follows what the
@@ -1373,6 +1375,11 @@ int cmd_remove(const std::string& target, bool yes, EventStream& stream,
         for (const auto& f : cache.findings)
             // warn-ok: the removal is done; what the cache lacks is `self doctor`'s finding
             log::warn("loader cache: {}", f);
+    }
+    // A home made for another place states that place in what the removal wrote (design 2026-12-25 §12.2).
+    if (const auto restated = relocate_home(Config::paths().homeDir, Config::logical_home()); !restated) {
+        log::error("{}", restated.error());
+        return 1;
     }
     return rc;
 }
@@ -1390,7 +1397,7 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
     // then runs under Rosetta / WOW64 / qemu. The user is the only one who can
     // decide to switch, and cannot decide if nobody says it. Said at install
     // time because that is when the cost is being incurred.
-    if (luban::platform::is_emulated()) {
+    if (luban::platform::is_emulated() && !Config::foreign_system()) {
         // warn-ok: a fact about this machine, said once; nothing is decided by it
         log::warn("this xlings is a {} build running on {} hardware; packages "
                   "will match the build, not the machine. A native {} release "

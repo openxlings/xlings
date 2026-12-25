@@ -22,6 +22,12 @@ create_executor(const std::filesystem::path& package, mcpplibs::xpkg::ExecutionC
                 bool readonly_payload = false, std::string* runtime_note = nullptr);
 // The first argument of a start that is the Lua worker (libxlings.worker): the program the hook
 // runs in is the one that launched it, started again with this word.
+// In a home of another system a hook's run of a program of that home is refused; what was refused since the last
+// call, for the installer to fail the hook with (a recipe may not look at what its command answered).
+std::optional<std::string> take_refused_command();
+// The directory a fetch places payloads in while it runs (none: no fetch): a program beneath it is a
+// package's, which a hook for another system is refused.
+void fetching_into(std::optional<std::filesystem::path> store);
 inline constexpr std::string_view kWorkerWord = xlings::entry::resolve::kWorkerWord;
 int worker_main(int argc, char* argv[]);
 } // namespace xlings::xim::lua_boundary

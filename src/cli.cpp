@@ -490,7 +490,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
             auto targets = Config::workspace_install_targets(workspace);
             int rc = 0;
             if (targets.empty())
-                log::println("{} declares no tools ([dependencies] is empty)", toml.string());
+                log::println("project {} declares no packages", declaring_project_(cur, no_declare).name);
             else
                 rc = install_declaring_(declaring_project_(cur, no_declare), targets, /*edit_declaration=*/false, locked,
                                         &declared->settings["workspace"],
@@ -588,7 +588,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                                     set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                     verbose_());
         else
-            log::println("{} declares no tools ([dependencies] is empty)", toml.string());
+            log::println("subos {} declares no packages", Config::global_subos_dir().filename().string());
         if (rc == 0) {
             const auto dir = Config::global_subos_dir();
             rc = take_isolation_(declared->settings, dir, dir, {});
@@ -596,7 +596,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
         return rc;
     }
 
-    ui::print_tip("write the project's tools in <project>/xlings.toml ([dependencies]), or run `xlings install <package>`");
+    ui::print_tip("`xlings subos new --project` makes this directory a project; `xlings install <package>` adds a package");
     return 0;
 }
 
@@ -1964,6 +1964,7 @@ void refresh_shim_record_if_stale(const std::string& program_name, const std::fi
 }
 
 int run(int argc, char* argv[]) {
+    xself::this_program_is_xlings();
     const int rc = run_guarded_(argc, argv);
     luban::journal::ops::end(rc);
     return rc;

@@ -46,7 +46,8 @@ fs::path path_of(const fs::path& homeDir);
 // The version that file reports when asked. Empty when it is absent, cannot
 // run, or answers in a shape we do not recognise -- all three are "no
 // observation", never "version 0". A caller must not turn an empty string into
-// a verdict; see the doctor finding that consumes this.
+// a verdict; see the doctor finding that consumes this. In a home made to be run
+// elsewhere nothing of it is run here, so the answer there is empty too.
 std::string version_of(const fs::path& entry);
 
 // Replace the entry binary, and say what changed.

@@ -61,7 +61,7 @@ xlings update gcc           # moves gcc to the newest version its constraint adm
 `xlings install gcc@<version>`。在项目之外，个人环境的声明属于使用者自己：`update` 把包更新到最新版本，并写进
 `~/.xlings/subos/<name>/xlings.toml`。
 
-命令做了什么在末尾说一次：`✓ 1 package(s) installed in project app`，接着是 `declared in xlings.toml`。agent 得到的是同样的字段：
+命令做了什么在末尾说一次：`✓ 1 package(s) installed in project app`，接着是 `declared in project app`。agent 得到的是同样的字段（其中写明文件）：
 `scope:`、`declared:`、`locked:`。
 
 ## 项目解析什么

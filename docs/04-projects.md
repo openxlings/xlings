@@ -74,7 +74,7 @@ environment, outside a project, the declaration is yours: `update` moves the pac
 that into `~/.xlings/subos/<name>/xlings.toml`.
 
 What a command did is said once at its end: `✓ 1 package(s) installed in project app`,
-then `declared in xlings.toml`. An agent gets the same as fields: `scope:`, `declared:`, `locked:`.
+then `declared in project app`. An agent gets the same as fields: `scope:`, `declared:`, `locked:`, which name the files.
 
 ## What a project resolves
 

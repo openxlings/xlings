@@ -22,19 +22,26 @@ export namespace xlings::abi {
 
 namespace fs = std::filesystem;
 
-// A runtime payload: a libc (it has a loader) or the C++ runtime beside one.
+// A runtime payload: a libc (it has a loader), the C++ runtime beside one, or the provider of a family a
+// package states.
 struct Provider {
-    std::string package;     // glibc | musl | gcc-runtime
+    std::string package;     // glibc | musl | gcc-runtime, or the providing package's name
     std::string version;
     fs::path payload;
-    fs::path loader;         // empty for the C++ runtime
+    fs::path loader;         // empty but for a libc
     fs::path libdir;
+    std::string identity;    // "<namespace>:<name>" of a stated family's provider
 };
 
+// A family is what the files of an environment are bound through by name. The libc families are recognised by
+// their packages' names (glibc, musl, gcc-runtime), and the home links their files one by one. Any other is
+// what a package states (`exports.runtime.abi`, such as openkal-x86_64), on every system: the home links the
+// provider's library directory as a whole, `<home>/abi/<family>`.
 struct Family {
-    std::string tag;                     // linux-x86_64-glibc
-    Provider libc;
+    std::string tag;                     // linux-x86_64-glibc, openkal-x86_64
+    Provider libc;                       // the provider
     std::optional<Provider> cxx;
+    bool stated { false };
 };
 
 // The family a libc payload belongs to, from its loader (none: not a libc).
@@ -48,13 +55,26 @@ std::optional<Provider> provider_at(std::string_view package, std::string_view v
 bool is_runtime(std::string_view package);
 bool is_cxx_runtime(std::string_view package);
 
+// Whether `word`, stated by `package` as its `exports.runtime.abi`, makes it the provider of a family: a plain
+// name that is not a libc family's, of a package not recognised by name.
+bool states_family(std::string_view package, std::string_view word);
+
+// The families the payloads state, and those their resolution records bound through the environment, each at
+// the newest version among them: what a root built of these payloads has to hold.
+std::vector<Family> stated_by(std::span<const fs::path> payloads);
+
+// Whether the home's run-time links name `package` as a family's provider.
+bool provides_family(const fs::path& home, std::string_view package);
+
 // The indirection a consumer is bound to, as the environment sees its home.
 fs::path dir(const fs::path& logicalHome, std::string_view tag);
 fs::path loader_path(const fs::path& logicalHome, std::string_view tag, const fs::path& loaderName);
 
 // The runtimes a home has, each family's choice made: the pinned version
 // (`.xlings.json` "runtime": {"glibc": "2.44.3"}) when installed, otherwise
-// the newest installed.
+// the newest installed. A stated family that several packages provide is the
+// pinned package's; else the one the home is bound to; else the official
+// index's package before another's, then the first by identity.
 std::vector<Family> select(const fs::path& home, const std::map<std::string, std::string>& pins = {});
 std::map<std::string, std::string> pins(const fs::path& home);
 
@@ -107,9 +127,13 @@ struct Switched {
     bool changed { false };
     std::vector<std::string> what;       // "linux-x86_64-glibc 2.44 -> 2.44.3"
 };
-// Makes <home>/abi what `select` says, as a new generation switched with one
-// rename, when it differs; records the change in logs/abi.ndjson and the
-// current state in abi.json. Unchanged: nothing written.
+// Makes <home>/abi what `select` says, when it differs; records the change in
+// logs/abi.ndjson and the current state in abi.json. Unchanged: nothing
+// written. On Linux and macOS a new generation is switched with one rename; on
+// Windows, where the libc families do not exist and neither a directory nor a
+// link can be renamed over a junction, each family's junction is given its new
+// target in place. Linux keeps the link even where the home has no runtime, so
+// that a root can mount over it; elsewhere a home without a family has none.
 std::expected<Switched, std::string> refresh(const fs::path& home, std::string_view reason);
 
 }  // namespace xlings::abi

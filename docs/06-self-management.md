@@ -131,6 +131,11 @@ version, else the newest installed. A change switches links (`<home>/abi`),
 never a package; `abi.json` says what it is and `logs/abi.ndjson` when and
 why it changed.
 
+A package may also state a run-time family of its own, such as the shared
+run-time of openkal's programs; it is chosen and pinned the same way, by the
+package's name (`xlings config --runtime libokrt@<version>`), on every system
+([run-time families](specs/derived-state.md#9-a-homes-run-time-families)).
+
 ```bash
 xlings self doctor --fix --dry-run    # what it would do, changing nothing
 ```
@@ -221,6 +226,12 @@ xlings --home /tmp/h install gcc               # this run only, as XLINGS_HOME=/
 `XLINGS_HOME` and over the home the single-file entry hands its image
 (2026.12.21.2; before, that entry's home won and `--home` was ignored).
 
+A home that holds no xlings gets one from its first `install`: the running
+xlings is placed in `bin/`, or linked there where the system's package manager
+installed it, the home's directories are made, and the packages' commands with
+them. No shell profile is changed. Where xlings cannot be placed, the install
+fails before it installs anything (2026.12.25.1).
+
 Selecting moves and deletes nothing. A locator that names no directory stops
 every command with the repair command rather than falling back to another
 home. `xlings self config` shows the actual home, the locator and the previous
@@ -233,6 +244,61 @@ name: the runtime links, a payload's interpreter and search path, and every
 path a command writes for later use the home's own path, so the other name
 may be removed. A home that was moved or copied has the name it is reached
 by.
+
+## Packages of another system
+
+A home belongs to one system, an operating system and an architecture: this
+machine's, unless the home states another. `--system <os>-<arch>` acts on the
+home of that system beneath the home chosen, `<home>/systems/<os>-<arch>/`, and
+makes it the first time. It is written before the command or after it;
+`install --system` with no system after it is the [system layer](12-roots-and-generations.md)
+of this machine.
+
+```bash
+xlings --system linux-aarch64 install openssl
+xlings --system linux-aarch64 list
+XLINGS_HOME=~/.xlings/systems/linux-aarch64 xlings list    # the same home
+```
+
+The statement is written when the home is made and does not change: a
+`--system` that differs from it is refused. The home reads the downloads and
+package indices of the home above it and keeps its own packages, environments
+and versions; nothing of it is registered in the home above. Recipes and their
+hooks read the home's system (`os.host()`, `pkginfo.arch()`), and its files are
+written by that system's rules: `.exe` names in a Windows home, symbolic links
+for the names of a Linux or macOS one. Its entry is its own `xlings` package's
+(`xlings --system <os>-<arch> install xlings`).
+
+For a home made to be run elsewhere, one of a system other than this machine's
+or one that lies elsewhere in its system (`--at`, below):
+
+- a hook that would run a program of a package is refused, naming the package,
+  the command and which of the two the home is; its work on files goes on as
+  for any home;
+- a package is refused where the file system cannot hold one of its symbolic
+  links, or two of its names that differ only in case;
+- the dynamic loader's cache is not made; that system makes it
+  (`xlings self doctor --fix`).
+
+This machine's xlings is not placed in a home of another system.
+
+A command that only reads (`list`, `search`, `info`) makes no home.
+
+A home composed on one machine for a place it has on another, such as the root
+of a container or a disk image, states that place when it is made:
+
+```bash
+xlings --system linux-aarch64 --at /xlings install gcc
+```
+
+The files stay under `<home>/systems/linux-aarch64/`; what is written into
+them (interpreters and run paths of ELF files, scripts, records) names
+`/xlings`, and links within the home are relative, so that the directory is
+usable as it stands once it is there. A file is restated once the hooks that
+write it have run; it is replaced by one with its mode and time. The home's
+records of this machine's work (`logs/`, `run/`) stay as written. A file that
+cannot be restated fails the command, naming the file and the reason. `--at` takes an absolute path, needs
+`--system`, and does not change afterwards.
 
 ## What a command did
 

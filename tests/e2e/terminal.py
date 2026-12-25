@@ -15,15 +15,15 @@ JSON object is printed:
     rows      the most rows the region had
     over      rows of text wider than the window they were written in
     cursor    whether the cursor was hidden at any time
-    modes     whether the terminal's modes are what they were before
+    modes     whether the terminal's modes are what they were before (null where the system took it away)
 
-The region is recognised by the line that counts its items (`42%  3 of 12 downloaded`, `5 of 12 installed`), which
-nothing else writes; one more row follows it.
+The region is recognised by its last row, which counts its items (`42%  3 of 12`, `5 of 12 installed`), and which
+nothing else writes.
 A row is measured in display columns: a character of East Asian width W or F takes two.
 """
 import codecs, fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, time, unicodedata
 
-COUNT = re.compile(r"\d+ of \d+ (downloaded|installed)")
+COUNT = re.compile(r"%  \d+ of \d+|\d+ of \d+ installed")
 CONTROL = re.compile(r"\x1b\[([?>]?)([\d;]*)([A-Za-z])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78=>]")
 
 
@@ -89,7 +89,7 @@ class Screen:
                 if COUNT.search("".join(self.lines[self.y])):
                     self.frames += 1
                     if self.drawn_at is not None:
-                        self.rows = max(self.rows, self.y - self.drawn_at + 2)
+                        self.rows = max(self.rows, self.y - self.drawn_at + 1)
                 self.newline()
                 self.look()
             elif c >= " ":
@@ -160,6 +160,9 @@ def main():
         ready, _, _ = select.select([main_fd], [], [], 0.05)
         if ready:
             data = os.read(main_fd, 65536)
+            if not data:   # macOS takes the terminal away as its session ends, and says so on every read
+                child.wait()
+                break
             received += data
             pending += decoder.decode(data)
             # A read may end inside a sequence: what follows its ESC waits for the rest.
@@ -174,7 +177,10 @@ def main():
         if now > 300:
             os.killpg(child.pid, signal.SIGKILL)
     ms = int(((ended or time.monotonic()) - start) * 1000)
-    same = termios.tcgetattr(term_fd)[:4] == before[:4]
+    try:
+        same = termios.tcgetattr(term_fd)[:4] == before[:4]
+    except termios.error:   # the terminal is gone (macOS): nothing is left to ask
+        same = None
 
     if raw:
         with open(raw, "wb") as f:

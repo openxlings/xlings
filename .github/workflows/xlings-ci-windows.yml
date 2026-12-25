@@ -29,7 +29,7 @@ env:
   # the index this job resolves against is whatever is current, not the pin --
   # so treat that variable as documentation, not as a lock, until it is
   # either honoured everywhere or removed.
-  BOOTSTRAP_XLINGS_VERSION: v2026.12.18.1
+  BOOTSTRAP_XLINGS_VERSION: v2026.12.23.1
   # Must contain the mcpp version pinned in .xlings.json (2026.12.12.1); the index's client floor routes an older bootstrap to a snapshot without it.
   XIM_PKGINDEX_REF: d3a11a2b75e5de13afa04627b34fec2ecef9d271
 
@@ -128,9 +128,9 @@ jobs:
           # though it was not what caused this.
           # Reused only by the same toolchain pins (.xlings.json): a registry another mcpp
           # (and the xlings it brings) laid out is refused by a newer one's materializer.
-          key: mcpp-v4-ci-windows-${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
+          key: mcpp-v5-ci-windows-${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-${{ hashFiles('mcpp.toml') }}-${{ env.BOOTSTRAP_XLINGS_VERSION }}
           restore-keys: |
-            mcpp-v4-ci-windows-${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
+            mcpp-v5-ci-windows-${{ env.UNRELEASED }}${{ runner.os }}-${{ hashFiles('.xlings.json') }}-
       # An inexact restore (the `restore-keys` fallback) brings BMIs built
       # under a different dependency set. Mixing them with anything rebuilt
       # here fails as `import 'std' has CRC mismatch` — which reads like a
@@ -215,23 +215,14 @@ jobs:
           $global:LASTEXITCODE = 0
           xlings install -y
 
-          # Installing is not switching. `xlings install` lays the payload
-          # down; the shim keeps resolving whatever version was already
-          # active, and with ~/.mcpp restored from a cache that is the old
-          # build -- whose index snapshot can predate the dependency this PR
-          # needs. Measured 2026-08-06 as `mcpplibs.xpkg@0.0.53 not found`
-          # against an index that demonstrably had it.
-          # The pin comes from .xlings.json at runtime, not a literal.
-          $workspace = (Get-Content .xlings.json | ConvertFrom-Json).workspace
-          foreach ($tool in 'mcpp', 'mtest') {
-            $pin = $workspace.$tool
-            if ($pin) { xlings use $tool "$pin" }
-          }
+          $pin = (Get-Content .xlings.json | ConvertFrom-Json).workspace.mtest
+          if ($pin) { xlings use mtest "$pin" }
           $global:LASTEXITCODE = 0
 
-          mcpp --version
-          $global:LASTEXITCODE = 0
-          mcpp self version
+      # Not the one xlings installed: see the script.
+      - name: The pinned mcpp, from its release
+        shell: bash
+        run: bash tools/ci/release_mcpp.sh
 
       - name: Reinitialize mcpp registry (GLOBAL)
         shell: pwsh

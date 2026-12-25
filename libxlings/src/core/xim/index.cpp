@@ -178,8 +178,8 @@ load_native_recipe(const std::filesystem::path& path, const std::string& formal_
     // primary index -- the one its hooks get (pkgindex_root_for), so a local
     // recipe that runs with the primary index's libs is also read with them.
     return lua_boundary::metadata(path, {
-        .platform = std::string(luban::platform::build().os),
-        .arch = std::string(luban::platform::build().arch),
+        .platform = Config::system().os,
+        .arch = Config::system().arch,
         .pkgindex_dir = pkgindex_root_for(path),
     }, formal_provider);
 }
@@ -324,8 +324,8 @@ std::expected<void, std::string> IndexManager::rebuild() {
     // else the primary's (an overlay has none) -- pkgindex_root_for of a recipe
     // in it.
     auto result = lua_boundary::build_index(repoDir_, defaultNamespace_,
-        {.platform = std::string(luban::platform::build().os),
-         .arch = std::string(luban::platform::build().arch),
+        {.platform = Config::system().os,
+         .arch = Config::system().arch,
          .pkgindex_dir = pkgindex_root_for(repoDir_ / "pkgs" / "_" / "_.lua")},
         [&transcript](std::string_view text) { transcript.feed(text); });
     transcript.finish();

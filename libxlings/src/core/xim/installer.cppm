@@ -663,13 +663,22 @@ archive_task_for(const PlanNode& node,
                  const DownloaderConfig& dlConfig,
                  const std::filesystem::path& dataDir);
 
+// Downloads a caller made before execute(), by task name (the plan key): what was asked and what came of it.
+using Fetched = std::map<std::string, std::pair<DownloadTask, DownloadResult>>;
+
 class Installer {
     IndexManager* index_ { nullptr };
     PackageCatalog* catalog_ { nullptr };
+    bool filesOnly_ { false };
 
 public:
     explicit Installer(IndexManager& index);
     explicit Installer(PackageCatalog& catalog);
+
+    // execute() only places payloads, each in its node's store (libxlings' fetch, design 2026-12-25 §12.2):
+    // nothing is borrowed or linked, no version record or runtime link of the home changes, and whether a
+    // payload is there is what the plan says.
+    void files_only() { filesOnly_ = true; }
 
     // Resolve a build_deps entry (e.g. "gcc", "ns:gcc@15") to its
     // payload directory inside xpkgs/<store>/<version>. Plan is in topo
@@ -681,7 +690,13 @@ public:
                             const std::filesystem::path& dataDir,
                             std::string_view depRef);
 
+    // What execute() would download for this plan, for a caller that fetches before it holds the state lock
+    // (#801). Nothing is written and nothing is said: what execute() refuses, fails or takes from an
+    // upstream has no task here. A git source has none either: a clone has no lock of its own.
+    std::vector<DownloadTask> archives_to_fetch(const InstallPlan& plan, const DownloaderConfig& dlConfig);
+
     // Execute an install plan.
+    // fetched: downloads already made; each is taken as it came, a failure as this run's failure.
     // useAfterInstall: when true, force the installed program version to
     // become the active one even if another version is currently active.
     // Default behavior preserves the existing active version.
@@ -696,7 +711,8 @@ public:
             DownloadProgressSink onProgressState = nullptr,
             luban::runtime::CancellationToken* cancel = nullptr,
             bool useAfterInstall = false,
-            bool reconfig = false);
+            bool reconfig = false,
+            const Fetched& fetched = {});
 
     // What `uninstall` actually did.
     //

@@ -112,6 +112,9 @@ xlings config --runtime glibc@latest   # follow the newest installed again
 这个 home 里绑定 glibc 的包都运行在同一个运行时上：锁定的版本，否则是已安装的最新版本。改变它只是切换链接
 （`<home>/abi`），不改写任何包；`abi.json` 说明当前是什么，`logs/abi.ndjson` 记录何时、为何改变。
 
+包也可以声明自己的一个运行时族，例如 openkal 程序的共享运行时；它以同样的方式选择和锁定，写的是这个包的名字
+（`xlings config --runtime libokrt@<版本>`），各系统上都一样（[运行时族](../specs/derived-state.md#9-a-homes-run-time-families)）。
+
 ```bash
 xlings self doctor --fix --dry-run    # what it would do, changing nothing
 ```
@@ -188,6 +191,10 @@ xlings --home /tmp/h install gcc               # this run only, as XLINGS_HOME=/
 命令行上的 `--home`（或 `--home=`）指定本次运行的 home，优先于 `XLINGS_HOME`，也优先于单文件入口交给
 映像的 home（2026.12.21.2；此前该入口的 home 生效，`--home` 被忽略）。
 
+不含 xlings 的 home 在第一次 `install` 时得到它：正在运行的 xlings 放入 `bin/`（由系统包管理器安装的
+xlings 则链接过去），建立 home 的目录，软件包的命令随之生成。不改动任何 shell 配置文件。无法放入 xlings
+时，安装在装入任何软件包之前失败（2026.12.25.1）。
+
 选择不移动、不删除任何数据。定位文件指向的目录不存在时，每条命令都给出修复命令并停止，
 不回退到其他 home。`xlings self config` 显示实际 home、定位文件与前一个 home。
 Luban 系统的 home 属于管理员，不读取定位文件。
@@ -196,6 +203,46 @@ Luban 系统的 home 属于管理员，不读取定位文件。
 （2026.11.17.2）。经另一个名字（例如指向它的符号链接）访问的 home 仍是同一个 home，使用它自己
 的名字：运行时链接、包内程序的解释器与搜索路径，以及命令为以后写下的每个路径，都使用 home
 自己的路径，另一个名字可以被移除。被移动或复制的 home 以访问它的路径为名。
+
+## 其他系统的软件包
+
+一个 home 属于一个系统（操作系统与架构）：缺省为本机，除非 home 另有陈述。`--system <系统>-<架构>`
+作用于所选 home 之下该系统的 home `<home>/systems/<系统>-<架构>/`，第一次使用时建立。它写在命令之前或之后均可；
+`install --system` 之后没有系统时，指本机的[系统层](12-roots-and-generations.md)。
+
+```bash
+xlings --system linux-aarch64 install openssl
+xlings --system linux-aarch64 list
+XLINGS_HOME=~/.xlings/systems/linux-aarch64 xlings list    # the same home
+```
+
+这项陈述在建立 home 时写入，之后不变：与它不同的 `--system` 被拒绝。该 home 读取上一级 home 的下载与
+软件包索引，软件包、环境与版本则是它自己的；它的任何内容都不在上一级 home 中登记。软件包描述及其钩子
+读到的是该 home 的系统（`os.host()`、`pkginfo.arch()`），它的文件也按那个系统的规则写：Windows home 中是
+`.exe` 名字，Linux 或 macOS home 中的名字是符号链接。它的入口是它自己的 `xlings` 包
+（`xlings --system <系统>-<架构> install xlings`）。
+
+对在别处运行的 home（本机以外系统的 home，或在其系统中位于别处的 home，见下文 `--at`）：
+
+- 需要运行包内程序的钩子被拒绝，指明软件包、命令以及属于两种情况中的哪一种；钩子对文件的操作照常执行；
+- 文件系统不能表示软件包中的某个符号链接，或只以大小写区分的两个名称时，该软件包被拒绝；
+- 不建立动态加载器的缓存；缓存由目标系统建立（`xlings self doctor --fix`）。
+
+本机的 xlings 不放入其他系统的 home。
+
+只读取的命令（`list`、`search`、`info`）不建立 home。
+
+在一台机器上组成、用于另一台机器上某个位置（例如容器或磁盘映像的根）的 home，在建立时指明该位置：
+
+```bash
+xlings --system linux-aarch64 --at /xlings install gcc
+```
+
+文件仍在 `<home>/systems/linux-aarch64/` 之下；写入文件的内容（ELF 文件的解释器与搜索路径、脚本、记录）
+以 `/xlings` 书写，home 内部的链接为相对链接，目录放到目标位置后可以直接使用。文件在写它的钩子执行完之后改写，
+由一个权限与时间相同的文件替换它。home 中记录本机工作的部分（`logs/`、`run/`）保持原样。不能改写的文件使命令失败，
+指明该文件与原因。`--at` 只接受绝对路径，
+需要与 `--system` 一起使用，之后不变。
 
 ## 一条命令做了什么
 

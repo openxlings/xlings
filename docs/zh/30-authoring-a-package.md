@@ -100,6 +100,28 @@ xlings config --remove-xpkg hello
 - payload 里没有硬链接（Android 和 FAT 拒绝 `link(2)`）。
 - **运行时属于环境。** 依赖 `glibc`（或 `musl`、`gcc-runtime`）的包，经 `<home>/abi/<家族>` 绑定到它所在环境的运行时，
   而不是安装时那一份 glibc：一个 payload 服务所有环境，环境换运行时也不改写它。不带版本的运行时依赖，由环境已有的运行时满足。
+- **包可以声明一个运行时族。** 文件被别的包加载的包这样声明它，`${arch}` 是这个 home 的架构，
+  取各系统上 image 的写法 `x86_64` 或 `aarch64`（macOS 上 `pkginfo.arch()` 回答 `arm64`）：
+
+  ```lua
+  exports = { runtime = { abi = "openkal-${arch}", libdirs = { "lib/${arch}" } } }
+  ```
+
+  装有它的 home 有 `<home>/abi/openkal-<arch>`：它的库目录，版本是锁定的那个，否则是最新的，各系统上都一样
+  （[运行时族](../specs/derived-state.md#9-a-homes-run-time-families)）。依赖它的程序在 `install()` 里在自己的
+  image 旁边建一个指向这个目录的链接，运行时更新后不必重装就用上新版本。目录取 `pkginfo.resolved_dep(依赖)`
+  给出的那个：`source == "scope"` 时是 `libdirs[1]`（xlings 2026.12.25.1 起），否则是依赖自身 `install_dir`
+  下的 `lib/<arch>`。索引的 `xim.pkgindex.library` 替 recipe 做这件事。
+- **插件按它的接口注册。** 接口 `acme::Filter` 的插件是这个名字（`::` 写作 `.`）的目录下的一个目录，以它的包命名，
+  其中放着插件需要在旁边的文件：
+
+  ```lua
+  xvm.files{ src = "lib/x86_64-openkal/shared", dst = "lib/openkal/plugins/acme.Filter/acme-blur",
+             binding = "acme-blur@" .. pkginfo.version() }
+  ```
+
+  程序在 `XLINGS_SUBOS_LIB` 下的 `openkal/plugins/acme.Filter/` 中找到它。`mcpp pack` 写出的包由索引的
+  `xim.pkgindex.library` 登记。
 - **hook 在什么里运行。** hook 看到的是包所安装进的那个系统：xlings 自用时是这台机器，Windows、macOS 上是
   Luban host machine（静态的 xlings、busybox 与环境的运行时，没有这台电脑的任何工具），系统里是那个系统。
   这个根在标准 loader 路径（`/lib64/ld-linux-x86-64.so.2`、`/lib/ld-linux-aarch64.so.1`）上有 glibc 时，

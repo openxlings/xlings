@@ -150,6 +150,34 @@ xlings config --remove-xpkg hello
   every environment, and an environment changes its runtime without rewriting it.
   A dependency on a runtime without a version is met by the runtime the environment
   already has.
+- **A package can state a run-time family.** A package whose files others load
+  states it, `${arch}` being the home's architecture as images have it on every
+  system, `x86_64` or `aarch64` (`pkginfo.arch()` answers `arm64` on macOS):
+
+  ```lua
+  exports = { runtime = { abi = "openkal-${arch}", libdirs = { "lib/${arch}" } } }
+  ```
+
+  A home that has it holds `<home>/abi/openkal-<arch>`, its library directory
+  at the pinned version, else the newest, on every system
+  ([run-time families](specs/derived-state.md#9-a-homes-run-time-families)). A
+  program that depends on it makes, in `install()`, a link beside its image to
+  that directory, and takes the run-time's updates without being installed
+  again. The directory is the one `pkginfo.resolved_dep(dep)` names:
+  `libdirs[1]` where `source == "scope"` (xlings 2026.12.25.1+), else
+  `lib/<arch>` of the dependency's own `install_dir`. The index's
+  `xim.pkgindex.library` does this for a recipe.
+- **A plugin is registered under its interface.** A plugin of an interface
+  `acme::Filter` is a directory beneath the one of that name, `.` for `::`,
+  named after its package and holding what the plugin needs beside it:
+
+  ```lua
+  xvm.files{ src = "lib/x86_64-openkal/shared", dst = "lib/openkal/plugins/acme.Filter/acme-blur",
+             binding = "acme-blur@" .. pkginfo.version() }
+  ```
+
+  Programs find it under `XLINGS_SUBOS_LIB`, in `openkal/plugins/acme.Filter/`.
+  The index's `xim.pkgindex.library` does this for a package `mcpp pack` wrote.
 - **What a hook runs in.** A hook sees the system its package is installed into:
   the machine in xlings' own use, the Luban host machine on Windows and macOS (a
   static xlings, busybox and the environment's runtime -- none of the machine's

@@ -201,6 +201,8 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
                 if (std::string_view(libc) == "glibc") f->cxx = newest("gcc-runtime");
                 families.push_back(std::move(*f));
             }
+    // The families packages state, of the payloads and of what their records bound through the environment.
+    for (auto& f : abi::stated_by(in.payloads)) families.push_back(std::move(f));
     for (auto& [rel, target] : abi::links(families)) in.runtime.emplace_back(rel.generic_string(), target);
     return in;
 }

@@ -25,7 +25,7 @@ enum class PayloadPlatform {
 
 constexpr std::string_view kPayloadStampFile = ".xpkg-install.json";
 
-std::string_view host_platform_tag();
+std::string host_platform_tag();   // the operating system of the home's packages
 
 // Classify one executable by its first bytes. Returns "" when unrecognized.
 std::string_view executable_format_(const std::filesystem::path& file);

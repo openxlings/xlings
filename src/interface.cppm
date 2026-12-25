@@ -84,7 +84,9 @@ namespace xlings::interface {
 // 1.24 (additive; design 2026-12-18 §5.7): `install_declared` makes a project's SubOS what its files
 // declare and writes neither file (feature `install_declared`); `init_home` takes `bundle` (feature
 // `home_create_bundle`).
-export constexpr const char* kProtocolVersion = "1.24";
+// 1.25 (additive; design 2026-12-25 §12.1): `download_progress`'s `files[].cached`, a file that was here
+// and was not fetched.
+export constexpr const char* kProtocolVersion = "1.25";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
 // provides, each name at the highest level it has, and what it needs of the program that drives

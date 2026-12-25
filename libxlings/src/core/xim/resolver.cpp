@@ -7,7 +7,9 @@ import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.index;
 import xlings.core.xim.catalog;
 import xlings.core.xim.install_state;
+import xlings.core.xim.logical_home;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.xim.compatibility;
 import xlings.core.log;
 import xlings.core.semver;
@@ -222,8 +224,10 @@ void scope_evidence_(InstallPlan& plan) {
             // Bound through the environment's runtime (part 3 §4): whichever
             // runtime this root has answers it -- not a conflict, not a rebind.
             if (d.value("source", std::string{}) == "scope") { ++matched; continue; }
-            const auto recorded = same_file(xvm::expand_path(d.value("install_dir", std::string{}),
-                                                             Config::paths().homeDir.string()));
+            // A home made for another place records that place; the files are here.
+            const auto recorded = same_file(xvm::expand_path(
+                as_logical(d.value("install_dir", std::string{}), Config::logical_home(), Config::paths().homeDir),
+                Config::paths().homeDir.string()));
             if (std::ranges::find(deps, recorded) != deps.end()) { ++matched; continue; }
             const auto libdirs = d.value("libdirs", nlohmann::json::array());
             if (!libdirs.is_array() || libdirs.empty()) { node.migrateRecord = true; continue; }
@@ -494,6 +498,17 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
                 node.exports.libdirs_declared = exIt->second.runtime.libdirs_declared;
                 node.exports.abi     = exIt->second.runtime.abi;
                 node.exports.host_libdirs = exIt->second.runtime.host_libdirs;
+                // `${arch}` in an export is the home's architecture by the name images and their run-time families
+                // have for it on every system, as in `xvm.add`'s `file` (one archive serves several).
+                const auto placed = [arch = image_arch(Config::system())](std::string& word) {
+                    constexpr std::string_view kArch = "${arch}";
+                    for (auto at = word.find(kArch); at != std::string::npos; at = word.find(kArch, at + arch.size()))
+                        word.replace(at, kArch.size(), arch);
+                };
+                placed(node.exports.loader);
+                placed(node.exports.abi);
+                for (auto& dir : node.exports.libdirs) placed(dir);
+                for (auto& dir : node.exports.host_libdirs) placed(dir);
             }
 
             // What the recipe promises this package provides. Verified after

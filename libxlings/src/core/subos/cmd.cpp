@@ -744,7 +744,7 @@ int new_project_(std::string_view where, std::string_view variant = {}) {
             log::error("{} cannot be written: {}", file.string(), e.what());
             return 1;
         }
-        log::info("SubOS created: {} (built on xlings.toml)", file.filename().string());
+        log::info("SubOS created: {} (built on the project's)", variant);
         log::info("  `xlings install --subos {} <package>` adds a package to it; `xlings subos use {}` enters it", variant, variant);
         return 0;
     }
@@ -762,8 +762,8 @@ int new_project_(std::string_view where, std::string_view variant = {}) {
         log::error("{} cannot be written: {}", place.declaration().string(), e.what());
         return 1;
     }
-    log::info("project created: {}", place.declaration().filename().string());
-    log::info("  `xlings install <package>` adds a package to it and records the versions in xlings.lock");
+    log::info("project created: {}", name);
+    log::info("  `xlings install <package>` adds a package to it and locks its version");
     return 0;
 }
 
@@ -823,12 +823,16 @@ int run_info_(const std::string& name, EventStream& stream) {
     if (name.empty() && Config::has_project_config()) {
         const auto project = Config::project_name().empty() ? Config::project_dir().filename().string() : Config::project_name();
         fieldsJson.push_back({{"label", "SubOS"},
-                              {"value", std::format("project {} ({})", project, Config::project_declaration().filename().string())},
+                              {"value", std::format("project {}", project)},
                               {"highlight", true}});
-        // The files this SubOS is built on (D123): the default's, or the ones its file names.
+        // What this SubOS is built on (D123): the project's default, or the ones its declaration names.
         if (const auto& files = Config::project_files(); files.size() > 1) {
             std::string on;
-            for (const auto& file : files | std::views::drop(1)) on += (on.empty() ? "" : ", ") + file.filename().string();
+            for (const auto& file : files | std::views::drop(1)) {
+                // `xlings.toml` is the project's default SubOS; `xlings.<name>.toml` the one named.
+                const auto stem = file.stem().string();
+                on += (on.empty() ? "" : ", ") + (stem == "xlings" ? std::string("the default") : stem.substr(stem.find('.') + 1));
+            }
             fieldsJson.push_back({{"label", "built on"}, {"value", on}, {"highlight", false}});
         }
     }

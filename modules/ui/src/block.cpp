@@ -203,7 +203,8 @@ std::string draw(const Rows& block, const Room& room) {
             place[c] = {line, at, left >= std::min(natural[c], kDescription) ? std::min(natural[c], left) : 0};
             continue;
         }
-        const int least = block.columns[c].overflow == Overflow::Wrap ? std::min(natural[c], kValue) : natural[c];
+        const int least = block.columns[c].overflow == Overflow::Wrap ? std::min(natural[c], kValue)
+                        : block.columns[c].overflow == Overflow::Shorten ? std::min(natural[c], kDescription) : natural[c];
         if (left < least && at > begin) { ++line; at = begin; }
         place[c] = {line, at, limit == 0 ? natural[c] : std::min(natural[c], limit - at)};
         at += place[c].width + kGap;
@@ -230,7 +231,7 @@ std::string draw(const Rows& block, const Room& room) {
             const int to = std::max(p.at + (block.columns[c].right ? p.width - width : 0), wrote ? column + kGap : column);
             text.append_range(spaces_(to - column));
             column = to;
-            if (block.columns[c].overflow == Overflow::Cut) {
+            if (block.columns[c].overflow == Overflow::Cut || block.columns[c].overflow == Overflow::Shorten) {
                 const auto& cell = row.cells[c].front();
                 text.push_back({prose::elide(cell.text, p.width), cell.role, cell.strong});
                 column += std::min(width, p.width);

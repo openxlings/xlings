@@ -1,6 +1,6 @@
 # Derived state
 
-> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3; §7 since 2026.12.18.1; §8 since 2026.12.19.1.
+> Status: in force since xlings 2026.11.23.1; §5 and §6 since 2026.12.5.3; §7 since 2026.12.18.1; §8 since 2026.12.19.1; §9 since 2026.12.25.1.
 > Implemented in `libxlings/src/core/xim/host_facts.cpp` (host facts),
 > `libxlings/src/core/xim/install_state.cpp` (the configured verdict),
 > `libxlings/src/core/xim/installer_uninstall.cpp` (removal) and `installer.cpp` (a release registered again),
@@ -8,7 +8,7 @@
 > `libxlings/src/core/profile.cpp` (the store's references, [store roots](store-roots.md)),
 > `libxlings/src/core/xvm/materialize.cpp` and base's `luban.platform` `place_file` (placement),
 > `libxlings/src/core/xvm/registration.cpp` (a release's members), and
-> `libxlings/src/core/abi_cache.cpp` (the runtime loader's cache), and
+> `libxlings/src/core/abi.cpp` (the run-time families), `libxlings/src/core/abi_cache.cpp` (the runtime loader's cache), and
 > `libxlings/src/core/xim/installer_scope.cpp` (a project's state).
 
 Much of a home is derived: payload directories, shims, sysroot links, the
@@ -313,3 +313,51 @@ again as its installs ask for them. A state this user cannot read, or one that
 is not a file, is not moved, and the operation fails naming it. Before
 2026.12.19.1 every install into such a project failed with "cannot observe
 metadata" and named no file.
+
+## 9. A home's run-time families
+
+A family is a run-time that the programs of a home share: the directory
+`<home>/abi/<family>`, bound to one installed version of one package, its
+provider. The links and `<home>/abi.json` are derived from the installed
+payloads and the home's pins.
+
+### 9.1 Which families there are
+
+| Family | Provider |
+|---|---|
+| `linux-<arch>-glibc`, `linux-<arch>-musl` | the package named `glibc` or `musl`; `gcc-runtime` adds the C++ runtime to the glibc family |
+| a stated one, such as `openkal-x86_64` | a package whose recipe states `exports.runtime.abi` |
+
+A stated family holds on every system. Its name is the word the recipe states,
+in which `${arch}` is the home's architecture: letters, digits and `-_.+`, not
+beginning with a `.`, and not the name of a libc family. Its directory is the
+first entry of `exports.runtime.libdirs`, else `lib`, again with `${arch}`. The
+install record of the payload keeps both
+(`"runtime": {"abi": ..., "libdirs": [...]}`), so a family is known without the
+index.
+
+### 9.2 Which version
+
+The version the home pins (`xlings config --runtime <package>@<version>`), else
+the newest installed. Where two packages state one family, the home keeps the
+one it is bound to; before there is one, the official index's (`xim:`), then the
+first by identity. A pin takes the other.
+
+### 9.3 What is bound to it
+
+A package one of whose run-time dependencies states a family records that
+dependency with `"source": "scope"` and the library directory
+`<home>/abi/<family>`, which `pkginfo.resolved_dep` returns. A file it places
+there, or a link it makes to it, follows the home's choice without the package
+being installed again. An environment made from records (a confined SubOS, a
+root) holds the directory the record names. Removing the provider that the home
+is bound to binds the family to what remains.
+
+### 9.4 How it changes
+
+On Linux and macOS the families are part of the generation `abi.gen/<n>`, and
+`<home>/abi` is switched with one rename. On Windows `<home>/abi` is a
+directory and each family a junction in it, given its new target in one
+operation, without administrator rights; if the operation fails the junction is
+removed, and the next change makes it again. A home with no stated family is
+as before.

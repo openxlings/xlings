@@ -12,7 +12,7 @@ inputs:
     description: >-
       The mcpp cache key's prefix. A profile whose BMIs differ (asan) has its own,
       one no other profile's key or restore-keys begins with.
-    default: mcpp-v4-ci-linux-
+    default: mcpp-v5-ci-linux-
   sandbox:
     description: Lift the runner's user-namespace restriction and install bwrap and pasta.
     default: 'true'
@@ -230,25 +230,13 @@ runs:
         xlings update || true
         xlings install -y
 
-        # Installing is not switching, and this cache makes the difference
-        # visible. `xlings install` lays the payload down; the shim keeps
-        # resolving whatever version was already active -- the client says so
-        # ("installed, but 'x' still resolves to ..."), and with ~/.mcpp
-        # restored from a cache that line is the ONLY sign that the mcpp
-        # about to run is the old one. Measured 2026-08-06: .xlings.json
-        # pinned 2026.8.6.1 while the run used the cached build, whose index
-        # snapshot predated the dependency this PR needs -- surfacing as
-        # `mcpplibs.xpkg@0.0.53 not found` against an index that demonstrably
-        # had it.
-        # The pin comes from .xlings.json at runtime, not a literal -- a
-        # literal here is a value that changes, and the next mcpp bump would
-        # leave every workflow switching to the previous one.
-        for tool in mcpp mtest; do
-          pin="$(python3 -c "import json;print(json.load(open('.xlings.json'))['workspace']['$tool'])" 2>/dev/null || true)"
-          [ -n "$pin" ] && xlings use "$tool" "$pin" || true
-        done
+        pin="$(python3 -c "import json;print(json.load(open('.xlings.json'))['workspace']['mtest'])" 2>/dev/null || true)"
+        [ -n "$pin" ] && xlings use mtest "$pin" || true
 
-        mcpp self version
+    # Not the one xlings installed: see the script.
+    - name: The pinned mcpp, from its release
+      shell: bash
+      run: bash tools/ci/release_mcpp.sh
 
     - name: Reinitialize mcpp registry (GLOBAL)
       shell: bash

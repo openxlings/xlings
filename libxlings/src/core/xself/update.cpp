@@ -260,7 +260,8 @@ int cmd_update(bool user) {
         const auto want = active.substr(active.find(':') == std::string::npos ? 0 : active.find(':') + 1);
         const auto entry = entry_binary::path_of(Config::paths().homeDir);
         std::error_code ec;
-        if (fs::exists(entry, ec)) {
+        // A home made to be run elsewhere has no entry that answers here.
+        if (!Config::made_for_elsewhere() && fs::exists(entry, ec)) {
             if (const auto reported = entry_binary::version_of(entry); reported != want) {
                 log::error("{} is selected, but the entry {} {}", want, Config::display_path(entry),
                            reported.empty() ? std::string("does not answer `--version`")

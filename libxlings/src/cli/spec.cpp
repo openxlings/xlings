@@ -97,6 +97,8 @@ const CommandSpec& root() {
             {"-q, --quiet", "Suppress non-essential output", true},
             {"--ui-mode <MODE>", "Frontend for this run (cli/tui/auto)", true},
             {"--home <DIR>", "Use this home for this run only, as XLINGS_HOME does"},
+            {"--system <OS-ARCH>", "Act on the home of another system beneath this one (linux-aarch64, linux-x86_64, macosx-arm64, windows-x86_64)"},
+            {"--at <DIR>", "With --system, when that home is made: where it lies in its own system"},
         },
         .children = {
             {"install", "Install packages", {}, {{"packages", "Package names", false, true}},

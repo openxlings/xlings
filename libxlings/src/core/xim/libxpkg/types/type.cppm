@@ -280,6 +280,8 @@ struct DownloadResult {
     bool success { false };
     std::string error;
     std::filesystem::path localFile;
+    // The file was had already -- the download cache, or an archive directory -- and nothing was fetched.
+    bool cached { false };
     // For a failure: the ErrorCode wire spelling and a remedy, as for an
     // InstallStatus. Empty means nothing more specific than E_INTERNAL.
     std::string errorCode;

@@ -58,6 +58,9 @@ The entry `bin/xlings` and the shims read the file the same way and say nothing.
 | Field | Type | Meaning |
 |---|---|---|
 | `mirror` | `string` | the mirror (`GLOBAL`, `CN`): the default index URLs and the resource server |
+| `system` | `string` | (2026.12.25.1+) the system the home belongs to, `<os>-<arch>` (`linux-aarch64`); absent: this machine's. Written when `--system` makes the home, and not changed; see below |
+| `system_home` | `string` | (2026.12.25.1+) where the home lies in that system, an absolute path (`--at`); what is written into its files names it |
+| `shared_home` | `string` | (2026.12.25.1+) the home whose downloads and indices this one reads, relative to this home or absolute |
 | `lang` | `string` | the interface language: `"auto"` (default, follows the system) / `"zh"` / `"en"` |
 | `uiMode` | `string` | the front end: `"auto"` (default) / `"cli"` / `"tui"` ([diagnostics](diagnostics.md), §7) |
 | `theme` | `string` | a **path reference** to a colour theme, or a shipped theme's name ([themes](themes.md)) |
@@ -73,6 +76,26 @@ The entry `bin/xlings` and the shims read the file the same way and say nothing.
 | `xim` | `object` | where the default index itself comes from; see below |
 | `runner_entry` | `string` | (2026.12.19.1) the runner the home's programs start through: each name in an environment's `bin` is a link to it, and `<name>.okrun` beside it is the launch record exported from the name's shim record (`image` or `program`, `prepend PATH=` for each directory, `set` / `prepend`); the home then has no `xlings` among its names, and a name only the xlings program can start is left out with a warning. Written by a program that makes the home with libxlings (`CreateOptions::runner`); a newer runner written over an older one has every name follow it (2026.12.21.2) |
 | `XLINGS_RES` | `object \| string \| array` | resource servers; see below |
+
+### `system`, `system_home`, `shared_home` (2026.12.25.1+)
+
+```json
+{ "activeSubos": "default", "system": "linux-aarch64", "system_home": "/xlings", "shared_home": "../.." }
+```
+
+The home of another system beneath a home, `<home>/systems/<os>-<arch>/`, is
+made with these fields by `--system` (and `--at`). A home that states `system`
+takes every package fact from it: the entry of a recipe, `os.host()`,
+`pkginfo.arch()`, the runtime families. It has no system layer. With
+`shared_home` it reads that home's downloads and index trees, and takes that
+home's mirror, language and index settings where its own file states none; its
+packages, environments and versions are its own. The statement is read when a
+command starts, however the home was chosen (`--system`, `XLINGS_HOME`). A
+command that only reads takes the statement of `--system` and `--at` for its
+run and writes no home.
+
+No program of a package is run in a home that states a `system` other than this
+machine's, or a `system_home` other than the place where it lies here.
 
 ### `versions` entries
 
@@ -326,6 +349,30 @@ of `archives`, and takes the first file whose sha256 is the archive's identity:
 - an entry that is not a directory on this machine is skipped with one warning.
 
 The network is asked after every directory, and not at all offline (below).
+
+### The state lock and an install's downloads
+
+A command that changes a home holds the home's state lock (`<XLINGS_HOME>/.xlings.lock`)
+while it does; a command that only reads takes no lock.
+
+`install` of a package that is not installed yet resolves its plan, asks what it
+asks, and fetches the plan's archives into the download cache **before** it
+takes the lock, each archive under the download cache's own lock of that file,
+so one archive is fetched by one process at a time (*2026.12.25.1*; before, the
+lock was held from the plan to the registration, downloads included). It then
+takes the lock, resolves the plan again, and installs: what it reads and writes
+under the lock is that second plan. An archive only the second resolution needs
+is fetched there; a source that failed the first fetch is not asked again in the
+same run; a plan that asks for more than was agreed to is shown and asked about
+again.
+
+Fetched under the lock, as before: a git source; what an install still finds to
+fetch when every package it was asked for is already installed; and everything
+in a view inside a Luban system.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `XLINGS_LOCK_TIMEOUT` | `600` (s) | how long a command waits for the state lock before it fails. `0` waits without a bound. A libxlings call states it in `Call::variables`, `Home::create` included |
 
 ### `xim`
 

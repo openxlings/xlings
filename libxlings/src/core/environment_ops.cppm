@@ -84,13 +84,19 @@ std::expected<RuntimePin, std::string> check_runtime(std::string_view runtime) {
     const auto at = value.find('@');
     RuntimePin pin{.package = value.substr(0, at),
                    .version = at == std::string::npos ? std::string("latest") : value.substr(at + 1)};
-    if (!abi::is_runtime(pin.package) || abi::is_cxx_runtime(pin.package) || pin.version.empty())
-        return std::unexpected(std::format("'{}' is not a runtime: give glibc@VERSION or glibc@latest (musl likewise)", value));
+    // A libc by its name, or a package that provides a family it states.
+    const bool libc = abi::is_runtime(pin.package) && !abi::is_cxx_runtime(pin.package);
+    const auto chosen = abi::select(Config::paths().homeDir,
+                                    pin.version == "latest" ? std::map<std::string, std::string>{}
+                                                            : std::map<std::string, std::string>{{pin.package, pin.version}});
+    const auto provides = [&](const abi::Family& f) { return f.stated && f.libc.package == pin.package; };
+    if (pin.version.empty() || (!libc && std::ranges::none_of(chosen, provides)))
+        return std::unexpected(std::format("'{}' is not a runtime: give glibc@VERSION or glibc@latest (musl, and an "
+                                           "installed package that states a run-time family, likewise)", value));
     if (pin.version != "latest"
-        && std::ranges::none_of(abi::select(Config::paths().homeDir, {{pin.package, pin.version}}),
-                                [&](const abi::Family& f) {
-                                    return f.libc.package == pin.package && f.libc.version == pin.version;
-                                }))
+        && std::ranges::none_of(chosen, [&](const abi::Family& f) {
+               return f.libc.package == pin.package && f.libc.version == pin.version;
+           }))
         return std::unexpected(std::format("{}@{} is not installed in this home; install it first: "
                                            "xlings install xim:{}@{} -y", pin.package, pin.version, pin.package, pin.version));
     return pin;

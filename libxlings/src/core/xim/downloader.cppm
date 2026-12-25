@@ -163,6 +163,7 @@ struct TaskProgress {
     bool success  { false };
     std::string sourceHost;
     int sourceAttempt = 0;
+    bool cached { false };   // the file was here: nothing of it was fetched
 };
 
 // Where the state of a batch of downloads is sent (protocol 1.3).

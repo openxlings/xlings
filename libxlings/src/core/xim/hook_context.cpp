@@ -3,6 +3,7 @@ module xlings.core.xim.hook_context;
 import std;
 import mcpplibs.xpkg.executor;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.log;
 import xlings.core.xself;
 import xlings.core.xim.payload;
@@ -24,7 +25,7 @@ namespace {
 void ensure_entry_in_bin(const std::filesystem::path& bin) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const auto dst = bin / ("xlings" + std::string(luban::platform::exe_suffix()));
+    const auto dst = bin / ("xlings" + std::string(program_suffix()));
     if (fs::exists(fs::symlink_status(dst, ec))) return;
     auto entry = xself::xlings_binary_in_home(Config::paths().homeDir);
     if (entry.empty() && !Config::paths().systemLayer.empty())
@@ -79,7 +80,7 @@ std::string pkgindex_root_for(const std::filesystem::path& pkgFile, bool* outHas
     // Only the primary index. Not "any index that happens to have libs": picking
     // between several would be a guess about which ecosystem a recipe belongs to,
     // and `xim.pkgindex.*` is one shared namespace by construction.
-    auto primary = Config::global_data_dir() / "xim-pkgindex";
+    auto primary = Config::index_data_dir() / "xim-pkgindex";
     if (fs::is_directory(primary / "libs", ec)) {
         log::debug("pkgindex modules: {} has no libs/, using {}",
                    derived.string(), primary.string());
@@ -98,7 +99,7 @@ mcpplibs::xpkg::ExecutionContext make_execution_context(const HookScope& scope) 
     ctx.platform = std::string(host_platform_tag());
     // The home's host machine (design 2026-11-27 §5.1): the architecture of
     // the packages this client installs, pkginfo.arch() in a hook.
-    ctx.arch = std::string(luban::platform::build().arch);
+    ctx.arch = Config::system().arch;
     ctx.install_dir = scope.install_dir;
     ctx.xpkg_dir = scope.xpkg_dir;
     std::error_code ec;

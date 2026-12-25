@@ -7,7 +7,7 @@ description: The pinned bootstrap xlings, mcpp and their caches, on Linux, macOS
 inputs:
   cache-prefix:
     description: The mcpp cache's key prefix.
-    default: mcpp-v4-release-
+    default: mcpp-v5-release-
 runs:
   using: composite
   steps:
@@ -79,6 +79,11 @@ runs:
         restore-keys: |
           ${{ inputs.cache-prefix }}${{ env.UNRELEASED }}${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.xlings.json') }}-
 
+    # Not one xlings installs: see the script.
+    - name: The pinned mcpp, from its release
+      shell: bash
+      run: bash tools/ci/release_mcpp.sh
+
     - name: The bootstrap index, mcpp and its registry
       shell: bash
       run: |
@@ -91,9 +96,6 @@ runs:
         cd "$GITHUB_WORKSPACE"
         xlings config --mirror GLOBAL
         xlings install -y
-        pin="$(python3 -c 'import json;print(json.load(open(".xlings.json"))["workspace"]["mcpp"])' 2>/dev/null || true)"
-        [ -n "$pin" ] && xlings use mcpp "$pin" || true
-        mcpp self version
         for registry in "$HOME/.mcpp/registry" "$GITHUB_WORKSPACE/.mcpp/registry"; do
           [ -d "$registry" ] || continue
           find "$registry" -mindepth 1 -maxdepth 1 ! -name data ! -name subos -exec rm -rf {} +

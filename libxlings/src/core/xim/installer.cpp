@@ -28,6 +28,7 @@ import xlings.core.log;
 import luban.platform;
 import luban.platform.target;
 import xlings.core.config;
+import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
@@ -794,7 +795,7 @@ std::expected<void, std::string> cleanup_removed_xvm_program_artifacts(
         if (xvm::has_usable_workspace_version(currentDb, installed, target)) {
             continue;
         }
-        const std::string_view shimExtension = luban::platform::exe_suffix();
+        const std::string_view shimExtension = program_suffix();
         std::string shimName = target;
         if (!shimExtension.empty() && !shimName.ends_with(shimExtension)) {
             shimName += shimExtension;
@@ -930,7 +931,8 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus,
                                 const std::string& name) {
     ExtractOptions options;
-    options.copyFileSymlinksWhenUnavailable = luban::platform::on_windows();
+    options.faithful = Config::made_for_elsewhere();
+    options.copyFileSymlinksWhenUnavailable = luban::platform::on_windows() && !options.faithful;
     if (onStatus) {
         options.onProgress = [&onStatus, name](const ExtractProgress& p) {
             const auto fraction = static_cast<float>(p.consumed) / static_cast<float>(p.total);
@@ -1289,7 +1291,7 @@ std::filesystem::path runtime_dir_(const PlanNode& node,
                                    const std::filesystem::path& fallbackDataDir) {
     auto targetRoot = node.storeRoot.empty() ? (fallbackDataDir / "xpkgs") : node.storeRoot;
     auto dataRoot = data_root_for_(targetRoot);
-    return dataRoot / "runtimedir";
+    return Config::downloads_dir(dataRoot);
 }
 
 std::expected<void, std::string>
@@ -1343,6 +1345,10 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
                                       // graph of the home is read from these records.
                                       {"bind", edge != node.depEdges.end() && !edge->bind.empty() ? edge->bind : "bound"}});
         }
+        // The family this package provides (design 2026-12-25 §12.1): the home's run-time links are made
+        // from these records (xlings::abi), relative to the payload so that it holds wherever the home lies.
+        if (abi::states_family(node.name, node.exports.abi))
+            record["runtime"] = {{"abi", node.exports.abi}, {"libdirs", node.exports.libdirs}};
         // What the runtime's loader serves to every process by name (libxpkg
         // 0.0.76): the ABI layer writes the loader's cache from these records
         // (xlings::abi::host_cache), as the version graph is read from them.
@@ -1451,7 +1457,7 @@ bool is_archive_(const std::filesystem::path& path) {
 }
 
 std::string detect_arch_() {
-    return std::string(luban::platform::build().arch);
+    return Config::system().arch;
 }
 
 std::string default_res_server_() {

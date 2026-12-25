@@ -1,6 +1,7 @@
 module xlings.core.xim.installer;
 
 import xlings.core.xim.lua_boundary;
+import xlings.core.xim.logical_home;
 import xlings.core.xim.hook_context;
 import xlings.core.utils;
 import std;
@@ -63,7 +64,70 @@ import luban.subos.home_view;
 
 namespace xlings::xim {
 
-std::expected<void, std::string> Installer::execute(const InstallPlan& requestedPlan, const DownloaderConfig& dlConfig, std::function<void(const InstallStatus&)> onStatus, InstallRequestHandler onInstallRequests, DownloadProgressSink onProgressState, luban::runtime::CancellationToken* cancel, bool useAfterInstall, bool reconfig) {
+namespace {
+
+// A payload of the node's identity that is complete in a read-only upstream, and the upstream that holds it.
+std::optional<std::pair<std::filesystem::path, const Upstream*>> upstream_payload_(const PlanNode& node) {
+    namespace fs = std::filesystem;
+    for (const auto& u : Config::upstreams()) {
+        if (!u.namespaces.empty() && std::ranges::find(u.namespaces, node.namespaceName) == u.namespaces.end())
+            continue;
+        const auto dir = u.store / package_store_name(node.namespaceName, node.name) / node.version;
+        std::error_code ec;
+        if (fs::is_directory(dir, ec) && payload_has_content(dir) && !stamped_incomplete(dir)
+            && stamped_revision(dir) != kRevisionUnrecorded && !payload_revision_verdict(dir, node.revision).stale
+            && classify_payload_platform(dir) != PayloadPlatform::Foreign)
+            return std::pair{dir, &u};
+    }
+    return std::nullopt;
+}
+
+// The home below this one, as execute() borrows from it: none when there is none or it is this home.
+std::expected<std::optional<home::layers::Snapshot>, std::string> system_snapshot_() {
+    auto layer = home::read_system_layer();
+    if (!layer) return std::unexpected(layer.error());
+    std::error_code ec;
+    if (!*layer || std::filesystem::equivalent(**layer, Config::paths().homeDir, ec)) return std::nullopt;
+    auto physicalHome = home::domain_producer_source::persisted_home(**layer);
+    if (!physicalHome) return std::unexpected(physicalHome.error());
+    auto snapshot = home::layers::read_source_snapshot(*physicalHome);
+    if (!snapshot) return std::unexpected(snapshot.error());
+    return std::optional(std::move(*snapshot));
+}
+
+}  // namespace
+
+std::vector<DownloadTask> Installer::archives_to_fetch(const InstallPlan& plan, const DownloaderConfig& dlConfig) {
+    std::vector<DownloadTask> tasks;
+    const auto dataDir = Config::paths().dataDir;
+    const auto platform = detect_platform_();
+    const std::string arch = mcpplibs::xpkg::normalize_arch(detail_::detect_arch_());
+    const auto below = system_snapshot_();
+    if (!below) return tasks;   // execute() says why
+    for (const auto& node : plan.nodes) {
+        if (node.alreadyInstalled) continue;
+        if (*below && !node.isSystemPM && node.pkgType != 3) {
+            const auto borrowed = home::layers::plan_borrow_package(**below, Config::versions(),
+                node.canonicalName.empty() ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName,
+                node.version);
+            if (!borrowed || *borrowed) continue;
+        }
+        std::error_code ec;
+        if (!Config::upstreams().empty()
+            && std::filesystem::symlink_status(node_payload_path(node, dataDir), ec).type() == std::filesystem::file_type::not_found
+            && upstream_payload_(node))
+            continue;
+        const auto pkg = load_native_recipe(node.pkgFile, node.canonicalName);
+        if (!pkg || !xpkg_spec_support(pkg->spec).supported
+            || !check_target_compatibility(*pkg, find_entry(*pkg, platform, node.version), platform, arch).supported)
+            continue;
+        auto archive = archive_task_for(node, *pkg, platform, arch, dlConfig, dataDir);
+        if (archive && *archive && !is_git_url((*archive)->url)) tasks.push_back(std::move(**archive));
+    }
+    return tasks;
+}
+
+std::expected<void, std::string> Installer::execute(const InstallPlan& requestedPlan, const DownloaderConfig& dlConfig, std::function<void(const InstallStatus&)> onStatus, InstallRequestHandler onInstallRequests, DownloadProgressSink onProgressState, luban::runtime::CancellationToken* cancel, bool useAfterInstall, bool reconfig, const Fetched& fetched) {
 
     auto plan = requestedPlan;
     if (plan.has_errors()) {
@@ -110,20 +174,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
 
     auto platform = detect_platform_();
 
-    std::optional<home::layers::Snapshot> systemSnapshot;
+    auto below = filesOnly_ ? decltype(system_snapshot_()){} : system_snapshot_();
+    if (!below) return std::unexpected(below.error());
+    const auto systemSnapshot = std::move(*below);
     std::map<std::string, home::layers::BorrowPlan> borrowedPlans;
-    auto systemLayer = home::read_system_layer();
-    if (!systemLayer) return std::unexpected(systemLayer.error());
-    if (*systemLayer) {
-        std::error_code ec;
-        if (!std::filesystem::equivalent(**systemLayer, Config::paths().homeDir, ec)) {
-            auto physicalHome = home::domain_producer_source::persisted_home(**systemLayer);
-            if (!physicalHome) return std::unexpected(physicalHome.error());
-            auto snapshot = home::layers::read_source_snapshot(*physicalHome);
-            if (!snapshot) return std::unexpected(snapshot.error());
-            systemSnapshot.emplace(std::move(*snapshot));
-        }
-    }
     if (systemSnapshot) {
         for (auto& node : plan.nodes) {
             if (node.isSystemPM || node.pkgType == 3) continue;
@@ -179,16 +233,11 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     // the link -- and the node installs as usual, at the same path.
     {
         namespace fs = std::filesystem;
-        const auto& upstreams = Config::upstreams();
+        // Files fetched are copies: a link into an upstream is of this machine.
+        const auto upstreams = filesOnly_ ? std::decay_t<decltype(Config::upstreams())>{} : Config::upstreams();
         const auto within = [](const fs::path& root, const fs::path& p) {
             const auto rel = p.lexically_normal().lexically_relative(root.lexically_normal());
             return !rel.empty() && *rel.begin() != "..";
-        };
-        const auto complete = [](const fs::path& dir, int revision) {
-            std::error_code ec;
-            return fs::is_directory(dir, ec) && payload_has_content(dir) && !stamped_incomplete(dir)
-                && stamped_revision(dir) != kRevisionUnrecorded && !payload_revision_verdict(dir, revision).stale
-                && classify_payload_platform(dir) != PayloadPlatform::Foreign;
         };
         for (auto& node : plan.nodes) {
             if (node.isSystemPM || node.pkgType == 3 || !node.borrowedPayload.empty()) continue;
@@ -205,22 +254,18 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 }
             }
             if (upstreams.empty() || fs::symlink_status(local, ec).type() != fs::file_type::not_found) continue;
-            for (const auto& u : upstreams) {
-                if (!u.namespaces.empty() && std::ranges::find(u.namespaces, node.namespaceName) == u.namespaces.end())
-                    continue;
-                const auto candidate = u.store / package_store_name(node.namespaceName, node.name) / node.version;
-                if (!complete(candidate, node.revision)) continue;
-                fs::create_directories(local.parent_path(), ec);
-                std::string why;
-                if (!luban::platform::create_dir_link(candidate, local, why)) {
-                    log::debug("{}@{}: cannot link {} ({}); installing it here", node.name, node.version,
-                               candidate.string(), why);
-                    break;
-                }
-                node.upstreamPayload = candidate;
-                log::debug("{}@{}: from upstream {}", node.name, node.version, u.home.string());
-                break;
+            const auto held = upstream_payload_(node);
+            if (!held) continue;
+            const auto& [candidate, u] = *held;
+            fs::create_directories(local.parent_path(), ec);
+            std::string why;
+            if (!luban::platform::create_dir_link(candidate, local, why)) {
+                log::debug("{}@{}: cannot link {} ({}); installing it here", node.name, node.version,
+                           candidate.string(), why);
+                continue;
             }
+            node.upstreamPayload = candidate;
+            log::debug("{}@{}: from upstream {}", node.name, node.version, u->home.string());
         }
     }
 
@@ -364,7 +409,21 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // (that is the TaskProgress state); turning it into a Failed status
         // as well produced a second, reasonless "[<pkg>] failed:" line in
         // the middle of the progress frames.
-        auto results = download_all(dlTasks, dlConfig, onProgressState,
+        // What was fetched before the lock is taken as it came: the same download, its file still there. A
+        // failure is this run's too: asking the source again would hold the home for the network.
+        std::vector<DownloadResult> results;
+        std::vector<DownloadTask> asked;
+        for (const auto& task : dlTasks) {
+            const auto it = fetched.find(task.name);
+            std::error_code ec;
+            if (it != fetched.end() && it->second.first.url == task.url && it->second.first.sha256 == task.sha256
+                && it->second.first.destDir == task.destDir
+                && (!it->second.second.success || std::filesystem::exists(it->second.second.localFile, ec)))
+                results.push_back(it->second.second);
+            else
+                asked.push_back(task);
+        }
+        auto more = download_all(asked, dlConfig, onProgressState,
             [&](std::string_view name, float progress) {
                 if (onStatus && progress >= 0) {
                     InstallStatus status;
@@ -374,6 +433,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     onStatus(status);
                 }
             }, cancel);
+        std::ranges::move(more, std::back_inserter(results));
         // Said once by the caller, not as a failure of each package.
         if (luban::runtime::stop_requested() || (cancel && cancel->is_cancelled())) return std::unexpected(std::string("cancelled"));
 
@@ -545,13 +605,19 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // indirection, <home>/abi/<family>, not by its payload's path. The
         // links are made current first, so this node's hooks run against
         // them. A home whose links cannot be made binds by path, as before.
+        // A family a package states (openkal-<arch>) is bound the same way, on every system.
         std::optional<std::string> scopeFamily;
         bool scopeBinding = false;
-        if (luban::platform::on_linux()) {
-            if (std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
-                    const auto* d = detail_::dep_node_for_(plan, node, spec);
-                    return d && abi::is_runtime(d->name);
-                })) {
+        const auto needs = [&](const auto& of) {
+            return std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
+                const auto* d = detail_::dep_node_for_(plan, node, spec);
+                return d && of(*d);
+            });
+        };
+        const auto states = [](const PlanNode& d) { return abi::states_family(d.name, d.exports.abi); };
+        if (!filesOnly_) {
+            if (needs(states)
+                || (luban::platform::on_linux() && needs([](const PlanNode& d) { return abi::is_runtime(d.name); }))) {
                 // Inside a root the runtime is its generation's, mounted at
                 // <home>/abi: bound through it, never switched from here.
                 const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
@@ -629,12 +695,22 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 // Bound through the environment's runtime: the record says so
                 // (`source: scope`), and its search path is the indirection.
                 std::optional<mcpplibs::xpkg::DepExport> scoped;
-                if (scopeBinding && abi::is_runtime(depNode.name)) {
+                // Inside a root a family its generation does not carry is not bound through: the dependent
+                // names the dependency's own directory.
+                if (std::error_code bec; scopeBinding && states(depNode)
+                    && std::filesystem::exists(abi::dir(Config::paths().homeDir, depNode.exports.abi), bec)) {
+                    const auto via = abi::dir(Config::paths().homeDir, depNode.exports.abi);
+                    r.libdirs = {via.string()};
+                    r.source = "scope";
+                    scoped = mcpplibs::xpkg::DepExport{};
+                    scoped->abi = depNode.exports.abi;
+                    scoped->libdirs = {via.string()};
+                } else if (scopeBinding && luban::platform::on_linux() && abi::is_runtime(depNode.name)) {
                     const auto provider = abi::provider_at(depNode.name, depNode.version, depInstallDir);
                     const auto family = provider ? abi::family_of(*provider) : std::nullopt;
                     const auto tag = family ? family->tag
                                    : scopeFamily ? *scopeFamily
-                                   : std::format("linux-{}-glibc", luban::platform::build().arch);
+                                   : std::format("linux-{}-glibc", Config::system().arch);
                     const auto via = abi::dir(Config::paths().homeDir, tag);
                     if (provider && (family || abi::is_cxx_runtime(depNode.name))) {
                         r.libdirs = {via.string()};
@@ -712,16 +788,17 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     if (entry.value("source", std::string{}) == "scope") {
                         const auto provider = abi::provider_at(dep.name, dep.version, dep.install_dir);
                         const auto family = provider ? abi::family_of(*provider) : std::nullopt;
+                        const auto matching = std::ranges::find_if(plan.nodes, [&](const auto& candidate) {
+                            return candidate.canonicalName == dep.name && candidate.version == dep.version;
+                        });
                         const auto tag = family ? family->tag
-                                       : std::format("linux-{}-glibc", luban::platform::build().arch);
+                                       : matching != plan.nodes.end() && states(*matching) ? matching->exports.abi
+                                       : std::format("linux-{}-glibc", Config::system().arch);
                         const auto via = abi::dir(Config::paths().homeDir, tag);
                         dep.source = "scope";
                         dep.libdirs = {via.string()};
                         mcpplibs::xpkg::DepExport exports;
                         exports.libdirs = dep.libdirs;
-                        const auto matching = std::ranges::find_if(plan.nodes, [&](const auto& candidate) {
-                            return candidate.canonicalName == dep.name && candidate.version == dep.version;
-                        });
                         if (matching != plan.nodes.end()) exports.abi = matching->exports.abi;
                         if (family && provider)
                             exports.loader = abi::loader_path(Config::paths().homeDir, tag, provider->loader).string();
@@ -954,7 +1031,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // The hooks below all answer "is it installed", and every one
             // of them would say yes about the wrong platform's files.
         }
-        else if (!payloadInstalled && executor.has_hook(mcpplibs::xpkg::HookType::Installed)) {
+        else if (!payloadInstalled && !filesOnly_ && executor.has_hook(mcpplibs::xpkg::HookType::Installed)) {
             auto hookResult = executor.check_installed(ctx);
             if (hookResult.success && !hookResult.version.empty()) {
                 log::debug("{} already installed (version {})",
@@ -1007,7 +1084,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // Without this fall-through, `xlings install <pkg>@<ver>` reports
         // success without actually doing anything — the user can never recover
         // from a broken payload via the obvious command.
-        else if (!payloadInstalled) {
+        else if (!payloadInstalled && !filesOnly_) {
             auto db = Config::versions();
             // The node's version is the entry the plan chose: that version,
             // not one it is a prefix of -- a 2.44.3 this command just
@@ -1254,8 +1331,14 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 detail_::HookHeartbeat_ heartbeat(onStatus, node.name, planKey,
                                                   "install", ctx.hook_log);
                 luban::journal::Timed timed(planKey + " install hook");
+                (void)lua_boundary::take_refused_command();   // what another hook was refused is not this one's
                 hookResult = executor.run_hook(
                     mcpplibs::xpkg::HookType::Install, ctx);
+            }
+            // A program of the package was refused (a home of another system): the hook has not done its work.
+            if (auto refused = lua_boundary::take_refused_command()) {
+                hookResult.success = false;
+                hookResult.error = std::move(*refused);
             }
             const auto hookLog = std::exchange(ctx.hook_log, {});
             detail_::collect_hook_report_("install", hookResult, hookLog, nodeNotices, nodeHookLogs);
@@ -1771,12 +1854,21 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // A toolchain bound through them starts, whether or not anything
         // installed after it had a runtime dep. Inside a root they are its
         // generation's, never switched from here.
-        if (luban::platform::on_linux()) {
+        if (!filesOnly_) {
             const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
-            if (abi::is_runtime(node.name) && !(rootInstance && *rootInstance))
+            if (((luban::platform::on_linux() && abi::is_runtime(node.name))
+                 || abi::states_family(node.name, node.exports.abi))
+                && !(rootInstance && *rootInstance))
                 if (auto refreshed = abi::refresh(Config::paths().homeDir, std::format("install {}", node.name)))
                     for (const auto& w : refreshed->what) log::info("runtime {}", w);
         }
+
+        // A home made for another place states that place in what was written into the payload, once its
+        // hooks have run (design 2026-12-25 §12.2).
+        const std::array payload{ctx.install_dir};
+        if (const auto restated = relocate_to_logical(payload, Config::paths().homeDir, Config::logical_home());
+            !restated)
+            return std::unexpected(std::format("{}: {}", node.name, restated.error()));
 
         if (onStatus) {
             onStatus({ .name = node.name,
@@ -1799,8 +1891,12 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     // The runtime loader's cache (design 2026-12-18, D167): brought to what
     // the home declares when a package declaring host libraries was installed
     // or configured, or a runtime payload installed. Unchanged declarations
-    // write nothing. Inside a root the runtime is its generation's.
-    if (luban::platform::on_linux()) {
+    // write nothing. Inside a root the runtime is its generation's. It is made
+    // by running the runtime's ldconfig over paths as they are on this machine:
+    // a home of another system, or one that lies elsewhere there, has it made
+    // in that system.
+    const bool elsewhere = Config::made_for_elsewhere();
+    if (luban::platform::on_linux() && !elsewhere && !filesOnly_) {
         const char* rootInstance = xlings::utils::env_cstr("XLINGS_ROOT_INSTANCE");
         const bool declares = std::ranges::any_of(plan.nodes, [](const PlanNode& n) {
             return !n.exports.host_libdirs.empty() || (abi::is_runtime(n.name) && !n.alreadyInstalled);
@@ -1822,7 +1918,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     std::unordered_set<std::string> failedKeys(refusedNodes.begin(), refusedNodes.end());
     failedKeys.insert(downloadFailed.begin(), downloadFailed.end());
     for (const auto& [key, code] : failedThisRun) failedKeys.insert(key);
-    if (auto broken = detail_::unfulfilled_program_promises_(plan, failedKeys);
+    // Fetched files register nothing.
+    if (auto broken = filesOnly_ ? std::vector<std::string>{}
+                                 : detail_::unfulfilled_program_promises_(plan, failedKeys);
         !broken.empty()) {
         for (const auto& name : broken) {
             if (onStatus) {
@@ -1836,6 +1934,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             "{} installed but registered none of its declared programs",
             broken.front()));
     }
+
+    // What the run wrote of the home itself states where it lies, as each payload does (above).
+    if (const auto restated = relocate_home(Config::paths().homeDir, Config::logical_home()); !restated)
+        return std::unexpected(restated.error());
 
     return {};
 }
