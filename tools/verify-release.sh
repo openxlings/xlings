@@ -71,8 +71,10 @@ OPEN=$(gh pr list -R openxlings/xim-pkgindex --state open --json number,title \
 [ -n "$OPEN" ] && printf '  open index PRs (a bump is live once merged):\n%s\n' \
   "$(printf '%s\n' "$OPEN" | sed 's/^/    /')"
 
+# The assets tools/mirror_res.sh mirrors: what an xlings or an install script downloads. The source
+# archive is not among them: the AUR package that builds from it takes it from GitHub.
 note "4. CN mirror — full download and hash, not HEAD"
-for a in $(printf '%s\n' "$ASSETS" | grep -v '\.sha256$'); do
+for a in "xlings-$V-openkal-bundle.tar.gz" "xlings-$V.okb"; do
   url="https://gitcode.com/xlings-res/xlings/releases/download/$V/$a"
   if curl -fsSL "$url" -o "$TMP/cn-$a" 2>/dev/null; then
     cn=$(sha256sum "$TMP/cn-$a" | cut -d' ' -f1)
