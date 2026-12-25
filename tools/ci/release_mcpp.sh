@@ -2,9 +2,10 @@
 # release_mcpp.sh -- the mcpp .xlings.json pins, from its release, for the later steps of a CI job.
 #
 # The archive is the one config/aur/xlings builds with, so CI, the release and that package are made by one
-# file. It keeps what it installs in ~/.mcpp. An mcpp installed by xlings reuses the xlings home instead,
-# whose packages a job's caches hold apart from its records; and 2026.12.24.1 installed so cannot pack for
-# openkal, since the entry takes the image it starts itself by for a command (mcpp-community/mcpp#1133).
+# file. The mcpp has a registry of its own in ~/.mcpp, which a job's cache holds whole; left to itself it reuses the
+# xlings home (mcpp docs/25 section 5), which is what a job tests and whose packages a cache holds without their
+# records. One installed by xlings cannot pack for openkal either in 2026.12.24.1: the entry takes the image it
+# starts itself by for a command (mcpp-community/mcpp#1133).
 set -euo pipefail
 
 pin="$(sed -n 's/.*"mcpp": *"\([^"]*\)".*/\1/p' .xlings.json | head -1)"
@@ -24,8 +25,8 @@ tar -xzf "$into/$name.tar.gz" -C "$into"
 rm "$into/$name.tar.gz"
 
 bin="$into/$name/bin"
-export MCPP_HOME="$HOME/.mcpp"
+export MCPP_HOME="$HOME/.mcpp" MCPP_XLINGS_PROVIDER=builtin
 "$bin/mcpp" self version
 if [[ "${RUNNER_OS:-}" == Windows ]]; then bin="$(cygpath -w "$bin")" MCPP_HOME="$(cygpath -w "$MCPP_HOME")"; fi
 echo "$bin" >> "$GITHUB_PATH"
-echo "MCPP_HOME=$MCPP_HOME" >> "$GITHUB_ENV"
+printf 'MCPP_HOME=%s\nMCPP_XLINGS_PROVIDER=builtin\n' "$MCPP_HOME" >> "$GITHUB_ENV"

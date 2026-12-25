@@ -6,7 +6,7 @@
 # installed as xlings-bin installs them.
 #
 # The build needs the network: mcpp downloads its toolchains into the build
-# directory and neither reads nor writes ~/.mcpp.
+# directory and neither reads nor writes ~/.mcpp or a home of xlings.
 #
 # A template: .github/workflows/aur-publish.yml writes pkgver, _mcppver and the
 # checksums when it publishes the package.
@@ -31,7 +31,7 @@ sha256sums=('0000000000000000000000000000000000000000000000000000000000000000'
 
 build() {
   cd "$srcdir/xlings-${pkgver}"
-  export MCPP_HOME="$srcdir/mcpp-home"
+  export MCPP_HOME="$srcdir/mcpp-home" MCPP_XLINGS_PROVIDER=builtin
   export PATH="$srcdir/mcpp-${_mcppver}-openkal-bundle/bin:$PATH"
   # makepkg's flags are for the system's compiler.
   unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS LTOFLAGS
