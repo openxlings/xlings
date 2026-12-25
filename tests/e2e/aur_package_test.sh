@@ -15,7 +15,9 @@
 # package, that one is checked (the check of .github/workflows/aur-publish.yml,
 # which names it in AUR_PKGNAME and AUR_PKGVER). Both run as root in an
 # archlinux container. A root other than / holds a package that no pacman
-# installed, as on an architecture without an Arch image: 1, 2 and 5 hold there.
+# installed, as on an architecture without an Arch image: 1 and 5 hold there,
+# and of 2 that what a new home installs runs. Such an xlings is no system
+# package's, so it links no entry into the home and writes no shim there.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -81,8 +83,8 @@ else
   mkdir "$home"
   (cd "$home" && env -u XLINGS_HOME HOME="$home" "$bin" install -y xz) >"$work/install.log" 2>&1 \
     || { tail -60 "$work/install.log"; fail "install failed"; }
-  (cd "$home" && env -u XLINGS_HOME HOME="$home" "$home/.xlings/subos/default/bin/xz" --version) \
-    | grep -q "XZ Utils" || fail "xz does not run"
+  xz=("$home"/.xlings/data/xpkgs/xim-x-xz/*/bin/xz)
+  (cd "$home" && "${xz[0]}" --version) | grep -q "XZ Utils" || fail "xz does not run"
 fi
 
 if [[ "$name" == xlings ]]; then
