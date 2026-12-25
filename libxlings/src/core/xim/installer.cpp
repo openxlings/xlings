@@ -1345,13 +1345,13 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
                                       // graph of the home is read from these records.
                                       {"bind", edge != node.depEdges.end() && !edge->bind.empty() ? edge->bind : "bound"}});
         }
-        // What the runtime's loader serves to every process by name (libxpkg
-        // 0.0.76): the ABI layer writes the loader's cache from these records
-        // (xlings::abi::host_cache), as the version graph is read from them.
         // The family this package provides (design 2026-12-25 §12.1): the home's run-time links are made
         // from these records (xlings::abi), relative to the payload so that it holds wherever the home lies.
         if (abi::states_family(node.name, node.exports.abi))
             record["runtime"] = {{"abi", node.exports.abi}, {"libdirs", node.exports.libdirs}};
+        // What the runtime's loader serves to every process by name (libxpkg
+        // 0.0.76): the ABI layer writes the loader's cache from these records
+        // (xlings::abi::host_cache), as the version graph is read from them.
         if (!node.exports.host_libdirs.empty()) {
             auto dirs = nlohmann::json::array();
             for (const auto& d : node.exports.host_libdirs) dirs.push_back((ctx.install_dir / d).generic_string());

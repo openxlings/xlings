@@ -203,23 +203,38 @@ std::vector<fs::path> roots_(const fs::path& home) {
     return roots;
 }
 
+std::vector<fs::path> entries_(const fs::path& dir) {
+    std::vector<fs::path> out;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) out.push_back(it->path());
+    return out;
+}
+
+// The directory of every installed version of every package: the home's own, then the system layer's.
+std::vector<fs::path> payloads_(const fs::path& home) {
+    std::vector<fs::path> stores, out;
+    for (const auto& root : roots_(home)) std::ranges::copy(entries_(root), std::back_inserter(stores));
+    std::error_code ec;
+    for (const auto& store : stores)
+        for (auto& version : entries_(store))
+            if (!version.filename().string().starts_with('.') && fs::is_directory(version, ec))
+                out.push_back(std::move(version));
+    return out;
+}
+
 std::vector<Family> select(const fs::path& home, const std::map<std::string, std::string>& pinned) {
     // Every installed runtime payload, by package; a version the home has
     // itself is the home's.
     std::map<std::string, std::vector<Provider>> found;
-    std::error_code ec;
-    for (const auto& root : roots_(home))
-    for (fs::directory_iterator s(root, ec), end; !ec && s != end; s.increment(ec)) {
-        const auto package = runtime_package_of_(s->path().filename().string());
+    const auto payloads = payloads_(home);
+    for (const auto& payload : payloads) {
+        const auto package = runtime_package_of_(payload.parent_path().filename().string());
         if (!package) continue;
-        std::error_code vec;
-        for (fs::directory_iterator v(s->path(), vec), vend; !vec && v != vend; v.increment(vec)) {
-            const auto version = v->path().filename().string();
-            if (version.starts_with('.') || !v->is_directory(vec)) continue;
-            if (fs::exists(v->path() / ".xlings-failed", vec)) continue;
-            if (std::ranges::any_of(found[*package], [&](const Provider& p) { return p.version == version; })) continue;
-            if (auto p = provider_at(*package, version, v->path())) found[*package].push_back(std::move(*p));
-        }
+        const auto version = payload.filename().string();
+        std::error_code ec;
+        if (fs::exists(payload / ".xlings-failed", ec)) continue;
+        if (std::ranges::any_of(found[*package], [&](const Provider& p) { return p.version == version; })) continue;
+        if (auto p = provider_at(*package, version, payload)) found[*package].push_back(std::move(*p));
     }
     const auto choose = [&](const std::string& package) -> std::optional<Provider> {
         auto it = found.find(package);
@@ -244,17 +259,10 @@ std::vector<Family> select(const fs::path& home, const std::map<std::string, std
     // The families packages state: every installed payload whose record says it provides one.
     std::map<std::string, std::vector<Family>> stated;
     std::set<std::pair<std::string, std::string>> seen;   // a version the home has itself is the home's
-    for (const auto& root : roots_(home))
-    for (fs::directory_iterator s(root, ec), end; !ec && s != end; s.increment(ec)) {
-        std::error_code vec;
-        for (fs::directory_iterator v(s->path(), vec), vend; !vec && v != vend; v.increment(vec)) {
-            const auto version = v->path().filename().string();
-            if (version.starts_with('.') || !v->is_directory(vec)) continue;
-            if (auto family = stated_family_(v->path());
-                family && seen.emplace(family->libc.identity, family->libc.version).second)
-                stated[family->tag].push_back(std::move(*family));
-        }
-    }
+    for (const auto& payload : payloads)
+        if (auto family = stated_family_(payload);
+            family && seen.emplace(family->libc.identity, family->libc.version).second)
+            stated[family->tag].push_back(std::move(*family));
     const auto previous = previous_families_(home);
     for (const auto& [tag, providers] : stated) {
         const auto was = previous.find(tag);
