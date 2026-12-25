@@ -888,7 +888,13 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
         HookHeartbeat_ heartbeat(onStatus, node.name, plan_key_(node),
                                  "config", ctx.hook_log);
         luban::journal::Timed timed(plan_key_(node) + " config hook");
+        (void)lua_boundary::take_refused_command();
         hookResult = executor.run_hook(mcpplibs::xpkg::HookType::Config, ctx);
+    }
+    // As for install(): a refused program fails the hook, whatever the recipe made of the answer.
+    if (auto refused = lua_boundary::take_refused_command()) {
+        hookResult.success = false;
+        hookResult.error = std::move(*refused);
     }
     const auto hookLog = std::exchange(ctx.hook_log, {});
     if (notices && hookLogs) collect_hook_report_("config", hookResult, hookLog, *notices, *hookLogs);

@@ -6,6 +6,7 @@ import xlings.core.log;
 import xlings.core.xim.git_source;
 import luban.platform;
 import xlings.core.config;
+import xlings.core.xvm.lock;
 import xlings.core.utils;
 import xlings.core.mirror;
 import xlings.core.xim.indexfetch;
@@ -453,7 +454,7 @@ void save_sub_repos_json(const std::filesystem::path& jsonFile,
 }
 
 std::filesystem::path sub_repos_dir(bool projectScope) {
-    auto base = projectScope ? Config::project_data_dir() : Config::global_data_dir();
+    auto base = projectScope ? Config::project_data_dir() : Config::index_data_dir();
     if (base.empty()) return {};
     return base / "xim-index-repos";
 }
@@ -488,7 +489,7 @@ bool sub_indexes_initialized() {
 }
 
 std::filesystem::path main_repo_dir() {
-    return Config::global_data_dir() / Config::DEFAULT_INDEX_REPO_DIR;
+    return Config::index_data_dir() / Config::DEFAULT_INDEX_REPO_DIR;
 }
 
 std::string declared_sub_index_url(std::string_view name) {
@@ -678,6 +679,16 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
         log::debug("[index] the bundle's snapshots are the index; nothing is fetched");
         return true;
     }
+    // Indices shared with the home above are written under that home's lock, as its own commands write them.
+    std::optional<xvm::StateLock> sharedLock;
+    if (const auto& shared = Config::paths().sharedHome; !shared.empty()) {
+        auto held = xvm::acquire_state_lock(shared);
+        if (!held) {
+            log::warn("{}; the indices shared with {} are not refreshed", held.error(), Config::display_path(shared));
+            return false;
+        }
+        sharedLock = std::move(*held);
+    }
     auto mirror = Config::mirror();
 
     auto mainDir = main_repo_dir();
@@ -723,7 +734,7 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     // Heal leftovers from any crashed/killed run BEFORE deciding git-vs-artifact:
     // restores an index dir orphaned by an interrupted swap and reclaims leaked
     // staging dirs, so the gating below never sees a spurious "no index" gap.
-    if (auto dataDir = Config::global_data_dir(); !dataDir.empty()) {
+    if (auto dataDir = Config::index_data_dir(); !dataDir.empty()) {
         reconcile_index_temps(dataDir);
         reconcile_index_temps(sub_repos_dir());
     }
@@ -750,7 +761,7 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     // in a non-empty list could be synced; the catalog rebuild's load-gate
     // is the real "nothing usable" safety net.
     auto syncRepos = [&](const std::vector<IndexRepo>& repos, bool projectScope) {
-        auto rootDir = projectScope ? Config::project_data_dir() : Config::global_data_dir();
+        auto rootDir = projectScope ? Config::project_data_dir() : Config::index_data_dir();
         if (rootDir.empty()) return true;
         fs::create_directories(rootDir);
         // The DEFAULT entry syncs first. Not because position means anything
@@ -1052,7 +1063,7 @@ long long get_repo_sync_age_seconds(const std::filesystem::path& repoDir) {
 
 namespace {
 std::filesystem::path index_checked_file_() {
-    return Config::global_data_dir() / "index-checked.json";
+    return Config::index_data_dir() / "index-checked.json";
 }
 }  // namespace
 

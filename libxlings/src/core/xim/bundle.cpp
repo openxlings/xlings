@@ -20,6 +20,11 @@ import xlings.core.xim.downloader;
 import xlings.core.xim.archives;
 import xlings.core.xim.repo;
 import xlings.core.xim.commands;
+import xlings.core.xim.lua_boundary;
+import xlings.core.xim.payload;
+import xlings.core.xim.install_state;
+import xlings.core.system;
+import luban.runtime.cancellation;
 import nlohmann.json;
 
 namespace xlings::xim {
@@ -155,6 +160,83 @@ Collected collect_(const InstallPlan& plan, const std::string& platform, const s
 }
 
 }  // namespace
+
+int cmd_fetch(std::span<const std::string> targets, const System& system, const fs::path& into,
+              EventStream& stream, luban::runtime::CancellationToken* cancel) {
+    const auto refuse = [&](ErrorCode code, std::string message, std::string hint = {}) {
+        stream.emit(ErrorEvent{.code = code, .message = std::move(message), .recoverable = true, .hint = std::move(hint)});
+        return 1;
+    };
+    if (targets.empty() || into.empty()) return refuse(ErrorCode::InvalidInput, "a fetch needs packages and a directory");
+    // The indexes are brought here as for any install, before the recipes are read as the other system reads them.
+    if (!ensure_catalog(stream, CatalogNeed::Synced)) return 1;
+    const struct Reading {
+        std::optional<System> before;
+        explicit Reading(System system) : before(use_system(std::move(system))) {}
+        ~Reading() { use_system(before); }
+    } reading(system);
+    const bool foreign = !same_system(system, machine_system());
+    const auto store = fs::absolute(into).lexically_normal();
+    const struct Placing {
+        explicit Placing(const fs::path& store) { lua_boundary::fetching_into(store); }
+        ~Placing() { lua_boundary::fetching_into(std::nullopt); }
+    } placing(store);
+
+    // A catalog of its own: what is read for that system, and placed in that directory, is not this home's.
+    PackageCatalog catalog;
+    if (auto built = catalog.rebuild(); !built)
+        return refuse(ErrorCode::NotFound, "the package index could not be read: " + built.error(), "xlings update");
+    std::vector<std::string> pinned;
+    for (const auto& target : targets) {
+        auto match = catalog.resolve_target(target, system.os, system.arch);
+        if (!match) return refuse(ErrorCode::NotFound, match.error(), "xlings search <name> lists what the index has");
+        pinned.push_back(match->canonicalName + (match->version.empty() ? "" : "@" + match->version));
+    }
+    auto plan = resolve(catalog, pinned, system.os, {}, system.arch);
+    if (!plan || plan->has_errors())
+        return refuse(ErrorCode::InvalidInput,
+                      "dependency resolution failed: " + (plan ? plan->first_error() : plan.error()));
+    // What only builds a package runs on this machine, which for another system it cannot.
+    if (foreign) std::erase_if(plan->nodes, [](const PlanNode& n) { return n.kind == DepKind::Build; });
+
+    std::error_code ec;
+    fs::create_directories(store, ec);
+    luban::platform::FileLock lock;
+    if (std::string why; !lock.acquire(store / ".fetch.lock", std::chrono::minutes{10}, [] { return false; }, why))
+        return refuse(ErrorCode::InvalidInput, std::format("{}: {}", store.string(), why));
+    for (auto& node : plan->nodes) {
+        node.kind = DepKind::Build;   // a payload and no configuration
+        node.storeRoot = store;
+        node.migrateRecord = false;
+        node.rebindReason.clear();
+        const auto payload = node_payload_path(node, store);
+        node.alreadyInstalled = fs::is_directory(payload, ec) && payload_has_content(payload)
+            && !stamped_incomplete(payload) && !payload_revision_verdict(payload, node.revision).stale;
+    }
+
+    DownloaderConfig dlConfig;
+    if (const auto& mirror = Config::mirror(); !mirror.empty()) dlConfig.preferredMirror = mirror;
+    Installer installer(catalog);
+    installer.files_only();
+    std::vector<std::string> failed;
+    std::string hint;
+    static std::atomic<int> batches{0};
+    const auto done = installer.execute(*plan, dlConfig, [&](const InstallStatus& status) {
+        if (status.phase != InstallPhase::Failed) return;
+        failed.push_back(status.message.empty() ? status.name : status.name + ": " + status.message);
+        if (hint.empty()) hint = status.hint;
+    }, nullptr, download_progress_sink(stream, std::format("fetch:{}", ++batches)), cancel);
+    if (!done) return refuse(ErrorCode::Internal, done.error());
+    if (!failed.empty())
+        return refuse(ErrorCode::Internal, std::format("could not fetch for {}: {}", system.str(), failed.front()), hint);
+
+    auto fetched = nlohmann::json::array();
+    for (const auto& node : plan->nodes)
+        fetched.push_back({{"namespace", node.namespaceName}, {"name", node.name}, {"version", node.version},
+                           {"dir", node_payload_path(node, store).string()}});
+    stream.emit(DataEvent{"fetched", fetched.dump()});
+    return 0;
+}
 
 int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bool withIndex,
                  std::string_view hostArg, EventStream& stream) {

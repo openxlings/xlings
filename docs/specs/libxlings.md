@@ -83,7 +83,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
 | `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
-| `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; 2026.12.19.1) | `collect`, `set_upstreams`, `link_to_upstream`, `download` |
+| `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; 2026.12.19.1); `fetch` the files of packages for a system (feature `store_fetch`; 2026.12.25.1) | `collect`, `set_upstreams`, `link_to_upstream`, `download`, `fetch` |
 | `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; 2026.12.19.1) | `pin_runtime` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; 2026.12.19.1) | the hook's |
 
@@ -229,6 +229,13 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   an environment's state cannot be read. `store::link_to_upstream` acts only on a pair
   `store::duplicates` finds at that moment. A bundle given to `install::Options::bundle` serves that
   call only: the process's archive directories and indexes are its own again after it.
+- `store::fetch` places the files of packages and of what they need to run, as they are for the system
+  asked (`linux`, `macosx` or `windows`, and an architecture), beneath the caller's directory as
+  `<namespace>-x-<name>/<version>`, and returns each with its directory, dependencies first. It
+  registers nothing in the home and runs no configuration hook; a payload already there is kept.
+  Install hooks run to place files; for a system other than this machine's, a hook that would run a
+  program of a package fails the call, as does a file system that cannot hold a package's links or
+  names. Build-only dependencies are fetched only for this machine's system (feature `store_fetch`).
 - `network::endpoints` reads configuration only; `network::probe` makes one small request and
   reports an unreachable URL as its answer, not as a problem. A probe reads nothing of the home, so
   probes run together, beside each other and beside another operation; every other operation of a

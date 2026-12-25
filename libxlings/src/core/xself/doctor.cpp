@@ -1221,7 +1221,7 @@ int cmd_doctor(EventStream& stream, bool fix, bool resetMetadata, bool dryRun, b
             localCatalog.reset();
         } else if (scope) {
             auto resolved = localCatalog->resolve_target(
-                *scope, std::string(luban::platform::build().os));
+                *scope, Config::system().os);
             if (!resolved) {
                 stream.emit(ErrorEvent{
                     .code = ErrorCode::InvalidInput,

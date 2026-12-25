@@ -79,7 +79,7 @@ change the user asked for: removing a SubOS deletes the user's files.
 | 124 | `subos exec --timeout` ran out |
 | 125 | `subos exec` or `subos use` failed before entering |
 
-Every command takes `-y`/`--yes`, `--agent`, `-v`/`--verbose`, `-q`/`--quiet`, `--ui-mode cli|tui|auto`, `--home <dir>`.
+Every command takes `-y`/`--yes`, `--agent`, `-v`/`--verbose`, `-q`/`--quiet`, `--ui-mode cli|tui|auto`, `--home <dir>`, `--system <os>-<arch>` (the home of another system, as `linux-aarch64`; `--at <dir>` states where it lies there).
 
 ## When xlings misbehaves
 

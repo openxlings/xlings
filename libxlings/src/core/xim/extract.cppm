@@ -48,6 +48,10 @@ struct ExtractOptions {
     // Package installation may copy regular-file targets when the destination
     // cannot create symbolic links. General extraction preserves links.
     bool copyFileSymlinksWhenUnavailable { false };
+    // The files as they are, or nothing (packages of another system, design 2026-12-25 §12.2): a symbolic link
+    // the destination cannot hold, and two names that differ in case only on a file system that does not tell
+    // them apart, are refused.
+    bool faithful { false };
     // Called each time the consumed share of the archive crosses another
     // whole percent; at most 101 calls per archive.
     std::function<void(const ExtractProgress&)> onProgress;

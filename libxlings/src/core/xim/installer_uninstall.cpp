@@ -458,8 +458,13 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                 resolvedMatch && !resolvedMatch->canonicalName.empty()
                     ? resolvedMatch->canonicalName : name,
                 ctx.version, "uninstall");
+            (void)lua_boundary::take_refused_command();
             auto result = executor.run_hook(
                 mcpplibs::xpkg::HookType::Uninstall, ctx);
+            if (auto refused = lua_boundary::take_refused_command()) {
+                result.success = false;
+                result.error = std::move(*refused);
+            }
             const auto hookLog = std::exchange(ctx.hook_log, {});
             // The compatibility layer's calls that failed, as for config()
             // and install() (design 2026-11-27 §9.6): findings.

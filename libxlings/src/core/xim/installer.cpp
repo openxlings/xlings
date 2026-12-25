@@ -930,7 +930,8 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus,
                                 const std::string& name) {
     ExtractOptions options;
-    options.copyFileSymlinksWhenUnavailable = luban::platform::on_windows();
+    options.faithful = Config::foreign_system();
+    options.copyFileSymlinksWhenUnavailable = luban::platform::on_windows() && !options.faithful;
     if (onStatus) {
         options.onProgress = [&onStatus, name](const ExtractProgress& p) {
             const auto fraction = static_cast<float>(p.consumed) / static_cast<float>(p.total);
@@ -1289,7 +1290,7 @@ std::filesystem::path runtime_dir_(const PlanNode& node,
                                    const std::filesystem::path& fallbackDataDir) {
     auto targetRoot = node.storeRoot.empty() ? (fallbackDataDir / "xpkgs") : node.storeRoot;
     auto dataRoot = data_root_for_(targetRoot);
-    return dataRoot / "runtimedir";
+    return Config::downloads_dir(dataRoot);
 }
 
 std::expected<void, std::string>
@@ -1451,7 +1452,7 @@ bool is_archive_(const std::filesystem::path& path) {
 }
 
 std::string detect_arch_() {
-    return std::string(luban::platform::build().arch);
+    return Config::system().arch;
 }
 
 std::string default_res_server_() {

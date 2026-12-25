@@ -7,6 +7,7 @@ import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.index;
 import xlings.core.xim.catalog;
 import xlings.core.xim.install_state;
+import xlings.core.xim.logical_home;
 import xlings.core.config;
 import xlings.core.xim.compatibility;
 import xlings.core.log;
@@ -222,8 +223,10 @@ void scope_evidence_(InstallPlan& plan) {
             // Bound through the environment's runtime (part 3 §4): whichever
             // runtime this root has answers it -- not a conflict, not a rebind.
             if (d.value("source", std::string{}) == "scope") { ++matched; continue; }
-            const auto recorded = same_file(xvm::expand_path(d.value("install_dir", std::string{}),
-                                                             Config::paths().homeDir.string()));
+            // A home made for another place records that place; the files are here.
+            const auto recorded = same_file(xvm::expand_path(
+                as_logical(d.value("install_dir", std::string{}), Config::logical_home(), Config::paths().homeDir),
+                Config::paths().homeDir.string()));
             if (std::ranges::find(deps, recorded) != deps.end()) { ++matched; continue; }
             const auto libdirs = d.value("libdirs", nlohmann::json::array());
             if (!libdirs.is_array() || libdirs.empty()) { node.migrateRecord = true; continue; }

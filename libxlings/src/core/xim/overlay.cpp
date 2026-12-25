@@ -85,7 +85,7 @@ std::optional<std::string> declared_latest(const fs::path& recipeFile) {
             return std::nullopt;
         return latestIt->second.ref;
     };
-    if (auto v = fromPlatform(std::string(luban::platform::build().os))) return v;
+    if (auto v = fromPlatform(Config::system().os)) return v;
     for (auto& [plat, versions] : pkg.xpm.entries) {
         auto latestIt = versions.find("latest");
         if (latestIt != versions.end() && !latestIt->second.ref.empty())
@@ -95,7 +95,7 @@ std::optional<std::string> declared_latest(const fs::path& recipeFile) {
 }
 
 fs::path dir() {
-    return Config::global_data_dir() / "xim-pkgindex-local";
+    return Config::index_data_dir() / "xim-pkgindex-local";
 }
 
 fs::path recipe_path(const fs::path& dir, std::string_view name) {

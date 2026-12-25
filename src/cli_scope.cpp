@@ -407,7 +407,7 @@ void record_closures_(view::lock::Lock& lock, const Declaring& d, std::span<cons
 
 Declaring declaring_(bool global, const std::string& subos, bool no_declare, bool system) {
     Declaring d;
-    d.platform = luban::platform::host().str();
+    d.platform = Config::foreign_system() ? Config::system().str() : luban::platform::host().str();
     if (system) {
         d.label = "the system layer";
         d.phrase = "in the system layer";
@@ -439,7 +439,7 @@ Declaring declaring_(bool global, const std::string& subos, bool no_declare, boo
 
 Declaring declaring_project_(const std::filesystem::path& root, bool no_declare) {
     Declaring d;
-    d.platform = luban::platform::host().str();
+    d.platform = Config::foreign_system() ? Config::system().str() : luban::platform::host().str();
     d.project = true;
     d.name = root.filename().string();
     if (Config::has_project_config() && Config::project_dir() == root && !Config::project_name().empty()) d.name = Config::project_name();

@@ -221,6 +221,105 @@ xpkg::shell::HostSpawn process_layer_spawn_port() {
         return result;
     };
 }
+// A home of another system (design 2026-12-25 §12.2) holds programs this machine does not run. A hook that
+// would start one is refused, naming the command: its work on files goes on as for any home.
+struct ForeignHome {
+    std::string system;
+    std::vector<fs::path> roots;   // what lies beneath one is a package's
+};
+std::optional<fs::path>& fetch_store_() {
+    static std::optional<fs::path> value;
+    return value;
+}
+std::optional<ForeignHome> foreign_home_() {
+    if (!Config::foreign_system()) return std::nullopt;
+    const auto& paths = Config::paths();
+    // A home, the downloads its hooks unpack beside, and the directory a fetch places payloads in.
+    ForeignHome out{Config::system().str(), {paths.homeDir, Config::downloads_dir(paths.dataDir)}};
+    if (fetch_store_()) out.roots.push_back(*fetch_store_());
+    return out;
+}
+std::optional<std::string>& refused_command_() {
+    static std::optional<std::string> value;
+    return value;
+}
+// The words of a command that are run: its program, or the first word of each command of a line.
+std::vector<std::string> programs_of_(const xpkg::shell::Command& command) {
+    if (!command.argv.empty()) return {command.argv.front()};
+    std::vector<std::string> out;
+    std::string word;
+    bool quoted = false, started = false, wanted = true;
+    char quote = 0;
+    const auto ends = [&] {
+        if (!started) return;
+        // An assignment before a command (`A=1 cmd`) and a word that only runs another are passed over.
+        const auto assignment = word.find('=') != std::string::npos && word.find_first_of("/\\") > word.find('=');
+        if (wanted && !assignment && word != "env" && word != "exec" && word != "nohup" && word != "time") {
+            out.push_back(word);
+            wanted = false;
+        }
+        word.clear();
+        started = false;
+    };
+    for (const char c : command.line) {
+        if (quoted) {
+            if (c == quote) quoted = false;
+            else word += c;
+        } else if (c == '"' || c == '\'') {
+            quoted = started = true;
+            quote = c;
+        } else if (c == ' ' || c == '\t') {
+            ends();
+        } else if (c == ';' || c == '&' || c == '|' || c == '\n' || c == '(') {
+            ends();
+            wanted = true;
+        } else {
+            word += c;
+            started = true;
+        }
+    }
+    ends();
+    return out;
+}
+xpkg::shell::HostSpawn refusing_package_programs_(xpkg::shell::HostSpawn run, ForeignHome foreign) {
+    return [run = std::move(run), foreign = std::move(foreign)](
+               const xpkg::shell::Command& command, const xpkg::shell::Streams& streams,
+               const std::function<void(std::string_view)>& log) -> Run {
+        os::process::spawn_options lookup;
+        luban::platform_impl::with_live_environment(lookup);
+        for (const auto& [name, value] : command.env) lookup.env.emplace_back(name, std::optional<std::string>(value));
+        const auto of_a_package = [&](const fs::path& program) {
+            return std::ranges::any_of(foreign.roots, [&](const fs::path& root) {
+                const auto within = program.lexically_normal().lexically_relative(root.lexically_normal());
+                return !within.empty() && *within.begin() != "..";
+            });
+        };
+        for (const auto& word : programs_of_(command)) {
+            fs::path program(word);
+            if (word.find_first_of("/\\") == std::string::npos) {
+                const auto found = luban::platform_impl::program_on_path(lookup, word);
+                if (!found) continue;
+                program = *found;
+            } else if (program.is_relative()) {
+                program = (command.cwd.empty() ? fs::current_path() : command.cwd) / program;
+            }
+            if (!of_a_package(program)) continue;
+            std::string said = command.line;
+            if (!command.argv.empty()) {
+                said.clear();
+                for (const auto& argument : command.argv) said += said.empty() ? argument : " " + argument;
+            }
+            refused_command_() = std::format("the hook runs `{}`, and {} is a program of a package for {}, which this "
+                                             "machine does not run", said,
+                                             program.lexically_normal().string(), foreign.system);
+            Run result;
+            result.status.kind = Status::Kind::Refused;
+            result.status.message = *refused_command_();
+            return result;
+        }
+        return run(command, streams, log);
+    };
+}
 // What the host does for a hook (libxpkg's HostPorts): `fs.extract` is this
 // client's extractor, the one that lands a download (design 2026-11-27
 // §9.7); `elf` is luban.okelf, the reader and writer `elfpatch` stamps a
@@ -230,15 +329,19 @@ xpkg::shell::HostSpawn process_layer_spawn_port() {
 // `getenv` and `spawn` answer with the environment the library states for
 // the programs it starts (design 2026-12-18 D7): a hook reads the variables of
 // its call (libxlings' Call::variables), and the commands it runs receive them.
-xpkg::HostPorts host_ports() {
-    xpkg::HostPorts ports{.extract = [](const fs::path& archive, const fs::path& dir, int strip) -> std::optional<std::string> {
+// The worker is told of a home of another system by the request, not by a home of its own.
+xpkg::HostPorts host_ports(const std::optional<ForeignHome>& foreign) {
+    xpkg::HostPorts ports{.extract = [faithful = foreign.has_value()](const fs::path& archive, const fs::path& dir,
+                                                                      int strip) -> std::optional<std::string> {
         ExtractOptions options;
         options.strip = strip;
+        options.faithful = faithful;
         auto extracted = extract_archive_detailed(archive, dir, options);
         if (!extracted) return extracted.error().message;
         return std::nullopt;
     }, .elf = elf_port()};
     if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded()) ports.spawn = process_layer_spawn_port();
+    if (foreign) ports.spawn = refusing_package_programs_(process_layer_spawn_port(), *foreign);
     if (xlings::utils::environment_embedded())
         ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
     return ports;
@@ -253,7 +356,7 @@ xpkg::ReadTarget read_target(const xpkg::ExecutionContext& context) {
 std::expected<xpkg::PackageExecutor, std::string> in_process(const fs::path& package,
                                                              const xpkg::ExecutionContext& context) {
     auto executor = xpkg::create_executor(package, read_target(context));
-    if (executor) executor->set_host_ports(host_ports());
+    if (executor) executor->set_host_ports(host_ports(foreign_home_()));
     return executor;
 }
 std::expected<std::optional<luban::subos::policy::Policy>, std::string> policy() {
@@ -647,6 +750,11 @@ struct Worker {
         if (!audit(event))
             return std::unexpected(*failure);
         request["protocol"] = xpkg::kHookBoundaryProtocol;
+        if (const auto foreign = foreign_home_()) {
+            auto roots = Json::array();
+            for (const auto& root : foreign->roots) roots.push_back(root.generic_string());
+            request["foreign"] = {{"system", foreign->system}, {"roots", std::move(roots)}};
+        }
         auto wire = process->exchange(request.dump());
         if (audit_state->failed.load()) {
             failure = "locked Lua worker exec audit could not be persisted";
@@ -701,6 +809,7 @@ struct Worker {
             event["event"] = "recipe-worker-result";
             if (!audit(event))
                 return std::unexpected(*failure);
+            if (answer.contains("refused")) refused_command_() = answer.at("refused").get<std::string>();
             return answer.at("value");
         } catch (const std::exception& e) {
             failure = "invalid Lua worker response: " + std::string(e.what());
@@ -1382,6 +1491,12 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
         target);
 }
 
+void fetching_into(std::optional<std::filesystem::path> store) {
+    fetch_store_() = std::move(store);
+}
+std::optional<std::string> take_refused_command() {
+    return std::exchange(refused_command_(), std::nullopt);
+}
 int worker_main(int argc, char* argv[]) {
     const bool trace = argc == 3 && std::string_view(argv[2]) == luban::subos::worker::kTraceFlag;
     if (argc != 2 && !trace)
@@ -1431,7 +1546,7 @@ int worker_main(int argc, char* argv[]) {
     if (trace && !luban::subos::worker::install_trace(channel.channel))
         return 125;
     xpkg::HookWorker worker;
-    worker.set_host_ports(host_ports());
+    worker.set_host_ports(host_ports(std::nullopt));
     while (true) {
         auto input = luban::subos::worker::receive(channel);
         if (!input)
@@ -1442,6 +1557,11 @@ int worker_main(int argc, char* argv[]) {
             auto request = Json::parse(*input);
             if (request.at("protocol").get<int>() != xpkg::kHookBoundaryProtocol)
                 throw std::runtime_error("unsupported Lua worker protocol");
+            if (const auto foreign = request.find("foreign"); foreign != request.end()) {
+                ForeignHome home{foreign->at("system").get<std::string>(), {}};
+                for (const auto& root : foreign->at("roots")) home.roots.emplace_back(root.get<std::string>());
+                worker.set_host_ports(host_ports(std::move(home)));
+            }
             const auto operation = request.at("operation").get<std::string>();
             const bool capture_output = operation != "executor" ||
                                         request.at("invocation").at("action") == "load" ||
@@ -1479,6 +1599,7 @@ int worker_main(int argc, char* argv[]) {
                 answer["value"] = lua_protocol::encode(*result);
             } else
                 throw std::runtime_error("unknown Lua worker operation");
+            if (auto refused = take_refused_command()) answer["refused"] = std::move(*refused);
             answer["ok"] = true;
         } catch (const std::exception& e) {
             answer["error"] = e.what();

@@ -477,7 +477,8 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
     // A home whose entry is a runner has no xlings program among its names: the table alone, with
     // its launch records (design 2026-12-18 X7).
     const bool runnerHome = home_dir == Config::paths().homeDir && !Config::runner_entry().empty();
-    if (!runnerHome) ensure_system_entry_link(home_dir);
+    // A home of another system is given no program of this one.
+    if (!runnerHome && !Config::foreign_system()) ensure_system_entry_link(home_dir);
     auto xlings_bin = runnerHome ? Config::runner_entry() : xlings_binary_in_home(home_dir);
     if (runnerHome && sync_routes) {
         const auto sync = sync_shim_tables();
@@ -1652,8 +1653,9 @@ void this_program_is_xlings() { gThisProgramIsXlings = true; }
 
 std::expected<bool, std::string> ensure_home_entry() {
     const auto home = Config::paths().homeDir;
-    // A runner home's names are its runner's, and a view's are made with the system's entry.
-    if (home.empty() || !Config::runner_entry().empty()) return false;
+    // A runner home's names are its runner's, and a view's are made with the system's entry. A home of another
+    // system takes its entry from its own `xlings` package: this program does not run there.
+    if (home.empty() || !Config::runner_entry().empty() || Config::foreign_system()) return false;
     if (const auto entry = shim_entry_(); !entry.empty() || !gThisProgramIsXlings) return false;
     const auto place = home / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
     if (!ensure_system_entry_link(home)) {
@@ -1809,8 +1811,11 @@ bool replace_entry_binary(const fs::path& payloadBinary, const fs::path& entry,
             const auto home_owner = luban::subos::door::owner(root);
             const auto entry_owner = luban::subos::door::owner(entry);
             const auto uid = luban::subos::door::user_ids().uid;
-            if (!home_owner || !entry_owner ||
-                (uid != 0 && (*home_owner != uid || *entry_owner != uid))) {
+            // A home with no entry yet (one of another system, design 2026-12-25 §12.2) has none to own.
+            std::error_code eec;
+            const bool absent = fs::symlink_status(entry, eec).type() == fs::file_type::not_found;
+            if (!home_owner || (!entry_owner && !absent) ||
+                (uid != 0 && (*home_owner != uid || (entry_owner && *entry_owner != uid)))) {
                 log::error("shared entry activation requires the home owner's authority");
                 return false;
             }

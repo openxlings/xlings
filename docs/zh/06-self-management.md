@@ -201,6 +201,37 @@ Luban 系统的 home 属于管理员，不读取定位文件。
 的名字：运行时链接、包内程序的解释器与搜索路径，以及命令为以后写下的每个路径，都使用 home
 自己的路径，另一个名字可以被移除。被移动或复制的 home 以访问它的路径为名。
 
+## 其他系统的软件包
+
+一个 home 属于一个系统（操作系统与架构）：缺省为本机，除非 home 另有陈述。`--system <系统>-<架构>`
+作用于所选 home 之下该系统的 home `<home>/systems/<系统>-<架构>/`，第一次使用时建立。
+
+```bash
+xlings --system linux-aarch64 install openssl
+xlings --system linux-aarch64 list
+XLINGS_HOME=~/.xlings/systems/linux-aarch64 xlings list    # the same home
+```
+
+这项陈述在建立 home 时写入，之后不变：与它不同的 `--system` 被拒绝。该 home 读取上一级 home 的下载与
+软件包索引，软件包、环境与版本则是它自己的；它的任何内容都不在上一级 home 中登记。软件包描述及其钩子
+读到的是该 home 的系统（`os.host()`、`pkginfo.arch()`）。
+
+对本机以外的系统：
+
+- 需要运行包内程序的钩子被拒绝，指明软件包与命令；钩子对文件的操作照常执行；
+- 文件系统不能表示软件包中的某个符号链接，或只以大小写区分的两个名称时，该软件包被拒绝；
+- 本机的 xlings 不放入该 home，也不建立动态加载器的缓存；缓存由目标系统建立（`xlings self doctor --fix`）。
+
+在一台机器上组成、用于另一台机器上某个位置（例如容器或磁盘映像的根）的 home，在建立时指明该位置：
+
+```bash
+xlings --system linux-aarch64 --at /xlings install gcc
+```
+
+文件仍在 `<home>/systems/linux-aarch64/` 之下；写入文件的内容（ELF 文件的解释器与搜索路径、脚本、记录）
+以 `/xlings` 书写，home 内部的链接为相对链接，目录放到目标位置后可以直接使用。`--at` 只接受绝对路径，
+需要与 `--system` 一起使用，之后不变。
+
 ## 一条命令做了什么
 
 每条命令写一份操作日志 `logs/ops/<日期>/<trace>.ndjson`；它运行的每个进程（hook、修复、SubOS 里的命令）按继承的 trace

@@ -78,6 +78,22 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
     write_pkg(repo, "enclosed", {"1.0.0"});
     write_pkg(repo, "shared", {"1.0.0"}, "common");
     write_env_pkg(repo);
+    // A package whose install hook runs a program of its own.
+    tk::write_file(repo / "pkgs" / "s" / "selfrun.lua", R"LUA(
+        package = {
+            spec = '1', name = 'selfrun', type = 'package', archs = {'x86_64', 'aarch64'},
+            description = 'its install runs its own program', status = 'stable',
+            xpm = {linux = {['1.0.0'] = {}}, macosx = {['1.0.0'] = {}}, windows = {['1.0.0'] = {}}}
+        }
+        import('xim.libxpkg.pkginfo')
+        function install()
+            local bin = path.join(pkginfo.install_dir(), 'bin')
+            os.mkdir(bin)
+            io.writefile(path.join(bin, 'selfrun'), '#!/bin/sh\nexit 0\n')
+            os.exec(path.join(bin, 'selfrun') .. ' --check')
+            return true
+        end
+    )LUA");
     const auto primary = home.root() / "empty-primary-index";
     fs::create_directories(primary / "pkgs");
     tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
@@ -93,6 +109,10 @@ fs::path seeded_home(std::string_view name, tk::Home& home) {
     expect(eq(home.xlings({"self", "init"}).exit_code, 0));
     (void)name;
     return home.dir();
+}
+
+fs::path environment_config_(const fs::path& home, const std::string& environment) {
+    return home / "subos" / environment / ".xlings.json";
 }
 
 }  // namespace
@@ -114,6 +134,7 @@ UTest Libxlings__ContractIsStated{"Libxlings.ContractIsStated", tag{"area:libxli
     static_assert(libxlings::has_feature("install_keep_selection"));
     static_assert(libxlings::has_feature("install_declared"));
     static_assert(libxlings::has_feature("home_create_bundle"));
+    static_assert(libxlings::has_feature("store_fetch"));
     static_assert(!libxlings::has_feature("no_such_feature"));
     expect(!libxlings::release().empty());
 
@@ -472,6 +493,47 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
                 callers.emplace_back([&] { if (libxlings::installed::list(*scope, "demo")) ++answered; });
         }
         expect(eq(answered.load(), 4));
+    }
+
+    // The files of a package for another system, beneath a directory of the caller's: the home registers
+    // nothing of it, and reads its index as this machine's again after the call.
+    {
+        const auto into = root.parent_path() / "fetched";
+        const auto recorded = [&] {
+            std::string out = tk::read_file(root / ".xlings.json")
+                + tk::read_file(environment_config_(root, home->current_environment()));
+            std::error_code ec;
+            for (fs::directory_iterator it(home->layout().store, ec), end; !ec && it != end; it.increment(ec))
+                out += it->path().filename().string() + "\n";
+            return out;
+        };
+        const auto before = recorded();
+        const std::array wanted{libxlings::PackageRef{.ns = "fixture", .name = "enclosed"}};
+        auto fetched = libxlings::store::fetch(*scope, {.os = "linux", .arch = "aarch64"}, wanted, into, call);
+        unchanged("store::fetch");
+        expect(fatal(static_cast<bool>(fetched))) << (fetched ? "" : fetched.error().summary);
+        expect(fatal(eq(fetched->size(), std::size_t{1})));
+        expect(eq(fetched->front().package.name, std::string("enclosed")));
+        expect(eq(fetched->front().package.version, std::string("1.0.0")));
+        expect(fs::exists(fetched->front().dir / "bin" / "enclosed")) << fetched->front().dir.string();
+        expect(eq(fetched->front().dir.parent_path().parent_path().generic_string(), into.generic_string()));
+        expect(eq(recorded(), before));
+        // Again: what is there is kept.
+        auto again = libxlings::store::fetch(*scope, {.os = "linux", .arch = "arm64"}, wanted, into, call);
+        expect(fatal(static_cast<bool>(again))) << (again ? "" : again.error().summary);
+        expect(eq(again->front().dir.generic_string(), fetched->front().dir.generic_string()));
+        auto no_system = libxlings::store::fetch(*scope, {.os = "plan9", .arch = "x86_64"}, wanted, into, call);
+        expect(fatal(!static_cast<bool>(no_system)));
+        expect(eq(no_system.error().code, std::string("libxlings.invalid_input")));
+        expect(static_cast<bool>(libxlings::install::plan(*scope, wanted, {}, call)));
+
+        // For a system this machine is not, a hook that would run a program of the package fails the call.
+        const libxlings::store::System elsewhere{.os = tk::is_windows ? "linux" : "windows", .arch = "x86_64"};
+        const std::array runs{libxlings::PackageRef{.ns = "fixture", .name = "selfrun"}};
+        auto refused = libxlings::store::fetch(*scope, elsewhere, runs, into, call);
+        expect(fatal(!static_cast<bool>(refused)));
+        expect(refused.error().summary.contains("is a program of a package for")) << refused.error().summary;
+        expect(refused.error().summary.contains("selfrun")) << refused.error().summary;
     }
 
     // Removal: what nothing uses goes, what is in use stays, each with its reason; the plan changes nothing.

@@ -10,6 +10,7 @@ import xlings.runtime;
 import xlings.core.config;
 import xlings.core.xim.bundle;
 import xlings.core.xim.store_ops;
+import xlings.core.system;
 
 namespace libxlings::store {
 
@@ -110,6 +111,31 @@ Result<Bundle> download(const Scope& scope, std::span<const PackageRef> packages
     const auto r = record_(out, "bundle_written");
     return Bundle{.dir = r.value("dir", dir.string()), .archives = r.value("archives", std::size_t{0}),
                   .bytes = r.value("bytes", std::uintmax_t{0}), .index_snapshots = r.value("index_snapshots", std::size_t{0})};
+}
+
+Result<std::vector<Files>> fetch(const Scope& scope, const System& system, std::span<const PackageRef> packages,
+                                 const std::filesystem::path& into, const Call& call) {
+    if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
+    const auto asked = xlings::parse_system(system.os + "-" + system.arch);
+    if (!asked) return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input", asked.error()));
+    if (packages.empty() || into.empty())
+        return std::unexpected(xlings::libapi::make_problem("libxlings.invalid_input",
+                                                            "a fetch needs packages and a directory"));
+    std::vector<std::string> targets;
+    for (const auto& p : packages) targets.push_back(p.text());
+    auto out = xlings::libapi::run(scope, call, [&](xlings::EventStream& s) {
+        return xlings::xim::cmd_fetch(targets, *asked, into, s, call.cancel);
+    });
+    if (out.exit != 0) return std::unexpected(xlings::libapi::problem_of(out, "the fetch"));
+    std::vector<Files> files;
+    const auto rows = nlohmann::json::parse(out.first("fetched"), nullptr, false);
+    if (rows.is_array())
+        for (const auto& row : rows)
+            files.push_back({.package = {.ns = row.value("namespace", std::string{}),
+                                         .name = row.value("name", std::string{}),
+                                         .version = row.value("version", std::string{})},
+                             .dir = row.value("dir", std::string{})});
+    return files;
 }
 
 }  // namespace libxlings::store

@@ -14,7 +14,7 @@ Effect is what a command may do to the world (`read`, `reversible`, `irreversibl
 
 Universal package management with SubOS isolation
 
-Options: `-h, --help` — Show help for the selected command; `--version` — Show version; `--agent-skill-doc` — Print how an agent uses the selected command; `-y, --yes` — Skip confirmation prompts; `--agent` — Use stable plain-text output; `-v, --verbose` — Enable verbose output; `-q, --quiet` — Suppress non-essential output; `--ui-mode <MODE>` — Frontend for this run (cli/tui/auto); `--home <DIR>` — Use this home for this run only, as XLINGS_HOME does
+Options: `-h, --help` — Show help for the selected command; `--version` — Show version; `--agent-skill-doc` — Print how an agent uses the selected command; `-y, --yes` — Skip confirmation prompts; `--agent` — Use stable plain-text output; `-v, --verbose` — Enable verbose output; `-q, --quiet` — Suppress non-essential output; `--ui-mode <MODE>` — Frontend for this run (cli/tui/auto); `--home <DIR>` — Use this home for this run only, as XLINGS_HOME does; `--system <OS-ARCH>` — Act on the home of another system beneath this one (linux-aarch64, linux-x86_64, macosx-arm64, windows-x86_64); `--at <DIR>` — With --system, when that home is made: where it lies in its own system
 
 ## `xlings install [packages]...`
 

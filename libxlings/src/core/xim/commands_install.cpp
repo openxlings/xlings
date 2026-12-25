@@ -178,7 +178,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // What served each program when the command started: a version asked for takes a program nothing
     // served then, also when a dependency of this same command took it first.
     const auto servedBefore = Config::effective_workspace();
-    if (luban::platform::is_emulated()) {
+    if (luban::platform::is_emulated() && !Config::foreign_system()) {
         // warn-ok: a fact about this machine, said once; nothing is decided by it
         log::warn("this xlings is a {} build running on {} hardware; packages "
                   "will match the build, not the machine. A native {} release "

@@ -10,6 +10,7 @@ import xlings.core.xvm.lock;
 import xlings.core.home;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
+import xlings.core.system;
 
 namespace xlings {
 
@@ -185,7 +186,29 @@ public:
         std::filesystem::path rawHomeDir;
         std::filesystem::path previousHome;
         std::string           locatorError;
+        // The system this home's packages are for, where the home states one (design 2026-12-25 §12.2);
+        // where the home lies in that system, when that is not here; and the home whose downloads and
+        // indices it shares. `systemError`: a statement that contradicts the one asked for, which main refuses.
+        std::optional<System> system;
+        std::filesystem::path systemHome;
+        std::filesystem::path sharedHome;
+        std::string           systemError;
     };
+
+    // The system whose packages this process takes: the one a call states (`use_system`), else the home's,
+    // else this machine's. Everything that depends on a package's system asks this, never the build.
+    [[nodiscard]] static System system();
+    // That system is not this machine's: nothing of its packages can run here.
+    [[nodiscard]] static bool foreign_system();
+    // Where the home lies in its own system: what a path written into a file of a package states.
+    [[nodiscard]] static std::filesystem::path logical_home();
+    // The downloads and indices this home takes: its own, or those of the home it shares them with.
+    [[nodiscard]] static std::filesystem::path downloads_dir(const std::filesystem::path& dataRoot);
+    [[nodiscard]] static std::filesystem::path index_data_dir();
+    // Before the first Config use (`--system`, `--at`): the home of that system beneath the home chosen,
+    // made if it is not there.
+    // Refused when `system` names none; `at` is where that home lies in its system.
+    static std::expected<void, std::string> select_system(std::string_view system, std::optional<std::filesystem::path> at = std::nullopt);
 
     // Where a raw home keeps its locator: `home.json`, {"home": "<abs>",
     // "previous_home": "<abs>"}.
@@ -235,6 +258,7 @@ public:
 
 private:
     static std::optional<std::filesystem::path>& home_override_();
+    void enter_system_home_();
 
     PathInfo paths_;
     std::string mirror_;

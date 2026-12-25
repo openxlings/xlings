@@ -669,10 +669,16 @@ using Fetched = std::map<std::string, std::pair<DownloadTask, DownloadResult>>;
 class Installer {
     IndexManager* index_ { nullptr };
     PackageCatalog* catalog_ { nullptr };
+    bool filesOnly_ { false };
 
 public:
     explicit Installer(IndexManager& index);
     explicit Installer(PackageCatalog& catalog);
+
+    // execute() only places payloads, each in its node's store (libxlings' fetch, design 2026-12-25 §12.2):
+    // nothing is borrowed or linked, no version record or runtime link of the home changes, and whether a
+    // payload is there is what the plan says.
+    void files_only() { filesOnly_ = true; }
 
     // Resolve a build_deps entry (e.g. "gcc", "ns:gcc@15") to its
     // payload directory inside xpkgs/<store>/<version>. Plan is in topo

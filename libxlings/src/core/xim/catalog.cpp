@@ -435,7 +435,7 @@ resolve_local_coordinate(const PackageCatalog& catalog,
                          std::string_view coordinate) {
     if (!catalog.is_loaded() || coordinate.empty()) return std::nullopt;
     auto resolved = catalog.resolve_target(
-        std::string(coordinate), std::string(luban::platform::build().os));
+        std::string(coordinate), Config::system().os);
     if (!resolved) return std::nullopt;
     return std::move(*resolved);
 }
@@ -524,7 +524,7 @@ std::vector<RepoIndexSpec> PackageCatalog::repo_specs_() {
 
     // Local xpkg repo (from add-xpkg command); a bundle's snapshots are the
     // whole index (install --from), so the home's local recipes are not read.
-    auto localRepoDir = Config::global_data_dir() / "xim-pkgindex-local";
+    auto localRepoDir = Config::index_data_dir() / "xim-pkgindex-local";
     if (!Config::index_snapshots_in_use() && std::filesystem::exists(localRepoDir / "pkgs")) {
         specs.push_back({
             .name = "local",

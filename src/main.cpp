@@ -225,6 +225,10 @@ int main(int argc, char* argv[]) {
 
     const bool is_cli = xlings::xvm::is_xlings_binary(program_name);
 
+    // `--system <os>-<arch>` (with `--at <dir>`, where that home lies in its system): the home of another
+    // system beneath this run's home. Taken out here as `--home` is, and only before the command word:
+    // `install --system` is another thing (the system layer).
+    //
     // `--home <DIR>`: this run's home, exactly as if XLINGS_HOME were set for
     // this process (ecosystem SPEC-010; mcpp has the same flag). Taken out of
     // argv here, before the first Config use, so nothing downstream sees it.
@@ -233,7 +237,7 @@ int main(int argc, char* argv[]) {
     // directory is a usage error.
     std::vector<char*> args(argv, argv + argc);
     if (is_cli) {
-        std::optional<std::string> global;
+        std::optional<std::string> global, system, at;
         std::vector<char*> kept{ args.front() };
         std::size_t word = 0;
         bool initArgs = false;
@@ -256,7 +260,35 @@ int main(int argc, char* argv[]) {
                 global = value;
                 continue;
             }
+            if (word == 0 && (a == "--system" || a.starts_with("--system=") || a == "--at" || a.starts_with("--at="))) {
+                const bool isSystem = a.starts_with("--system");
+                auto& into = isSystem ? system : at;
+                if (const auto eq = a.find('='); eq != std::string_view::npos) into = std::string(a.substr(eq + 1));
+                else if (i + 1 < args.size()) into = args[++i];
+                else {
+                    std::cerr << "xlings: " << a << " needs " << (isSystem ? "a system, <os>-<arch>\n" : "a directory\n");
+                    return 2;
+                }
+                continue;
+            }
             kept.push_back(args[i]);
+        }
+        if (at && !system) {
+            std::cerr << "xlings: --at says where the home of --system lies in it; give --system\n";
+            return 2;
+        }
+        if (system) {
+            // `--at` is a path of that system, taken as written: this machine's rules of a path are not applied.
+            if (at && !at->starts_with('/') && !(at->size() > 2 && (*at)[1] == ':')) {
+                std::cerr << "xlings: --at is where the home lies in its system: an absolute path\n";
+                return 2;
+            }
+            const auto selected = xlings::Config::select_system(
+                *system, at ? std::optional(std::filesystem::path(*at)) : std::nullopt);
+            if (!selected) {
+                std::cerr << "xlings: " << selected.error() << "\n";
+                return 2;
+            }
         }
         if (global) {
             std::error_code ec;
@@ -278,6 +310,8 @@ int main(int argc, char* argv[]) {
             // and for the programs the run starts.
             xlings::Config::override_home({});
             luban::platform::set_env_variable("XLINGS_HOME", absolute.string());
+        }
+        if (global || system) {
             args = std::move(kept);
             argc = static_cast<int>(args.size());
             argv = args.data();
@@ -329,6 +363,11 @@ int main(int argc, char* argv[]) {
                           << "\n  help: run `xlings self init --force --home <dir>` to select a home\n";
                 return 1;
             }
+        }
+        // A home of one system asked to be another's is refused before anything is done in it.
+        if (is_cli && !p.systemError.empty()) {
+            std::cerr << "xlings: " << p.systemError << "\n";
+            return 1;
         }
         // Inside a Luban system, a user's first write makes their view of the
         // system's store (design 2026-10-20 §4.6): their own choices, shims

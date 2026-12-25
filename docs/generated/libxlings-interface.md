@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`, `install_declared`, `home_create_bundle`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`, `install_declared`, `home_create_bundle`, `store_fetch`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 34> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", "install_declared", "home_create_bundle", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 35> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", "install_declared", "home_create_bundle", "store_fetch", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -386,6 +386,13 @@ The home's store as a whole: collecting what nothing holds, the upstream homes i
 | `store::Bundle::bytes` | member | `std::uintmax_t bytes{}` |  |
 | `store::Bundle::index_snapshots` | member | `std::size_t index_snapshots{}` |  |
 | `store::download` | function | `[[nodiscard]] Result<Bundle> download(const Scope& scope, std::span<const PackageRef> packages, const std::filesystem::path& dir, const Call& call = {})` | Writes into `dir` every archive the packages' closures download on this machine, named by content, the snapshots of the indexes that resolved them and the bundle's manifest, as `xlings download --with-index` does. |
+| `store::System` | struct | `struct System` | A system packages are taken for: `linux`, `macosx` or `windows`, and an architecture as a recipe of that system reads it (`x86_64`; `aarch64` on Linux, `arm64` elsewhere). |
+| `store::System::os` | member | `std::string os` |  |
+| `store::System::arch` | member | `std::string arch` |  |
+| `store::Files` | struct | `struct Files` | One package's files. |
+| `store::Files::package` | member | `PackageRef package` | namespace, name and version, all stated |
+| `store::Files::dir` | member | `std::filesystem::path dir` | <into>/<namespace>-x-<name>/<version> |
+| `store::fetch` | function | `[[nodiscard]] Result<std::vector<Files>> fetch(const Scope& scope, const System& system, std::span<const PackageRef> packages, const std::filesystem::path& into, const Call& call = {})` | The files of the packages and of what they need to run, as they are for `system`, placed beneath `into`; a dependency comes before what needs it. |
 
 ## `libxlings.versions`
 

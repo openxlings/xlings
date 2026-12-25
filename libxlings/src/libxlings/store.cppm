@@ -77,4 +77,27 @@ struct Bundle {
 [[nodiscard]] Result<Bundle> download(const Scope& scope, std::span<const PackageRef> packages,
                                       const std::filesystem::path& dir, const Call& call = {});
 
+// A system packages are taken for: `linux`, `macosx` or `windows`, and an architecture as a recipe of that system
+// reads it (`x86_64`; `aarch64` on Linux, `arm64` elsewhere). The other spelling of aarch64 is taken too.
+struct System {
+    std::string os;
+    std::string arch;
+};
+
+// One package's files.
+struct Files {
+    PackageRef package;          // namespace, name and version, all stated
+    std::filesystem::path dir;   // <into>/<namespace>-x-<name>/<version>
+};
+
+// The files of the packages and of what they need to run, as they are for `system`, placed beneath `into`; a
+// dependency comes before what needs it. Nothing is registered: no environment, version record or program of the
+// home changes, and no configuration hook runs. An install hook runs to place its files; for a system other than
+// this machine's, one that would run a program of a package fails the call, naming package and command, as does a
+// file system that cannot hold the package's links or names. Archives come through the home's downloads; a
+// payload already beneath `into` is kept. A system that is none is `libxlings.invalid_input`. Feature `store_fetch`.
+[[nodiscard]] Result<std::vector<Files>> fetch(const Scope& scope, const System& system,
+                                               std::span<const PackageRef> packages,
+                                               const std::filesystem::path& into, const Call& call = {});
+
 }  // namespace libxlings::store

@@ -414,6 +414,22 @@ extract_archive_detailed(const std::filesystem::path& archive,
         copyFileSymlinks = caps.measured && !caps.symlinks;
     }
 
+    bool holdsLinks = true, tellsCase = true;
+    if (options.faithful) {
+        std::error_code pec;
+        fs::create_directories(canonicalDest, pec);
+        const auto caps = luban::platform::fs_caps(canonicalDest);
+        holdsLinks = !caps.measured || caps.symlinks;
+        // Asked of the directory itself: a name written one way and looked for another.
+        const auto probe = canonicalDest / ".xlings-case";
+        if (std::ofstream(probe).good()) {
+            tellsCase = !fs::exists(canonicalDest / ".XLINGS-CASE", pec);
+            fs::remove(probe, pec);
+        }
+    }
+    // Each name a member stated, by its lower-case spelling.
+    std::unordered_map<std::string, std::string> spelled;
+
     struct archive* src = ::archive_read_new();
     struct archive* dst = ::archive_write_disk_new();
 
@@ -563,6 +579,28 @@ extract_archive_detailed(const std::filesystem::path& archive,
         }
         const auto entryPath = (canonicalDest / *safeRel).lexically_normal();
         const auto entryType = ::archive_entry_filetype(entry);
+        if (options.faithful) {
+            if (!holdsLinks && entryType == AE_IFLNK) {
+                cleanup();
+                return std::unexpected(ExtractError{ExtractErrorKind::LocalWriteFailure, std::format(
+                    "this file system cannot hold the symbolic link {} of the package", *safeRel)});
+            }
+            if (!tellsCase) {
+                fs::path prefix;
+                for (const auto& part : fs::path(*safeRel)) {
+                    prefix /= part;
+                    const auto name = prefix.generic_string();
+                    auto lower = name;
+                    for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    if (const auto [it, fresh] = spelled.try_emplace(lower, name); !fresh && it->second != name) {
+                        cleanup();
+                        return std::unexpected(ExtractError{ExtractErrorKind::LocalWriteFailure, std::format(
+                            "this file system cannot hold both {} and {} of the package: it does not tell names that "
+                            "differ in case apart", it->second, name)});
+                    }
+                }
+            }
+        }
         if (copyFileSymlinks) {
             regularFiles.erase(entryPath);
             if (entryType == AE_IFLNK) {

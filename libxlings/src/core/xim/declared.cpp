@@ -18,7 +18,7 @@ int cmd_install_declared(EventStream& stream, luban::runtime::CancellationToken*
                                .recoverable = false, .hint = "xlings subos new --project"});
         return 2;
     }
-    auto asked = view::declared::ask(luban::platform::host().str());
+    auto asked = view::declared::ask(Config::foreign_system() ? Config::system().str() : luban::platform::host().str());
     if (!asked) return asked.error();
     if (!asked->targets.empty()) {
         InstallContext context;
