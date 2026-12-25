@@ -183,9 +183,9 @@ TableReport apply_table(const TableDiff& diff,
         auto path = binDir / name;
         // Not a bare `fs::remove`. On Windows a shim that is currently
         // running cannot be unlinked, and the shim being removed is very
-        // often `xlings.exe`'s own hard link. `displace_locked_file` renames
+        // often `xlings.exe`'s own hard link. `free_shim_path` renames
         // the occupant aside there and is a plain unlink on POSIX.
-        if (!luban::platform::displace_locked_file(path)) {
+        if (!xself::free_shim_path(path)) {
             report.failed.emplace_back(name, "in use");
             log::debug("[shim-table] remove failed (in use): {}", path.string());
             continue;

@@ -296,15 +296,46 @@ UTest ShimIdentity__WhatAnUpdatePutAsideIsRemovedOnceNothingRunsFromIt{"ShimIden
     }
     const auto theirs = home / "subos" / "other" / "bin" / "their-tool.xlings.old";
     write_file(theirs, "a program of the person's");
-    expect(eq(xlings::xself::sweep_displaced_shims(home), 0u)) << "the entry's is not there: one listing, nothing read";
+    const auto note = home / "bin" / ".xlings-put-aside";
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 0u)) << "nothing in bin/ says so: one listing, nothing read";
     expect(fs::exists(shims.front()));
 
-    write_file(entrys, door_build("v1"));
-    expect(eq(xlings::xself::sweep_displaced_shims(home), 3u));
-    expect(!fs::exists(entrys));
+    // `self update` through a SubOS's shim (#802): the entry's own goes at once, the running shim's stays, and the
+    // change that put it aside noted it in bin/.
+    write_file(note, "");
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 2u));
     for (const auto& shim : shims) expect(!fs::exists(shim)) << shim.string();
+    expect(!fs::exists(note)) << "nothing is left to remove";
+    expect(fs::exists(theirs));
+
+    // The entry's own, still there, says as much.
+    write_file(entrys, door_build("v1"));
+    write_file(shims.back(), door_build("v1"));
+    expect(eq(xlings::xself::sweep_displaced_shims(home), 2u));
+    expect(!fs::exists(entrys));
+    expect(!fs::exists(shims.back()));
     expect(fs::exists(theirs));
     expect(fs::exists(home / "bin" / ("xlings" + exe)));
+    fs::remove_all(home);
+}};
+
+// What the relinking of an upgrade cannot remove yet is noted, and goes with a later change. Removal is refused
+// here by the directory; a system that lets this user remove it anyway has nothing to show.
+UTest ShimIdentity__WhatIsStillHeldIsRemovedByALaterChange{"ShimIdentity.WhatIsStillHeldIsRemovedByALaterChange", except{mcpplibs::mtest::platform::windows}, [] {
+    const auto home = make_temp_dir("held");
+    for (const auto* dir : {"bin", "subos/default/bin"}) fs::create_directories(home / dir);
+    write_file(home / "bin" / "xlings", door_build("v2"));
+    const auto bin = home / "subos" / "default" / "bin";
+    const auto aside = bin / "node.xlings.old";
+    write_file(aside, door_build("v1"));
+    fs::permissions(bin, fs::perms::owner_read | fs::perms::owner_exec);
+    const auto summary = xlings::xself::repoint_stale_shims(home);
+    fs::permissions(bin, fs::perms::owner_all);
+    if (summary.swept == 0) {
+        expect(fs::exists(home / "bin" / ".xlings-put-aside"));
+        expect(eq(xlings::xself::sweep_displaced_shims(home), 1u));
+    }
+    expect(!fs::exists(aside));
     fs::remove_all(home);
 }};
 

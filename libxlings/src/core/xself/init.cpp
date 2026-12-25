@@ -113,7 +113,7 @@ LinkResult create_shim(const fs::path& source, const fs::path& target) {
     //
     // displace_locked_file renames the occupant aside on Windows, which works
     // on a running image, and is a plain unlink on POSIX.
-    if (!luban::platform::displace_locked_file(target)) {
+    if (!free_shim_path(target)) {
         log::error("[xlings:self]: cannot free shim path {} "
                    "(a process is holding it open)", target.string());
         return LinkResult::Failed;
@@ -1561,20 +1561,44 @@ std::vector<fs::path> list_files_(const fs::path& dir) {
     return out;
 }
 
+// In a home's `bin/`: something put aside in one of its other bin directories may still be there. A change lists
+// `bin/` once, and only this file or a name put aside there makes it read the others (#802).
+constexpr std::string_view kPutAsideNote = ".xlings-put-aside";
+
+struct Swept {
+    std::size_t removed {};
+    bool left { false };   // one of ours is still held by a running program
+};
+
 // Leftovers of a displaced running image. `MOVEFILE_DELAY_UNTIL_REBOOT`
 // needs administrator rights, so for an ordinary user nothing ever
 // deletes them; they are deleted here once nothing maps them. Only files
 // that are provably xlings builds -- a name is not proof.
-std::size_t sweep_displaced_in_(const fs::path& dir, xvm::ShimClassifier& classifier) {
-    std::size_t swept = 0;
+void sweep_displaced_in_(const fs::path& dir, xvm::ShimClassifier& classifier, Swept& swept) {
     for (const auto& path : list_files_(dir)) {
         if (!is_displacement_debris_(path.filename().string())) continue;
         const auto id = classifier.classify(path);
         if (id.state != xvm::ShimState::Stale && id.state != xvm::ShimState::Current) continue;
         std::error_code ec;
-        if (fs::remove(path, ec) && !ec) ++swept;
+        if (fs::remove(path, ec) && !ec) ++swept.removed;
+        else swept.left = true;
     }
-    return swept;
+}
+
+void note_put_aside_(const fs::path& home, bool left) {
+    const auto note = home / "bin" / kPutAsideNote;
+    std::error_code ec;
+    if (!left) fs::remove(note, ec);
+    else if (!fs::exists(note, ec)) std::ofstream{note};
+}
+
+// Every bin directory of the home: its own, each SubOS's and each known project's.
+std::size_t sweep_every_bin_(const fs::path& home, xvm::ShimClassifier& classifier) {
+    Swept swept;
+    sweep_displaced_in_(home / "bin", classifier, swept);
+    for (const auto& bin : shim_bin_dirs_(home)) sweep_displaced_in_(bin, classifier, swept);
+    note_put_aside_(home, swept.left);
+    return swept.removed;
 }
 
 } // namespace
@@ -1609,14 +1633,28 @@ std::vector<StaleShims> find_stale_shims(const fs::path& home) {
     return out;
 }
 
+bool free_shim_path(const fs::path& target) {
+    if (!luban::platform::displace_locked_file(target)) return false;
+    if (luban::platform::on_windows()) {
+        auto aside = target;
+        aside += ".xlings.old";
+        std::error_code ec;
+        if (fs::exists(aside, ec)) note_put_aside_(Config::paths().homeDir, true);
+    }
+    return true;
+}
+
 std::size_t sweep_displaced_shims(const fs::path& home) {
     const auto entry = xlings_binary_in_home(home);
     if (entry.empty()) return 0;
+    const auto own = list_files_(home / "bin");
+    if (std::ranges::none_of(own, [](const fs::path& path) {
+            const auto name = path.filename().string();
+            return name == kPutAsideNote || is_displacement_debris_(name);
+        }))
+        return 0;
     xvm::ShimClassifier classifier(entry);
-    auto swept = sweep_displaced_in_(home / "bin", classifier);
-    if (swept == 0) return 0;
-    for (const auto& bin : shim_bin_dirs_(home)) swept += sweep_displaced_in_(bin, classifier);
-    return swept;
+    return sweep_every_bin_(home, classifier);
 }
 
 RepointSummary repoint_stale_shims(const fs::path& home) {
@@ -1633,10 +1671,7 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
     }
 
     xvm::ShimClassifier classifier(entry);
-    summary.swept += sweep_displaced_in_(home / "bin", classifier);
-
     for (const auto& bin : shim_bin_dirs_(home)) {
-        summary.swept += sweep_displaced_in_(bin, classifier);
         for (const auto& path : list_files_(bin)) {
             if (is_displacement_debris_(path.filename().string())) continue;
             if (classifier.classify(path).state != xvm::ShimState::Stale) {
@@ -1649,6 +1684,8 @@ RepointSummary repoint_stale_shims(const fs::path& home) {
             ++summary.repointed;
         }
     }
+    // After the relinking, which puts aside what runs: what is still held is said for a later change.
+    summary.swept = sweep_every_bin_(home, classifier);
     return summary;
 }
 

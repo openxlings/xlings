@@ -243,9 +243,14 @@ export struct RepointSummary {
 export RepointSummary repoint_stale_shims(const fs::path& home);
 
 // On Windows a program that runs keeps its file: `self update` moves the entry it is running from, and each shim that
-// is a link to the same file, to `<name>.xlings.old`. Those names are removed here, by the first change of the home
-// after that program ended -- the entry's own tells when, since all of them are one file. How many there were.
+// is a link to the same file, to `<name>.xlings.old`. Those names are removed here, from every bin directory of the
+// home, by the first change after that program ended. A change of a home with nothing put aside lists its `bin/` and
+// reads nothing else. How many were removed.
 export std::size_t sweep_displaced_shims(const fs::path& home);
+
+// The shim path `target` free for a new file or gone: unlinked, or on Windows, where its program runs, put aside
+// and noted for `sweep_displaced_shims`. False where it cannot be moved either.
+export bool free_shim_path(const fs::path& target);
 
 // A command that runs THIS home's entry binary, spelled so it can be pasted.
 //
