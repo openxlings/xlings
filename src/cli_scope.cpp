@@ -523,7 +523,7 @@ std::optional<std::string> declared_constraint_(const Declaring& d, std::string_
 }
 
 nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> installed, const IndexOf& index_of,
-                        bool verbose, bool edit_declaration, int* rc) {
+                        bool verbose, bool edit_declaration, bool place_named, int* rc) {
     *rc = 0;
     nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
     if (!d.active) return record;
@@ -623,7 +623,8 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
     }
     // The lines a person reads: the file written, and with -v the lock.
     const bool wroteDeclaration = std::ranges::any_of(entries, [](const nlohmann::json& e) { return e.value("change", "") != "none"; });
-    if (wroteDeclaration) ui::print_note("declared in " + place_(d));
+    // Said where the conclusion did not say where: the declaration is at the place the run acted on.
+    if (wroteDeclaration && !place_named) ui::print_note("declared in " + place_(d));
     if (verbose && record["lock"].is_object())
         ui::print_note(std::format("versions locked in {}{}{}{}", place_(d),
                              delta.added ? std::format(" +{}", delta.added) : "",
@@ -633,7 +634,7 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
 }
 
 
-nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool verbose, int* rc) {
+nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool verbose, bool place_named, int* rc) {
     *rc = 0;
     nlohmann::json record{{"scope", scope_json_(d)}, {"declared", nullptr}, {"lock", nullptr}};
     if (!d.active) return record;
@@ -658,7 +659,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
                                                {"sha256_before", luban::sha256::hex(text)}, {"sha256_after", luban::sha256::hex(edited->text)}});
     record["declared"] = nlohmann::json::array({{{"file", shown_(d)}, {"key", key.spelling}, {"value", edited->outcome.before},
                                                  {"change", "remove"}}});
-    ui::print_note("removed from " + place_(d));
+    if (!place_named) ui::print_note("removed from " + place_(d));
     auto lock = view::lock::read(d.lock);
     if (!lock || lock->rows.empty()) return record;
     const auto before = *lock;
@@ -762,6 +763,7 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         Config::set_declaring(std::move(pending));
     }
     std::vector<InstalledTarget> installed;
+    ui::forget_place();
     const int rc = run(asked, installed);
     set_context({}, false, {});
     Config::set_declaring({});
@@ -781,7 +783,9 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         if (const int refused = lock_verified_(d, installed, index_of); refused >= 0) return refused;
     bring_project_forward_();
     int wrote = 0;
-    const auto record = declare_(d, installed, index_of, verbose, edit_declaration, &wrote);
+    // With nothing left to install, each "is already installed" line said the place.
+    const bool named = ui::place_said() || (!concluded && !installed.empty());
+    const auto record = declare_(d, installed, index_of, verbose, edit_declaration, named, &wrote);
     if (concluded && follows) log::println("");
     if (!record.is_null()) emit(record);
     return wrote;
@@ -846,6 +850,7 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
     const auto declared = whole_package || !d.active ? std::nullopt : declared_constraint_(d, package);
     const auto met = [&] { return declared && admitted(spelled_(package).name, *declared); };
     const bool before = met();
+    ui::forget_place();
     const int rc = run();
     if (rc != 0 || !d.active) return rc;
     if (!whole_package) {
@@ -856,7 +861,7 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
         }
     }
     int wrote = 0;
-    const auto record = undeclare_(d, package, verbose, &wrote);
+    const auto record = undeclare_(d, package, verbose, ui::place_said(), &wrote);
     if (!record.is_null()) emit(record);
     return wrote;
 }

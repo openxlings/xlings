@@ -89,7 +89,7 @@ E2E ProjectVariants__AVariantDeclaresAndLocksOnItsOwn{"ProjectVariants.AVariantD
     const auto added = in_(home, project, {"install", "--subos", "ci", "tool@2.0.0"});
     expect(fatal(eq(added.exit_code, 0))) << added.transcript();
     expect(has_(added.out, "installed in project app-ci")) << added.transcript();
-    expect(has_(added.out, "declared in project app-ci")) << added.transcript();
+    expect(!has_(added.out, "declared in")) << added.transcript();
     expect(eq(tk::read_file(project / "xlings.ci.toml"), std::string("[subos]\nname = \"app-ci\"\n\n[dependencies]\ntool = \"2.0.0\"\n")));
     expect(eq(tk::read_file(project / "xlings.toml"), std::string(kDefault)));
     const auto ci_lock = tk::read_file(project / "xlings.ci.lock");

@@ -97,6 +97,10 @@ file is named by warnings, errors, the notes that ask something of the file itse
 read, a lock to commit), the commands whose subject is the file (`config`, `--help`) and the formats for programs, which
 keep the file and the key.
 
+A place is said once: the line that says where a declaration was written or removed (`declared in …`,
+`removed from …`) is printed only where no conclusion of the run named the place, as when a narrow window left it out.
+The record for programs (`--json`, NDJSON, an agent's fields) is the same either way.
+
 `info`'s SubOSes that have the package are one list, `subos`, the shell's first; with `--all`, each with the version it
 uses.
 

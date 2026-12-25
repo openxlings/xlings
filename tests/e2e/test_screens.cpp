@@ -168,16 +168,13 @@ R"( ⠢⠊ index   up to date: xim
 R"(    no packages found matching 'zzzz'
 )"},
     {80,
-R"(
- ⠢⠊ xim:demo@2.0.0 installed in subos default
-    declared in subos default
+R"( ⠢⠊ xim:demo@2.0.0 installed in subos default
 )",
 R"(
  ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
 
     2 packages installed in subos default
-    declared in subos default
 )",
 R"(
  ⠕⠅ broken not installed: install hook
@@ -224,16 +221,13 @@ R"( ⠢⠊ index   up to date: xim
 R"(    no packages found matching 'zzzz'
 )"},
     {120,
-R"(
- ⠢⠊ xim:demo@2.0.0 installed in subos default
-    declared in subos default
+R"( ⠢⠊ xim:demo@2.0.0 installed in subos default
 )",
 R"(
  ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
 
     2 packages installed in subos default
-    declared in subos default
 )",
 R"(
  ⠕⠅ broken not installed: install hook
@@ -278,16 +272,13 @@ R"( ⠢⠊ index   up to date: xim
 R"(    no packages found matching 'zzzz'
 )"},
     {200,
-R"(
- ⠢⠊ xim:demo@2.0.0 installed in subos default
-    declared in subos default
+R"( ⠢⠊ xim:demo@2.0.0 installed in subos default
 )",
 R"(
  ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
 
     2 packages installed in subos default
-    declared in subos default
 )",
 R"(
  ⠕⠅ broken not installed: install hook

@@ -93,9 +93,10 @@ E2E DeclarationWrite__InstallAddsThePackageAndTheLockAndSaysWhereItWent{"Declara
     const auto added = in_(home, project, {"install", "tool@2.0.0"});
     expect(fatal(eq(added.exit_code, 0))) << added.transcript();
     expect(eq(tk::read_file(project / "xlings.toml"), std::string(kHand) + "tool = \"2.0.0\"\n"));
-    // Said once, where it went and the file it wrote; nothing about a project that is absent, nothing "global".
+    // Where it went is said once: the line that says what was installed names the place, so none says it again.
+    // Nothing about a project that is absent, nothing "global".
     expect(has_(added.out, "installed in project app")) << added.transcript();
-    expect(has_(added.out, "declared in project app")) << added.transcript();
+    expect(!has_(added.out, "declared in")) << added.transcript();
     expect(!has_(added.transcript(), "global")) << added.transcript();
     expect(!has_(added.transcript(), "no project")) << added.transcript();
     // The lock holds both, as installed on this platform.
@@ -159,7 +160,7 @@ E2E DeclarationWrite__TheScopeIsTheEnvironmentTheCommandActedOn{"DeclarationWrit
     const auto global = in_(home, project, {"install", "-g", "tool@1.0.0"});
     expect(fatal(eq(global.exit_code, 0))) << global.transcript();
     expect(has_(global.out, "in subos default, not in this project")) << global.transcript();
-    expect(has_(global.out, "declared in subos default")) << global.transcript();
+    expect(!has_(global.out, "declared in")) << global.transcript();
     expect(has_(tk::read_file(env_file), "tool = \"1.0.0\"")) << tk::read_file(env_file);
     expect(eq(tk::read_file(project / "xlings.toml"), std::string("[dependencies]\n")));
     // Outside any project the target is the shell's SubOS, and the line says nothing of a project.
@@ -170,7 +171,7 @@ E2E DeclarationWrite__TheScopeIsTheEnvironmentTheCommandActedOn{"DeclarationWrit
     expect(has_(plain.out, "1 package(s) installed")) << plain.transcript();
     expect(!has_(plain.out, " in project")) << plain.transcript();
     expect(!has_(plain.transcript(), "no project")) << plain.transcript();
-    expect(has_(plain.out, "declared in subos default")) << plain.transcript();
+    expect(!has_(plain.out, "declared in")) << plain.transcript();
     expect(has_(tk::read_file(env_file), "demo = \"1.0.0\"")) << tk::read_file(env_file);
     // --subos names the SubOS, in a project or not.
     expect(fatal(eq(home.xlings({"subos", "new", "work"}).exit_code, 0)));

@@ -39,6 +39,9 @@ void show_message(screen::Stream stream, const Message& message);
 void show_step(std::string_view what, std::string_view verb, std::size_t n, std::size_t of);
 
 void print_note(std::string_view message);     // besides the conclusion: the file a command wrote
+// A place is said once: whether a conclusion of an install or a removal named it since `forget_place()`.
+void forget_place();
+bool place_said();
 void print_tip(std::string_view message);
 void print_usage(std::string_view usage);
 

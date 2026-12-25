@@ -84,6 +84,8 @@ std::vector<Download> downloads_(const json& j) {
     return out;
 }
 
+bool gPlaceSaid = false;
+
 // A conclusion is one row of a terminal: the time leaves it first, then the size; a place that is no more than
 // a name leaves last, since the line that says what was declared names it too.
 void fit_(const Text& words, std::string& place, std::string& size, std::string& time, const Room& room) {
@@ -95,6 +97,9 @@ void fit_(const Text& words, std::string& place, std::string& size, std::string&
 }
 
 }  // namespace
+
+void forget_place() { gPlaceSaid = false; }
+bool place_said() { return gPlaceSaid; }
 
 std::string time_text(std::chrono::seconds t) {
     const auto s = t.count();
@@ -206,6 +211,7 @@ void show_step(std::string_view what, std::string_view verb, std::size_t n, std:
         std::string place = scope.empty() ? "" : " " + scope, size = bytes > 0 ? "   " + size_text(bytes) : "",
                     time = took.count() > 0 ? (bytes > 0 ? " in " : "   in ") + time_text(took) : "";
         fit_(text, place, size, time, screen::room());
+        gPlaceSaid = gPlaceSaid || !place.empty();
         text.push_back({std::move(place)});
         text.push_back({std::move(size), Role::Muted});
         text.push_back({std::move(time), Role::Muted});
@@ -268,6 +274,7 @@ void show_install_summary_(const json& j) {
     if (!room.terminal) {
         std::string text;
         if (success > 0) text += std::format("\n  {} {} package(s) installed{}\n", glyph::done, success, scope.empty() ? "" : " " + scope);
+        gPlaceSaid = gPlaceSaid || (success > 0 && !scope.empty());
         if (failed > 0) text += std::format("  {} {} package(s) failed\n", glyph::failed, failed);
         if (refused > 0) text += std::format("  {} {} package(s) refused\n", glyph::failed, refused);
         screen::write(Stream::Out, Kind::Total, text);
@@ -292,6 +299,7 @@ void show_install_summary_(const json& j) {
     const auto installed = std::format("{} installed", packages(success));
     std::string place = scope.empty() ? "" : " " + scope, size, time = took.count() > 0 ? " in " + time_text(took) : "";
     fit_({{installed}}, place, size, time, room);
+    gPlaceSaid = gPlaceSaid || !place.empty();
     const auto said = installed + place + time;
     if (planned > kNamed) show_result(Stream::Out, Mark::Done, said);
     else show_total(Stream::Out, said);
@@ -333,8 +341,10 @@ void show_remove_summary_(const json& j) {
         if (detached && users.empty()) text += "    payload kept — another subos still uses it\n";
         else if (detached) text += std::format("    payload kept — still used by {}\n    remove it there too to delete it for good\n", names);
         screen::write(Stream::Out, Kind::Result, text);
+        gPlaceSaid = gPlaceSaid || (!subos.empty() && subos != "_");   // `_` names a project's SubOS to no one
         return;
     }
+    gPlaceSaid = gPlaceSaid || !place.empty();
     Result shown{.mark = Mark::Done, .text = prose::coordinate(label)};
     shown.text.push_back({place.empty() ? " removed" : " removed from " + place});
     if (detached) {
