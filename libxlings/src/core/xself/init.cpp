@@ -1656,6 +1656,24 @@ bool gThisProgramIsXlings = false;
 
 void this_program_is_xlings() { gThisProgramIsXlings = true; }
 
+namespace {
+// A single file is entry and image in one, and what a home holds is the two apart: they come out of the file as its
+// first run in an empty home writes them (apps/door).
+std::expected<void, std::string> place_carried_(const fs::path& home, const fs::path& file) {
+    const auto staging = home / ".xlings-bootstrap";
+    std::error_code ec;
+    fs::remove_all(staging, ec);
+    const int rc = luban::platform::run_argv({file.string(), "__carried-files", staging.string()});
+    auto placed = rc == 0
+        ? bootstrap_ok_home(home, std::string(Info::VERSION), staging / "xlings.oke", staging / "entry",
+                            "lib/${arch}/xlings.oke", {})
+        : std::unexpected(std::format("{} did not write the files it carries into {}", Config::display_path(file),
+                                      Config::display_path(staging)));
+    fs::remove_all(staging, ec);
+    return placed;
+}
+}  // namespace
+
 std::expected<bool, std::string> ensure_home_entry() {
     const auto home = Config::paths().homeDir;
     // A runner home's names are its runner's, and a view's are made with the system's entry. A home of another
@@ -1670,8 +1688,10 @@ std::expected<bool, std::string> ensure_home_entry() {
             std::error_code ec;
             if (!image || door.empty() || !fs::is_regular_file(door, ec))
                 return std::unexpected(std::string("this image runs without xlings' native entry beside it"));
-            if (auto placed = bootstrap_ok_home(home, std::string(Info::VERSION), *image, door,
-                                                "lib/${arch}/xlings.oke", {}); !placed)
+            if (auto placed = same_path_(*image, door)
+                    ? place_carried_(home, door)
+                    : bootstrap_ok_home(home, std::string(Info::VERSION), *image, door, "lib/${arch}/xlings.oke", {});
+                !placed)
                 return std::unexpected(placed.error());
         } else if (!luban::platform::atomic_replace_executable(luban::platform::get_executable_path(), place)) {
             return std::unexpected(std::format("cannot write {}", Config::display_path(place)));
