@@ -413,6 +413,8 @@ SHIM-GIVEN-DIRECTORIES
 # program and its directories, `self doctor` has nothing to report, no shell profile is written; where the entry
 # cannot be placed, the install fails before it installs anything (M83)
 INSTALL-FIRST-HOME
+# a command run in a container, where its process number is small, ends as it does anywhere (V40)
+CONTAINER-COMMAND-ENDS
 # a request to end a shim ends its program (POSIX): a native shim becomes it, an image's runs it
 # bound to itself and passes the request on; `timeout` on a shim returns at its limit
 SHIM-TERM-PASSED
