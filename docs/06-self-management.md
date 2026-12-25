@@ -221,6 +221,12 @@ xlings --home /tmp/h install gcc               # this run only, as XLINGS_HOME=/
 `XLINGS_HOME` and over the home the single-file entry hands its image
 (2026.12.21.2; before, that entry's home won and `--home` was ignored).
 
+A home that holds no xlings gets one from its first `install`: the running
+xlings is placed in `bin/`, or linked there where the system's package manager
+installed it, the home's directories are made, and the packages' commands with
+them. No shell profile is changed. Where xlings cannot be placed, the install
+fails before it installs anything (2026.12.25.1).
+
 Selecting moves and deletes nothing. A locator that names no directory stops
 every command with the repair command rather than falling back to another
 home. `xlings self config` shows the actual home, the locator and the previous

@@ -1964,6 +1964,7 @@ void refresh_shim_record_if_stale(const std::string& program_name, const std::fi
 }
 
 int run(int argc, char* argv[]) {
+    xself::this_program_is_xlings();
     const int rc = run_guarded_(argc, argv);
     luban::journal::ops::end(rc);
     return rc;

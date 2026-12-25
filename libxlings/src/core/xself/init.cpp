@@ -1644,6 +1644,38 @@ bool free_shim_path(const fs::path& target) {
     return true;
 }
 
+namespace {
+bool gThisProgramIsXlings = false;
+}
+
+void this_program_is_xlings() { gThisProgramIsXlings = true; }
+
+std::expected<bool, std::string> ensure_home_entry() {
+    const auto home = Config::paths().homeDir;
+    // A runner home's names are its runner's, and a view's are made with the system's entry.
+    if (home.empty() || !Config::runner_entry().empty()) return false;
+    if (const auto entry = shim_entry_(); !entry.empty() || !gThisProgramIsXlings) return false;
+    const auto place = home / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+    if (!ensure_system_entry_link(home)) {
+        if constexpr (mcpplibs::os::is_image) {
+            const auto image = mcpplibs::os::env::image();
+            const auto door = luban::subos::door::program();
+            std::error_code ec;
+            if (!image || door.empty() || !fs::is_regular_file(door, ec))
+                return std::unexpected(std::string("this image runs without xlings' native entry beside it"));
+            if (auto placed = bootstrap_ok_home(home, std::string(Info::VERSION), *image, door,
+                                                "lib/${arch}/xlings.oke", {}); !placed)
+                return std::unexpected(placed.error());
+        } else if (!luban::platform::atomic_replace_executable(luban::platform::get_executable_path(), place)) {
+            return std::unexpected(std::format("cannot write {}", Config::display_path(place)));
+        }
+    }
+    if (!ensure_home_layout(home))
+        return std::unexpected(std::format("the directories of {} could not be made", Config::display_path(home)));
+    Config::reload_state();
+    return true;
+}
+
 std::size_t sweep_displaced_shims(const fs::path& home) {
     const auto entry = xlings_binary_in_home(home);
     if (entry.empty()) return 0;

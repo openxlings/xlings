@@ -460,6 +460,15 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         log::error("{}", stateLock.error());
         return 1;
     }
+    // M83: a home with no xlings program can hold no command. It is placed before anything is installed, and an
+    // install that cannot have its commands does nothing.
+    if (!dryRun && !Nesting_::nested()) {
+        if (const auto placed = xself::ensure_home_entry(); !placed) {
+            log::error("no command can be made in {}: {}", Config::display_path(Config::paths().homeDir), placed.error());
+            log::next("xlings self install", "from a release package, then install again");
+            return 1;
+        }
+    }
     declaredRuntime_ = read_declared_runtime_();
 
     for (auto& target : targetVec) {

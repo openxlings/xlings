@@ -188,6 +188,10 @@ xlings --home /tmp/h install gcc               # this run only, as XLINGS_HOME=/
 命令行上的 `--home`（或 `--home=`）指定本次运行的 home，优先于 `XLINGS_HOME`，也优先于单文件入口交给
 映像的 home（2026.12.21.2；此前该入口的 home 生效，`--home` 被忽略）。
 
+不含 xlings 的 home 在第一次 `install` 时得到它：正在运行的 xlings 放入 `bin/`（由系统包管理器安装的
+xlings 则链接过去），建立 home 的目录，软件包的命令随之生成。不改动任何 shell 配置文件。无法放入 xlings
+时，安装在装入任何软件包之前失败（2026.12.25.1）。
+
 选择不移动、不删除任何数据。定位文件指向的目录不存在时，每条命令都给出修复命令并停止，
 不回退到其他 home。`xlings self config` 显示实际 home、定位文件与前一个 home。
 Luban 系统的 home 属于管理员，不读取定位文件。

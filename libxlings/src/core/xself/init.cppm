@@ -252,6 +252,16 @@ export std::size_t sweep_displaced_shims(const fs::path& home);
 // and noted for `sweep_displaced_shims`. False where it cannot be moved either.
 export bool free_shim_path(const fs::path& target);
 
+// Stated by the xlings program at its start: it may be placed as a home's entry. A program that links libxlings
+// states nothing, and nothing of it is placed anywhere.
+export void this_program_is_xlings();
+
+// The entry of a home that has none, so that commands can be made in it (M83): linked where xlings is the system's,
+// else this program placed there (in an ok image, the door it runs under with the image in the store, as
+// `self install` places a bundle's), and the home laid out. No shell profile is written. False where there is an
+// entry already, or this process has none to offer.
+export std::expected<bool, std::string> ensure_home_entry();
+
 // A command that runs THIS home's entry binary, spelled so it can be pasted.
 //
 // Not `xlings ...`: on a home with stale shims the `xlings` on PATH is one of
