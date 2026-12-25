@@ -529,8 +529,8 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
             const auto sync = sync_shim_tables();
             if (!sync.root_error.empty()) return false;
             if (sync.changed()) {
-                log::info("routing table: +{} -{} ~{} shim(s)",
-                          sync.added, sync.removed, sync.repointed);
+                log::debug("routing table: +{} -{} ~{} shim(s)",
+                           sync.added, sync.removed, sync.repointed);
             }
 
             // Every other bin directory too. The table sync above covers the

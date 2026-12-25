@@ -192,19 +192,31 @@ assert_entries "alpha beta " "global scope with an unreadable workspace did not 
 build_home
 rm -f "$GLOBAL_BIN"/*
 OUT="$( cd /tmp && env -u XLINGS_PROJECT_DIR XLINGS_HOME="$HOME_DIR" \
-    "$HOME_DIR/bin/xlings" self init 2>&1 )"
+    "$HOME_DIR/bin/xlings" -v self init 2>&1 )"
 for entry in alpha beta; do
   [ -e "$GLOBAL_BIN/$entry" ] || fail \
     "self init did not restore '$entry'; an upgraded home stays broken until someone runs --fix
 $OUT"
 done
 assert_contains "$OUT" "routing table" \
-  "a repair nobody can see is indistinguishable from one that did not happen"
-log "  ok: self init repairs an already-damaged routing table, and says so"
+  "a repair that cannot be seen at all is indistinguishable from one that did not happen"
+log "  ok: self init repairs an already-damaged routing table, and says so under -v"
+
+# The counts are detail: ordinary output does not carry them, repair or not.
+rm -f "$GLOBAL_BIN"/*
+OUT="$( cd /tmp && env -u XLINGS_PROJECT_DIR XLINGS_HOME="$HOME_DIR" \
+    "$HOME_DIR/bin/xlings" self init 2>&1 )"
+[ -e "$GLOBAL_BIN/alpha" ] || fail "an ordinary self init did not repair the table
+$OUT"
+case "$OUT" in
+  *"routing table"*) fail "ordinary output names the routing table:
+$OUT" ;;
+esac
+log "  ok: without -v the repair is made and the counts are not printed"
 
 # Idempotent: a healthy home must say nothing at all.
 OUT="$( cd /tmp && env -u XLINGS_PROJECT_DIR XLINGS_HOME="$HOME_DIR" \
-    "$HOME_DIR/bin/xlings" self init 2>&1 )"
+    "$HOME_DIR/bin/xlings" -v self init 2>&1 )"
 case "$OUT" in
   *"routing table"*) fail "self init reported a repair on a healthy home:
 $OUT" ;;
