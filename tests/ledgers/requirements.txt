@@ -1337,3 +1337,17 @@ QUICK-INSTALL-BUNDLE
 # every arch) and latest from the .okb sidecar alone; a missing sidecar writes nothing and a
 # second run changes nothing
 INDEX-WRITE
+
+# a command name that holds a dot (`ld.mold`, `python3.12`) is that name everywhere: its shim, its
+# record, the program index and the command lists; only the suffix a system gives a program's file
+# comes off (#807)
+PROGRAM-NAME-DOTTED
+
+# the region that is drawn again writes only the rows that differ from the frame before, so what a
+# person has selected in another row stays selected; its numbers change at most twice a second
+PROGRESS-CHANGED-ROWS
+
+# what `subos new --offline-from` carries is placed in the home the system is made in, this home's own
+# prefix included, and is not downloaded again; a private domain is reserved as a domain before
+# anything is placed in it (#809)
+DOM-CARRIED

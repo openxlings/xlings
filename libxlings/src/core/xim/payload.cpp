@@ -269,6 +269,21 @@ void write_payload_stamp(const std::filesystem::path& dir, std::string_view vers
         (dir / std::filesystem::path(kPayloadStampFile)).string(), text);
 }
 
+void forget_registrations(const std::filesystem::path& dir) {
+    std::error_code ec;
+    const auto stamp = dir / std::filesystem::path(kPayloadStampFile);
+    if (!std::filesystem::is_regular_file(stamp, ec)) return;
+    auto content = luban::platform::read_file_to_string(stamp.string());
+    const auto key = content.find("\"registered\"");
+    if (key == std::string::npos) return;
+    // The member and the comma before it, as write_payload_stamp writes them.
+    const auto from = content.rfind(',', key);
+    const auto to = content.find_first_of(",\n}", key);
+    if (from == std::string::npos || to == std::string::npos) return;
+    content.erase(from, to - from);
+    luban::platform::write_file_atomic(stamp.string(), content);
+}
+
 void write_payload_failure_marker(const std::filesystem::path& dir,
                                   std::string_view version,
                                   std::string_view reason) {

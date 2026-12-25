@@ -9,6 +9,7 @@ import libxlings.events;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.diag;
+import xlings.core.view.declaration;
 import luban.journal;
 import luban.platform;
 import luban.subos.home_view;
@@ -198,7 +199,20 @@ Outcome run(const libxlings::Scope& scope, const libxlings::Call& call, const Bo
     if (scope.project.empty()) return run_(scope.environment, call, body);
     return run_(std::nullopt, call, [&](EventStream& s) {
         Config::use_project(scope.project, scope.state);
-        const int rc = body(s);
+        // A declaration that cannot be read is not read as an empty one (XT-24): the command line
+        // acts on nothing of such a project, and so does a program that holds the library, which is
+        // told by the same diagnostic.
+        int rc = 0;
+        if (const auto& failure = Config::project_declaration_failure(); failure.message.empty()) rc = body(s);
+        else {
+            // The file at fault: the declaration, or one it is built on.
+            const auto file = failure.file.empty() ? Config::project_declaration() : std::filesystem::path(failure.file);
+            diag::emit(view::unreadable(failure,
+                                        std::format("this project's {} cannot be used: {}", file.filename().string(),
+                                                    failure.text.empty() ? failure.message : failure.text),
+                                        file.string()));
+            rc = view::refusal_exit_code(failure);
+        }
         Config::stop_project();
         return rc;
     });

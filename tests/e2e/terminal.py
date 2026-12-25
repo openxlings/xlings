@@ -10,10 +10,12 @@ JSON object is printed:
     exit      the command's exit status (negative: the signal that ended it)
     ms        how long it ran
     screen    the text left on the terminal, its scrollback included
-    frames    how often the region at the bottom was drawn
+    frames    how often the row of the region that counts its items was written
     regions   the most copies of the region that stood on the terminal at once
     rows      the most rows the region had
     over      rows of text wider than the window they were written in
+    inplace   how often a row was written again where it stood
+    same      how often such a row was written with the text it already had
     cursor    whether the cursor was hidden at any time
     modes     whether the terminal's modes are what they were before (null where the system took it away)
 
@@ -40,6 +42,9 @@ class Screen:
         self.frames = self.regions = self.rows = self.over = 0
         self.hidden = False
         self.drawn_at = None
+        self.rewritten = False   # a row erased and written again in place, not counted yet
+        self.was = ""            # what that row said
+        self.inplace = self.same = 0
 
     def top(self):
         return max(0, len(self.lines) - self.height)
@@ -68,6 +73,17 @@ class Screen:
     def text(self):
         return ["".join(r).rstrip() for r in self.lines]
 
+    def drawn(self):
+        """A row of the region was written to its end: counted where it is the one that counts the items."""
+        if self.rewritten:
+            self.inplace += 1
+            self.same += "".join(self.lines[self.y]).rstrip() == self.was
+        if COUNT.search("".join(self.lines[self.y])):
+            self.frames += 1
+            if self.drawn_at is not None:
+                self.rows = max(self.rows, self.y - self.drawn_at + 1)
+        self.rewritten = False
+
     def look(self):
         """Called where output pauses: what stands on the terminal now."""
         counted = [i for i, l in enumerate(self.text()) if COUNT.search(l)]
@@ -79,17 +95,23 @@ class Screen:
             m = CONTROL.match(data, i)
             if m:
                 i = m.end()
+                # A row written in place ends where the cursor leaves it; its colours do not end it.
+                if self.rewritten and m.group(3) in ("A", "B", "J"):
+                    self.drawn()
+                # A cursor going up begins an update: what stands now stood between two. Inside one, a row
+                # that moved up can be on the terminal twice until what is below it is erased.
+                if m.group(3) == "A":
+                    self.look()
                 self.control(m)
                 continue
             c = data[i]
             i += 1
             if c == "\r":
+                if self.rewritten and self.x > 0:
+                    self.drawn()
                 self.x = 0
             elif c == "\n":
-                if COUNT.search("".join(self.lines[self.y])):
-                    self.frames += 1
-                    if self.drawn_at is not None:
-                        self.rows = max(self.rows, self.y - self.drawn_at + 1)
+                self.drawn()
                 self.newline()
                 self.look()
             elif c >= " ":
@@ -103,6 +125,13 @@ class Screen:
         n = max(int((m.group(2) or "1").split(";")[0] or 1), 1)
         if kind == "A":
             self.y = max(self.top(), self.y - n)
+            self.drawn_at = self.y   # a region is redrawn from its first row
+        elif kind == "B":
+            self.y = min(len(self.lines) - 1, self.y + n)
+        elif kind == "K":
+            self.was = "".join(self.lines[self.y]).rstrip()
+            self.lines[self.y] = self.lines[self.y][:self.x]
+            self.rewritten = True
         elif kind == "J":
             self.lines[self.y] = self.lines[self.y][:self.x]
             del self.lines[self.y + 1:]
@@ -185,6 +214,7 @@ def main():
     if raw:
         with open(raw, "wb") as f:
             f.write(received)
+    screen.look()
     text = screen.text()
     while text and not text[-1]:
         text.pop()
@@ -192,7 +222,7 @@ def main():
         print("\n".join(text))
         sys.exit(child.returncode if child.returncode >= 0 else 128 - child.returncode)
     print(json.dumps({"exit": child.returncode, "ms": ms, "screen": text, "frames": screen.frames, "regions": screen.regions,
-                      "rows": screen.rows, "over": screen.over, "cursor": screen.hidden, "modes": same}, ensure_ascii=False))
+                      "rows": screen.rows, "over": screen.over, "inplace": screen.inplace, "same": screen.same, "cursor": screen.hidden, "modes": same}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

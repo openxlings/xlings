@@ -87,9 +87,10 @@ while the repository variable `AUR_AUTOPUBLISH` is `true`. The key of the AUR ac
    architectures); the bundle, the raw `.okb` and their sidecars; one candidate per system (the
    install script from the bundle, the okb, an older client's upgrade with a second SubOS); the
    GitHub release. A change of the workflow is first released as a `draft` from its branch.
-3. **The China mirror**: the assets are pushed to GitCode from a machine in
-   China (`tools/mirror-latest.sh xlings`), and each is verified by downloading it (GET, not HEAD)
-   and comparing its sha256.
+3. **The China mirror**: the bundle, the okb and their sidecars are pushed to GitCode from a
+   machine in China (`tools/mirror-latest.sh xlings`), and each is verified by downloading it (GET,
+   not HEAD) and comparing its sha256. The source archive is not mirrored: the AUR package that
+   builds from it takes it from GitHub.
 4. **The index**: `tools/bump_index.py <version> <index>` reads only
    `xlings-<version>.okb.sha256` and writes for every platform block an okb-only entry (the
    explicit GLOBAL/CN `.okb` URL template, with the same digest for every architecture) and

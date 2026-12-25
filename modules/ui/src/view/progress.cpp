@@ -248,6 +248,19 @@ std::string draw_work(const Work& work, const Room& room, std::span<const std::s
     return out;
 }
 
+const Work& Picture::paced(const Work& work, std::uint64_t tick) {
+    constexpr std::uint64_t kPace = 5;   // ticks: half a second
+    const bool same = read_ && read_->failed == work.failed
+                      && std::ranges::equal(read_->items, work.items, [](const Work::Item& a, const Work::Item& b) {
+                             return a.name == b.name && a.state == b.state && (a.total > 0) == (b.total > 0);
+                         });
+    if (!same || tick < read_at_ || tick - read_at_ >= kPace) {
+        read_ = work;
+        read_at_ = tick;
+    }
+    return *read_;
+}
+
 Picture::Picture(std::string_view name, std::uint64_t seed) : name_(name) {
     if (std::ranges::contains(std::array<std::string_view, 3>{"chomp", "stack", "ions"}, name_))
         animation_ = dots::make(name_, seed, kPicture);
@@ -255,7 +268,7 @@ Picture::Picture(std::string_view name, std::uint64_t seed) : name_(name) {
 
 std::vector<std::string> Picture::next(const Work& work, const Room& room, std::uint64_t tick) {
     if (name_ == "plain" || room.height < 6) return {};
-    if (!animation_ || room.icons == glyph::Set::Ascii) return {bar_(work, room)};
+    if (!animation_ || room.icons == glyph::Set::Ascii) return {bar_(paced(work, tick), room)};
     dots::Screen screen(kPicture);
     // What arrived since the last frame, and of which item the most: what is laid down has its colour, one
     // of those that are no verdict's.

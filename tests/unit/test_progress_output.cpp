@@ -348,3 +348,36 @@ R"( ⠈⠕ xim:glibc@2.44             20.0 MB   extracting 40%
         expect(eq(region_(failing, screen.width), std::string(screen.failing))) << screen.width;
     }
 }};
+
+// Only the rows that differ are written: a terminal drops a selection whose cells are written, so a row
+// that did not change gets no bytes at all.
+UTest ProgressOutput__OnlyChangedRowsAreWritten{"ProgressOutput.OnlyChangedRowsAreWritten", clause{"PROGRESS-CHANGED-ROWS"}, [] {
+    namespace screen = xlings::screen;
+    expect(eq(screen::rewrite("a\nb\nc\n", "a\nb\nc\n"), std::string()));
+    // Up to the first row, down to the one that changed, and below the region again.
+    expect(eq(screen::rewrite("a\nb\nc\n", "a\nB\nc\n"), std::string("\033[3A\033[1B\r\033[KB\033[2B\r")));
+    expect(eq(screen::rewrite("a\nb\n", "A\nB\n"), std::string("\033[2A\r\033[KA\033[1B\r\033[KB\033[1B\r")));
+    // Rows that come are appended below; rows that go are erased from there on.
+    expect(eq(screen::rewrite("a\n", "a\nb\n"), std::string("\033[1A\033[1B\r\033[Kb\n")));
+    expect(eq(screen::rewrite("a\nb\n", "a\n"), std::string("\033[2A\033[1B\r\033[J")));
+}};
+
+// The numbers of the region are taken twice a second; what an item is, at once.
+UTest ProgressOutput__NumbersArePacedAndStatesAreNot{"ProgressOutput.NumbersArePacedAndStatesAreNot", clause{"PROGRESS-CHANGED-ROWS"}, [] {
+    namespace ui = xlings::ui;
+    using State = ui::Work::State;
+    ui::Picture picture("", 1);
+    ui::Work work{.items = {{.name = "xim:one@1.0", .state = State::Fetching, .total = 100, .have = 10}}, .seconds = 1.0};
+    expect(eq(picture.paced(work, 0).items.front().have, 10.0));
+    work.items.front().have = 20;
+    for (const std::uint64_t tick : {1, 4}) expect(eq(picture.paced(work, tick).items.front().have, 10.0)) << tick;
+    expect(eq(picture.paced(work, 5).items.front().have, 20.0));
+    work.items.front().have = 100;
+    work.items.front().state = State::Busy;
+    expect(eq(picture.paced(work, 6).items.front().have, 100.0)) << "a state is shown when it is reached";
+    work.items.push_back({.name = "xim:two@1.0"});
+    expect(eq(picture.paced(work, 7).items.size(), std::size_t{2}));
+    // A region begun again counts its ticks from the start.
+    work.items.front().have = 50;
+    expect(eq(picture.paced(work, 0).items.front().have, 50.0));
+}};

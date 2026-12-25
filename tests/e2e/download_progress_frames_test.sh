@@ -20,7 +20,9 @@
 #       time over 100 ms plus two, and every event names its stream;
 #   P4  twenty packages in a window that changes its size meanwhile: never two
 #       copies of the region, never more rows than the window has room for, no row
-#       wider than the window, and one line for all packages at the end;
+#       wider than the window, no row written again with the text it has (a
+#       terminal drops a selection whose cells are written), and one line for all
+#       packages at the end;
 #   P5  Ctrl-C while downloads run: the command ends, the region is gone, the
 #       cursor was never hidden and the terminal's modes are what they were.
 #
@@ -281,7 +283,7 @@ log "P4: twenty packages, the window changing its size while they come"
 H="$(fresh_home p4)"
 run_in "$H" update >/dev/null 2>&1 || fail "P4: update failed"
 on_terminal "$WORK/p4.json" "$H" --size 120x24 --at 1.5:100x12 --at 2.5:110x9 -- install "${REGION_PACKAGES[@]}" -y
-seen "$WORK/p4.json" "P4" "exit == 0" "frames >= 10" "frames <= ms // 100 + 2" "regions == 1" "4 <= rows <= 10" "over == 0" "'%' not in text" "not cursor" \
+seen "$WORK/p4.json" "P4" "exit == 0" "frames >= 10" "frames <= ms // 100 + 2" "regions == 1" "4 <= rows <= 10" "over == 0" "inplace >= 10" "same == 0" "'%' not in text" "not cursor" \
   "'20 packages installed' in text" "'region-fixture-07' not in text"
 log "  ok: one region of at most ten rows, and one line for the twenty"
 

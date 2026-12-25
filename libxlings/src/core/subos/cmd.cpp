@@ -82,14 +82,7 @@ struct SubosCounts {
 SubosCounts count_subos_(const fs::path& dir, bool withPackages) {
     SubosCounts counts;
 
-    auto binDir = dir / "bin";
-    if (fs::exists(binDir)) {
-        for (auto& e : luban::platform::dir_entries(binDir)) {
-            auto stem = e.path().stem().string();
-            if (!xself::is_builtin_shim(stem) && stem != "xvm-alias")
-                ++counts.commands;
-        }
-    }
+    counts.commands = static_cast<int>(xself::command_names_in(dir / "bin").size());
     if (!withPackages) return counts;
 
     // Per release, not per name. A release is identified by its binding group
@@ -1394,13 +1387,17 @@ int run(int argc, char* argv[], EventStream& stream) {
                 producerArgs.emplace_back(argv[i]);
             }
             bool fellBack = false;
+            // What was carried goes to the home the system is made in, this home's own prefix included. A private
+            // domain's is reserved first: a directory filled before it is a domain is refused as one from then on.
             if (!offlineFrom.empty())
-                if (auto selected = xlings::home::prefix_domain::resolve(Config::paths().homeDir, fs::path(domain));
-                    selected && selected->privateHome)
-                    if (auto seeded = seed_offline_(offlineFrom, selected->physicalHome); !seeded) {
+                if (auto selected = xlings::home::prefix_domain::resolve(Config::paths().homeDir, fs::path(domain))) {
+                    auto seeded = xlings::home::prefix_domain::prepare_private(*selected).and_then(
+                        [&] { return seed_offline_(offlineFrom, selected->physicalHome); });
+                    if (!seeded) {
                         stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = seeded.error(), .recoverable = true});
                         return 1;
                     }
+                }
             if (auto result = produce_domain_at_creation_(name, rootfs, domain, producerArgs, stream,
                                                           domainIfPossible ? &fellBack : nullptr))
                 return *result;

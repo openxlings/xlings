@@ -88,12 +88,18 @@ class Picture {
 public:
     explicit Picture(std::string_view name, std::uint64_t seed);
     [[nodiscard]] std::vector<std::string> next(const Work& work, const Room& room, std::uint64_t tick);
+    // The work its numbers are read from: taken at most twice a second, and at once where an item comes,
+    // goes or changes its state. A count that changes ten times a second tells a person nothing, and each
+    // change writes its row again.
+    [[nodiscard]] const Work& paced(const Work& work, std::uint64_t tick);
 
 private:
     std::string name_;
     std::unique_ptr<dots::Animation> animation_;
     std::vector<double> have_;            // of each item, when the last frame was drawn
     std::uint64_t tick_ { 0 };
+    std::optional<Work> read_;            // what `paced` gave last, and when it was taken
+    std::uint64_t read_at_ { 0 };
 };
 [[nodiscard]] std::string help_text(std::string_view title, std::string_view version, std::string_view description, std::string_view usage,
                                     std::span<const std::pair<std::string, std::vector<HelpOpt>>> sections, std::string_view closing,

@@ -633,6 +633,34 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
         expect(fatal(!static_cast<bool>(no_project)));
         expect(eq(no_project.error().code, std::string("libxlings.invalid_input")));
 
+        // A declaration with a value that cannot be read is not read as an empty one (XT-24): every
+        // operation of the scope fails, naming the file, its line and the reason, with the code the
+        // command line has for it; the same declaration corrected is used.
+        const auto misdeclared = root.parent_path() / "a-misdeclared-project";
+        const auto misdeclared_state = root.parent_path() / "a-misdeclared-project-state";
+        tk::write_file(misdeclared / "xlings.toml", "[dependencies]\ndeclared = \"fixture:1.0.0\"\n");
+        auto wrong = home->project(misdeclared / "xlings.toml", misdeclared_state);
+        expect(fatal(static_cast<bool>(wrong))) << (wrong ? "" : wrong.error().summary);
+        auto unread = libxlings::installed::list(*wrong, "", call);
+        unchanged("installed::list of a project that cannot be read");
+        expect(fatal(!static_cast<bool>(unread)));
+        expect(eq(unread.error().code, std::string("scope.declaration_unreadable"))) << unread.error().summary;
+        expect(unread.error().summary.starts_with("this project's xlings.toml cannot be used: ")) << unread.error().summary;
+        expect(unread.error().source.ends_with("xlings.toml:2")) << unread.error().source;
+        const auto reason = std::ranges::find_if(unread.error().facts, [](const auto& f) { return f.label == "why"; });
+        expect(fatal(reason != unread.error().facts.end()));
+        expect(!reason->value.empty() && unread.error().summary.ends_with(reason->value))
+            << unread.error().summary << " / " << reason->value;
+        auto not_made = libxlings::install::declared(*wrong, {}, call);
+        expect(fatal(!static_cast<bool>(not_made)));
+        expect(eq(not_made.error().code, std::string("scope.declaration_unreadable"))) << not_made.error().summary;
+        expect(!static_cast<bool>(fs::exists(misdeclared_state / ".xlings.json"))) << "records of a project that was not read";
+        tk::write_file(misdeclared / "xlings.toml", declaration);
+        auto corrected = libxlings::install::declared(*wrong, {}, call);
+        unchanged("install::declared of the corrected project");
+        expect(fatal(static_cast<bool>(corrected))) << (corrected ? "" : corrected.error().summary);
+        expect(static_cast<bool>(fs::exists(misdeclared_state / ".xlings.json"))) << listing(misdeclared_state);
+
         // Each call is answered from its own scope's indexes, whichever scope the call before it had
         // (mcpp#1114 A3). `common:shared` is in the home's index and in the project's: the home's
         // scope takes the home's, into the home's store, and nothing lands in the working directory.
