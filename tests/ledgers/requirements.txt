@@ -1346,3 +1346,8 @@ PROGRAM-NAME-DOTTED
 # the region that is drawn again writes only the rows that differ from the frame before, so what a
 # person has selected in another row stays selected; its numbers change at most twice a second
 PROGRESS-CHANGED-ROWS
+
+# what `subos new --offline-from` carries is placed in the home the system is made in, this home's own
+# prefix included, and is not downloaded again; a private domain is reserved as a domain before
+# anything is placed in it (#809)
+DOM-CARRIED
