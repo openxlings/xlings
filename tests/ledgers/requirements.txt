@@ -646,7 +646,8 @@ RUNTIME-SCOPE
 # a runtime is pinned as configuration (xlings config --runtime glibc@V, luban config <n>
 # --runtime glibc@V) and followed again with @latest; a pin to a version not installed is refused
 # with the install command; each switch is one rename, recorded in logs/abi.ndjson with its
-# reason, and the state is abi.json
+# reason, and the state is abi.json; the version of a runtime's package that a SubOS selects leaves the
+# runtime as it is, and that is said with the command that changes it
 RUNTIME-PIN
 # the runtime loader's cache holds what the home declares through exports.runtime.host_libdirs: each
 # declaring package at its newest installed version, its host directories first, then the library

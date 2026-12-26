@@ -134,7 +134,9 @@ why it changed.
 A package may also state a run-time family of its own, such as the shared
 run-time of openkal's programs; it is chosen and pinned the same way, by the
 package's name (`xlings config --runtime libokrt@<version>`), on every system
-([run-time families](specs/derived-state.md#9-a-homes-run-time-families)).
+([run-time families](specs/derived-state.md#9-a-homes-run-time-families)). The
+version of such a package that a SubOS selects does not change what the home's
+programs run on; where the two differ, `xlings use` and `xlings install` say so.
 
 ```bash
 xlings self doctor --fix --dry-run    # what it would do, changing nothing
