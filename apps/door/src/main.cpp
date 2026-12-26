@@ -349,19 +349,6 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
     });
 }
 
-// The file an image is told its loader is: it starts itself again, and other images, by `<file> --argv0=<name> --
-// <image>`. Under a program's name those words are the program's, and on Windows a shim is a file of its own (a hard
-// link), so the home's entry is named there: `mcpp pack`, which starts mcpp again, ended with "unknown option: --argv0".
-std::string loader_file() {
-    const auto self = luban::platform::get_executable_path();
-    const auto name = rec::started_as(self.string());
-    if (name == "xlings" || name == "xlings-door" || name == "okrun") return self.string();
-    const auto around = home_around(self);
-    const auto entry = (around.empty() ? home_dir_of() : around) / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
-    std::error_code ec;
-    return fs::exists(entry, ec) ? entry.string() : self.string();
-}
-
 // WHAT DOES NOT ANSWER A REQUEST RUNS IN THE ENTRY'S OWN PROCESS, as it did before there was one: a native xlings
 // becomes the program there and keeps all it was given, and an image of before 2026.12.27.1 starts a shim's program
 // itself, bound to it, and passes the caller's signals on. The child that finds this out says so by a request without
@@ -390,8 +377,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     char why[512] = {};
     okrun_options options{};
     const auto self = luban::platform::get_executable_path().string();
-    const auto loader = loader_file();
-    options.loader = loader.c_str();
+    options.loader = self.c_str();
     const auto args = const_cast<const char* const*>(argv);
     if (const auto carried = carried_data(); carried) {
         const auto store_image = carried_store_image(home, *carried);
@@ -486,8 +472,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
                     char why[512] = {};
                     okrun_options options{};
                     const auto self = luban::platform::get_executable_path().string();
-                    const auto loader = loader_file();
-                    options.loader = loader.c_str();
+                    options.loader = self.c_str();
                     const auto homeText = home.string();
                     std::vector<const char*> storage;
                     storage.push_back(argv[0] ? argv[0] : "xlings");
@@ -649,6 +634,19 @@ const char* volatile kProgramLoaderMarker = "XLINGS_DOOR_LOADER_V2";
 // The third: the okrun whose loader this is, by which xlings decides the programs the entry runs itself.
 const char* volatile kOkrunMarker = xlings_door_okrun;
 
+// The file a program's image is told its loader is: it starts itself again, and other images, by `<file> --argv0=<name> --
+// <image>`. Under a program's name those words are the program's, and on Windows a shim is a file of its own (a hard
+// link), so the home's entry is named there: `mcpp pack`, which starts mcpp again, ended with "unknown option: --argv0".
+std::string loader_file() {
+    const auto self = luban::platform::get_executable_path();
+    const auto name = rec::started_as(self.string());
+    if (name == "xlings" || name == "xlings-door" || name == "okrun") return self.string();
+    const auto around = home_around(self);
+    const auto entry = (around.empty() ? home_dir_of() : around) / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+    std::error_code ec;
+    return fs::exists(entry, ec) ? entry.string() : self.string();
+}
+
 // The okrun role for an ok record: xlings' image is given the home and the door before its
 // arguments, any other program's image its own name and arguments; the environment is this
 // process's (apply_env ran before the start).
@@ -669,7 +667,8 @@ int run_entry_loader(const char* home, const char* argv0, const char* image, int
     }
     for (int i = 0; i < nargs; ++i) storage.push_back(args[i]);
     okrun_options options{};
-    const auto loader = loader_file();
+    // xlings' image reads from its loader's place which SubOS' shim started it.
+    const auto loader = rec::takes_entry_words(argv0) ? self : loader_file();
     options.loader = loader.c_str();
     if (!env_or("XLINGS_ENTRY_DEBUG").empty()) std::println(std::cerr, "[entry] loader={}", loader);
     char why[512] = {};
@@ -734,8 +733,7 @@ int run_explicit_image(std::string_view image, std::string_view argv0, int nargs
     char why[512] = {};
     okrun_options options{};
     const auto self = luban::platform::get_executable_path().string();
-    const auto loader = loader_file();
-    options.loader = loader.c_str();
+    options.loader = self.c_str();
     const std::string handoff(exec_handoff);
     std::vector<const char*> start;
     start.push_back(argv0.data());
