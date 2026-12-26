@@ -362,6 +362,23 @@ std::string loader_file() {
     return fs::exists(entry, ec) ? entry.string() : self.string();
 }
 
+// WHAT DOES NOT ANSWER A REQUEST RUNS IN THE ENTRY'S OWN PROCESS, as it did before there was one: a native xlings
+// becomes the program there and keeps all it was given, and an image of before 2026.12.27.1 starts a shim's program
+// itself, bound to it, and passes the caller's signals on. The child that finds this out says so by a request without
+// a program; false in a process that no entry waits for.
+bool left_to_the_entry() { return xlings::entry::exec::request_handoff({}); }
+
+bool starts_programs_itself(const fs::path& image, const char* argv0) {
+    if (rec::takes_entry_words(argv0 ? argv0 : "xlings")) return false;   // `subos use`, which images answer from the first
+    // `<store>/xim-x-xlings/<version>/...'; an image that lies elsewhere is this entry's own release's.
+    constexpr std::string_view package = "/xim-x-xlings/";
+    const auto file = image.generic_string();
+    const auto at = file.find(package);
+    if (at == file.npos) return false;
+    const auto version = std::string_view(file).substr(at + package.size());
+    return resolve::compare_versions(version.substr(0, version.find('/')), "2026.12.27.1") < 0;
+}
+
 int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_view exec_handoff = {}) {
     const std::string handoff(exec_handoff);
     const auto add_handoff = [&](std::vector<const char*>& args) {
@@ -462,8 +479,9 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
                 const auto self = luban::platform::get_executable_path();
                 std::error_code cec;
                 if (fs::weakly_canonical(loaded->file, cec) != fs::weakly_canonical(self, cec))
-                    return exec_target(loaded->file, argc, argv);
+                    return left_to_the_entry() ? 0 : exec_target(loaded->file, argc, argv);
             } else if (loaded->format == "ok") {
+                if (starts_programs_itself(loaded->file, argv[0]) && left_to_the_entry()) return 0;
                 if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
                     char why[512] = {};
                     okrun_options options{};
@@ -503,7 +521,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     if (target.kind == resolve::Target::Kind::Native) {
         std::error_code cec;
         if (fs::weakly_canonical(target.file, cec) != fs::weakly_canonical(luban::platform::get_executable_path(), cec))
-            return exec_target(target.file.string(), argc, argv);
+            return left_to_the_entry() ? 0 : exec_target(target.file.string(), argc, argv);
     }
     if (target.kind == resolve::Target::Kind::Broken || target.kind == resolve::Target::Kind::Native) {
         std::println(std::cerr, "xlings: {}", target.kind == resolve::Target::Kind::Broken
@@ -518,6 +536,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
         return 127;
     }
     const auto image = target.file;
+    if (starts_programs_itself(image, argv[0]) && left_to_the_entry()) return 0;
     const auto homeText = home.string();
     std::vector<const char*> start;
     start.push_back(argv[0] ? argv[0] : "xlings");
@@ -975,6 +994,7 @@ int main(int argc, char* argv[]) {
     if (auto refused = fence_worker(argc, argv)) return *refused;
     if (argc >= 5 && std::string_view(argv[1]) == "__exec-supervised") {
         const std::string_view request = argv[2];
+        xlings::entry::exec::set_handoff(fs::path(request));
         const fs::path home{argv[3]};
         std::vector<char*> ra;
         ra.push_back(argv[4]);
