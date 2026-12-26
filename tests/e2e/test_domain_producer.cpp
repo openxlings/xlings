@@ -4,6 +4,7 @@ import std;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.home.domain_producer;
+import xlings.core.home.prefix_domain;
 import luban.okelf;
 import luban.subos.home_view;
 import luban.subos.manifest;
@@ -665,3 +666,79 @@ E2E DomainProducer__ADomainCheckTriesTheNamespaceAsMakingASystemThereStarts{"Dom
     expect(!static_cast<bool>(fs::is_directory(inside)));
 }};
 
+
+namespace {
+
+// A home with a root's presenter, an index of two packages whose downloads cannot be reached -- a tool and the
+// edition that lists it -- and a directory that carries both payloads, as an archive of a system does.
+struct Carried {
+    tk::Home home;
+    fs::path bundle;
+
+    explicit Carried(std::string_view name) : home(tk::Home::isolated(name)), bundle(home.root() / "bundle") {
+        const auto primary = home.root() / "primary", repo = home.root() / "index";
+        tk::write_file(primary / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+        fs::create_directories(primary / "pkgs");
+        tk::write_file(repo / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+        const auto recipe = [](std::string_view package, std::string_view type) {
+            return std::format("package = {{ spec='1', name='{0}', type='{1}', archs={{'x86_64','aarch64'}},\n"
+                               "    xpm={{linux={{['1.0.0']={{url='https://example.invalid/{0}.tar.gz', sha256='{2}'}}}}}} }}\n",
+                               package, type, std::string(64, '0'));
+        };
+        tk::write_file(repo / "pkgs/c/carried-tool.lua", recipe("carried-tool", "package") +
+                       "import('xim.libxpkg.pkginfo')\nimport('xim.libxpkg.xvm')\n"
+                       "function config() xvm.add('carried-tool', {bindir = path.join(pkginfo.install_dir(), 'bin')}) return true end\n");
+        tk::write_file(repo / "pkgs/c/carried-base.lua", recipe("carried-base", "subos"));
+        tk::write_file(bundle / "payloads/fixture-x-carried-tool/1.0.0/marker", "carried");
+        tk::write_file(bundle / "payloads/fixture-x-carried-tool/1.0.0/bin/carried-tool", "#!/bin/sh\necho carried\n");
+        // As the install of the home it comes from recorded it, with the program that home registered.
+        tk::write_file(bundle / "payloads/fixture-x-carried-tool/1.0.0/.xpkg-install.json",
+                       "{\n  \"os\": \"linux\",\n  \"version\": \"1.0.0\",\n  \"xlings_version\": \"2026.12.23.1\",\n"
+                       "  \"registered\": 1,\n  \"revision\": 0\n}\n");
+        tk::write_file(bundle / "payloads/fixture-x-carried-base/1.0.0/.xlings.json",
+                       R"({"workspace":{},"subos_kind":"rootfs","packages":["fixture:carried-tool@1.0.0"]})");
+        Json config{{"mirror", "GLOBAL"}, {"xim", {{"index-repo", primary.generic_string()}}},
+            {"index_repos", Json::array({{{"name", "xim"}, {"url", primary.generic_string()}, {"source", "git"}},
+                                        {{"name", "fixture"}, {"url", repo.generic_string()}, {"source", "git"}}})}};
+        tk::write_file(home.dir() / ".xlings.json", config.dump());
+        fs::create_directories(home.dir() / "bin");
+        tk::place_entry(home.dir() / "bin/xlings");
+        expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+        xlings::test::place_presenter(home.dir());
+    }
+
+    tk::RunResult make(std::string_view how, const std::string& domain) const {
+        return home.xlings({"subos", "new", "carried", "--rootfs", "--owner", xlings::test::root_owner(),
+                            std::string(how), domain, "--from", "fixture:carried-base@1.0.0",
+                            "--offline-from", bundle.string()});
+    }
+};
+
+}  // namespace
+
+E2E DomainProducer__WhatIsCarriedForThisHomesOwnPrefixIsNotDownloaded{"DomainProducer.WhatIsCarriedForThisHomesOwnPrefixIsNotDownloaded", tag{"area:subos"}, tag{"medium"}, clause{"DOM-CARRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
+    const Carried carried("carried-own-prefix");
+    // The domain that is this home's own prefix is made here, with no namespace: a system home's /xlings.
+    const auto made = carried.make("--domain-if-possible", carried.home.dir().string());
+    expect(eq(made.exit_code, 0)) << made.transcript();
+    expect(eq(made.transcript().find("example.invalid"), std::string::npos)) << made.transcript();
+    expect(eq(tk::read_file(carried.home.dir() / "data/xpkgs/fixture-x-carried-tool/1.0.0/marker"), "carried"));
+    // Configured here, as the system's own: its program is registered and the record counts it.
+    const auto record = tk::read_file(carried.home.dir() / "data/xpkgs/fixture-x-carried-tool/1.0.0/.xpkg-install.json");
+    expect(ne(record.find("\"registered\": 1"), std::string::npos)) << record << "\n" << made.transcript();
+}};
+
+E2E DomainProducer__APrivateDomainIsADomainBeforeWhatIsCarriedIsPlacedInIt{"DomainProducer.APrivateDomainIsADomainBeforeWhatIsCarriedIsPlacedInIt", tag{"area:subos"}, tag{"medium"}, clause{"DOM-CARRIED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, resource{"serial:sandbox"}, [] {
+    if constexpr (!tk::is_linux) skip((std::ostringstream{} << "Linux namespaces").str());
+    const Carried carried("carried-private-domain");
+    // A home with no domain yet. Whether this host builds in the namespace or not, what is left is a domain:
+    // the next command makes a system in it or says why the host cannot, and never that the directory is not one.
+    const auto made = carried.make("--domain", "/xlings");
+    const auto owner = carried.home.dir() / "domains/xlings/private";
+    expect(eq(tk::read_file(owner / "data/xpkgs/fixture-x-carried-tool/1.0.0/marker"), "carried")) << made.transcript();
+    const auto domain = xlings::home::prefix_domain::resolve(carried.home.dir(), "/xlings");
+    expect(static_cast<bool>(domain)) << (domain ? std::string{} : domain.error()) << "\n" << made.transcript();
+    expect(eq(made.transcript().find("domain ownership"), std::string::npos)) << made.transcript();
+    expect(eq(made.transcript().find("carried-tool.tar.gz"), std::string::npos)) << made.transcript();
+}};

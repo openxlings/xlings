@@ -4,6 +4,10 @@ name: aur-publish
 # archive) at the latest release. The two automatic triggers report only until the repository
 # variable AUR_AUTOPUBLISH is `true`; a manual run reports unless told to publish, and `create`
 # also makes the first publication of a package.
+#
+# `workflow_run` names a workflow by its `name`, which a pull request can give to one of its own, and
+# this one runs with the repository's secrets on the files of that run's commit. Only a run of this
+# repository's own files, not of a pull request, is followed.
 on:
   workflow_run:
     workflows: [Release]
@@ -29,7 +33,11 @@ jobs:
   package:
     if: >-
       github.repository == 'openxlings/xlings' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.event != 'pull_request_target' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     strategy:
       fail-fast: false
       matrix:

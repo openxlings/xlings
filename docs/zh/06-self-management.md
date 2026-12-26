@@ -114,6 +114,7 @@ xlings config --runtime glibc@latest   # follow the newest installed again
 
 包也可以声明自己的一个运行时族，例如 openkal 程序的共享运行时；它以同样的方式选择和锁定，写的是这个包的名字
 （`xlings config --runtime libokrt@<版本>`），各系统上都一样（[运行时族](../specs/derived-state.md#9-a-homes-run-time-families)）。
+SubOS 选择这类包的哪个版本，不改变这个 home 的程序所用的运行时；二者不同时，`xlings use` 与 `xlings install` 会指出。
 
 ```bash
 xlings self doctor --fix --dry-run    # what it would do, changing nothing

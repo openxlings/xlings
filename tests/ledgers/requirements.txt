@@ -646,7 +646,8 @@ RUNTIME-SCOPE
 # a runtime is pinned as configuration (xlings config --runtime glibc@V, luban config <n>
 # --runtime glibc@V) and followed again with @latest; a pin to a version not installed is refused
 # with the install command; each switch is one rename, recorded in logs/abi.ndjson with its
-# reason, and the state is abi.json
+# reason, and the state is abi.json; the version of a runtime's package that a SubOS selects leaves the
+# runtime as it is, and that is said with the command that changes it
 RUNTIME-PIN
 # the runtime loader's cache holds what the home declares through exports.runtime.host_libdirs: each
 # declaring package at its newest installed version, its host directories first, then the library
@@ -1337,3 +1338,17 @@ QUICK-INSTALL-BUNDLE
 # every arch) and latest from the .okb sidecar alone; a missing sidecar writes nothing and a
 # second run changes nothing
 INDEX-WRITE
+
+# a command name that holds a dot (`ld.mold`, `python3.12`) is that name everywhere: its shim, its
+# record, the program index and the command lists; only the suffix a system gives a program's file
+# comes off (#807)
+PROGRAM-NAME-DOTTED
+
+# the region that is drawn again writes only the rows that differ from the frame before, so what a
+# person has selected in another row stays selected; its numbers change at most twice a second
+PROGRESS-CHANGED-ROWS
+
+# what `subos new --offline-from` carries is placed in the home the system is made in, this home's own
+# prefix included, and is not downloaded again; a private domain is reserved as a domain before
+# anything is placed in it (#809)
+DOM-CARRIED

@@ -475,8 +475,6 @@ struct DoctorState {
     std::optional<xvm::HomeRelocation> relocation;
 };
 
-inline std::string_view shim_ext_() { return program_suffix(); }
-
 
 // ── detection ────────────────────────────────────────────────────────
 
@@ -672,7 +670,6 @@ export std::vector<PendingStep> upgrade_check();
 
 // doctor.cpp: the state, the helpers every part reads.
 std::string join_names_(const std::vector<std::string>& names, std::size_t limit);
-std::string shim_filename_(const std::string& name);
 DoctorState load_state_();
 std::string recoverable_here_(const DoctorState& st, std::string_view recorded);
 bool payload_has_any_executable_(const fs::path& dir);

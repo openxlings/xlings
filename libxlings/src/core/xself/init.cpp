@@ -53,6 +53,20 @@ bool is_builtin_shim(std::string_view name) {
     return false;
 }
 
+std::vector<std::string> command_names_in(const fs::path& bin_dir) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    if (!fs::exists(bin_dir, ec)) return names;
+    for (auto& entry : luban::platform::dir_entries(bin_dir)) {
+        const auto file = entry.path().filename().string();
+        if (file.ends_with(".okrun")) continue;
+        auto name = program_name_of(file);
+        if (!is_builtin_shim(name) && name != "xvm-alias") names.push_back(std::move(name));
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
 bool is_bootstrap_home_root(const fs::path& root) {
     std::error_code ec;
     if (root.empty() || !fs::exists(root / ".xlings.json", ec)) return false;
@@ -515,8 +529,8 @@ bool ensure_home_layout_(const fs::path& home_dir, bool sync_routes) {
             const auto sync = sync_shim_tables();
             if (!sync.root_error.empty()) return false;
             if (sync.changed()) {
-                log::info("routing table: +{} -{} ~{} shim(s)",
-                          sync.added, sync.removed, sync.repointed);
+                log::debug("routing table: +{} -{} ~{} shim(s)",
+                           sync.added, sync.removed, sync.repointed);
             }
 
             // Every other bin directory too. The table sync above covers the
@@ -663,7 +677,7 @@ std::vector<xvm::ProjectContribution> project_contributions() {
         // including a project subos, whose bin nothing dispatches through.
         contribution.commands.reserve(names.size());
         for (const auto& n : names) {
-            if (is_builtin_shim(fs::path(n).stem().string())) continue;
+            if (is_builtin_shim(program_name_of(n))) continue;
             contribution.commands.push_back(n);
         }
         log::debug("[shim-table] project {}: db={} active={} -> {} command(s)",

@@ -101,6 +101,9 @@ xlings config --remove-xpkg hello
   recipe as it was installed, with the index libs it imports, and the removal
   runs that copy: `uninstall()` undoes what its own install did, whatever the
   index holds by then.
+- **A command's name is the whole name given to `xvm.add`**, dots included
+  (`ld.mold`, `python3.12`). Of a program's file xlings takes off only the
+  suffix the home's system gives a program (`.exe` on Windows).
 - **Shell completion is declared**, not written into a profile:
   `xvm.add("tool", { bindir = ..., completion = { bash = "share/completion/tool.bash", zsh = "share/completion/_tool", fish = "share/completion/tool.fish", pwsh = "share/completion/tool.ps1" } })`.
   Each file of the payload is linked where its shell looks, follows

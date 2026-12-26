@@ -45,11 +45,17 @@ void ask(Stream stream, std::string_view text = {});
 // ─── The region that is drawn again ────────────────────────
 //
 // `draw` gives its lines for a room and a tick (tenths of a second); it runs on the screen's own
-// thread, so it owns what it shows. The region appears once `delay` has passed, is drawn ten times a
-// second, and stands under everything written meanwhile. Only a terminal has one.
+// thread, so it owns what it shows. The region appears once `delay` has passed, is composed ten times a
+// second, and stands under everything written meanwhile. Only a terminal has one. A composed frame reaches
+// the terminal as the rows that differ from the one before (`rewrite`).
 using Draw = std::function<std::string(const Room&, std::uint64_t tick)>;
 void live(Draw draw, std::chrono::milliseconds delay = std::chrono::milliseconds(300));
 void live_end();
+
+// The bytes that bring a region standing just above the cursor from `shown` to `frame`, both whole
+// lines: a row that did not change gets none, neither text nor an erase, so what a person has selected
+// in it stays selected.
+[[nodiscard]] std::string rewrite(std::string_view shown, std::string_view frame);
 
 // One line of what is waited on: a region that the next output ends.
 void status(std::string text);

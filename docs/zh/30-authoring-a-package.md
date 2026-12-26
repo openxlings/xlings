@@ -76,6 +76,8 @@ xlings config --remove-xpkg hello
   `uninstall()` 撤销 `config()` 做过而 xlings 不会自己撤销的事。hook 只要不返回 `false`、不报错就是成功。
   载荷保存安装时的 recipe 以及它导入的索引 lib，卸载运行的就是这一份：`uninstall()` 撤销的是它自己那次安装
   做过的事，不管索引那时是什么样。
+- **命令名就是交给 `xvm.add` 的整个名字**，包括其中的点（`ld.mold`、`python3.12`）。从程序文件名中，xlings 只去掉
+  home 所属系统给程序的后缀（Windows 上的 `.exe`）。
 - **shell 补全用声明**，不写进 profile：
   `xvm.add("tool", { bindir = ..., completion = { bash = "share/completion/tool.bash", zsh = "share/completion/_tool", fish = "share/completion/tool.fish", pwsh = "share/completion/tool.ps1" } })`。
   载荷里的每个文件被链接到对应 shell 查找的位置，随 `xlings use` 切换、随版本卸载；xlings 的 profile 加载它们。

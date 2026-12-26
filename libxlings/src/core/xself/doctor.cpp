@@ -23,6 +23,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
+import xlings.core.xvm.shim_table;   // shim_filename
 import xlings.core.xvm.inspect;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.lock;
@@ -73,12 +74,6 @@ std::string join_names_(const std::vector<std::string>& names,
     return out;
 }
 
-std::string shim_filename_(const std::string& name) {
-    std::string fn = name;
-    if (!shim_ext_().empty() && !fn.ends_with(shim_ext_())) fn += shim_ext_();
-    return fn;
-}
-
 DependentsProvider dependents_in_(xim::PackageCatalog& catalog) {
     // xim::Dependent and xself::Dependent are two distinct types with the same two fields, not one
     // type reused: repair.cppm documents why it keeps its own rather than importing xim's (no catalog
@@ -123,7 +118,7 @@ DoctorState load_state_() {
         st.otherSnapshots.push_back(std::move(snapshot));
     }
 
-    st.xlingsBin = p.homeDir / "bin" / shim_filename_("xlings");
+    st.xlingsBin = p.homeDir / "bin" / xvm::shim_filename("xlings");
     if (!fs::exists(st.xlingsBin)) st.xlingsBin = p.homeDir / "xlings";
 
     // Was this database written for another root?
@@ -864,7 +859,7 @@ bool selected_payload_has_door_(std::string_view bound) {
     const auto version = colon == std::string_view::npos ? bound : bound.substr(colon + 1);
     const auto payload = Config::global_data_dir() / "xpkgs" / std::format("{}-x-xlings", ns) / version;
     std::error_code ec;
-    return fs::is_regular_file(payload / "bin" / shim_filename_("xlings"), ec)
+    return fs::is_regular_file(payload / "bin" / xvm::shim_filename("xlings"), ec)
         || fs::is_regular_file(payload / "xlings.okb", ec);
 }
 
@@ -955,7 +950,7 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
                 // not something this home can dispatch through.
                 if (xim::stamped_incomplete(verDir.path())) continue;
                 if (!fs::exists(verDir.path() / "bin"
-                                / shim_filename_("xlings"), ec)) continue;
+                                / xvm::shim_filename("xlings"), ec)) continue;
                 // A payload built for another platform cannot become this
                 // home's entry, and the remedy this finding prints would fail
                 // against it. Only a PROVABLE mismatch is excluded -- Unknown

@@ -204,10 +204,11 @@ UTest ShimAnchorKnows__DirectKeyMatch{"ShimAnchorKnows.DirectKeyMatch", [] {
 UTest ShimAnchorKnows__FilenameStemMatch{"ShimAnchorKnows.FilenameStemMatch", [] {
     TempDir tmp;
     auto home = tmp.path / "home";
-    make_home(home, R"({
-        "python3": { "type": "program", "filename": "python.exe",
-                     "versions": { "3.12.0": { "path": "data/xpkgs/p" } } }
-    })");
+    // The file carries the suffix this system gives a program (none but on Windows).
+    make_home(home, std::format(R"({{
+        "python3": {{ "type": "program", "filename": "python{}",
+                     "versions": {{ "3.12.0": {{ "path": "data/xpkgs/p" }} }} }}
+    }})", luban::platform::exe_suffix()));
     expect(static_cast<bool>(xlings::xvm::home_knows_program(home, "python")));
 }};
 

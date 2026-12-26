@@ -56,7 +56,7 @@ UTest EntryRecord__FallbackAndMissingBasis{"EntryRecord.FallbackAndMissingBasis"
     expect(eq(loaded->basis[0].size, std::int64_t{-1}));
     expect(rec::fresh(*loaded));
     expect(!rec::read(rec::record_file(scope, "missing")).has_value());
-    expect(eq(rec::program_name_of("tool.exe"), std::string("tool")));
+    expect(eq(rec::program_name_of("tool.exe", ".exe"), std::string("tool")));
 }};
 
 // The entry's loader gives its start words (`__entry-home`, `__door-program`) to xlings' image

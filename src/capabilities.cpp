@@ -768,15 +768,7 @@ auto ListSubosShims::spec() const -> CapabilitySpec {
 
 auto ListSubosShims::execute(Params, EventStream& stream) -> Result {
     auto& p = Config::paths();
-    std::vector<std::string> shims;
-    if (std::filesystem::exists(p.binDir)) {
-        for (auto& e : luban::platform::dir_entries(p.binDir)) {
-            auto stem = e.path().stem().string();
-            if (xself::is_builtin_shim(stem) || stem == "xvm-alias") continue;
-            shims.push_back(std::move(stem));
-        }
-    }
-    std::ranges::sort(shims);
+    const auto shims = xself::command_names_in(p.binDir);
     nlohmann::json payload;
     payload["shims"]  = shims;
     payload["binDir"] = p.binDir.string();

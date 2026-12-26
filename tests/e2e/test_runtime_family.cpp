@@ -183,6 +183,15 @@ E2E RuntimeFamily__AProgramTakesTheRuntimeTheHomeHas{"RuntimeFamily.AProgramTake
     expect(eq(followed.exit_code, 0)) << followed.transcript();
     expect(eq(xlings.opened(), "2.0.0 " + arch_())) << followed.transcript();
 
+    // The version a SubOS selects is no choice of the home's run-time, and that is said where they differ.
+    const auto selected = xlings({"install", "okrt@1.0.0", "-y"});
+    expect(eq(selected.exit_code, 0)) << selected.transcript();
+    expect(selected.transcript().contains("programs still run on okrt 2.0.0")) << selected.transcript();
+    expect(selected.transcript().contains("xlings config --runtime okrt@1.0.0")) << selected.transcript();
+    expect(eq(xlings.opened(), "2.0.0 " + arch_())) << selected.transcript();
+    const auto same = xlings({"install", "okrt@2.0.0", "-y"});
+    expect(eq(same.exit_code, 0) && !same.transcript().contains("still run on")) << same.transcript();
+
     // Removed, the home takes what it still has; the version the program was installed with stays while it is used.
     const auto removed = xlings({"remove", "okrt@2.0.0", "-y"});
     expect(eq(removed.exit_code, 0)) << removed.transcript();

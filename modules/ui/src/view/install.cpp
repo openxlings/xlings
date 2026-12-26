@@ -58,7 +58,8 @@ void show_work_(Work work) {
     }
     // Between a plan and its conclusion one package after the other is installed: the first that is not.
     screen::live([work = std::move(work), picture = std::move(picture)](const Room& room, std::uint64_t tick) {
-        return draw_work(work, room, picture->next(work, room, tick), tick);
+        const auto lines = picture->next(work, room, tick);
+        return draw_work(picture->paced(work, tick), room, lines, tick);
     });
 }
 

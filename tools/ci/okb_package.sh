@@ -93,6 +93,14 @@ door)
       || { echo "okb_package: the door states okrun '$stated' and answers '$said'" >&2; exit 1; }
     rm -rf "$(dirname "$as")"
   fi
+  # On Windows an image runs on this file's main thread, whose stack is what the file's header reserves
+  # (IMAGE_OPTIONAL_HEADER64.SizeOfStackReserve): 8 MiB, as every other thread of an image has.
+  if [[ "$os" == windows ]]; then
+    pe="$(od -An -tu4 -j60 -N4 "$built" | tr -d ' ')"
+    stack="$(od -An -tu8 -j"$((pe + 24 + 72))" -N8 "$built" | tr -d ' ')"
+    (( stack >= 8 * 1024 * 1024 )) \
+      || { echo "okb_package: the door reserves a stack of $stack bytes for the image it runs" >&2; exit 1; }
+  fi
   mkdir -p "$dir/libexec/xlings/$os-$arch"
   cp "$built" "$dir/libexec/xlings/$os-$arch/$exe"
   chmod +x "$dir/libexec/xlings/$os-$arch/$exe"

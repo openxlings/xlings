@@ -11,6 +11,7 @@ import xlings.core.home.domain_producer_source;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.version_order;
+import xlings.core.abi;
 import xlings.terminal.palette;
 import luban.subos.manifest;
 import luban.platform;
@@ -379,6 +380,15 @@ bool use_keeps_dependents_(const VersionDB& db, const Workspace& workspace, cons
 
 namespace {
 int cmd_use_(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force);
+
+// The version of `provider` (`xim:libokrt`) this home's programs run on; empty where it provides no run-time family.
+std::string home_runtime_(std::string_view provider) {
+    const auto& home = Config::paths().homeDir;
+    for (const auto& family : abi::select(home, abi::pins(home)))
+        if (family.libc.identity.empty() ? provider == "xim:" + family.libc.package : provider == family.libc.identity)
+            return family.libc.version;
+    return {};
+}
 }  // namespace
 
 int cmd_use(const std::string& target, const std::string& version, EventStream& stream, bool strict, bool force) {
@@ -897,6 +907,13 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     }
     if (plan->alreadyActive) log::debug("{}", line);
     else log::changed(line, in_use_(target, resolved, *plan), before_(target, *plan, leftRelease), log::Form::Log);
+
+    // A run-time is the home's, one for all its programs, and is not chosen by a SubOS's selection of its package.
+    if (const auto bound = home_runtime_(plan->toProvider); !bound.empty() && bound != plan->toProviderVersion) {
+        const auto name = plan->toProvider.substr(plan->toProvider.find(':') + 1);
+        // warn-ok: the switch is done; what it leaves as it was, and the command for that
+        log::warn("programs still run on {} {} — xlings config --runtime {}@{}", name, bound, name, plan->toProviderVersion);
+    }
 
     // `-v` is the global flag; nothing here needs an option of its own.
     const bool verbose = log::get_level() <= log::Level::Debug;

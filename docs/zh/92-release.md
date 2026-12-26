@@ -67,7 +67,7 @@ openkal bundle 与 okb 共用 Linux 上构建一次的 ok 镜像，并由发布�
 2. release 工作流（`release.yml`，渠道 `draft`、`prerelease` 或 `release`）运行六段：版本；ok 镜像（构建一次）；
    各系统的门（Linux 两种架构）；bundle、原始 `.okb` 与它们的 sidecar；每个系统一个候选（bundle 经安装脚本、okb、
    旧客户端带第二个 SubOS 的升级）；GitHub release。工作流本身的改动先从其分支以 `draft` 渠道发布一次。
-3. **中国大陆镜像**：从中国大陆的机器把资产推到 GitCode（`tools/mirror-latest.sh xlings`），每个都下载（GET，不是 HEAD）并核对 sha256。
+3. **中国大陆镜像**：从中国大陆的机器把 bundle、okb 及其校验文件推到 GitCode（`tools/mirror-latest.sh xlings`），每个都下载（GET，不是 HEAD）并核对 sha256。源码归档不做镜像：由它构建的 AUR 包从 GitHub 取。
 4. **索引**：`tools/bump_index.py <版本> <索引>` 只读 `xlings-<version>.okb.sha256`，为每个平台块写入 okb-only 条目
    （显式的 GLOBAL/CN `.okb` URL 模板，各架构记录同一摘要）与 `latest`。这个包不由索引的机器人更新：它的版本归发布流程。
 5. `main` 上重新运行 CI，重新生成发布的索引 artifact。

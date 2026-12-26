@@ -6,6 +6,7 @@ module xlings.core.subos;
 import std;
 import mcpplibs.os;
 import xlings.core.log;
+import xlings.core.xim.payload;
 
 namespace xlings::subos {
 
@@ -44,6 +45,7 @@ std::expected<std::size_t, std::string> seed_offline_(const fs::path& dir, const
             const auto to = home / "data" / "xpkgs" / pkg->path().filename() / ver->path().filename();
             auto done = place_(ver->path(), to);
             if (!done) return std::unexpected(done.error());
+            if (*done) xim::forget_registrations(to);
             placed += *done ? 1 : 0;
         }
     }

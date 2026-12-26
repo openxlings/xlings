@@ -46,6 +46,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.removal;
+import xlings.core.xvm.shim_table;   // shim_filename
 import xlings.core.xvm.registration;
 import xlings.core.xvm.materialize;
 import xlings.core.xvm.switch_plan;
@@ -795,12 +796,7 @@ std::expected<void, std::string> cleanup_removed_xvm_program_artifacts(
         if (xvm::has_usable_workspace_version(currentDb, installed, target)) {
             continue;
         }
-        const std::string_view shimExtension = program_suffix();
-        std::string shimName = target;
-        if (!shimExtension.empty() && !shimName.ends_with(shimExtension)) {
-            shimName += shimExtension;
-        }
-        const auto shimPath = binDir / shimName;
+        const auto shimPath = binDir / xvm::shim_filename(target);
         std::error_code ec;
         if (!std::filesystem::exists(shimPath, ec) && !std::filesystem::is_symlink(shimPath, ec)) {
             continue;

@@ -142,6 +142,11 @@ void write_payload_stamp(const std::filesystem::path& dir,
                          int registered = kRegisteredUnrecorded,
                          int revision = 0);
 
+// The registrations a stamp counts are those of the home that installed the payload. A copy carried to another
+// home has none there yet: without the count it is configured as it stands, and not taken for an install that
+// failed -- which downloads it again.
+void forget_registrations(const std::filesystem::path& dir);
+
 // Mark this payload as the residue of an install that did not finish.
 //
 // Deliberately written into the stamp file and not a new one: the stamp is the
