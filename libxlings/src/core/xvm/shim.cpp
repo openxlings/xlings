@@ -772,7 +772,7 @@ int run_windows_(std::vector<std::string> args) {
 }
 
 // The shim becomes the program it routes to, keeping its process (POSIX). An image cannot replace
-// itself with another program: it runs the program bound to itself, passes a request to end on to
+// itself with another program: it asks the entry to (`handed_to_the_entry_'), or it runs the program bound to itself, passes a request to end on to
 // it, and ends as it ended (luban.platform become, mcpplibs.os exec). Run as a plain child, the
 // program was in a process group of its own and outlived a TERM to the shim: `timeout 5 nvim ...`
 // left nvim holding its caller's pipe (SHIM-TERM-PASSED). An environment that declares isolation starts its program through the light environment's kit,
@@ -788,6 +788,9 @@ std::optional<int> confined_(const std::vector<std::string>& args, std::string_v
     if (!*taken) return std::nullopt;
     auto env = luban::platform::environment();
     if (luban::subos::kit::inside(env)) return std::nullopt;
+    // What starts confined receives its streams alone and is started from here, by the entry's own process,
+    // where the caller's signals arrive: an entry that waits for a request runs the image itself.
+    if (xlings::entry::exec::request_handoff({})) return 0;
     const luban::subos::HomeView home{Config::paths().homeDir};
     const auto caps = luban::subos::caps::probe(home, luban::subos::Ports{});
     std::error_code ec;
@@ -815,8 +818,21 @@ std::optional<int> confined_(const std::vector<std::string>& args, std::string_v
     return *rc;
 }
 
+// Asks the entry that started this image to replace itself with the program (xlings.entry.exec): the program so
+// has the caller's process and every descriptor of it. False where no entry waits for a request.
+bool handed_to_the_entry_(const std::vector<std::string>& args) {
+    if (xlings::entry::exec::handoff().empty()) return false;
+    mcpplibs::os::process::spawn_options o;
+    luban::platform_impl::with_live_environment(o);
+    xlings::entry::exec::Request request{.cwd = {}, .argv = args, .env = {}};
+    for (auto& [name, value] : o.env)
+        if (value) request.env.emplace_back(std::move(name), std::move(*value));
+    return xlings::entry::exec::request_handoff(request);
+}
+
 int become_or_run_(const std::vector<std::string>& args, std::string_view shown, int failed) {
     if (auto confined = confined_(args, shown)) return *confined;
+    if (handed_to_the_entry_(args)) return 0;
     leave_given_directories();
     (void)luban::platform::become(args);
     // Returned: the exec failed.

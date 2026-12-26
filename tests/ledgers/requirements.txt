@@ -409,6 +409,12 @@ SHIM-REMOVED-CWD
 # a shim started with directories a program gave it (KAL_PREOPENS, KAL_GRANT_RIGHTS) runs its program or its
 # image as one started by a shell does: what it becomes is not told of descriptors the shim no longer has (#805)
 SHIM-GIVEN-DIRECTORIES
+# a program started by its shim has the process and every open descriptor the shim was started with (POSIX),
+# in a project and at the first start after a change of the home as by a record (`diff <(a) <(b)`, make's jobserver)
+SHIM-DESCRIPTORS
+# an image started by its name is told the home's entry as its loader, on Windows as well, where a shim is a file of its
+# own: under that name `--argv0=<name> -- <image>` starts it again
+SHIM-IMAGE-LOADER
 # the first install into a home that does not exist yet leaves a command that runs: the home gets its entry
 # program and its directories, `self doctor` has nothing to report, no shell profile is written; where the entry
 # cannot be placed, the install fails before it installs anything (M83)
