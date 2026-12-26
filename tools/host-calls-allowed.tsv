@@ -6,3 +6,4 @@ libxlings/src/core/xim/lua_boundary.cpp	(std::filesystem|[^a-z_:]fs)::permission
 libxlings/src/core/xim/logical_home.cppm	(std::filesystem|[^a-z_:]fs)::permissions\(	a restated file takes the whole mode of the one it replaces, natively only (is_image); the copy it is made from carries the executable property in both forms
 libxlings/src/core/xim/extract.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	a hard-linked archive member that is copied keeps the whole mode the archive gives it, natively only (is_image); the copy carries the executable property in both forms
 libxlings/src/core/subos/sandbox.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	the sandbox's empty root made read-only for proot; its failure is ignored, the root staying empty either way
+apps/door/src/main.cpp	(std::filesystem|[^a-z_:]fs)::permissions\(	the directory of the requests an image leaves (a program and its arguments) made the owner's alone; the entry is native

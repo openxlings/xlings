@@ -3,17 +3,28 @@ export module xlings.entry.exec;
 import std;
 import nlohmann.json;
 
-// The interactive program an image asks the native entry to become (design supplement six N2/N3):
-// an image cannot replace its process image. A native supervisor starts the image, reads this
-// request and execs it in the supervisor's own process, keeping the caller's PID and terminal.
+// The program an image asks the native entry to become (design supplement six N2/N3): an image cannot
+// replace its process image. The entry starts the image, reads this request and execs it in its own
+// process, which keeps what the caller gave it: the process number, the terminal, and every open
+// descriptor. An image hands a program its three streams alone, and what is started by a shim is given
+// more: `diff <(a) <(b)` names two pipes, and make's jobserver is a pipe its children inherit.
 export namespace xlings::entry::exec {
 
 namespace fs = std::filesystem;
 
 struct Request {
+    fs::path cwd;                       // empty: the entry's own
+    std::vector<std::string> argv;      // empty: nothing to become, the entry runs the image itself
+    std::vector<std::pair<std::string, std::string>> env;
+};
+
+// What the entry reads: `env' says what is different from the environment both had at the start, a name
+// without a value being gone; with `whole' it is the environment.
+struct Taken {
     fs::path cwd;
     std::vector<std::string> argv;
-    std::vector<std::pair<std::string, std::string>> env;
+    std::vector<std::pair<std::string, std::optional<std::string>>> env;
+    bool whole = false;
 };
 
 // openkal hands a program directories it holds open in these variables: their descriptors and names, and what they
@@ -31,6 +42,6 @@ fs::path handoff();
 bool request_handoff(const Request& request);
 
 // Entry side: read and remove the request, if there is one.
-std::optional<Request> take_handoff(const fs::path& file);
+std::optional<Taken> take_handoff(const fs::path& file);
 
 }  // namespace xlings::entry::exec

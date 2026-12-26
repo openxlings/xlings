@@ -305,7 +305,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.26.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.27.1";
 
 // This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
 // taken as a domain's dispatcher by it.
@@ -347,6 +347,23 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
         own / "lib" / arch / "xlings.oke",
         own / "xlings.okb",
     });
+}
+
+// WHAT DOES NOT ANSWER A REQUEST RUNS IN THE ENTRY'S OWN PROCESS, as it did before there was one: a native xlings
+// becomes the program there and keeps all it was given, and an image of before 2026.12.27.1 starts a shim's program
+// itself, bound to it, and passes the caller's signals on. The child that finds this out says so by a request without
+// a program; false in a process that no entry waits for.
+bool left_to_the_entry() { return xlings::entry::exec::request_handoff({}); }
+
+bool starts_programs_itself(const fs::path& image, const char* argv0) {
+    if (rec::takes_entry_words(argv0 ? argv0 : "xlings")) return false;   // `subos use`, which images answer from the first
+    // `<store>/xim-x-xlings/<version>/...'; an image that lies elsewhere is this entry's own release's.
+    constexpr std::string_view package = "/xim-x-xlings/";
+    const auto file = image.generic_string();
+    const auto at = file.find(package);
+    if (at == file.npos) return false;
+    const auto version = std::string_view(file).substr(at + package.size());
+    return resolve::compare_versions(version.substr(0, version.find('/')), "2026.12.27.1") < 0;
 }
 
 int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_view exec_handoff = {}) {
@@ -448,8 +465,9 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
                 const auto self = luban::platform::get_executable_path();
                 std::error_code cec;
                 if (fs::weakly_canonical(loaded->file, cec) != fs::weakly_canonical(self, cec))
-                    return exec_target(loaded->file, argc, argv);
+                    return left_to_the_entry() ? 0 : exec_target(loaded->file, argc, argv);
             } else if (loaded->format == "ok") {
+                if (starts_programs_itself(loaded->file, argv[0]) && left_to_the_entry()) return 0;
                 if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
                     char why[512] = {};
                     okrun_options options{};
@@ -488,7 +506,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     if (target.kind == resolve::Target::Kind::Native) {
         std::error_code cec;
         if (fs::weakly_canonical(target.file, cec) != fs::weakly_canonical(luban::platform::get_executable_path(), cec))
-            return exec_target(target.file.string(), argc, argv);
+            return left_to_the_entry() ? 0 : exec_target(target.file.string(), argc, argv);
     }
     if (target.kind == resolve::Target::Kind::Broken || target.kind == resolve::Target::Kind::Native) {
         std::println(std::cerr, "xlings: {}", target.kind == resolve::Target::Kind::Broken
@@ -503,6 +521,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
         return 127;
     }
     const auto image = target.file;
+    if (starts_programs_itself(image, argv[0]) && left_to_the_entry()) return 0;
     const auto homeText = home.string();
     std::vector<const char*> start;
     start.push_back(argv[0] ? argv[0] : "xlings");
@@ -615,6 +634,19 @@ const char* volatile kProgramLoaderMarker = "XLINGS_DOOR_LOADER_V2";
 // The third: the okrun whose loader this is, by which xlings decides the programs the entry runs itself.
 const char* volatile kOkrunMarker = xlings_door_okrun;
 
+// The file a program's image is told its loader is: it starts itself again, and other images, by `<file> --argv0=<name> --
+// <image>`. Under a program's name those words are the program's, and on Windows a shim is a file of its own (a hard
+// link), so the home's entry is named there: `mcpp pack`, which starts mcpp again, ended with "unknown option: --argv0".
+std::string loader_file() {
+    const auto self = luban::platform::get_executable_path();
+    const auto name = rec::started_as(self.string());
+    if (name == "xlings" || name == "xlings-door" || name == "okrun") return self.string();
+    const auto around = home_around(self);
+    const auto entry = (around.empty() ? home_dir_of() : around) / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
+    std::error_code ec;
+    return fs::exists(entry, ec) ? entry.string() : self.string();
+}
+
 // The okrun role for an ok record: xlings' image is given the home and the door before its
 // arguments, any other program's image its own name and arguments; the environment is this
 // process's (apply_env ran before the start).
@@ -635,7 +667,10 @@ int run_entry_loader(const char* home, const char* argv0, const char* image, int
     }
     for (int i = 0; i < nargs; ++i) storage.push_back(args[i]);
     okrun_options options{};
-    options.loader = self.c_str();
+    // xlings' image reads from its loader's place which SubOS' shim started it.
+    const auto loader = rec::takes_entry_words(argv0) ? self : loader_file();
+    options.loader = loader.c_str();
+    if (!env_or("XLINGS_ENTRY_DEBUG").empty()) std::println(std::cerr, "[entry] loader={}", loader);
     char why[512] = {};
     if (int rc = okrun_run_file(image, static_cast<int>(storage.size()), storage.data(), &options, why, sizeof why)) {
         std::println(std::cerr, "xlings: {}", why);
@@ -643,6 +678,8 @@ int run_entry_loader(const char* home, const char* argv0, const char* image, int
     }
     return 0;
 }
+
+int run_supervised_xlings(const fs::path& home, int argc, char** argv);
 
 int dispatch_program(const std::string& name, int argc, char** argv) {
     const auto home = home_dir_of();
@@ -683,7 +720,10 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
             }
         }
     }
-    return run_xlings_image(home, argc, argv);
+    // The image finds the program, and this process becomes it, as it does by a record: an image starts a program
+    // with its three streams, and every other descriptor of the caller was lost in a project, and at the first start
+    // after a change of the home (`diff <(a) <(b)`, make's jobserver).
+    return run_supervised_xlings(home, argc, argv);
 }
 
 // Runs a package's image named by its launcher (an okrun command line) for a supervised command:
@@ -734,20 +774,27 @@ bool wants_exec_supervision(int argc, char** argv) {
     return wants_exec_supervision(words);
 }
 
+// The file an entry names for one start, in a directory its owner alone reads. Unique among the machines and
+// containers that share a home: a process number is not.
+fs::path request_file(const fs::path& home) {
+    const auto dir = home / "data" / "runtimedir" / "exec";
+    std::error_code ec;
+    if (fs::create_directories(dir, ec)) fs::permissions(dir, fs::perms::owner_all, ec);
+    std::random_device random;
+    return dir / std::format("{:08x}{:08x}{:08x}", random(), random(), random());
+}
+
 // The run of a supervised command: the native entry spawns a child of itself to run the image
-// with a handoff request path, waits for it, and takes the shell request it left (if any) into
-// its own process. 127 is a start failure, 126 a failed replacement; otherwise the child's code.
-int supervise_child(const fs::path& home, std::vector<std::string> child_args,
-                    std::string_view child_argv0 = {}) {
+// with a handoff request path, waits for it, and takes the request it left (if any) into its own
+// process. 127 is a start failure, 126 a failed replacement; otherwise the child's code. Nothing: the
+// image asks to be run in this process.
+std::optional<int> supervise_child(const fs::path& home, std::vector<std::string> child_args,
+                                   std::string_view child_argv0 = {}) {
     if constexpr (mcpplibs::os::is_windows) {
         return 127;
     } else {
         if (!luban::platform::on_posix()) return 127;
-        std::error_code ec;
-        const auto dir = home / "data" / "runtimedir";
-        fs::create_directories(dir, ec);
-        const auto request = dir / std::format("exec-{}.json", luban::platform::get_pid());
-        fs::remove(request, ec);
+        const auto request = request_file(home);
         const auto self = luban::platform::get_executable_path();
         child_args.insert(child_args.begin() + 1, {request.string(), home.string()});
         mcpplibs::os::process::spawn_options o;
@@ -755,6 +802,7 @@ int supervise_child(const fs::path& home, std::vector<std::string> child_args,
         o.argv0 = child_argv0.empty() ? child_args.front() : std::string(child_argv0);
         o.args = child_args;
         o.in = o.out = o.err = mcpplibs::os::process::stdio::inherit;
+        o.bound_lifetime = true;
         luban::platform_impl::with_live_environment(o);
         auto started = mcpplibs::os::process::process::spawn(o);
         if (!started) {
@@ -764,12 +812,20 @@ int supervise_child(const fs::path& home, std::vector<std::string> child_args,
         auto ended = started->wait();
         const int rc = ended ? ended->shell_code() : 127;
         if (auto requested = xlings::entry::exec::take_handoff(request); requested) {
-            const auto& r = *requested;
+            auto& r = *requested;
+            if (r.argv.empty()) return std::nullopt;
             mcpplibs::os::process::spawn_options x;
             x.argv0 = r.argv.front();
             x.args.assign(r.argv.begin() + 1, r.argv.end());
+            // The child began with `o''s environment and says what it changed. The directories this process was
+            // handed are not the program's (xlings.entry.exec).
+            std::map<std::string, std::optional<std::string>> env;
+            if (!r.whole) env.insert_range(o.env);
+            for (auto& [variable, value] : r.env) env.insert_or_assign(variable, std::move(value));
+            for (const auto variable : xlings::entry::exec::kGivenDirectories) env.erase(std::string(variable));
+            std::erase_if(env, [](const auto& entry) { return !entry.second; });
             x.clear_env = true;
-            for (const auto& [name, value] : r.env) x.env.emplace_back(name, value);
+            x.env.assign(env.begin(), env.end());
             if (!r.cwd.empty()) x.cwd = r.cwd;
             x.in = x.out = x.err = mcpplibs::os::process::stdio::inherit;
             if (auto program = luban::platform_impl::program_on_path(x, r.argv.front()); program)
@@ -799,7 +855,8 @@ int run_supervised_xlings(const fs::path& home, int argc, char** argv) {
         const std::string orig0 = argv[0] ? argv[0] : self.string();
         std::vector<std::string> child{"__exec-supervised", orig0};
         for (int i = 1; i < argc; ++i) child.emplace_back(argv[i] ? argv[i] : "");
-        return supervise_child(home, std::move(child), orig0);
+        if (const auto ended = supervise_child(home, std::move(child), orig0)) return *ended;
+        return run_xlings_image(home, argc, argv);
     }
 }
 
@@ -835,11 +892,22 @@ std::optional<PackageLaunch> loader_command(int argc, char** argv) {
     return launch;
 }
 
-int run_supervised_package(const PackageLaunch& launch) {
+// Whether a launch replaces this process with what the image asks for: an interactive command of xlings, and every
+// program that xlings' image of this door's own package is started for by a shim's name (a package's `bin/xlings' is a
+// launcher, and a home that is an unpacked release has its shims lead to it).
+bool wants_exec_supervision(const PackageLaunch& launch) {
+    if (rec::takes_entry_words(launch.argv0)) return wants_exec_supervision(launch.args);
+    const auto own = resolve::package_of(luban::platform::get_executable_path()) / "lib" / arch_name() / "xlings.oke";
+    std::error_code ec;
+    return fs::equivalent(launch.image, own, ec) && !ec;
+}
+
+// Nothing: the image is run in this process.
+std::optional<int> run_supervised_package(const PackageLaunch& launch) {
     if constexpr (mcpplibs::os::is_windows) {
-        return 127;
+        return std::nullopt;
     } else {
-        if (!luban::platform::on_posix()) return 127;
+        if (!luban::platform::on_posix() || !wants_exec_supervision(launch)) return std::nullopt;
         std::vector<std::string> child{"__exec-supervised-image", launch.argv0, launch.image};
         child.insert(child.end(), launch.args.begin(), launch.args.end());
         return supervise_child(home_dir_of(), std::move(child), launch.argv0);
@@ -924,6 +992,7 @@ int main(int argc, char* argv[]) {
     if (auto refused = fence_worker(argc, argv)) return *refused;
     if (argc >= 5 && std::string_view(argv[1]) == "__exec-supervised") {
         const std::string_view request = argv[2];
+        xlings::entry::exec::set_handoff(fs::path(request));
         const fs::path home{argv[3]};
         std::vector<char*> ra;
         ra.push_back(argv[4]);
@@ -980,14 +1049,8 @@ int main(int argc, char* argv[]) {
         const std::string_view a = argv[1];
         if (a == "--argv0" || a.starts_with("--argv0=") || a == "--require-signature" || a == "--trust"
             || a == "--debugger" || a == "--" || a.starts_with("--prof=") || a == "cache") {
-            if constexpr (!mcpplibs::os::is_windows) {
-                if (luban::platform::on_posix()) {
-                    // A supervised interactive command of xlings is handed to supervise_child, with the image
-                    // path named to the child.
-                    if (command && rec::takes_entry_words(command->argv0) && wants_exec_supervision(command->args))
-                        return run_supervised_package(*command);
-                }
-            }
+            if (command)
+                if (const auto ended = run_supervised_package(*command)) return *ended;
             return okrun_main(argc, argv);
         }
     }
