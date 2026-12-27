@@ -235,6 +235,39 @@ E2E PackageIdentity__APackageIsRemovedByItsCommandsNameToo{"PackageIdentity.APac
     expect(!f->shell().contains("suite") && !fs::exists(f->payload("xim", "suite", "2.0.0"))) << f->shell().dump(1);
 }};
 
+// A project's own index keeps its payloads in the project, and the shell's package is registered in the home: each of
+// the project's is found there and leaves it, with its declaration, and the shell keeps its own, of the same version.
+E2E PackageIdentity__AProjectLosesThePackageItRemoves{"PackageIdentity.AProjectLosesThePackageItRemoves", tag{"area:xim"}, clause{"PKG-BARE-NAME"}, cap::xlings_bin, [] {
+    const auto f = fixture_("identity-project-remove");
+    ok_(f->here({"install", "duo", "-y"}));
+    const auto own = f->home.root() / "own";
+    tk::write_file(own / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    publish(own, {.ns = "acme", .name = "duo", .versions = {"1.0.0"}});
+    publish(own, {.ns = "acme", .name = "suite", .versions = {"1.0.0"}, .commands = {"tool", "tool-extra"}});
+    publish(own, {.ns = "acme", .name = "plain", .versions = {"1.0.0"}, .registers = false});
+    const auto project = f->project("project", std::format(
+        "[dependencies]\nduo = \"1.0.0\"\n\"acme:duo\" = \"1.0.0\"\n\"acme:suite\" = \"1.0.0\"\n\"acme:plain\" = \"1.0.0\"\n\n"
+        "[[index]]\nname = \"own\"\nurl = \"{}\"\n", own.generic_string()));
+    ok_(f->in(project, {"update"}));
+    ok_(f->in(project, {"install"}));
+    ok_(f->in(project, {"use", "duo", "acme:1.0.0"}));
+    const auto state = [&] { return Json::parse(tk::read_file(project / ".xlings" / ".xlings.json"), nullptr, false); };
+    const auto keys = [&](std::string_view command) {
+        return state()["workspace"].value(std::string(command), Json::object()).value("installed", Json::array()).dump();
+    };
+    for (const auto& [asked, package] : {std::pair{"duo", "xim:duo@1.0.0"}, std::pair{"duo", "acme:duo@1.0.0"},
+                                         std::pair{"tool", "acme:suite@1.0.0"}, std::pair{"acme:plain", "acme:plain@1.0.0"}}) {
+        const auto removed = f->in(project, {"remove", asked, "-y"});
+        ok_(removed);
+        expect(says_(removed, package) && !says_(removed, "not installed") && !says_(removed, "registers no")) << removed.transcript();
+    }
+    for (const auto* command : {"duo", "tool", "tool-extra"}) expect(eq(keys(command), std::string("[]"))) << command << state().dump(1);
+    for (const auto* payload : {"acme-x-duo", "acme-x-suite", "acme-x-plain"})
+        expect(!fs::exists(project / ".xlings" / "data" / "xpkgs" / payload)) << payload;
+    expect(!tk::read_file(project / "xlings.toml").contains("1.0.0")) << tk::read_file(project / "xlings.toml");
+    expect(f->has("duo") == Keys{"1.0.0"} && fs::exists(f->payload("xim", "duo", "1.0.0"))) << f->shell().dump(1);
+}};
+
 // The version in use is the package's: `update` said "not installed" of a package whose command has another name, or that
 // has none, where no declaration named it.
 E2E PackageIdentity__AnUpdateReadsThePackageWhateverItRegisters{"PackageIdentity.AnUpdateReadsThePackageWhateverItRegisters", tag{"area:xim"}, clause{"PKG-BARE-NAME"}, cap::xlings_bin, [] {

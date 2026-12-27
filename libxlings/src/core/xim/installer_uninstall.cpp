@@ -233,6 +233,11 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             : resolvedMatch->canonicalName)
         : (recipeUnavailable ? recipeUnavailableProvider : targetName);
     auto detachVersion = resolvedMatch ? resolvedMatch->version : requestedVersion;
+    // The registrations the scope sees: in a project the home's too, where a package the shell has as well is registered.
+    // The project's alone gave another package's registration for it, or none, and the scope's selection stayed.
+    // One copy for the scans below: `Config::versions()` returns it by value, and asking it once per entry made one of
+    // them quadratic: 24 s of a `remove` on a home of 5,000 entries.
+    const auto versionDb = Config::versions();
     if (resolvedMatch) {
         // The spelling the records were WRITTEN with, not the one today's
         // verdict would mint: a package installed while the default index
@@ -244,11 +249,11 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         // package need not register its own name (`tealdeer` is `tldr`).
         // Asked for its own name alone, one in use in another SubOS was used
         // by nobody, and its payload was deleted there.
-        if (auto at = xvm::registration_of_package(Config::versions_mut(), executingProvider, resolvedMatch->version))
+        if (auto at = xvm::registration_of_package(versionDb, executingProvider, resolvedMatch->version))
             std::tie(detachTarget, detachVersion) = std::move(*at);
         else detachVersion = xvm::make_ns_version(
             detail_::effective_version_namespace_(
-                Config::versions_mut(),
+                versionDb,
                 resolvedMatch->namespaceName,
                 resolvedMatch->name,
                 resolvedMatch->canonicalName,
@@ -262,10 +267,6 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                              : xvm::strip_namespace(detachVersion));
 
     bool borrowedRemoval = false;
-    // One copy of the database for the whole scan. `Config::versions()`
-    // returns it by value, and asking it once per entry made this loop
-    // quadratic: 24 s of a `remove` on a home of 5,000 entries.
-    const auto versionDb = Config::versions();
     for (const auto& [registeredTarget, info] : versionDb) {
         for (const auto& [key, data] : info.versions) {
             const auto owner = xvm::recorded_owner(versionDb, registeredTarget, key);
@@ -301,9 +302,15 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         if (borrowedRemoval)
             break;
     }
+    // A payload in the system layer's store is the layer's, also of a package
+    // that registers nothing and so has no registration to say it was lent:
+    // a user's view takes back its own choice.
+    if (const auto& layer = Config::paths().systemLayer; !borrowedRemoval && !layer.empty())
+        borrowedRemoval = xvm::same_store(installDir, layer / "data" / "xpkgs" / installDir.parent_path().filename()
+                                                          / installDir.filename());
 
     auto removalSnapshot = snapshot_xpkg_removal_context(
-        Config::versions_mut(), Config::workspace(), {},
+        versionDb, Config::workspace(), {},
         executingProvider, executingProviderVersion,
         detachTarget, detachVersion);
 
@@ -340,7 +347,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         removalContext = std::move(*removalSnapshot);
     } else if (notThisProviders(removalSnapshot.error().kind)
                && detail_::executing_provider_owns_no_version(
-                      Config::versions_mut(), detachTarget,
+                      versionDb, detachTarget,
                       executingProvider, installDir)) {
         log::info("{}: registers no xvm version; running its uninstall hook "
                   "and removing the payload",

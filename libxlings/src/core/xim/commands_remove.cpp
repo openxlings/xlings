@@ -846,8 +846,21 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
             // cascade that produced the aarch64 failure in #509, where an
             // unconfigured gcc payload emitted binaries carrying the packaging
             // machine's PT_INTERP and the error named the wrong file entirely.
-            bool payloadOnDisk = false;
-            {
+            // A package the scope recorded needs no search: its registration,
+            // or its payload in the store of its own index (a project's index
+            // keeps its payloads in the project), says it is here. Searched in
+            // the home's store alone, one of a project's index was "not
+            // installed", and its declaration was taken out all the same.
+            const auto recorded = [&](const std::string& version) {
+                if (xvm::registration_of_package(Config::versions(), id, version)) return true;
+                const auto at = catalog.resolve_target(
+                    std::format("{}@{}", id.contains(':') ? id : std::format("{}:{}", xvm::kDefaultNamespace, id), version),
+                    detect_platform());
+                return at && at->installed;
+            };
+            bool payloadOnDisk = here
+                && std::ranges::any_of(std::ranges::find(of_name, id, &xvm::NamedPackage::id)->versions, recorded);
+            if (!payloadOnDisk) {
                 namespace fs = std::filesystem;
                 const auto wanted = catalog.full_name(id);
                 const auto wantedNs = wanted.substr(0, wanted.contains(':') ? wanted.find(':') : 0);

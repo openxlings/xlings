@@ -110,20 +110,29 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     };
     const auto own = excludePath.empty() ? fs::path{} : canonical(excludePath);
     // Both spellings of a key name the same record (xvm::version_key_matches);
-    // installed[] pins the payload as hard as active does.
-    const auto matches = [&](std::string_view stored) { return !version.empty() && xvm::version_key_matches(version, stored); };
+    // installed[] pins the payload as hard as active does. A key whose record
+    // is another package's of the same version uses that one's payload; one
+    // that no record proves may be this one.
+    // `state`: a project's own registrations, before the home's.
+    const auto matches = [&](const std::string& stored, const xvm::VersionDB& state) {
+        if (version.empty() || !xvm::version_key_matches(version, stored)) return false;
+        auto of = xvm::recorded_owner(state, target, stored);
+        if (!of) of = xvm::recorded_owner(Config::global_versions(), target, stored);
+        return !of || package.empty() || of->same_as(package);
+    };
     const auto recorded = [&](const auto& configured) {
         const auto of = xvm::coordinate_from_identity(configured.first);
         return of && of->same_as(package);
     };
-    const auto uses = [&](const xvm::SubosWorkspace& workspace) {
+    const auto uses = [&](const xvm::SubosWorkspace& workspace, const xvm::VersionDB& state) {
         if (std::ranges::any_of(workspace.configured, recorded)) return true;
-        if (const auto it = workspace.active.find(target); it != workspace.active.end() && matches(it->second)) return true;
+        if (const auto it = workspace.active.find(target); it != workspace.active.end() && matches(it->second, state)) return true;
         const auto it = workspace.installed.find(target);
-        return it != workspace.installed.end() && std::ranges::any_of(it->second, matches);
+        return it != workspace.installed.end()
+            && std::ranges::any_of(it->second, [&](const std::string& stored) { return matches(stored, state); });
     };
-    const auto add = [&](const fs::path& file, std::string name, const xvm::SubosWorkspace& workspace) {
-        if (canonical(file) == own || !uses(workspace) || std::ranges::contains(out.users, name)) return;
+    const auto add = [&](const fs::path& file, std::string name, const xvm::SubosWorkspace& workspace, const xvm::VersionDB& state) {
+        if (canonical(file) == own || !uses(workspace, state) || std::ranges::contains(out.users, name)) return;
         out.users.push_back(std::move(name));
     };
 
@@ -132,7 +141,7 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     const auto& home = Config::paths().homeDir;
     std::vector<std::string> unreadable;
     for (const auto& subos : profile::load_subos_snapshots(home, &unreadable))
-        add(subos.dir / ".xlings.json", subos.name, subos.workspace);
+        add(subos.dir / ".xlings.json", subos.name, subos.workspace, Config::global_versions());
     for (auto& name : unreadable) {
         if (canonical(::luban::subos::HomeView{home}.subos_root() / name / ".xlings.json") == own) continue;
         out.unreadable.push_back({name, std::format("xlings self doctor --subos {}", name)});
@@ -142,7 +151,7 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     for (const auto& project : projects.readable) {
         const auto name = std::format("project {}", project.place.root.string());
         add(project.file, project.environment.empty() ? name : std::format("{} (subos {})", name, project.environment),
-            project.workspace);
+            project.workspace, project.versions);
     }
     for (const auto& place : projects.unreadable) {
         if (canonical(place.state_file()) == own) continue;
