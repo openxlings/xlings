@@ -33,6 +33,12 @@ std::vector<Advisory> advisories() {
     return advised_();
 }
 
+void withdraw() {
+    std::scoped_lock lock(mu_());
+    slot_().reset();
+    advised_().clear();
+}
+
 bool notice_due(std::string_view said, std::chrono::sys_days today, bool asked) {
     if (asked) return true;
     if (const auto at = said.find('@'); at != std::string_view::npos) said = said.substr(at + 1);

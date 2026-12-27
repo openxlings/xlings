@@ -261,7 +261,23 @@ bool is_local_repo_url(std::string_view u) {
         || u.starts_with("../");
 }
 
-bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force) {
+namespace {
+
+// An index that came as an archive: a tree with no `.git`. No clone replaces it -- one did, and wiped the version
+// marker, which left the index on git for good (.agents/docs/2026-06-30-index-artifact-git-regression-analysis.md).
+// XLINGS_INDEX_SOURCE=git is how a clone is asked for.
+bool keeps_snapshot_(const std::filesystem::path& dir) {
+    std::error_code ec;
+    const auto* source = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE");
+    return !(source && std::string_view(source) == "git")
+        && !std::filesystem::exists(dir / ".git", ec) && std::filesystem::exists(dir / "pkgs", ec);
+}
+
+std::string first_line_(std::string_view text) { return std::string(text.substr(0, text.find('\n'))); }
+
+}  // namespace
+
+std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force) {
     namespace fs = std::filesystem;
 
     if (!fs::exists(localDir / ".git")) {
@@ -273,18 +289,7 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
         // the index on git PERMANENTLY. Never let a fallback clone destroy a usable
         // artifact index: keep it (the caller's next artifact attempt migrates it
         // atomically). An explicit XLINGS_INDEX_SOURCE=git opts out of this guard.
-        {
-            std::error_code gec;
-            bool indexSourceGit = false;
-            if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e)
-                indexSourceGit = std::string_view(e) == "git";
-            if (!indexSourceGit && fs::exists(localDir / "pkgs", gec)) {
-                log::warn("[index] keeping existing artifact-managed index at {} "
-                          "(refusing destructive git clone); will retry artifact next update",
-                          localDir.string());
-                return true;
-            }
-        }
+        if (keeps_snapshot_(localDir)) return std::unexpected("it came as an archive, which a clone does not replace");
 
         // Build mirror fallback list for the index repo URL. Mirror::expand
         // returns just [url] when mirror_fallback=off or url is non-github.
@@ -317,25 +322,22 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
                     log::info("[mirror] index repo fallback succeeded via {}", urls[i]);
                 fs::remove_all(localDir, ec);
                 if (ec) {
-                    log::error("failed to replace index repo {}: {}",
-                               localDir.string(), ec.message());
+                    auto why = std::format("cannot replace {}: {}", localDir.string(), ec.message());
                     fs::remove_all(tmpDir, ec);
-                    return false;
+                    return std::unexpected(std::move(why));
                 }
                 fs::rename(tmpDir, localDir, ec);
                 if (ec) {
-                    log::error("failed to move cloned index repo into place {}: {}",
-                               localDir.string(), ec.message());
+                    auto why = std::format("cannot move the clone to {}: {}", localDir.string(), ec.message());
                     fs::remove_all(tmpDir, ec);
-                    return false;
+                    return std::unexpected(std::move(why));
                 }
-                return true;
+                return {};
             }
             lastErr = cloned.error();
             fs::remove_all(tmpDir, ec);
         }
-        log::error("all index repo clone URLs failed: {}", lastErr);
-        return false;
+        return std::unexpected(std::format("{} could not be cloned: {}", url, first_line_(lastErr)));
     }
 
     // Check throttle: skip if pulled within 7 days (unless forced)
@@ -348,28 +350,25 @@ bool sync_repo(const std::filesystem::path& localDir, const std::string& url, bo
             if (age.count() < 7 * 24) {
                 log::debug("skipping sync for {} (last sync {}h ago)",
                            localDir.string(), age.count());
-                return true;
+                return {};
             }
         }
     }
 
     log::debug("updating index repo: {}", localDir.filename().string());
-    // Same fast-fail as the clone path. The existing local copy stays valid,
-    // so this is non-fatal.
+    // Same fast-fail as the clone path. The copy there is stays valid and serves.
     if (!is_local_repo_url(url)
         && !std::isfinite(luban::http::probe_latency(url, 3000))) {
-        log::debug("index repo origin unreachable, keeping existing copy: {}", url);
-        return true;
+        return std::unexpected(std::format("{} could not be reached", url));
     }
     if (const auto updated = git_source::update(localDir, url); !updated) {
-        log::error("index repo {} could not be updated: {}", localDir.filename().string(), updated.error());
-        return false;
+        return std::unexpected(std::format("{} could not be pulled: {}", url, first_line_(updated.error())));
     }
 
     // Update stamp file
     auto stampFile = localDir / ".xlings-sync-stamp";
     std::ofstream(stampFile).put('.');
-    return true;
+    return {};
 }
 
 std::string url_to_dirname(const std::string& url) {
@@ -549,29 +548,36 @@ bool artifact_is_declared_for(const IndexRepo& repo, bool projectScope) {
     return url_matches_declared_source(repo.url, declared);
 }
 
-bool sync_one_repo(const IndexRepo& repo,
-                   const std::filesystem::path& repoDir,
-                   const std::string& globalIndexSource,
-                   const std::string& mirror,
-                   bool projectScope,
-                   bool force,
-                   bool linkLocalSource,
-                   BytesProgress onBytesProgress,
-                   RepoOutcome* outcome) {
+// How long after every source was asked for an archive each is asked once more.
+static constexpr std::chrono::seconds kAgainAfter{2};
+
+RepoOutcome sync_one_repo(const IndexRepo& repo,
+                          const std::filesystem::path& repoDir,
+                          const std::string& globalIndexSource,
+                          const std::string& mirror,
+                          bool projectScope,
+                          bool force,
+                          bool linkLocalSource,
+                          BytesProgress onBytesProgress,
+                          std::chrono::steady_clock::time_point deadline) {
     const std::string mode = repo.source.empty() ? globalIndexSource : repo.source;
     auto custom = artifact_source_for(repo);
-    if (outcome) outcome->name = repo.name;
-    // The outcome of a sync that took the git or local way: the revision before and after.
-    const std::string revisionBefore = outcome ? get_repo_revision_label(repoDir) : std::string{};
-    const auto settled = [&](bool ok, std::string_view why) {
-        if (!outcome) return ok;
-        if (!ok) { outcome->state = RepoOutcome::State::Failed; outcome->reason = std::string(why); return ok; }
-        outcome->from = revisionBefore;
-        outcome->to = get_repo_revision_label(repoDir);
-        outcome->state = outcome->from == outcome->to ? RepoOutcome::State::Unchanged : RepoOutcome::State::Updated;
-        outcome->keyed = !outcome->to.empty();
-        return ok;
+    // The snapshot or revision before, and what an index that is not refreshed keeps.
+    const std::string before = get_repo_revision_label(repoDir);
+    const auto failed = [&](std::string why) {
+        std::error_code ec;
+        return RepoOutcome{.name = repo.name, .state = RepoOutcome::State::Failed, .from = before, .to = before,
+                           .reason = std::move(why), .keyed = !before.empty(), .here = std::filesystem::exists(repoDir / "pkgs", ec)};
     };
+    const auto synced = [&] {
+        RepoOutcome out{.name = repo.name, .from = before, .to = get_repo_revision_label(repoDir), .here = true};
+        out.state = out.from == out.to ? RepoOutcome::State::Unchanged : RepoOutcome::State::Updated;
+        out.keyed = !out.to.empty();
+        return out;
+    };
+    const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
+    const auto offline = [&] { down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE"); return down && *down; };
+    std::string archiveFailure;   // why the archive this index comes as was not taken
 
     if (mode != "git" && artifact_is_declared_for(repo, projectScope)) {
         // This repo HAS a declared artifact source, so every way of not getting
@@ -587,20 +593,28 @@ bool sync_one_repo(const IndexRepo& repo,
         const auto key = index_pointer_key(repo);
         // A process without a network does not use it (XLINGS_NET_UNREACHABLE): neither the
         // pointer nor the artifact is fetched, as no clone is.
-        const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
-        const bool offline = down && *down;
         static const std::map<std::string, IndexManifest> kNoPointers;
-        const auto& pointers = offline ? kNoPointers : load_index_pointers(mirror, custom ? &*custom : nullptr);
+        const bool alone = offline();
+        const auto& pointers = alone ? kNoPointers : load_index_pointers(mirror, custom ? &*custom : nullptr);
 
         bool ok = false;
-        std::string ferr;
+        auto& ferr = archiveFailure;
         IndexFetchFacts facts;
-        if (offline) {
+        if (alone) {
             ferr = std::string("no network (") + down + ")";
         } else if (select_manifest(pointers, key, custom.has_value())) {
-            ok = fetch_index_artifact(repoDir, ferr, key,
-                                      custom ? &*custom : nullptr, repo.version,
-                                      onBytesProgress, &facts);
+            const auto fetch = [&] {
+                facts = {};
+                return fetch_index_artifact(repoDir, ferr, key, custom ? &*custom : nullptr, repo.version,
+                                            onBytesProgress, &facts);
+            };
+            ok = fetch();
+            // Each source was asked, and a moment in which none of them answered does not decide it.
+            if (!ok && facts.notReceived && !offline() && std::chrono::steady_clock::now() + kAgainAfter < deadline) {
+                log::debug("[index] '{}': {}; every source once more", repo.name, ferr);
+                std::this_thread::sleep_for(kAgainAfter);
+                ok = fetch();
+            }
         } else {
             // Say how many bases were declared only when there IS a chain.
             // A repo entitled through the official pointer declares none of
@@ -616,59 +630,37 @@ bool sync_one_repo(const IndexRepo& repo,
                 : std::format("no pointer entry for '{}' ({} entries)",
                               key, pointers.size());
         }
-        if (ok) {
-            if (outcome) {
-                outcome->from = facts.from;
-                outcome->to = facts.to;
-                outcome->bytes = facts.bytes;
-                outcome->state = facts.unchanged ? RepoOutcome::State::Unchanged : RepoOutcome::State::Updated;
-                outcome->keyed = true;
-            }
-            return true;
-        }
-
-        if (mode == "artifact") {
-            log::error("[index] '{}' artifact fetch failed and the git/local "
-                       "fallback is disabled (source=artifact): {}", repo.name, ferr);
-            return settled(false, ferr);
-        }
-        if (const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE"); down && *down)
-            log::debug("[index] '{}' artifact fetch failed ({}): no network", repo.name, ferr);
+        if (ok)
+            return {.name = repo.name, .state = facts.unchanged ? RepoOutcome::State::Unchanged : RepoOutcome::State::Updated,
+                    .from = facts.from, .to = facts.to, .bytes = facts.bytes, .keyed = true, .here = true};
+        if (mode == "artifact") return failed(ferr);
+        if (offline() || keeps_snapshot_(repoDir))
+            log::debug("[index] '{}' artifact fetch failed ({})", repo.name, ferr);
         else
             log::warn("[index] '{}' artifact fetch failed ({}); falling back to its "
                       "git/local source", repo.name, ferr);
     }
 
-    if (mode == "artifact") {
-        log::error("[index] '{}' has no artifact published under its name and "
-                   "source=artifact disables the git fallback", repo.name);
-        return settled(false, "no artifact is published under its name");
-    }
+    if (mode == "artifact") return failed("no artifact is published under its name, and source=artifact takes no other");
 
     if (linkLocalSource && Config::is_local_repo_source(repo, projectScope)) {
         auto sourceDir = Config::resolve_repo_source(repo, projectScope);
         if (!detail_::ensure_local_repo_link_(repoDir, sourceDir)) {
-            log::warn("index repo '{}' skipped: local source has no pkgs/ ({})",
-                      repo.name, sourceDir.string());
-            return settled(false, "its local source has no pkgs/");
+            return failed(std::format("its local source has no pkgs/: {}", sourceDir.string()));
         }
-        const bool linked = settled(true, {});
-        if (outcome) outcome->keyed = false;   // read live from its source: nothing keys a cache
+        auto linked = synced();
+        linked.keyed = false;   // read live from its source: nothing keys a cache
         return linked;
     }
 
     auto url = detail_::sync_repo_url_(repo.url, mirror);
     // The network is not there (the pointer could not be reached): a clone
     // would fail the same way, and bootstrap git to do it first.
-    if (const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE"); down && *down && url.find("://") != std::string::npos) {
-        log::debug("index repo '{}' not cloned: no network ({})", repo.name, down);
-        return settled(false, std::string("no network (") + down + ")");
-    }
-    if (!sync_repo(repoDir, url, force)) {
-        log::warn("index repo '{}' skipped: sync failed ({})", repo.name, url);
-        return settled(false, "its source could not be fetched");
-    }
-    return settled(true, {});
+    if (offline() && url.find("://") != std::string::npos) return failed(std::string("no network (") + down + ")");
+    // An index that comes as an archive is told of by why the archive was not taken: that is what brings it up to date.
+    if (const auto done = sync_repo(repoDir, url, force); !done)
+        return failed(keeps_snapshot_(repoDir) && !archiveFailure.empty() ? archiveFailure : done.error());
+    return synced();
 }
 
 bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onBytesProgress, SyncReport* report) {
@@ -693,6 +685,18 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
 
     auto mainDir = main_repo_dir();
 
+    // What each index did: the caller's to tell, or this function's where the caller takes no report.
+    SyncReport done;
+    struct Tell {
+        SyncReport& done; SyncReport* report;
+        ~Tell() {
+            if (report) { *report = std::move(done); return; }
+            // Without a network whoever needed the index says that, once.
+            const char* down = xlings::utils::env_cstr("XLINGS_NET_UNREACHABLE");
+            for (const auto& line : done.trouble()) down && *down ? log::debug("[index] {}", line) : log::warn("[index] {}", line);
+        }
+    } tell{done, report};
+
     // ── #599: one refresh has a wall-clock bound ────────────────────
     // Every individual network operation under here is bounded now (HTTP:
     // connect + read timeout + stall watchdog; git: GIT_HTTP_LOW_SPEED_*), so
@@ -714,12 +718,12 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
             catch (...) { /* unparsable: keep the default rather than fail */ }
         }
     }
+    const auto deadline = refreshBounded ? refreshStart + std::chrono::seconds(refreshBudgetSec)
+                                         : std::chrono::steady_clock::time_point::max();
     int skippedForDeadline = 0;
     auto pastDeadline = [&]() -> bool {
         if (!refreshBounded) return false;
-        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
-                           std::chrono::steady_clock::now() - refreshStart).count();
-        return elapsed >= refreshBudgetSec;
+        return std::chrono::steady_clock::now() >= deadline;
     };
     struct DeadlineReport {
         const int& skipped; const int& budget; const bool& bounded;
@@ -753,13 +757,36 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     std::string indexSource = "auto";
     if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e) indexSource = e;
 
+    // One group of indexes, in order; for each, whether there is an index to go by afterwards.
+    struct Step { IndexRepo repo; fs::path dir; bool projectScope; bool linkLocalSource; bool asked; };
+    const auto sync_group = [&](const std::vector<Step>& steps) {
+        std::vector<RepoOutcome> out;
+        for (const auto& step : steps) {
+            if (onProgress) onProgress(step.repo.name, static_cast<int>(out.size()) + 1, static_cast<int>(steps.size()));
+            if (pastDeadline()) {
+                ++skippedForDeadline;
+                std::error_code ec;
+                out.push_back({.name = step.repo.name, .state = RepoOutcome::State::Skipped,
+                               .reason = "the refresh budget was reached", .here = fs::exists(step.dir / "pkgs", ec)});
+            } else {
+                out.push_back(sync_one_repo(step.repo, step.dir, indexSource, mirror, step.projectScope, force,
+                                            step.linkLocalSource, onBytesProgress, deadline));
+            }
+            out.back().asked = step.asked;
+        }
+        done.repos.append_range(out);
+        return out;
+    };
+    // The indexes a sync goes on registering: each it could go by, and one the clock left out, which was not withdrawn.
+    const auto registered = [](const RepoOutcome& r) { return r.here || r.state == RepoOutcome::State::Skipped; };
+
     // #374: best-effort. A single degenerate/unreachable index repo (no
     // pkgs/, empty default-namespace redirect target, dead URL) must NOT
     // abort the whole sync and collapse the catalog — that is the exact
-    // ">=2 index_repos -> silent exit 1" trigger. Skip the bad repo with a
-    // warning and keep syncing the rest. Returns false only when NOTHING
-    // in a non-empty list could be synced; the catalog rebuild's load-gate
-    // is the real "nothing usable" safety net.
+    // ">=2 index_repos -> silent exit 1" trigger. The bad repo is told of
+    // and the rest are synced. Returns false only when NOTHING in a
+    // non-empty list can be gone by; the catalog rebuild's load-gate is the
+    // real "nothing usable" safety net.
     auto syncRepos = [&](const std::vector<IndexRepo>& repos, bool projectScope) {
         auto rootDir = projectScope ? Config::project_data_dir() : Config::index_data_dir();
         if (rootDir.empty()) return true;
@@ -783,7 +810,7 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
         // total -- a declared sub-index is configuration, not a step of its
         // own (see above), and must not inflate the count it is reported
         // against.
-        std::vector<const IndexRepo*> toSync;
+        std::vector<Step> toSync;
         toSync.reserve(ordered.size());
         for (auto* repo : ordered) {
             if (!projectScope
@@ -797,27 +824,9 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
             // while it is not there yet.
             if (std::error_code present; !repo->dir.empty()
                 && !fs::is_empty(Config::repo_dir_for(*repo, projectScope), present) && !present) continue;
-            toSync.push_back(repo);
+            toSync.push_back({*repo, Config::repo_dir_for(*repo, projectScope), projectScope, /*linkLocalSource=*/true, /*asked=*/true});
         }
-
-        int ok = 0, step = 0;
-        const int total = static_cast<int>(toSync.size());
-        for (auto* repo : toSync) {
-            ++step;
-            if (onProgress) onProgress(repo->name, step, total);
-            if (pastDeadline()) {
-                ++skippedForDeadline;
-                if (report) report->repos.push_back({.name = repo->name, .state = RepoOutcome::State::Skipped,
-                                                     .reason = "the refresh budget was reached"});
-                continue;
-            }
-            RepoOutcome outcome;
-            if (sync_one_repo(*repo, Config::repo_dir_for(*repo, projectScope),
-                              indexSource, mirror, projectScope, force,
-                              /*linkLocalSource=*/true, onBytesProgress, report ? &outcome : nullptr)) ++ok;
-            if (report) report->repos.push_back(std::move(outcome));
-        }
-        return total == 0 || ok > 0;
+        return toSync.empty() || std::ranges::any_of(sync_group(toSync), &RepoOutcome::here);
     };
 
     if (!syncRepos(Config::global_index_repos(), false)) return false;
@@ -842,34 +851,17 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     auto subReposRoot = sub_repos_dir();
     fs::create_directories(subReposRoot);
 
-    {
-        int step = 0;
-        const int total = static_cast<int>(allSubRepos.size());
-        for (auto& declared : allSubRepos) {
-            ++step;
-            const auto repo = with_configured_settings(declared);
-            if (onProgress) onProgress(repo.name, step, total);
-            if (pastDeadline()) {
-                ++skippedForDeadline;
-                // Keep it in the saved set: it was not refreshed, it was not
-                // withdrawn. Dropping it here would deregister a healthy
-                // sub-index because the clock ran out.
-                syncedSubRepos.push_back(declared);
-                if (report) report->repos.push_back({.name = repo.name, .state = RepoOutcome::State::Skipped,
-                                                     .reason = "the refresh budget was reached"});
-                continue;
-            }
-            // The saved set records what is DECLARED; a pin or artifact base
-            // from index_repos stays in the config it came from.
-            RepoOutcome outcome;
-            if (sync_one_repo(repo, sub_repo_dir_for(repo), indexSource, mirror, false, force,
-                              /*linkLocalSource=*/false, onBytesProgress, report ? &outcome : nullptr))
-                syncedSubRepos.push_back(declared);
-            else
-                log::warn("failed to sync sub-index repo: {} ({})", repo.name, repo.url);
-            if (report) report->repos.push_back(std::move(outcome));
-        }
+    std::vector<Step> subSteps;
+    for (const auto& declared : allSubRepos) {
+        // Asked for where the home configures it: a pin, an archive of its own.
+        const bool configured = std::ranges::any_of(Config::global_index_repos(), [&](const IndexRepo& r) {
+            return r.name == declared.name && classify_index_entry(r) == IndexEntryKind::DeclaredSubIndex; });
+        subSteps.push_back({with_configured_settings(declared), sub_repo_dir_for(declared), false, /*linkLocalSource=*/false, configured});
     }
+    // The saved set records what is DECLARED; a pin or artifact base from index_repos stays in the config it came from.
+    const auto subs = sync_group(subSteps);
+    for (std::size_t i = 0; i < subs.size(); ++i)
+        if (registered(subs[i])) syncedSubRepos.push_back(allSubRepos[i]);
 
     save_sub_repos_json(sub_repos_json_path(), syncedSubRepos);
 
@@ -892,29 +884,18 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
         std::vector<IndexRepo> projSyncedSubs;
         auto projSubRoot = sub_repos_dir(true);
         fs::create_directories(projSubRoot);
-        int projStep = 0;
-        const int projTotal = static_cast<int>(projMerged.size());
-        for (auto& [name, repo] : projMerged) {
-            ++projStep;
-            if (onProgress) onProgress(repo.name, projStep, projTotal);
-            if (pastDeadline()) {
-                ++skippedForDeadline;
-                projSyncedSubs.push_back(repo);
-                continue;
-            }
-            if (sync_one_repo(repo, sub_repo_dir_for(repo, true),
-                              indexSource, mirror, true, force,
-                              /*linkLocalSource=*/false, onBytesProgress)) {
-                projSyncedSubs.push_back(repo);
-            } else {
-                log::warn("failed to sync project sub-index repo: {} ({})", repo.name, repo.url);
-            }
-        }
+        std::vector<Step> projSteps;
+        for (const auto& [name, repo] : projMerged)
+            projSteps.push_back({repo, sub_repo_dir_for(repo, true), true, /*linkLocalSource=*/false, /*asked=*/false});
+        const auto projSubs = sync_group(projSteps);
+        for (std::size_t i = 0; i < projSubs.size(); ++i)
+            if (registered(projSubs[i])) projSyncedSubs.push_back(projSteps[i].repo);
         save_sub_repos_json(sub_repos_json_path(true), projSyncedSubs);
     }
     // The publisher was asked, whether or not anything changed: what `update <package>` and an
-    // install's refresh read to know the index was just checked (design 2026-12-14 D101).
-    if (!report || !report->any_failed()) record_index_check();
+    // install's refresh read to know the index was just checked (design 2026-12-14 D101). One that came along with
+    // the main index and could not be had does not have every command after it ask again.
+    if (!done.asked_failed()) record_index_check();
     return true;
 }
 

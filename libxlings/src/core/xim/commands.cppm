@@ -479,7 +479,12 @@ int cmd_clear_xpkg(const std::string& what);
 // remove old versions.
 // `indexOnly`: the index step of a package's update, said as that update says it, and nothing moved: the caller
 // moves the package (a declared one, within its constraint).
+// The exit code of `update` alone is 1 where an index that was asked for -- the main one, each configured one -- was not
+// refreshed (design 2026-12-27 D238).
 int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly = false);
+// The same refresh for `self update`: what it needs is the main index, which names the newest xlings, and the exit code
+// is that one's. Another that could not be had is told, and the update goes on.
+int cmd_update_for_client(EventStream& stream);
 
 // What the commands' implementation units share (commands, commands_install, commands_remove,
 // commands_query).

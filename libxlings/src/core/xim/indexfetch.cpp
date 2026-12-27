@@ -88,6 +88,7 @@ std::string download_candidates_(std::vector<std::string> urls,
         // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
         // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
         state_download_bounds(opts);
+        take_loopback(opts);
         // Bound small index resources even if a peer sends a slow trickle.
         opts.totalTimeoutSec = 120;
         opts.onUrlAttemptFailed = [](const std::string& url, const std::string& e) {
@@ -825,7 +826,8 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
                                      snapshot.index_version, custom),
                     artifactFile, snapshot.artifact_sha256, forced,
                     relabelled); !e.empty()) {
-        err = std::format("fetch index artifact failed: {}", e);
+        err = std::format("the archive could not be fetched: {}", e);
+        if (facts) facts->notReceived = true;
         return false;
     }
     if (facts) {

@@ -104,6 +104,10 @@ struct RepoOutcome {
     double      bytes { 0 };
     std::string reason;    // why Skipped or Failed
     bool        keyed { false };   // its identity is a snapshot or a revision: a cache keyed by it is valid
+    bool        here  { false };   // there is an index to go by: the one now fetched, or the one kept
+    // The command asked for it: the main index, and each one the home, the project or a client configured. One the
+    // main index declares comes along with it (design 2026-12-27 D238).
+    bool        asked { true };
 };
 
 struct SyncReport {
@@ -120,8 +124,21 @@ struct SyncReport {
                 || (r.state != RepoOutcome::State::Skipped && !r.keyed);
         });
     }
-    [[nodiscard]] bool any_failed() const {
-        return std::ranges::any_of(repos, [](const RepoOutcome& r) { return r.state == RepoOutcome::State::Failed; });
+    // An index that was asked for is not refreshed: what an `update` ends with, and what is not a check.
+    [[nodiscard]] bool asked_failed() const {
+        return std::ranges::any_of(repos, [](const RepoOutcome& r) { return r.asked && r.state == RepoOutcome::State::Failed; });
+    }
+    [[nodiscard]] bool failed(std::string_view name) const {
+        return std::ranges::any_of(repos, [&](const RepoOutcome& r) { return r.name == name && r.state == RepoOutcome::State::Failed; });
+    }
+    // Each index that was not refreshed, with why, as it is told.
+    [[nodiscard]] std::vector<std::string> trouble() const {
+        std::vector<std::string> out;
+        for (const auto& r : repos) {
+            if (r.state == RepoOutcome::State::Failed) out.push_back(std::format("{} not refreshed ({})", r.name, r.reason));
+            if (r.state == RepoOutcome::State::Skipped) out.push_back(std::format("{} kept ({})", r.name, r.reason));
+        }
+        return out;
     }
 };
 
@@ -138,15 +155,19 @@ struct SyncReport {
 // source live, so the on-demand refresh (C2, #366) has nothing to refresh and
 // never announces itself. Unifying it is a separate decision from this one, so
 // each caller keeps what it had.
-bool sync_one_repo(const IndexRepo& repo,
-                   const std::filesystem::path& repoDir,
-                   const std::string& globalIndexSource,
-                   const std::string& mirror,
-                   bool projectScope,
-                   bool force,
-                   bool linkLocalSource,
-                   BytesProgress onBytesProgress = nullptr,
-                   RepoOutcome* outcome = nullptr);
+//
+// An index that was there and could not be refreshed is Failed, with the reason and the snapshot it keeps: the copy
+// serves, and nothing was fetched (design 2026-12-27 D237, #814). Its archive is asked of every source once more
+// before that, after a moment, unless `deadline` has come.
+RepoOutcome sync_one_repo(const IndexRepo& repo,
+                          const std::filesystem::path& repoDir,
+                          const std::string& globalIndexSource,
+                          const std::string& mirror,
+                          bool projectScope,
+                          bool force,
+                          bool linkLocalSource,
+                          BytesProgress onBytesProgress = nullptr,
+                          std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 // A local repo source (file:// URL or a filesystem path) has no network host,
 // so the TCP reachability probe below always reports it "unreachable" and would
@@ -155,11 +176,10 @@ bool sync_one_repo(const IndexRepo& repo,
 // "host unreachable within 3000ms" and never synced.)
 bool is_local_repo_url(std::string_view u);
 
-// Sync a single git repository (clone or pull)
-// Returns true on success
-bool sync_repo(const std::filesystem::path& localDir,
-               const std::string& url,
-               bool force = false);
+// Sync a single git repository (clone or pull); the error is why it is as it was.
+std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir,
+                                           const std::string& url,
+                                           bool force = false);
 
 // Extract repo directory name from URL (matches Lua _to_repodir behavior)
 // e.g. "https://github.com/d2learn/xim-pkgindex-d2x.git" -> "xim-pkgindex-d2x"
@@ -248,6 +268,9 @@ using RepoSyncProgress = std::function<void(std::string_view repoName, int index
 // `onBytesProgress` (see indexfetch's BytesProgress) is forwarded to whichever
 // repo is being fetched as an artifact; a git clone or a local-source link has
 // no byte-granular progress to report and never calls it.
+//
+// True when there is an index to go by, also where one could not be refreshed: `report` tells which, and a caller that
+// takes none has it said here.
 bool sync_all_repos(bool force = false, RepoSyncProgress onProgress = nullptr,
                     BytesProgress onBytesProgress = nullptr, SyncReport* report = nullptr);
 

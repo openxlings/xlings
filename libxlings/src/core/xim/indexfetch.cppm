@@ -210,6 +210,7 @@ struct IndexFetchFacts {
     std::string from;                  // the version marker before ("" when none)
     std::string to;                    // the snapshot the index is on now
     double      bytes { 0 };           // the artifact's size when it was downloaded
+    bool        notReceived { false }; // it failed because no source gave the archive, whole
 };
 
 // The pointer is fetched every time (a few kilobytes); the artifact only when the snapshot this

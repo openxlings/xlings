@@ -47,6 +47,10 @@ struct SyncReport {
     std::vector<Synced> indexes;
     bool fresh{false};                      // true: nothing was asked, the last check is recent enough
     std::int64_t checked_seconds_ago{};
+    // Every index that was asked for is up to date: the main one and each one the home or the client configured. One
+    // the main index declares comes along with it, and its failure is in `indexes` only. What `xlings update` ends
+    // with: false is its exit code 1.
+    bool complete{true};
     [[nodiscard]] bool ok() const;          // no index failed
 };
 

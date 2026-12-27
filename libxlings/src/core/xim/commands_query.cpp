@@ -434,8 +434,9 @@ int cmd_sync_index(const std::string& name, const std::filesystem::path& dest, E
     if (const auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e) source = e;
     std::error_code ec;
     std::filesystem::create_directories(dir.parent_path(), ec);
-    if (!sync_one_repo(*repo, dir, source, Config::mirror(), projectScope, /*force=*/true, /*linkLocalSource=*/true)) {
-        stream.emit(ErrorEvent{.code = ErrorCode::Network, .message = "cannot sync the index '" + name + "'",
+    if (const auto synced = sync_one_repo(*repo, dir, source, Config::mirror(), projectScope, /*force=*/true, /*linkLocalSource=*/true);
+        synced.state == RepoOutcome::State::Failed) {
+        stream.emit(ErrorEvent{.code = ErrorCode::Network, .message = std::format("cannot sync the index '{}': {}", name, synced.reason),
                                .recoverable = true, .hint = "check the network or proxy, then try again"});
         return 1;
     }

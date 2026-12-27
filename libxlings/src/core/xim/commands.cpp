@@ -723,7 +723,27 @@ DownloadProgressSink download_progress_sink(EventStream& stream, std::string str
     };
 }
 
+namespace {
+
+// The shell's scope for as long as this lives, where it is asked for; then the scope there was.
+class GlobalScope_ {
+public:
+    explicit GlobalScope_(bool asked) : asked_(asked), before_(asked && Config::set_force_global_scope(true)) {}
+    ~GlobalScope_() { if (asked_) (void)Config::set_force_global_scope(before_); }
+    GlobalScope_(const GlobalScope_&) = delete;
+    GlobalScope_& operator=(const GlobalScope_&) = delete;
+
+private:
+    bool asked_;
+    bool before_;
+};
+
+}  // namespace
+
 int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel, bool dryRun, bool useAfterInstall, bool* allInStore, bool reconfig, std::vector<InstallTargetReport_>* reportOut) {
+    // -g is the shell's scope for the whole of the command (design 2026-12-27 D232): the names and versions asked
+    // for, what is downloaded, the plan, and the answer at the end are read in one scope.
+    const GlobalScope_ scope(forceGlobal);
     // What served each program before: an install makes its version serve a program nothing served,
     // and with --use every program it registered (design 2026-11-27 §6.2).
     const auto before = Config::effective_workspace();
@@ -1161,7 +1181,7 @@ std::string humanize_seconds_(long long seconds) {
 // The index line of an `update`, from what each index did: updated ones first, then the ones that were
 // current, then what could not be refreshed (design 2026-12-14 D101).
 std::string index_summary_(const SyncReport& report) {
-    std::vector<std::string> updated, current, trouble;
+    std::vector<std::string> updated, current;
     for (const auto& r : report.repos) {
         switch (r.state) {
         case RepoOutcome::State::Updated:
@@ -1175,13 +1195,11 @@ std::string index_summary_(const SyncReport& report) {
             current.push_back(r.to.empty() ? r.name : std::format("{} {}", r.name, r.to));
             break;
         case RepoOutcome::State::Skipped:
-            trouble.push_back(std::format("{} kept ({})", r.name, r.reason));
-            break;
         case RepoOutcome::State::Failed:
-            trouble.push_back(std::format("{} not refreshed ({})", r.name, r.reason));
-            break;
+            break;   // trouble(), below
         }
     }
+    const auto trouble = report.trouble();
     const auto join = [](const std::vector<std::string>& v, std::string_view sep) {
         std::string out;
         for (const auto& item : v) out += (out.empty() ? "" : std::string(sep)) + item;
@@ -1208,9 +1226,8 @@ nlohmann::json index_report_json_(const SyncReport& report, bool fresh, long lon
     return {{"repos", std::move(repos)}, {"fresh", fresh}, {"checked_seconds_ago", ageSeconds}};
 }
 
-}  // namespace
-
-int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly) {
+// `report`: what each index did, which the callers below judge.
+int update_(const std::string& target, bool yes, EventStream& stream, bool indexOnly, SyncReport& report) {
     // A package named and not installed needs no index: it is said before the network is asked, from
     // what the index here knows of it (design 2026-12-14 D101).
     if (!target.empty() && !indexOnly) {
@@ -1237,7 +1254,6 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
     const auto checkedAge = index_checked_age_seconds();
     const bool fresh = !target.empty() && ttl > 0 && checkedAge >= 0 && checkedAge < ttl && get_catalog().is_loaded();
 
-    SyncReport report;
     if (!fresh) {
         // Sync repos. Reported per repository so an interface client can show
         // progress for a step that otherwise runs silently until it either
@@ -1292,7 +1308,9 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
             stream.emit(DataEvent{"download_progress", payload.dump()});
         };
         if (!sync_all_repos(true, onRepoSync, onIndexBytes, &report)) {
-            log::error("failed to sync repositories");
+            std::string why;
+            for (const auto& line : report.trouble()) why += (why.empty() ? ": " : "; ") + line;
+            log::error("failed to sync repositories{}", why);
             return 1;
         }
     }
@@ -1330,8 +1348,7 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
     if (fresh)
         log::done("index   up to date (checked {} ago)", humanize_seconds_(checkedAge));
     else
-        log::status(report.any_failed() || std::ranges::any_of(report.repos, [](const RepoOutcome& r) { return r.state == RepoOutcome::State::Skipped; })
-                        ? log::Form::Caution : log::Form::Done, "index   " + index_summary_(report));
+        log::status(report.trouble().empty() ? log::Form::Done : log::Form::Caution, "index   " + index_summary_(report));
     // A newer xlings, as an event for whoever reads them (1.20); a person's
     // terminal gets the line at the end of the command (#425).
     if (const auto newer = update_notice::pending())
@@ -1435,6 +1452,22 @@ int cmd_update(const std::string& target, bool yes, EventStream& stream, bool in
         log::changed(std::format("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest), now, was);
     log::next(std::format("xlings remove {}@{}", bareName, currentActive), "the old version is still here");
     return 0;
+}
+
+}  // namespace
+
+int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly) {
+    SyncReport report;
+    if (const int rc = update_(target, yes, stream, indexOnly, report); rc != 0) return rc;
+    // Bringing the indexes up to date is what `update` alone was asked for, and its exit code is whether it did
+    // (the contract of results, C1; D238). A package's update goes on with the index there is.
+    return target.empty() && report.asked_failed() ? 1 : 0;
+}
+
+int cmd_update_for_client(EventStream& stream) {
+    SyncReport report;
+    if (const int rc = update_({}, /*yes=*/true, stream, /*indexOnly=*/true, report); rc != 0) return rc;
+    return report.failed(Config::DEFAULT_INDEX_REPO_NAME) ? 1 : 0;
 }
 
 }

@@ -816,7 +816,7 @@ int xlings_acts_on_home_(std::span<const std::string> targets, std::string_view 
 int self_update_check_(EventStream& stream) {
     Config::set_force_global_scope(true);
     (void)Config::set_active_subos_override("default");
-    const int rc = xim::cmd_update("", true, stream, /*indexOnly=*/true);
+    const int rc = xim::cmd_update_for_client(stream);
     const auto newer = update_notice::pending();
     const auto advisories = update_notice::advisories();
     stream.emit(DataEvent{"update_available",

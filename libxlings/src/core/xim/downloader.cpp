@@ -724,22 +724,7 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         opts.onUrlAttempt = onSource;
         if (testHooks) opts.transferOverride = testHooks->transferOverride;
         opts.isCancelled = cancelled;
-        opts.loopbackHttp = [&opts](const std::string& url, const fs::path& destination) {
-            namespace http = luban::platform::loopback_http;
-            auto wire = http::download(url, destination, std::chrono::seconds(opts.maxTimeSec),
-                                       opts.onProgress, opts.isCancelled);
-            luban::http::FailureKind kind = luban::http::FailureKind::None;
-            switch (wire.failure) {
-                case http::Failure::None: break;
-                case http::Failure::Source: kind = luban::http::FailureKind::Source; break;
-                case http::Failure::Transfer: kind = luban::http::FailureKind::Transfer; break;
-                case http::Failure::Local: kind = luban::http::FailureKind::Local; break;
-                case http::Failure::Cancelled: kind = luban::http::FailureKind::Cancelled; break;
-            }
-            return luban::http::DownloadFileResult{
-                .success = wire.success, .error = std::move(wire.error), .bytesWritten = wire.written,
-                .expectedBytes = wire.expected, .finalUrl = url, .failure = kind};
-        };
+        take_loopback(opts);
         // A stalled host is throttled for us right now, and a host that
         // served bytes failing the integrity check is worse — demote both
         // for the rest of the session so later downloads skip them.
@@ -888,6 +873,25 @@ void state_download_bounds(luban::http::DownloadOptions& opts) {
     }
     if (auto v = utils::env_value("XLINGS_DOWNLOAD_SPACE_CHECK"); v && (*v == "off" || *v == "0"))
         opts.spaceCheck = false;
+}
+
+void take_loopback(luban::http::DownloadOptions& opts) {
+    opts.loopbackHttp = [&opts](const std::string& url, const std::filesystem::path& destination) {
+        namespace http = luban::platform::loopback_http;
+        auto wire = http::download(url, destination, std::chrono::seconds(opts.maxTimeSec),
+                                   opts.onProgress, opts.isCancelled);
+        luban::http::FailureKind kind = luban::http::FailureKind::None;
+        switch (wire.failure) {
+            case http::Failure::None: break;
+            case http::Failure::Source: kind = luban::http::FailureKind::Source; break;
+            case http::Failure::Transfer: kind = luban::http::FailureKind::Transfer; break;
+            case http::Failure::Local: kind = luban::http::FailureKind::Local; break;
+            case http::Failure::Cancelled: kind = luban::http::FailureKind::Cancelled; break;
+        }
+        return luban::http::DownloadFileResult{
+            .success = wire.success, .error = std::move(wire.error), .bytesWritten = wire.written,
+            .expectedBytes = wire.expected, .finalUrl = url, .failure = kind};
+    };
 }
 
 std::vector<DownloadResult>

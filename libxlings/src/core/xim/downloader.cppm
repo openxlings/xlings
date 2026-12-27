@@ -225,6 +225,9 @@ private:
 // (XLINGS_DOWNLOAD_SPACE_CHECK, `off`). Read through the core's view of the environment, which in a
 // program that holds the home as a library is the call's stated variables over the process's own.
 void state_download_bounds(luban::http::DownloadOptions& opts);
+// A source on the loopback is asked through the platform's own transport: the TLS client refuses plain HTTP, and a
+// server of this machine serves packages and indexes over it. `opts` outlives the download it is given to.
+void take_loopback(luban::http::DownloadOptions& opts);
 
 // Download all tasks with limited concurrency, real-time per-task progress
 std::vector<DownloadResult>

@@ -13,6 +13,9 @@ export namespace xlings::update_notice {
 // The sync found `version`, newer than this client. The last offer wins.
 void offer(std::string version);
 
+// What was offered and advised is not said: the command that read it updates xlings itself.
+void withdraw();
+
 // What was offered in this process, if anything.
 std::optional<std::string> pending();
 
