@@ -183,3 +183,33 @@ UTest RecordedOwner__NoRecordIsNoAnswerNotAGuess{"RecordedOwner.NoRecordIsNoAnsw
     expect(!static_cast<bool>(xlings::xvm::recorded_owner(db, "absent", "1.0").has_value()));
     expect(!static_cast<bool>(xlings::xvm::recorded_owner(db, "tool", "9.9").has_value()));
 }};
+
+// ── a package's registration, and the identity a scope records ───────────
+
+UTest RegistrationOfPackage__IsAnyOfItsCommandsWhenNoneHasItsName{"RegistrationOfPackage.IsAnyOfItsCommandsWhenNoneHasItsName", [] {
+    using Found = std::optional<std::pair<std::string, std::string>>;
+    xlings::xvm::VersionDB db;
+    db["tldr"].versions["1.7.2"].path = "/home/u/.xlings/data/xpkgs/xim-x-tealdeer/1.7.2/bin";
+    // Another package's command of the package's name is not its registration.
+    db["tealdeer"].versions["acme:9.0.0"].path = "/home/u/.xlings/data/xpkgs/acme-x-suite/9.0.0/bin";
+    db["gcc"].versions["16.1.0"].path = "/home/u/.xlings/data/xpkgs/xim-x-gcc/16.1.0/bin";
+    db["g++"].versions["16.1.0"].path = "/home/u/.xlings/data/xpkgs/xim-x-gcc/16.1.0/bin";
+    expect(xlings::xvm::registration_of_package(db, "xim:tealdeer", "1.7.2") == Found{{"tldr", "1.7.2"}});
+    expect(xlings::xvm::registration_of_package(db, "gcc", "16.1.0") == Found{{"gcc", "16.1.0"}}) << "its own name first";
+    expect(!xlings::xvm::registration_of_package(db, "xim:tealdeer", "1.7.1").has_value());
+    expect(!xlings::xvm::registration_of_package(db, "xim:plain", "1.0.0").has_value());
+}};
+
+UTest CoordinateFromIdentity__NamesThePayloadsPlaceInTheStore{"CoordinateFromIdentity.NamesThePayloadsPlaceInTheStore", [] {
+    const auto of = [](std::string_view identity) {
+        const auto read = xlings::xvm::coordinate_from_identity(identity);
+        return read ? read->store_key() : std::string("none");
+    };
+    expect(eq(of("xim:gcc@16.1.0"), std::string("xim-x-gcc/16.1.0")));
+    expect(eq(of("intel:duo@3.0.0-rc.1"), std::string("intel-x-duo/3.0.0-rc.1")));
+    for (const auto* none : {"", "gcc", "@1.0", "gcc@", "xim:@1.0"}) expect(eq(of(none), std::string("none"))) << none;
+    const auto bare = xlings::xvm::coordinate_from_identity("gcc@16.1.0");
+    const auto named = xlings::xvm::coordinate_from_identity("xim:gcc@16.1.0");
+    expect(fatal(bare.has_value() && named.has_value()));
+    expect(bare->same_as(*named) && !bare->same_as(*xlings::xvm::coordinate_from_identity("intel:gcc@16.1.0")));
+}};

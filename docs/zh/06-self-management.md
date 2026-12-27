@@ -161,9 +161,9 @@ xlings self clean            # caches, and payloads nothing references
 xlings self clean --dry-run  # what it would delete
 ```
 
-home 中任何东西引用的载荷都会保留：SubOS 的登记、SubOS 目录树中的链接、根代、使用者的安装记录所列的依赖，
-以及其他程序登记在 `data/roots/<所有者>/` 下的**根**（mcpp 为构建所用的每个载荷登记一个根）。其中任何一处读不到时，
-不删除任何东西，并说明是哪一处。根的格式见 [store roots](../specs/store-roots.md)。
+home 中任何东西引用的载荷都会保留：SubOS 的登记与它安装的包、SubOS 目录树中的链接、根代、
+使用者的安装记录所列的依赖，以及其他程序登记在 `data/roots/<所有者>/` 下的**根**（mcpp 为构建所用的
+每个载荷登记一个根）。其中任何一处读不到时，不删除任何东西，并说明是哪一处。根的格式见 [store roots](../specs/store-roots.md)。
 
 SubOS 的 home 是用户数据，从不被清理：只有用户发起并确认的删除（`subos remove`）才会删除它。
 

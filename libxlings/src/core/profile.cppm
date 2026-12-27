@@ -113,7 +113,9 @@ export ProjectSnapshots load_project_snapshots(const fs::path& xlingsHome, std::
 export bool save_subos_workspace(const fs::path& subosRoot,
                                  const xvm::SubosWorkspace& workspace);
 
-// Find which subos environments reference a given package target name.
+// Find which subos environments reference a given package target name: a
+// command of theirs, or a package they recorded (which may have no command of
+// its own name, or none at all).
 //
 // `unreadable`, when given, collects the name of every subos this scan could
 // not read at all (see load_subos_snapshots) -- a caller that needs to know

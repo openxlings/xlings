@@ -1442,7 +1442,7 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
         const auto& wsi = Config::workspace_installed();
         bool inActive    = ws.contains(bareName) && !ws.at(bareName).empty();
         bool inInstalled = wsi.contains(bareName) && !wsi.at(bareName).empty();
-        if (!inActive && !inInstalled && yes) {
+        if (!inActive && !inInstalled && packages_here(target).empty() && yes) {
             auto referencing = xlings::profile::find_subos_referencing(
                 Config::paths().homeDir, bareName);
             std::erase(referencing, Config::paths().activeSubos);

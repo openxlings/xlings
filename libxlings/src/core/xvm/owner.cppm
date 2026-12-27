@@ -69,6 +69,11 @@ InstallCoordinate package_of(const VersionDB& db, const std::string& target, con
 std::string key_of_package(const VersionDB& db, const std::string& target, std::string_view package,
                            std::string_view version);
 
+// The registration a package's release is reached from: that of its own name, else the first of its commands
+// (`tealdeer` registers `tldr`). Target and key; nullopt when it registered nothing.
+std::optional<std::pair<std::string, std::string>>
+registration_of_package(const VersionDB& db, std::string_view package, std::string_view version);
+
 // A package by its name, and the versions of it that one scope took in.
 struct NamedPackage {
     std::string id;                      // as `normalized_package` spells it: `duo`, `intel:duo`

@@ -25,14 +25,15 @@ struct Recipe {
     std::string flavor;
     std::string says;                        // what its command prints; empty: `<ns>:<name>`
     bool registers { true };                 // its config() registers the command; a package used by its path does not
-    std::string command;                     // empty: the package's name
+    std::vector<std::string> commands;       // empty: the package's name
 };
 
-// Its hook writes the command there is: nothing is downloaded.
+// Its hook writes the commands there are: nothing is downloaded.
 void publish(const fs::path& index, const Recipe& r) {
-    std::string entries, deps;
+    std::string entries, deps, programs;
     for (const auto& v : r.versions) entries += std::format("['{}'] = {{}}, ", v);
     for (const auto& d : r.deps) deps += std::format("'{}', ", d);
+    for (const auto& c : r.commands.empty() ? std::vector{r.name} : r.commands) programs += std::format("'{}', ", c);
     const auto platform = [&] {
         return "{ " + entries + (deps.empty() ? "" : "deps = { " + deps + "}") + " }";
     }();
@@ -40,28 +41,35 @@ void publish(const fs::path& index, const Recipe& r) {
     tk::write_file(index / "pkgs" / r.name.substr(0, 1) / std::format("{}{}.lua", r.ns.empty() ? "" : r.ns + "-", r.name),
                    std::format(R"LUA(
 package = {{ spec = '1', name = '{0}', {1} description = '{2}', type = 'package', archs = {{ 'x86_64', 'aarch64' }},
-    programs = {{ '{6}' }}, xpm = {{ linux = {3}, macosx = {3}, windows = {3} }} }}
+    {7} xpm = {{ linux = {3}, macosx = {3}, windows = {3} }} }}
 import('xim.libxpkg.pkginfo')
 import('xim.libxpkg.xvm')
+local commands = {{ {6} }}
 function install()
     local bin = path.join(pkginfo.install_dir(), 'bin')
     os.tryrm(pkginfo.install_dir())
     os.mkdir(bin)
-    io.writefile(path.join(bin, '{6}'), '#!/bin/sh\necho {2} ' .. pkginfo.version() .. '\n')
-    if os.host() ~= 'windows' then os.exec('chmod +x "' .. path.join(bin, '{6}') .. '"') end
+    for _, command in ipairs(commands) do
+        io.writefile(path.join(bin, command), '#!/bin/sh\necho {2} ' .. pkginfo.version() .. '\n')
+        if os.host() ~= 'windows' then os.exec('chmod +x "' .. path.join(bin, command) .. '"') end
+    end
     return true
 end
 function config()
-    {5} xvm.add('{6}', {{ bindir = path.join(pkginfo.install_dir(), 'bin'){4} }})
+    if not {5} then return true end
+    for _, command in ipairs(commands) do
+        xvm.add(command, {{ bindir = path.join(pkginfo.install_dir(), 'bin'){4} }})
+    end
     return true
 end
 function uninstall()
-    xvm.remove('{6}')
+    if not {5} then return true end
+    for _, command in ipairs(commands) do xvm.remove(command) end
     return true
 end
 )LUA", r.name, r.ns.empty() ? "" : std::format("namespace = '{}',", r.ns), says, platform,
-                               r.flavor.empty() ? "" : std::format(", flavor = '{}'", r.flavor), r.registers ? "" : "--",
-                               r.command.empty() ? r.name : r.command));
+                               r.flavor.empty() ? "" : std::format(", flavor = '{}'", r.flavor), r.registers, programs,
+                               r.registers ? "programs = { " + programs + "}," : ""));
 }
 
 struct Fixture {
@@ -208,7 +216,7 @@ E2E PackageIdentity__RemoveAndUpdateReadItAmongWhatIsInstalled{"PackageIdentity.
 // index's newest version, gone already, is not taken for the one that is here.
 E2E PackageIdentity__APackageIsRemovedByItsCommandsNameToo{"PackageIdentity.APackageIsRemovedByItsCommandsNameToo", tag{"area:xim"}, clause{"PKG-BARE-NAME"}, cap::xlings_bin, [] {
     const auto f = fixture_("identity-command");
-    publish(f->index, {.name = "suite", .versions = {"1.0.0", "2.0.0"}, .command = "tool"});
+    publish(f->index, {.name = "suite", .versions = {"1.0.0", "2.0.0"}, .commands = {"tool"}});
     ok_(f->here({"install", "suite@1.0.0", "suite@2.0.0", "-y"}));
     const auto by_command = f->here({"remove", "tool", "-y"});
     ok_(by_command);
@@ -238,6 +246,56 @@ E2E PackageIdentity__APackageNoIndexHasAnyMoreIsRemoved{"PackageIdentity.APackag
     ok_(removed);
     expect(f->has("duo").empty() && !fs::exists(f->payload("xim", "duo", "1.0.0"))) << removed.transcript();
     expect(!f->shell().contains("duo")) << f->shell().dump(1);
+}};
+
+// The same of a payload an older client installed, with no recipe kept beside it.
+E2E PackageIdentity__AnOldPayloadWithoutItsRecipeIsRemoved{"PackageIdentity.AnOldPayloadWithoutItsRecipeIsRemoved", tag{"area:xim"}, clause{"PKG-BARE-NAME"}, cap::xlings_bin, [] {
+    const auto f = fixture_("identity-old-payload");
+    publish(f->index, {.name = "suite", .versions = {"1.0.0"}, .commands = {"tool", "tool-extra"}});
+    f->configure();
+    ok_(f->here({"install", "duo", "suite", "-y"}));
+    for (const auto* name : {"duo", "suite"}) {
+        fs::remove_all(f->payload("xim", name, "1.0.0") / ".xpkg");
+        fs::remove(f->index / "pkgs" / std::string(name).substr(0, 1) / (std::string(name) + ".lua"));
+    }
+    f->configure();
+    for (const auto* name : {"duo", "suite"}) {
+        const auto removed = f->here({"remove", name, "-y"});
+        ok_(removed);
+        expect(!fs::exists(f->payload("xim", name, "1.0.0"))) << removed.transcript();
+    }
+    for (const auto* command : {"duo", "tool", "tool-extra"})
+        expect(f->has(command).empty() && f->serves(command).empty()) << command << "\n" << f->shell().dump(1);
+}};
+
+// What a scope has in use is what it installed, not a command called like the package: a package whose commands have
+// other names, and one used by its path, went with a `remove` in another SubOS, and the second with `self clean`.
+E2E PackageIdentity__APackageIsInUseWhateverItRegisters{"PackageIdentity.APackageIsInUseWhateverItRegisters", tag{"area:xim"}, clause{"PKG-PAYLOAD-IN-USE"}, cap::xlings_bin, [] {
+    const auto f = fixture_("identity-in-use");
+    publish(f->index, {.name = "suite", .versions = {"1.0.0"}, .commands = {"tool", "tool-extra"}});
+    publish(f->index, {.name = "plain", .versions = {"1.0.0"}, .registers = false});
+    f->configure();
+    ok_(f->here({"subos", "new", "other"}));
+    ok_(f->here({"install", "suite", "plain", "-y"}));
+    ok_(f->here({"install", "suite", "plain", "--subos", "other", "-y"}));
+    for (const auto* name : {"suite", "plain"}) {
+        const auto removed = f->here({"remove", name, "-y"});
+        ok_(removed);
+        expect(fs::exists(f->payload("xim", name, "1.0.0") / "bin") && says_(removed, "other")) << removed.transcript();
+    }
+    expect(f->has("tool").empty() && f->has("tool-extra").empty()) << f->shell().dump(1);
+    const auto other = Json::parse(tk::read_file(f->home.dir() / "subos" / "other" / ".xlings.json"), nullptr, false)["workspace"];
+    expect(other.contains("tool") && other.contains("tool-extra")) << other.dump(1);
+
+    // The collection of what nothing uses reads it the same.
+    const auto cleaned = f->here({"self", "clean", "-y"});
+    ok_(cleaned);
+    for (const auto* name : {"suite", "plain"}) {
+        expect(fs::exists(f->payload("xim", name, "1.0.0") / "bin")) << cleaned.transcript();
+        const auto removed = f->here({"remove", name, "--subos", "other", "-y"});
+        ok_(removed);
+        expect(!fs::exists(f->payload("xim", name, "1.0.0"))) << removed.transcript();
+    }
 }};
 
 E2E PackageIdentity__ADeclarationInstallsBothAndLosesTheOneRemoved{"PackageIdentity.ADeclarationInstallsBothAndLosesTheOneRemoved", tag{"area:xvm"}, clause{"PKG-DECLARED-IDENTITY"}, cap::xlings_bin, [] {

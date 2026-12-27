@@ -100,7 +100,8 @@ std::expected<nlohmann::json, std::string> read_versions_for_update_(const std::
 //
 // Erring toward the union can only keep a payload too long, which `xlings self clean` ends (it reads the same scopes).
 // The opposite error deletes something in use, and cannot be undone from the scope it broke.
-VersionUsers version_users_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+VersionUsers version_users_(const std::string& target, const std::string& version, const xvm::InstallCoordinate& package,
+                            const std::filesystem::path& excludePath) {
     namespace fs = std::filesystem;
     VersionUsers out;
     const auto canonical = [](const fs::path& path) {
@@ -110,8 +111,13 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     const auto own = excludePath.empty() ? fs::path{} : canonical(excludePath);
     // Both spellings of a key name the same record (xvm::version_key_matches);
     // installed[] pins the payload as hard as active does.
-    const auto matches = [&](std::string_view stored) { return xvm::version_key_matches(version, stored); };
+    const auto matches = [&](std::string_view stored) { return !version.empty() && xvm::version_key_matches(version, stored); };
+    const auto recorded = [&](const auto& configured) {
+        const auto of = xvm::coordinate_from_identity(configured.first);
+        return of && of->same_as(package);
+    };
     const auto uses = [&](const xvm::SubosWorkspace& workspace) {
+        if (std::ranges::any_of(workspace.configured, recorded)) return true;
         if (const auto it = workspace.active.find(target); it != workspace.active.end() && matches(it->second)) return true;
         const auto it = workspace.installed.find(target);
         return it != workspace.installed.end() && std::ranges::any_of(it->second, matches);
@@ -146,11 +152,12 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     return out;
 }
 
-bool is_version_referenced_anywhere_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+bool is_version_referenced_anywhere_(const std::string& target, const std::string& version,
+                                     const xvm::InstallCoordinate& package, const std::filesystem::path& excludePath) {
     // The whole scan before any decision, so the decision and the report of who keeps the payload name the same scopes.
     // Reading an unreadable one as "does not use it" is how `xlings remove` deleted a payload a corrupted sibling subos
     // was still using.
-    const auto found = version_users_(target, version, excludePath);
+    const auto found = version_users_(target, version, package, excludePath);
     if (!found.users.empty()) return true;
     if (found.unreadable.empty()) return false;
     std::string names, repairs;
@@ -159,7 +166,7 @@ bool is_version_referenced_anywhere_(const std::string& target, const std::strin
         repairs += std::format("{}`{}`", repairs.empty() ? "" : ", ", scope.repair);
     }
     log::warn("{}@{} is kept: the workspace of {} could not be read, so it may still be used there, which --force does not override; {} repairs it",
-              target, version, names, repairs);
+              package.empty() ? target : package.package, package.empty() ? version : package.version, names, repairs);
     return true;
 }
 
@@ -287,12 +294,15 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
     return {};
 }
 
-std::expected<void, std::string> detach_current_subos_(const std::string& target,
-                                                       const std::string& version) {
+std::expected<void, std::string> detach_current_subos_(const std::string& target, const std::string& version,
+                                                       const std::map<std::string, std::string>& members) {
+    if (version.empty() && members.empty()) return {};
+    const auto db = Config::versions();
     auto active = Config::workspace();
     auto installed = Config::workspace_installed();
-    detach_selection_(Config::versions(), active, installed, target, version);
-    return publish_removal_state_(Config::versions(), std::move(active), std::move(installed));
+    if (!version.empty()) detach_selection_(db, active, installed, target, version);
+    for (const auto& [name, key] : members) detach_selection_(db, active, installed, name, key);
+    return publish_removal_state_(db, std::move(active), std::move(installed));
 }
 
 std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs::xpkg::XvmOp>& operations,

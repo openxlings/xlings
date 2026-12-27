@@ -55,6 +55,27 @@ std::string normalized_package(std::string_view package) {
     return std::format("xlings install {}", canonical());
 }
 
+[[nodiscard]] std::string InstallCoordinate::store_key() const {
+    return ns.empty() ? std::format("{}/{}", package, version) : std::format("{}-x-{}/{}", ns, package, version);
+}
+
+[[nodiscard]] bool InstallCoordinate::same_as(const InstallCoordinate& other) const {
+    const auto in = [](const std::string& n) { return n.empty() ? kDefaultNamespace : std::string_view(n); };
+    return package == other.package && version == other.version && in(ns) == in(other.ns);
+}
+
+std::optional<InstallCoordinate> coordinate_from_identity(std::string_view identity) {
+    const auto at = identity.rfind('@');
+    if (at == std::string_view::npos || at == 0 || at + 1 == identity.size()) return std::nullopt;
+    const auto name = identity.substr(0, at);
+    const auto colon = name.rfind(':');
+    InstallCoordinate out;
+    if (colon != std::string_view::npos) out.ns = name.substr(0, colon);
+    out.package = colon == std::string_view::npos ? name : name.substr(colon + 1);
+    out.version = identity.substr(at + 1);
+    return out.package.empty() ? std::nullopt : std::optional(std::move(out));
+}
+
 std::optional<InstallCoordinate>
 coordinate_from_payload_path(std::string_view payloadPath) {
     // ALLOCATION-FREE until the two components it actually wants.
@@ -1614,6 +1635,19 @@ subos_host_facts_from_json(const nlohmann::json& doc) {
             if (readable) facts.emplace(f.key(), f->get<std::string>());
         }
         if (readable && !facts.empty()) out.emplace(e.key(), std::move(facts));
+    }
+    return out;
+}
+
+std::map<std::string, int> configured_from_json(const nlohmann::json& doc) {
+    std::map<std::string, int> out;
+    auto it = doc.find("configured");
+    if (it == doc.end() || !it->is_object()) return out;
+    for (auto e = it->begin(); e != it->end(); ++e) {
+        if (e.key().empty() || !e->is_number_integer()) continue;
+        const auto revision = e->get<long long>();
+        if (revision < 0 || revision > std::numeric_limits<int>::max()) continue;
+        out.emplace(e.key(), static_cast<int>(revision));
     }
     return out;
 }

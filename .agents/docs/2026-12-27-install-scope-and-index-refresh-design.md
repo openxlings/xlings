@@ -1,6 +1,6 @@
 # 安装的作用域、共享的载荷与索引刷新的结果
 
-- 日期：2026-12-27。状态：已评审，随 xlings 2026.12.28.1 实现。决策 D232 到 D249，验证 V164 到 V187。
+- 日期：2026-12-27。状态：已评审，随 xlings 2026.12.28.1 实现。决策 D232 到 D250，验证 V164 到 V190。
 - 问题来源：#812、#813、#814、#816，以及分析与发布前核对时发现的五项（第 1 节第 2、4、5、7、8 行）。
 - 规范：[存储的引用](../../docs/specs/store-roots.md) §1，[索引分发](../../docs/specs/index-distribution.md) §3、§6，
   [载荷的规则](../../docs/specs/payload-rules.md)，[接口协议](../../docs/specs/interface-ndjson-v1.md)。
@@ -184,7 +184,7 @@ mcpp 以库的方式调用，并且只看调用是否成立，因此采用新的
 **D243（家目录）。** 入口启动本机版的 xlings 时以 `XLINGS_HOME` 写明家目录。本机版由自身的位置判断家目录，
 而它此时位于存储中。
 
-## 9. 包的身份与裸名（D244 到 D249）
+## 9. 包的身份与裸名（D244 到 D250）
 
 ### 9.1 现状
 
@@ -273,6 +273,27 @@ mcpp 以此把 mcpp-index 的载荷放在 `~/.mcpp/xpkgs`，与 xim 的分开，
 两个索引使用同一个存储时，后者从不覆盖前者：同时可见时报告歧义，先后可见时后者被视为已安装。为后加入的索引声明
 `store` 即可分开。一个包不能依赖另一个索引中与自身身份相同的包：依赖按身份解析到它自身，报告循环。
 
+### 9.5 载荷是否在使用
+
+依据：2026.12.27.1。包 `suite` 登记命令 `tool`，包 `plain` 不登记命令，两个 SubOS 都安装了它们。
+
+| 操作 | 结果 |
+|---|---|
+| 在一个 SubOS 中执行 `remove suite` 或 `remove plain` | 载荷被删除，另一个 SubOS 的命令随之失效 |
+| `self clean` | 删除 `plain` 的载荷，而 `list` 仍显示它已安装 |
+| `remove tool` | 发布版以 SIGILL 结束：登记已删除，载荷留在存储中 |
+| 配方已从索引中移除，且载荷旁没有保留配方，执行 `remove` | 失败：`package file not found` |
+
+删除之前以包的名称在命令的登记中查询使用者，名称不同或没有登记时，答案是“没有使用者”。xim 的 988 个登记命令的包中，
+有 15 到 38 个没有与自身同名的命令（`tealdeer`、`skim`、`powershell` 等）。
+
+**D250。** 一个范围所使用的，是它安装的包，与包登记了什么无关。
+
+- `remove`、`self clean` 与“在哪些 SubOS 中”的回答，同时读取命令的登记与范围的 `configured` 记录。
+- 卸载以该版本的任意一个登记为起点，取得它的全部成员；多个互相独立的命令一起移出范围。
+- 命令的名称不是包的名称时，`remove <命令>` 作用于提供它的包；该范围有这个包的多个版本时，作用于提供命令的一个。
+- 没有配方可以运行时，按记录撤销登记并删除载荷；配方不能读取时，仍作为钩子的失败报告。
+
 ## 10. 兼容性（D241）
 
 - 命令行、配置、状态文件与接口协议没有新增或改变的字段。旧版本写下的 home 不需要迁移，降级不受影响。
@@ -282,9 +303,9 @@ mcpp 以此把 mcpp-index 的载荷放在 `~/.mcpp/xpkgs`，与 xim 的分开，
   3. 项目中不带版本的 `install -g` 不再采用项目所选的版本。
   4. 布局级含有链接的离线目录被拒绝。
 - 第 9 节不改变版本的键与声明的写法，已有的家目录不需要迁移。锁增加一个可选的键 `declared_as`，只在声明的裸名指向其他索引的包时
-  写入；较早的客户端忽略它，并在重写锁时略去，此时的行为与该客户端原有的相同。可观察的改变有四项：原先报告歧义的裸名取
+  写入；较早的客户端忽略它，并在重写锁时略去，此时的行为与该客户端原有的相同。可观察的改变有五项：原先报告歧义的裸名取
   `xim` 的包；`remove <裸名>` 按 D245 选取，不再取正在使用的一个；一个项目可以同时安装同名的两个包；安装第二个提供者之后，
-  命令仍由原有的一个提供。
+  命令仍由原有的一个提供；`remove` 与 `self clean` 保留其他范围安装的包，此前其中一部分被删除。
 - 较早的客户端对同名的包仍报告歧义，不作处理。
 - 由 D242 所述的登记影响的家目录，在升级到本版本之后即恢复：新版本的载荷登记为映像，入口随之更换。
 - 库的 `SyncReport` 增加 `complete`，默认为真，原有的调用不受影响。
@@ -317,12 +338,15 @@ mcpp 以此把 mcpp-index 的载荷放在 `~/.mcpp/xpkgs`，与 xim 的分开，
 | V185 | 安装第二个提供者之后 `duo` 不更换；同一次安装带来两个时由 `xim:duo` 提供；`use` 在两者之间切换 |
 | V186 | 项目以自身的索引安装 shell 已有的包：shell 的命令不变；两个索引发布同一身份时错误写明两者 |
 | V187 | shell 安装了一个索引的包，声明了自身存储的另一个索引发布同一身份：在使用后者的范围安装成功，两份载荷各自保留 |
+| V188 | 两个 SubOS 都安装 `suite` 与 `plain`：在一个中卸载，载荷与另一个的命令保留；`self clean` 不删除；最后一个卸载之后载荷删除 |
+| V189 | `remove <命令>` 卸载提供它的包及其声明；只余一个版本时与以包名卸载相同（发布版的映像中也成立） |
+| V190 | 配方已从索引中移除，载荷旁有或没有保留配方：`remove` 均成功，登记与载荷都不留下 |
 
-V164、V165、V168、V170、V171、V172、V176 至 V183、V186 与 V187 在修复之前失败，V174 在 2026.12.26.1 上失败；合入之前各以旧版本运行一次。
+V164、V165、V168、V170、V171、V172、V176 至 V183、V186 至 V190 在修复之前失败，V174 在 2026.12.26.1 上失败；合入之前各以旧版本运行一次。
 
 ## 12. 实施
 
-一个 PR，每项一个提交，互不依赖，次序为 D232 与 D233、D234、D235、D236、D237 到 D239、D240、D242 与 D243、D244 至 D249。
+一个 PR，每项一个提交，互不依赖，次序为 D232 与 D233、D234、D235、D236、D237 到 D239、D240、D242 与 D243、D244 至 D250。
 
 | 位置 | 改动 |
 |---|---|
@@ -338,9 +362,10 @@ V164、V165、V168、V170、V171、V172、V176 至 V183、V186 与 V187 在修�
 | `core/xvm/db.cpp`、`commands.cpp` | 一条记录的命名空间；flavor 的显示 |
 | `core/view/lock.cpp`、`declared.cpp`、`src/cli_scope.cpp` | 声明与锁以身份为键 |
 | `core/xself/init.cpp`、`core/view/transaction.cpp` | shell 的启动记录；安装之后的核对 |
+| `core/profile.cpp`、`core/xim/installer_scope.cpp`、`installer_uninstall.cpp` | 载荷的使用者；卸载的起点与成员 |
 | `mcpplibs.os` 0.4.25 | 复制含有无目标链接的目录 |
-| `tests/e2e` | V164 到 V187 |
-| 规范与使用文档 | `store-roots.md`、`index-distribution.md`、`interface-ndjson-v1.md`、`upgrade-and-compatibility.md`、`xlings-toml.md`、`xlings-lock.md`、`xlings-json.md`；`docs/03`、`docs/05`、`docs/30`（中英文）；`xlings-install`、`xlings-remove`、`xlings-use`、`xlings-update`、`xlings-subos-new` 五页 |
+| `tests/e2e` | V164 到 V190 |
+| 规范与使用文档 | `store-roots.md`（引用的范围）、`index-distribution.md`、`interface-ndjson-v1.md`、`upgrade-and-compatibility.md`、`xlings-toml.md`、`xlings-lock.md`、`xlings-json.md`；`docs/03`、`docs/05`、`docs/30`（中英文）；`xlings-install`、`xlings-remove`、`xlings-use`、`xlings-update`、`xlings-subos-new` 五页 |
 
 发布之后更新 xim-pkgindex；AUR 的两个包随发布自动更新。
 

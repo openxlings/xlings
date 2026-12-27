@@ -578,9 +578,10 @@ std::filesystem::path current_workspace_config_path_();
 
 xvm::SubosWorkspace load_workspace_file_(const std::filesystem::path& path);
 
-// Who uses `target@version`, besides the scope whose workspace is `excludePath`: each scope named the way a person
-// finds it again (a SubOS by its name, a project's by `project <dir>`), and the scopes whose state could not be read,
-// each with the command that repairs it.
+// Who uses `target@version` or recorded `package`, which that registration is of, besides the scope whose workspace is
+// `excludePath`: each scope named the way a person finds it again (a SubOS by its name, a project's by `project <dir>`),
+// and the scopes whose state could not be read, each with the command that repairs it. A package that registers nothing
+// has only the record: `version` is empty then.
 struct VersionUsers {
     struct Unreadable {
         std::string name;
@@ -590,17 +591,20 @@ struct VersionUsers {
     std::vector<Unreadable>  unreadable;
 };
 VersionUsers version_users_(const std::string& target, const std::string& version,
-                            const std::filesystem::path& excludePath = {});
+                            const xvm::InstallCoordinate& package, const std::filesystem::path& excludePath = {});
 
 // That scan's verdict, so the decision to keep a payload and the report of who kept it cannot disagree (#749: "another
 // subos still uses it" with no subos named). A scope that cannot be read might still use the payload: it is kept, said
 // with the command that repairs the scope, and `--force` does not change that -- the state is another scope's, not
 // this command's own objection to override.
 bool is_version_referenced_anywhere_(const std::string& target, const std::string& version,
+                                     const xvm::InstallCoordinate& package,
                                      const std::filesystem::path& excludePath = {});
 
-std::expected<void, std::string> detach_current_subos_(const std::string& target,
-                                                       const std::string& version);
+// Takes `target@version`, and every member of the same release, out of the current scope. A release may be in several
+// binding groups (a recipe's independent commands), and `members` holds those of all of them.
+std::expected<void, std::string> detach_current_subos_(const std::string& target, const std::string& version,
+                                                       const std::map<std::string, std::string>& members);
 
 // Record a package's `subos.env` declarations into the subos it installs into.
 //

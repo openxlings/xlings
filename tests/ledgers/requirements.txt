@@ -1413,3 +1413,7 @@ PKG-COMMAND-KEPT
 # one package that two indexes publish is refused with the indexes and the command that removes one, where they share
 # a store; an index with a store of its own installs its own
 PKG-ONE-IDENTITY
+
+# a payload is in use where a scope of the home installed its package, whatever that registers: a removal in one
+# SubOS and `self clean` keep it, and the last removal deletes it
+PKG-PAYLOAD-IN-USE

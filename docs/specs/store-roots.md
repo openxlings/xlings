@@ -19,7 +19,7 @@ A payload is referenced when it is in the union of four parts:
 
 | Part | What it reads |
 |---|---|
-| 1. Registrations | the workspace (`active` and `installed`) of every SubOS and of every project that installed through the home, each target mapped through the versions database (a project's: its own state's) to the payloads its versions name |
+| 1. Registrations | the workspace (`active` and `installed`) of every SubOS and of every project that installed through the home, each target mapped through the versions database (a project's: its own state's) to the payloads its versions name; and the packages the scope recorded as configured (`configured`), which name their payloads themselves (since 2026.12.28.1) |
 | 2. Views | every link under a SubOS's or a project environment's `usr`, `etc`, `share`, `lib`, `lib64` and `bin`; the record of every root generation (`root.gen/<k>`); the environment's runtime links (`<home>/abi.gen`). A link's payload is the `xpkgs/<store-name>/<version>` its target lies in |
 | 3. Dependencies | for every payload of parts 1, 2 and 4, the `install_dir` of each dependency its install record (`.xlings-resolution.json`) states, and so on to the closure |
 | 4. Roots | every root under `<home>/data/roots/` (§2) |
@@ -32,6 +32,14 @@ not read. A project whose state is gone uses nothing. A removal
 payload, and names the project that keeps one. (Projects are read since
 2026.12.23.1. Before, the collection removed the payloads that only projects
 used.)
+
+**A package is in use whatever it registers.** Its commands may have other
+names than the package (`tealdeer` registers `tldr`), and a package used by its
+path registers none. A removal asks by the package: by any registration of the
+release, and by the scopes' `configured` records. (Before 2026.12.28.1 it asked
+by the package's own name among the commands: a removal in one SubOS deleted
+the payload another one used, and the collection deleted the payloads of
+packages that register nothing.)
 
 **Could not read is not "references nothing".** When any part cannot be read --
 a SubOS's or a project's state file, the versions database, a directory of a view, a root

@@ -24,7 +24,6 @@ namespace xlings {
 
 using detail_::file_stat_;
 using detail_::aliases_from_json_;
-using detail_::configured_from_json_;
 
 [[nodiscard]] bool Config::acts_on_project_() const {
     return hasProjectConfig_ && !forceGlobalScope_ && (activeSubosOverride_.empty() || activeSubosOverride_ == projectVariant_);
@@ -247,7 +246,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
                     auto sws = xvm::subos_workspace_from_json(projectStateJson["workspace"]);
                     projectSubosWorkspace_ = std::move(sws.active);
                     projectSubosInstalled_ = std::move(sws.installed);
-                    projectSubosConfigured_ = configured_from_json_(projectStateJson);
+                    projectSubosConfigured_ = xvm::configured_from_json(projectStateJson);
                     projectSubosHostFacts_ = xvm::subos_host_facts_from_json(projectStateJson);
                     projectSubosAliases_ = aliases_from_json_(projectStateJson);
                 } else {

@@ -142,6 +142,18 @@ std::string key_of_package(const VersionDB& db, const std::string& target, std::
     return {};
 }
 
+std::optional<std::pair<std::string, std::string>>
+registration_of_package(const VersionDB& db, std::string_view package, std::string_view version) {
+    const auto of = [&](const std::string& target) -> std::optional<std::pair<std::string, std::string>> {
+        auto key = key_of_package(db, target, package, version);
+        return key.empty() ? std::nullopt : std::optional(std::pair{target, std::move(key)});
+    };
+    if (auto own = of(std::string(package.substr(package.rfind(':') + 1)))) return own;
+    for (const auto& [target, _] : db)
+        if (auto one = of(target)) return one;
+    return std::nullopt;
+}
+
 std::vector<NamedPackage> packages_named(const VersionDB& db, const WorkspaceInstalled& installed, const Workspace& active,
                                          std::span<const std::string> configured, const std::string& name) {
     std::map<std::string, NamedPackage> found;
@@ -161,12 +173,9 @@ std::vector<NamedPackage> packages_named(const VersionDB& db, const WorkspaceIns
     };
     if (const auto it = installed.find(name); it != installed.end()) std::ranges::for_each(it->second, record);
     if (!serving.empty()) record(serving);
-    for (const auto& identity : configured) {
-        const auto at = identity.rfind('@');
-        if (at == std::string::npos) continue;
-        const auto package = identity.substr(0, at);
-        if (package.substr(package.rfind(':') + 1) == name) take(normalized_package(package), identity.substr(at + 1));
-    }
+    for (const auto& identity : configured)
+        if (const auto of = coordinate_from_identity(identity); of && of->package == name)
+            take(normalized_package(of->ns.empty() ? of->package : of->ns + ":" + of->package), of->version);
     std::vector<NamedPackage> out;
     for (auto& [_, package] : found) {
         std::ranges::sort(package.versions, version_key_greater);

@@ -6,6 +6,7 @@ import luban.subos.rootfs;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xim.payload;
+import xlings.core.xvm.db;
 import xlings.core.xim.installer;
 import xlings.core.xim.libxpkg.types.type;
 import luban.subos.home_view;
@@ -75,7 +76,9 @@ std::vector<fs::path> release() {
         }
         // A workspace uses it again, or one cannot be read: not ours to delete.
         if (!entry.target.empty() &&
-            detail_::is_version_referenced_anywhere_(entry.target, entry.version))
+            detail_::is_version_referenced_anywhere_(
+                entry.target, entry.version,
+                xvm::coordinate_from_payload_path(entry.payload.string()).value_or(xvm::InstallCoordinate{})))
             continue;
         if (generation_pins(entry.payload).held()) continue;
         sweep_payload_trash(payload_trash_root(entry.payload));

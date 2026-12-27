@@ -61,11 +61,20 @@ struct InstallCoordinate {
 
     [[nodiscard]] std::string install_command() const;
 
+    // Its payload's place in a store: `<ns>-x-<package>/<version>`.
+    [[nodiscard]] std::string store_key() const;
+
+    // The same package at the same version; a namespace that is not stated is the default one.
+    [[nodiscard]] bool same_as(const InstallCoordinate& other) const;
+
     friend bool operator==(const InstallCoordinate&,
                            const InstallCoordinate&) = default;
     friend auto operator<=>(const InstallCoordinate&,
                             const InstallCoordinate&) = default;
 };
+
+// The coordinate an identity spells (`intel:duo@3.0.0`, a scope's `configured` record); nullopt when it is none.
+std::optional<InstallCoordinate> coordinate_from_identity(std::string_view identity);
 
 // Recover the package identity from where its payload was put.
 //
@@ -551,6 +560,10 @@ SubosWorkspace subos_workspace_from_json(const nlohmann::json& j);
 // nothing, and a missing one only means "configure it", the safe direction.
 std::map<std::string, std::map<std::string, std::string>>
 subos_host_facts_from_json(const nlohmann::json& doc);
+
+// The `configured` record of a scope's document (#632). Anything that is not a non-negative integer is dropped: a
+// record that cannot be read proves nothing, and a missing entry only means "configure it", the safe direction.
+std::map<std::string, int> configured_from_json(const nlohmann::json& doc);
 
 // Subos workspace serializer. Always emits the C2 object form with
 // `active` and `installed` keys. The `installed` set is normalized to

@@ -44,7 +44,6 @@ inline bool ambientHomeCaptured_ { false };
 std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>
 file_stat_(const std::filesystem::path& p);
 std::map<std::string, std::string> aliases_from_json_(const nlohmann::json& doc);
-std::map<std::string, int> configured_from_json_(const nlohmann::json& doc);
 }  // namespace detail_
 
 export void capture_ambient_home_env();
