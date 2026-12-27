@@ -385,11 +385,13 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
         std::error_code ec;
         // A home that already carries its configuration (or a SubOS) is somebody's existing home:
         // run the image without writing into it first. `self init` on an empty directory lays out
-        // the home itself. Only a cold home's first run installs the carried files and the layout.
+        // the home itself, and `self uninstall` needs none laid out: one it refuses to remove
+        // (`XLINGS_HOME=/`, a person's own directory) was given these files before the refusal.
+        // Only another command's first run on a cold home installs the carried files and the layout.
         const bool existing_home = fs::exists(home / ".xlings.json", ec) || fs::exists(home / "subos", ec);
-        const bool self_init = argc >= 3 && argv[1] && argv[2]
-            && std::string_view(argv[1]) == "self" && std::string_view(argv[2]) == "init";
-        if (!fs::exists(store_image, ec) && !existing_home && !self_init) {
+        const std::string_view action = argc >= 3 && argv[1] && argv[2] && std::string_view(argv[1]) == "self" ? argv[2] : "";
+        const bool lays_home = action != "init" && action != "uninstall";
+        if (!fs::exists(store_image, ec) && !existing_home && lays_home) {
             // First run (or this version's first run): hand the carried files to the image, which
             // installs them into the store and lays the home out before the command runs (N3).
             fs::create_directories(home, ec);

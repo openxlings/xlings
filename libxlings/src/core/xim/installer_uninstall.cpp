@@ -516,8 +516,9 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
 
         xvm_ops = executor.xvm_operations();
     } else {
-        log::info("{}: no index provides its recipe anymore; withdrawing its "
-                  "registration and payload directly", executingProvider);
+        // Said to the user once, with the outcome (cmd_remove).
+        log::debug("{}: no index provides its recipe anymore; withdrawing its "
+                   "registration and payload directly", executingProvider);
     }
 
     // Process xvm operations collected by the uninstall hook, or synthesise

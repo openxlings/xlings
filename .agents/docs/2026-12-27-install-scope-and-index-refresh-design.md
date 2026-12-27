@@ -1,6 +1,6 @@
 # 安装的作用域、共享的载荷与索引刷新的结果
 
-- 日期：2026-12-27。状态：已评审，随 xlings 2026.12.28.1 实现。决策 D232 到 D250，验证 V164 到 V190。
+- 日期：2026-12-27。状态：已评审，随 xlings 2026.12.28.1 实现。决策 D232 到 D250，验证 V164 到 V192。
 - 问题来源：#812、#813、#814、#816，以及分析与发布前核对时发现的五项（第 1 节第 2、4、5、7、8 行）。
 - 规范：[存储的引用](../../docs/specs/store-roots.md) §1，[索引分发](../../docs/specs/index-distribution.md) §3、§6，
   [载荷的规则](../../docs/specs/payload-rules.md)，[接口协议](../../docs/specs/interface-ndjson-v1.md)。
@@ -283,6 +283,7 @@ mcpp 以此把 mcpp-index 的载荷放在 `~/.mcpp/xpkgs`，与 xim 的分开，
 | `self clean` | 删除 `plain` 的载荷，而 `list` 仍显示它已安装 |
 | `remove tool` | 发布版以 SIGILL 结束：登记已删除，载荷留在存储中 |
 | 配方已从索引中移除，且载荷旁没有保留配方，执行 `remove` | 失败：`package file not found` |
+| 以 `--no-declare` 安装 `suite` 之后执行 `update suite` | 回答没有安装 |
 
 删除之前以包的名称在命令的登记中查询使用者，名称不同或没有登记时，答案是“没有使用者”。xim 的 988 个登记命令的包中，
 有 15 到 38 个没有与自身同名的命令（`tealdeer`、`skim`、`powershell` 等）。
@@ -292,6 +293,7 @@ mcpp 以此把 mcpp-index 的载荷放在 `~/.mcpp/xpkgs`，与 xim 的分开，
 - `remove`、`self clean` 与“在哪些 SubOS 中”的回答，同时读取命令的登记与范围的 `configured` 记录。
 - 卸载以该版本的任意一个登记为起点，取得它的全部成员；多个互相独立的命令一起移出范围。
 - 命令的名称不是包的名称时，`remove <命令>` 作用于提供它的包；该范围有这个包的多个版本时，作用于提供命令的一个。
+- 包在一个范围中正在使用的版本，`update` 与 `remove` 取同一个答案：为它的命令提供服务的版本，其次是声明的版本，再次是最新的一个。
 - 没有配方可以运行时，按记录撤销登记并删除载荷；配方不能读取时，仍作为钩子的失败报告。
 
 ## 10. 兼容性（D241）
@@ -341,8 +343,10 @@ mcpp 以此把 mcpp-index 的载荷放在 `~/.mcpp/xpkgs`，与 xim 的分开，
 | V188 | 两个 SubOS 都安装 `suite` 与 `plain`：在一个中卸载，载荷与另一个的命令保留；`self clean` 不删除；最后一个卸载之后载荷删除 |
 | V189 | `remove <命令>` 卸载提供它的包及其声明；只余一个版本时与以包名卸载相同（发布版的映像中也成立） |
 | V190 | 配方已从索引中移除，载荷旁有或没有保留配方：`remove` 均成功，登记与载荷都不留下 |
+| V191 | `suite` 与 `plain`，声明与没有声明时：`update` 说明由哪个版本更新到哪个版本，并给出卸载原有版本的命令 |
+| V192 | 发布版的单个文件在 `XLINGS_HOME=$HOME` 下执行 `self uninstall`：拒绝，且该目录没有改变 |
 
-V164、V165、V168、V170、V171、V172、V176 至 V183、V186 至 V190 在修复之前失败，V174 在 2026.12.26.1 上失败；合入之前各以旧版本运行一次。
+V164、V165、V168、V170、V171、V172、V176 至 V183、V186 至 V192 在修复之前失败，V174 在 2026.12.26.1 上失败；合入之前各以旧版本运行一次。
 
 ## 12. 实施
 
@@ -363,8 +367,9 @@ V164、V165、V168、V170、V171、V172、V176 至 V183、V186 至 V190 在修�
 | `core/view/lock.cpp`、`declared.cpp`、`src/cli_scope.cpp` | 声明与锁以身份为键 |
 | `core/xself/init.cpp`、`core/view/transaction.cpp` | shell 的启动记录；安装之后的核对 |
 | `core/profile.cpp`、`core/xim/installer_scope.cpp`、`installer_uninstall.cpp` | 载荷的使用者；卸载的起点与成员 |
+| `apps/door/src/main.cpp` | `self uninstall` 之前不铺设家目录：此前在拒绝之前，`/` 或用户的主目录中已写入 `config`、`data` |
 | `mcpplibs.os` 0.4.25 | 复制含有无目标链接的目录 |
-| `tests/e2e` | V164 到 V190 |
+| `tests/e2e` | V164 到 V192 |
 | 规范与使用文档 | `store-roots.md`（引用的范围）、`index-distribution.md`、`interface-ndjson-v1.md`、`upgrade-and-compatibility.md`、`xlings-toml.md`、`xlings-lock.md`、`xlings-json.md`；`docs/03`、`docs/05`、`docs/30`（中英文）；`xlings-install`、`xlings-remove`、`xlings-use`、`xlings-update`、`xlings-subos-new` 五页 |
 
 发布之后更新 xim-pkgindex；AUR 的两个包随发布自动更新。

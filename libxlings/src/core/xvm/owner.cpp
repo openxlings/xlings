@@ -164,15 +164,18 @@ std::vector<NamedPackage> packages_named(const VersionDB& db, const WorkspaceIns
         return package;
     };
     const auto serving = get_active_version(active, name);
-    const auto record = [&](const std::string& key) {
-        if (!has_version(db, name, key)) return;
+    // An entry that names no record may be the other spelling of one; one of no record at all still says what the
+    // scope took in: its namespace, and this name.
+    const auto record = [&](const std::string& entry) {
+        const auto key = has_version(db, name, entry) ? entry : resolve_exact_version_key(db, name, entry).value_or(entry);
         const auto of = package_of(db, name, key);
         if (of.package != name) return;   // another package's command of this name
         auto& package = take(normalized_package(of.ns + ":" + of.package), of.version);
-        if (key == serving) package.active = of.version;
+        if (entry == serving) package.active = of.version;
     };
     if (const auto it = installed.find(name); it != installed.end()) std::ranges::for_each(it->second, record);
-    if (!serving.empty()) record(serving);
+    // What a declaration writes for a version (`^16`, one not installed yet) names no record, and nothing was taken in.
+    if (has_version(db, name, serving)) record(serving);
     for (const auto& identity : configured)
         if (const auto of = coordinate_from_identity(identity); of && of->package == name)
             take(normalized_package(of->ns.empty() ? of->package : of->ns + ":" + of->package), of->version);

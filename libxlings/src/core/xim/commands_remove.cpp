@@ -1064,18 +1064,16 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
         // -- with several and none active, which one the user means is a real
         // question, not a default to guess.
         //
-        // A package without a command of its name has no active version to
-        // speak of: it is the one the declaration names, else the newest here.
-        // The index's own pick, taken before, could be one that is not here.
+        // A package without a command of its name: the version in use is what
+        // `update` reads too. The index's own pick, taken before, could be
+        // one that is not here.
         std::string version = mine ? mine->active : std::string{};
         const auto* commands = of_package(registered);
         const auto* candidates = mine ? mine : commands;
         if (version.empty() && candidates) {
             if (commands && candidates->versions.size() > 1) return which_one(candidates->versions);
-            const auto declared = xvm::strip_namespace(
-                xvm::get_active_version(Config::effective_workspace(), bareName));
-            version = !commands && std::ranges::contains(candidates->versions, declared) ? declared
-                                                                                         : candidates->versions.front();
+            version = version_in_use(id).version;
+            if (version.empty()) version = candidates->versions.front();
         }
         resolveTargets = { version.empty() ? target : targetAt(version) };
     }

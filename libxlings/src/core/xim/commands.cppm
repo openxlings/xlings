@@ -232,8 +232,9 @@ struct InstallContext {
 void set_install_context(InstallContext context);
 const InstallContext& install_context();
 
-// The version of a package in effect where the command acts: the one that serves its command, else the newest of it
-// the scope has (another package serves). Empty when it is not here.
+// The version of a package in effect where the command acts: the one that serves its commands, whose names need not be
+// the package's; else the one the scope declares, else the newest it has (another package serves, or the package has no
+// command). Empty when it is not here.
 struct InUse {
     std::string version;
     bool serves { false };

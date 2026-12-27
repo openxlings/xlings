@@ -235,6 +235,40 @@ E2E PackageIdentity__APackageIsRemovedByItsCommandsNameToo{"PackageIdentity.APac
     expect(!f->shell().contains("suite") && !fs::exists(f->payload("xim", "suite", "2.0.0"))) << f->shell().dump(1);
 }};
 
+// The version in use is the package's: `update` said "not installed" of a package whose command has another name, or that
+// has none, where no declaration named it.
+E2E PackageIdentity__AnUpdateReadsThePackageWhateverItRegisters{"PackageIdentity.AnUpdateReadsThePackageWhateverItRegisters", tag{"area:xim"}, clause{"PKG-BARE-NAME"}, cap::xlings_bin, [] {
+    const auto f = fixture_("identity-update");
+    const auto offer = [&](std::vector<std::string> versions) {
+        publish(f->index, {.name = "suite", .versions = versions, .commands = {"tool"}});
+        publish(f->index, {.name = "plain", .versions = versions, .registers = false});
+        f->configure();
+    };
+    offer({"1.0.0"});
+    ok_(f->here({"install", "suite", "plain", "-y"}));
+    offer({"1.0.0", "2.0.0"});
+    for (const auto* name : {"suite", "plain"}) {
+        const auto declared = f->here({"update", name, "-y"});
+        ok_(declared);
+        expect(says_(declared, "1.0.0 -> 2.0.0") && says_(declared, std::format("xlings remove {}@1.0.0", name))) << declared.transcript();
+    }
+    expect(eq(f->serves("tool"), std::string("2.0.0")));
+
+    // Not declared anywhere, and the version that serves is the one a bare removal takes.
+    for (const auto* name : {"suite", "plain"})
+        for (int version = 0; version < 2; ++version) ok_(f->here({"remove", name, "-y"}));
+    expect(f->has("tool").empty() && !fs::exists(f->payload("xim", "plain", "1.0.0")) && !fs::exists(f->payload("xim", "plain", "2.0.0")));
+    ok_(f->here({"install", "suite@1.0.0", "plain@1.0.0", "--no-declare", "-y"}));
+    for (const auto* name : {"suite", "plain"}) {
+        const auto updated = f->here({"update", name, "-y"});
+        ok_(updated);
+        expect(says_(updated, "1.0.0 -> 2.0.0")) << updated.transcript();
+    }
+    ok_(f->here({"use", "tool", "1.0.0"}));
+    ok_(f->here({"remove", "suite", "-y"}));
+    expect(f->has("tool") == Keys{"2.0.0"}) << f->shell().dump(1);
+}};
+
 // A package whose recipe no index has any more is still removed, whole (#578): the record says what there is of it. The
 // release form ended here by a check of its standard library, before the payload was deleted.
 E2E PackageIdentity__APackageNoIndexHasAnyMoreIsRemoved{"PackageIdentity.APackageNoIndexHasAnyMoreIsRemoved", tag{"area:xim"}, clause{"PKG-BARE-NAME"}, cap::xlings_bin, [] {

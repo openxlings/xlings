@@ -1461,11 +1461,22 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
 
 InUse version_in_use(const std::string& package) {
     const auto id = xvm::normalized_package(package);
-    const auto here = xvm::packages_named(Config::versions(), Config::workspace_installed(), Config::effective_workspace(),
-                                          {}, id.substr(id.rfind(':') + 1));
+    const auto name = id.substr(id.rfind(':') + 1);
+    const auto db = Config::versions();
+    const auto& active = Config::effective_workspace();
+    const auto here = xvm::packages_named(db, Config::workspace_installed(), active, Config::configured_identities(), name);
     const auto it = std::ranges::find(here, id, &xvm::NamedPackage::id);
     if (it == here.end()) return {};
-    return it->active.empty() ? InUse{it->versions.front(), false} : InUse{it->active, true};
+    if (!it->active.empty()) return {it->active, true};
+    const auto serves = [&](const std::string& version) {
+        const auto at = xvm::registration_of_package(db, id, version);
+        return at && xvm::get_active_version(active, at->first) == at->second;
+    };
+    if (const auto v = std::ranges::find_if(it->versions, serves); v != it->versions.end()) return {*v, true};
+    const auto declared = xvm::strip_namespace(xvm::get_active_version(active, name));
+    const auto named = [&](const std::string& version) { return !declared.empty() && semver::satisfies_expr(version, declared); };
+    const auto v = std::ranges::find_if(it->versions, named);
+    return {v != it->versions.end() ? *v : it->versions.front(), false};
 }
 
 std::vector<xvm::NamedPackage> packages_here(const std::string& package, const std::string& subos) {
