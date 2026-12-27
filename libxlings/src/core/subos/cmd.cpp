@@ -17,6 +17,7 @@ import luban.platform;
 import luban.subos.tools;
 import luban.subos.ports;
 import xlings.runtime;
+import xlings.core.subos.offline;
 import xlings.core.utils;
 import xlings.core.xself;
 import xlings.core.xvm.types;
@@ -1353,6 +1354,13 @@ int run(int argc, char* argv[], EventStream& stream) {
             }
             return 0;
         }
+        // Refused as a whole, before anything is made.
+        std::vector<offline::Carried> carried;
+        if (!offlineFrom.empty()) {
+            auto content = offline::content(offlineFrom);
+            if (!content) { stream.emit(content.error()); return 1; }
+            carried = std::move(*content);
+        }
         if (!fromSpec.empty() && fromSpec.find_first_of(":@") == std::string::npos) {
             auto source = xlings::home::domain_producer::read_scope(Config::paths().homeDir, fromSpec);
             if (!source) { usageError(source.error()); return 1; }
@@ -1392,7 +1400,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             if (!offlineFrom.empty())
                 if (auto selected = xlings::home::prefix_domain::resolve(Config::paths().homeDir, fs::path(domain))) {
                     auto seeded = xlings::home::prefix_domain::prepare_private(*selected).and_then(
-                        [&] { return seed_offline_(offlineFrom, selected->physicalHome); });
+                        [&] { return offline::place(carried, selected->physicalHome); });
                     if (!seeded) {
                         stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = seeded.error(), .recoverable = true});
                         return 1;
@@ -1406,7 +1414,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             if (fellBack) domain.clear();
         }
         if (!offlineFrom.empty() && domain.empty())
-            if (auto seeded = seed_offline_(offlineFrom, Config::paths().homeDir); !seeded) {
+            if (auto seeded = offline::place(carried, Config::paths().homeDir); !seeded) {
                 stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = seeded.error(), .recoverable = true});
                 return 1;
             }
