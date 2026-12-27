@@ -1388,3 +1388,7 @@ SHIM-FOREGROUND
 # `subos new --offline-from` takes what the directory holds itself: a level of its layout that is a link, or
 # an index under a name of the home's own, is refused before anything is placed; links inside are kept as links
 OFFLINE-OWN-CONTENT
+
+# a program a shim starts is started under the shim's name, whether xlings is registered as its image, as a
+# release's entry or as a native client
+SHIM-NAME-KEPT

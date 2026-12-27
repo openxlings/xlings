@@ -81,6 +81,25 @@ UTest EntryResolve__OwnSelectionWins{"EntryResolve.OwnSelectionWins", clause{"EN
     expect(eq(t.file.filename().string(), std::string(program_name())));
 }};
 
+UTest EntryResolve__AReleasesEntryStandsForItsImage{"EntryResolve.AReleasesEntryStandsForItsImage", clause{"ENTRY-RESOLVE"}, clause{"SHIM-NAME-KEPT"}, [] {
+    auto h = tk::Home::isolated("entry-resolve-release");
+    const auto home = h.dir();
+    // The payload of the install script, registered as a program: that release's image, not the newest of the store.
+    const auto payload = home / "data/xpkgs/xim-x-xlings/2026.12.17.1";
+    tk::write_file(payload / "bin" / program_name(), door_bytes("2026.12.17.1"));
+    tk::write_file(payload / "lib/x86_64/xlings.oke", "oke");
+    tk::write_file(home / "data/xpkgs/xim-x-xlings/2026.12.18.1/xlings.okb", "okb");
+    write_home(home, R"("xim:2026.12.17.1":{"path":"${XLINGS_HOME}/data/xpkgs/xim-x-xlings/2026.12.17.1/bin"})", "xim:2026.12.17.1");
+    const auto t = rs::registered(home, home / "subos" / "default", "x86_64");
+    expect(eq(t.kind, rs::Target::Kind::Image));
+    expect(eq(t.file, payload / "lib/x86_64/xlings.oke"));
+
+    expect(eq(rs::image_of_entry(payload / "bin" / program_name(), "x86_64"), payload / "lib/x86_64/xlings.oke"));
+    expect(rs::image_of_entry(payload / "bin" / program_name(), "aarch64").empty());
+    const auto okb = home / "data/xpkgs/xim-x-xlings/2026.12.18.1";
+    expect(eq(rs::image_of_entry(okb / program_name(), "x86_64"), okb / "xlings.okb"));
+}};
+
 UTest EntryResolve__ARegisteredDoorIsNoClient{"EntryResolve.ARegisteredDoorIsNoClient", clause{"ENTRY-RESOLVE"}, [] {
     auto h = tk::Home::isolated("entry-resolve-door");
     const auto home = h.dir();
