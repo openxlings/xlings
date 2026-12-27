@@ -293,21 +293,26 @@ grep -qi "no local payload" <<<"$uninstalled_out" \
 grep -q "fixture@2" <<<"$uninstalled_out" \
   || errors+=("uninstalled-scope error did not name fixture@2")
 
-DUP_INDEX="$RUNTIME_DIR/dup-pkgindex"
-cp -r "$INDEX_DIR" "$DUP_INDEX"
-rm -f "$DUP_INDEX/.xlings-index-cache.json"
-printf 'depth-duplicate-v1\n' > "$DUP_INDEX/.xlings-index-version"
-ln -s "$DUP_INDEX" "$HOME_DIR/data/dup"
-python3 - "$HOME_DIR" "$DUP_INDEX" <<'PY'
+# Two other indexes have a package of one name and the official one has none; a name the official one has is its
+# package, whatever else is called so (design 2026-12-27, D245).
+for dup in dup dup2; do
+  DUP_INDEX="$RUNTIME_DIR/$dup-pkgindex"
+  mkdir -p "$DUP_INDEX/pkgs/t"
+  sed 's/name = "fixture"/name = "twin"/' "$INDEX_DIR/pkgs/f/fixture.lua" > "$DUP_INDEX/pkgs/t/twin.lua"
+  printf 'depth-duplicate-v1\n' > "$DUP_INDEX/.xlings-index-version"
+  printf 'xim_indexrepos = {}\n' > "$DUP_INDEX/xim-indexrepos.lua"
+  ln -s "$DUP_INDEX" "$HOME_DIR/data/$dup"
+  python3 - "$HOME_DIR" "$dup" "$DUP_INDEX" <<'PY'
 import json, pathlib, sys
 p = pathlib.Path(sys.argv[1], ".xlings.json")
 data = json.loads(p.read_text())
-data["index_repos"].append({"name": "dup", "url": sys.argv[2]})
+data["index_repos"].append({"name": sys.argv[2], "url": sys.argv[3]})
 p.write_text(json.dumps(data, indent=2))
 PY
+done
 : > "$GETENT_TRACE"
 ambiguous_rc=0
-RUN self doctor --deep --scope fixture@1 >"$OUT_FILE" 2>&1 || ambiguous_rc=$?
+RUN self doctor --deep --scope twin@1 >"$OUT_FILE" 2>&1 || ambiguous_rc=$?
 ambiguous_out="$(tr -d '\0' < "$OUT_FILE")"
 [[ "$ambiguous_rc" -eq 2 ]] \
   || errors+=("ambiguous scope exited $ambiguous_rc, expected 2")

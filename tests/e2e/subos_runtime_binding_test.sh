@@ -256,7 +256,8 @@ log "  ✓ S4b: recorded as runtime_source=index"
 #     1. scode:glibc@...
 #     2. xim:glibc@...
 #
-# because the default sub-indexes include one that also ships glibc. The
+# because the default sub-indexes include one that also ships glibc (since
+# 2026.12.28.1 the bare name is the official index's package there). The
 # resolver returns an error, the caller reads it as "the index cannot answer",
 # and falls back. Measured in a sandbox on the released client: the binding
 # came out RIGHT and runtime_source said `fallback`, because the pinned value
@@ -289,12 +290,17 @@ x5() { ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
 x5 self init >/dev/null 2>&1 || true
 x5 update >/dev/null 2>&1 || true
 
-# The ambiguity has to be REAL, or S5 is just S4 with extra steps.
-AMBIG="$(x5 info glibc 2>&1)" || true
-printf '%s\n' "$AMBIG" | grep -qiE 'ambiguous|also provided' \
-  || fail "S5: the two repos did not actually collide on the name 'glibc',
+# The second package has to be there, or S5 is just S4 with extra steps; and
+# the bare name is the primary index's (design 2026-12-27, D245).
+OTHER="$(x5 info scode:glibc 2>&1)" || true
+printf '%s\n' "$OTHER" | grep -q '8\.8\.8' \
+  || fail "S5: the second index does not publish glibc 8.8.8,
     so this asserts nothing that S4 did not:
-$AMBIG"
+$OTHER"
+BARE="$(x5 info glibc 2>&1)" || true
+printf '%s\n' "$BARE" | grep -q '9\.9\.9' \
+  || fail "S5: the bare name is not the primary index's glibc 9.9.9:
+$BARE"
 
 OUT5="$(x5 subos new t95 2>&1)" || true
 [ -f "$S5_HOME/subos/t95/.xlings.json" ] \
@@ -302,8 +308,8 @@ OUT5="$(x5 subos new t95 2>&1)" || true
 RUNTIME5="$(read_block "$S5_HOME/subos/t95" 'blk.get("runtime")')"
 [ "$RUNTIME5" = "glibc@9.9.9" ] \
   || fail "S5: two repos publish glibc and the subos recorded '$RUNTIME5'
-    (xim says 9.9.9, scode says 8.8.8). A bare-name query is ambiguous here,
-    and an ambiguous answer read as 'no answer' silently becomes the fallback."
+    (xim says 9.9.9, scode says 8.8.8). An answer that could not be told apart
+    and read as 'no answer' silently becomes the fallback."
 log "  ✓ S5a: the primary index decided despite a colliding sub-index"
 
 SRC5="$(read_block "$S5_HOME/subos/t95" 'blk.get("runtime_source", "")')"
