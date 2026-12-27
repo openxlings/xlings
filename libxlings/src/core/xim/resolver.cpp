@@ -282,6 +282,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
 
     std::unordered_map<std::string, Color_> color;
     std::unordered_map<std::string, PlanNode> nodeMap;
+    // The nodes as they were reached: the requests in the order they were made, each after what it needs. The map's own
+    // order is its standard library's, and which of two versions registered a command first, and served it, was then
+    // another one on Windows than on Linux.
+    std::vector<std::string> reached;
     // Each runtime's version in this plan: named by the request first, else
     // the first one resolved.
     std::map<std::string, std::string> runtimeChoice;
@@ -538,7 +542,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             log::warn("failed to load package {}: {}", key, pkg.error());
         }
 
-        nodeMap[key] = std::move(node);
+        if (nodeMap.insert_or_assign(key, std::move(node)).second) reached.push_back(key);
         color[key] = Color_::Black;
         path.pop_back();
         return true;
@@ -573,9 +577,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
         topoOrder.push_back(key);
     };
 
-    for (auto& [key, _] : nodeMap) {
-        topoVisit(key);
-    }
+    for (const auto& key : reached) topoVisit(key);
 
     for (auto& key : topoOrder) {
         auto it = nodeMap.find(key);

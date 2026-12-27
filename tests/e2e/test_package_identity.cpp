@@ -218,6 +218,9 @@ E2E PackageIdentity__APackageIsRemovedByItsCommandsNameToo{"PackageIdentity.APac
     const auto f = fixture_("identity-command");
     publish(f->index, {.name = "suite", .versions = {"1.0.0", "2.0.0"}, .commands = {"tool"}});
     ok_(f->here({"install", "suite@1.0.0", "suite@2.0.0", "-y"}));
+    // The first one named, which is the one declared: the order of the plan was the standard library's.
+    expect(eq(f->serves("tool"), std::string("1.0.0")));
+    ok_(f->here({"use", "tool", "2.0.0"}));
     const auto by_command = f->here({"remove", "tool", "-y"});
     ok_(by_command);
     expect(says_(by_command, "xim:suite@2.0.0")) << by_command.transcript();
@@ -359,7 +362,8 @@ E2E PackageIdentity__APackageIsInUseWhateverItRegisters{"PackageIdentity.APackag
     ok_(cleaned);
     for (const auto* name : {"suite", "plain"}) {
         expect(fs::exists(f->payload("xim", name, "1.0.0") / "bin")) << cleaned.transcript();
-        const auto removed = f->here({"remove", name, "--subos", "other", "-y"});
+        // By its command's name where it has one.
+        const auto removed = f->here({"remove", std::string_view(name) == "suite" ? "tool" : name, "--subos", "other", "-y"});
         ok_(removed);
         expect(!fs::exists(f->payload("xim", name, "1.0.0"))) << removed.transcript();
     }

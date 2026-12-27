@@ -1507,11 +1507,13 @@ std::expected<std::string, std::vector<std::string>> removal_target(const std::s
     if (!meant || !version.empty() || !packages_here(target, subos).empty()) return meant;
     const ScopedSubosOverride scope(subos);
     const auto db = Config::versions();
-    const auto installed = Config::workspace_installed().find(command);
-    if (installed == Config::workspace_installed().end()) return meant;
+    // Its own copy: reading the packages of a named SubOS below loads that one's state again.
+    const auto installed = Config::workspace_installed();
+    const auto at = installed.find(command);
+    if (at == installed.end()) return meant;
     const auto serving = xvm::get_active_version(Config::workspace(), command);
     std::set<std::string> owners;
-    for (const auto& key : installed->second) {
+    for (const auto& key : at->second) {
         if (!xvm::has_version(db, command, key)) continue;
         const auto of = xvm::package_of(db, command, key);
         if (named && of.ns != ns) continue;

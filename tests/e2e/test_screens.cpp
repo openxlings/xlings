@@ -111,16 +111,16 @@ R"(
     declared in subos default
 )",
 R"(
- ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
+ ⠢⠊ xim:tool@2.0.0
 
     2 packages installed
     declared in subos default
 )",
 R"(
- ⠕⠅ broken not installed: install hook
-
  ⠢⠊ xim:beta@2.0.0
+
+ ⠕⠅ broken not installed: install hook
 
  ⠕⠅ 1 package failed
 
@@ -171,15 +171,15 @@ R"(    no packages found matching 'zzzz'
 R"( ⠢⠊ xim:demo@2.0.0 installed in subos default
 )",
 R"(
- ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
+ ⠢⠊ xim:tool@2.0.0
 
     2 packages installed in subos default
 )",
 R"(
- ⠕⠅ broken not installed: install hook
-
  ⠢⠊ xim:beta@2.0.0
+
+ ⠕⠅ broken not installed: install hook
 
  ⠕⠅ 1 package failed
 
@@ -224,15 +224,15 @@ R"(    no packages found matching 'zzzz'
 R"( ⠢⠊ xim:demo@2.0.0 installed in subos default
 )",
 R"(
- ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
+ ⠢⠊ xim:tool@2.0.0
 
     2 packages installed in subos default
 )",
 R"(
- ⠕⠅ broken not installed: install hook
-
  ⠢⠊ xim:beta@2.0.0
+
+ ⠕⠅ broken not installed: install hook
 
  ⠕⠅ 1 package failed
 
@@ -275,15 +275,15 @@ R"(    no packages found matching 'zzzz'
 R"( ⠢⠊ xim:demo@2.0.0 installed in subos default
 )",
 R"(
- ⠢⠊ xim:tool@2.0.0
  ⠢⠊ xim:alpha@2.0.0
+ ⠢⠊ xim:tool@2.0.0
 
     2 packages installed in subos default
 )",
 R"(
- ⠕⠅ broken not installed: install hook
-
  ⠢⠊ xim:beta@2.0.0
+
+ ⠕⠅ broken not installed: install hook
 
  ⠕⠅ 1 package failed
 
