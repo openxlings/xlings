@@ -265,7 +265,8 @@ void scope_evidence_(InstallPlan& plan) {
     }
 }
 
-void judge_configured(PlanNode& node) {
+// Whether an installed node is configured in the scope this process writes (`PlanNode::configuredHere`).
+static void judge_configured_(PlanNode& node) {
     if (!node.alreadyInstalled) return;
     const auto identity =
         configured_identity(node.namespaceName, node.name, node.version);
@@ -286,8 +287,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
     // Built once for the whole resolution. Nothing registers while a plan is
     // being computed, so one snapshot is correct for every node in it -- and
     // the question it answers is about what a PREVIOUS run left behind.
-    const LedgerIndex ledgerIndex(
-        Config::versions(), Config::paths().homeDir.string());
+    const auto ledgerIndex = home_ledger(Config::versions());
 
     std::unordered_map<std::string, Color_> color;
     std::unordered_map<std::string, PlanNode> nodeMap;
@@ -457,7 +457,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             // scope's own DB and installed[]: the scope is what config writes.
             if (auto facts = pkg->host_facts.find(platform); facts != pkg->host_facts.end())
                 node.hostFacts = facts->second;
-            judge_configured(node);
+            judge_configured_(node);
             const auto compatibility = check_target_compatibility(
                 *pkg, entry, platform, hostArch);
             if (!compatibility.supported) {

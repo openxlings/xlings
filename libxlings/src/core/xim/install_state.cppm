@@ -66,21 +66,45 @@ struct InstallStateReport {
 // the package identity -- `coordinate_from_payload_path` is the code that
 // already knows that, and re-deriving it here would be a second answerer
 // inside the module whose entire purpose is to be the only one.
+//
+// A payload is the home's and a registration is one scope's: what a project
+// installed is registered in that project's state alone. So a second set
+// stands behind the first, `Others`: what the home's other scopes register.
+// It is read when the first set does not answer, once, because reading it
+// opens the state of every project the home knows.
 class LedgerIndex {
 public:
+    using Coordinates = std::set<xvm::InstallCoordinate>;
+    struct OtherScopes {
+        Coordinates registered;
+        bool        allRead { true };   // false: one of them could not be read
+    };
+    using Others = std::function<OtherScopes()>;
+
     LedgerIndex() = default;
 
-    LedgerIndex(const xvm::VersionDB& db, const std::string& xlingsHome);
+    LedgerIndex(const xvm::VersionDB& db, const std::string& xlingsHome, Others others = {});
 
     [[nodiscard]] bool references(std::string_view namespaceName,
                                   std::string_view name,
                                   std::string_view version) const;
 
+    // No scope of the home registers it. A scope that cannot be read leaves
+    // that open, and an open question is not evidence: the answer is no.
+    [[nodiscard]] bool registered_nowhere(std::string_view namespaceName,
+                                          std::string_view name,
+                                          std::string_view version) const;
+
     [[nodiscard]] std::size_t size() const;
 
 private:
-    std::set<xvm::InstallCoordinate> coords_;
+    Coordinates coords_;
+    Others      others_;
+    mutable std::optional<OtherScopes> read_;
 };
+
+// The ledger of the scope `db` is, with the projects this home knows behind it.
+LedgerIndex home_ledger(const xvm::VersionDB& db);
 
 // How many ledger nodes currently point into one package's payload.
 //
@@ -150,8 +174,10 @@ std::string configured_identity(std::string_view namespaceName,
 //
 // So Incomplete requires POSITIVE evidence, from one of two directions:
 //
-//   * the stamp says the install registered N > 0 nodes and the ledger has
-//     none of them -- the install claims work it cannot show; or
+//   * the stamp says the install registered N > 0 nodes and no scope of the
+//     home has any of them -- the install claims work it cannot show. Asked
+//     of this scope alone, it called every package a project had installed
+//     incomplete in the next scope that asked for it (#813); or
 //   * the ledger references this payload and the payload is gone -- the
 //     records claim files that are not there.
 //

@@ -15,7 +15,7 @@ import xlings.core.system;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.27.1";
+    static constexpr std::string_view VERSION = "2026.12.28.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -349,6 +349,7 @@ private:
     bool hasProjectConfig_ = false;
     std::string activeSubosOverride_;
     bool forceGlobalScope_ = false;
+    std::string withheldProject_;   // the project's directory, while forceGlobalScope_ keeps it from what this starts
     std::filesystem::path projectDir_;      // directory containing project .xlings.json
     std::filesystem::path projectState_;    // the project's state when a program gave it; empty: <projectDir_>/.xlings
     // A project scope a program named (use_project): its declaration and its state, instead of the walk.
@@ -548,6 +549,11 @@ private:
 
     Config();
 
+    // XLINGS_PROJECT_DIR, by which what this process starts finds the project, for this process too. A command in the
+    // shell's scope (`-g`) does not hand it on: a program a hook runs by name is then the shell's, and not the version
+    // the project chose, or none where the project's declaration cannot be used (design 2026-12-27 D235).
+    [[nodiscard]] std::string told_project_() const;
+    void tell_project_(const std::string& dir);
     void load_project_config_from_dir_(const std::filesystem::path& dir);
 
     void load_project_config_();
@@ -1081,7 +1087,8 @@ public:
     // Recomputes the cached paths: `-g` changes which subos this process acts
     // on, and paths_ is derived from that. Without the recompute the flag was
     // honored by one reader and ignored by another for the rest of the run.
-    static void set_force_global_scope(bool force);
+    // Returns what it was, for a caller that restores it.
+    static bool set_force_global_scope(bool force);
 
     // Act on a named subos for the rest of this call, then hand back the
     // previous override so the caller can restore it. Same recompute as the

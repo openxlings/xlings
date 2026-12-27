@@ -1627,11 +1627,15 @@ void Config::stop_index_snapshots() {
     return !resolve_repo_source(repo, projectScope).empty();
 }
 
-void Config::set_force_global_scope(bool force) {
+bool Config::set_force_global_scope(bool force) {
     auto& self = instance_();
-    if (self.forceGlobalScope_ == force) return;
+    const bool previous = self.forceGlobalScope_;
+    if (previous == force) return previous;
+    const auto told = self.told_project_();
     self.forceGlobalScope_ = force;
+    self.tell_project_(told);
     self.update_effective_paths_();
+    return previous;
 }
 
 std::string Config::set_active_subos_override(std::string name) {

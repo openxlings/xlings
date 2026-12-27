@@ -90,6 +90,16 @@ using detail_::configured_from_json_;
     return {scope.name, scope.dir, scope.project, base};
 }
 
+std::string Config::told_project_() const {
+    return forceGlobalScope_ ? withheldProject_ : utils::get_env_or_default("XLINGS_PROJECT_DIR");
+}
+
+void Config::tell_project_(const std::string& dir) {
+    withheldProject_ = forceGlobalScope_ ? dir : std::string{};
+    if (forceGlobalScope_)  xlings::utils::unset_env("XLINGS_PROJECT_DIR");
+    else if (!dir.empty())  xlings::utils::set_env("XLINGS_PROJECT_DIR", dir);
+}
+
 void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
     // The declaration: xlings.toml when the directory has one (XT-1); a .xlings.json beside it is
@@ -99,7 +109,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     // A SubOS of the project beside its default, selected by --subos or by the shell that entered it (D123).
     // The shell's choice (XLINGS_PROJECT_SUBOS) is for the project that shell entered, not for another one it walks into.
     std::string variant;
-    const auto enteredProject = utils::get_env_or_default("XLINGS_PROJECT_DIR");
+    const auto enteredProject = told_project_();
     const auto entered = !enteredProject.empty() && fs::path(enteredProject).lexically_normal() == dir.lexically_normal()
                              ? utils::get_env_or_default("XLINGS_PROJECT_SUBOS") : std::string{};
     // A named declaration `xlings.<name>.toml` is that SubOS of the project.
@@ -124,7 +134,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             projectDeclaration_ = toml;
             projectFailure_ = declared.error();
             projectSubosMode_ = ProjectSubosMode::Anonymous;
-            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
+            tell_project_(dir.string());
             return;
         }
         json = std::move(declared->settings);
@@ -176,7 +186,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             hasProjectConfig_ = true;
             // Export project dir so child processes (shims, os.execute)
             // can find project workspace even when CWD changes.
-            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
+            tell_project_(dir.string());
             // Project-level mirror/lang override global
             if (json.contains("mirror") && json["mirror"].is_string()) {
                 mirror_ = json["mirror"].get<std::string>();
@@ -369,7 +379,7 @@ void Config::load_project_config_() {
     // at all, or only projectScope:false ones) — check XLINGS_PROJECT_DIR
     // env var as a last resort.
     if (!hasProjectConfig_) {
-        auto env_project = utils::get_env_or_default("XLINGS_PROJECT_DIR");
+        auto env_project = told_project_();
         if (!env_project.empty()) {
             auto dir = fs::path(env_project);
             if (declares(dir)) {

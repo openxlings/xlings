@@ -397,6 +397,16 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         dlTasks.push_back(std::move(**archive));
     }
 
+    // Whether the entry a node installs names something to download. Asked of a node phase 1 planned nothing for, and
+    // a recipe that cannot say counts as one that does.
+    const auto states_a_resource_ = [&](const PlanNode& node) {
+        const auto pkg = load_native_recipe(node.pkgFile, node.canonicalName);
+        if (!pkg) return true;
+        const auto archive = archive_task_for(node, *pkg, platform,
+                                              mcpplibs::xpkg::normalize_arch(detail_::detect_arch_()), dlConfig, dataDir);
+        return !archive || archive->has_value();
+    };
+
     std::unordered_map<std::string, DownloadResult> downloadResults;
     // Plan keys whose download failed and has been reported as such.
     std::unordered_set<std::string> downloadFailed;
@@ -482,8 +492,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     // anything before phase 2 starts, so one snapshot is correct for the
     // skip decision -- and the decision is about what a PREVIOUS run left
     // behind, which is exactly what this snapshot holds.
-    const auto ledgerIndex = LedgerIndex(
-        Config::versions(), Config::paths().homeDir.string());
+    const auto ledgerIndex = home_ledger(Config::versions());
 
     // Phase 2: Install each package in topological order
     for (auto& node : plan.nodes) {
@@ -1136,6 +1145,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // Positive evidence only -- a stamp that predates the `registered`
         // field yields no verdict, so a home installed by an older client
         // does not start reinstalling itself. See install_state.cppm.
+        std::string unchanged = "the installed payload is unchanged";
         if (payloadInstalled && !foreignPayload && !readOnlyPayload) {
             const auto state = installation_state(
                 ledgerIndex, node.namespaceName, node.name, node.version,
@@ -1153,33 +1163,49 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // `installed` hook and the version database -- each answer
         // "installed" about it, which is how `install` of an already
         // installed version returned without looking at the recipe.
-        //
-        // The old tree is moved aside only now: the artifact was downloaded
-        // and verified in phase 1 and extracted above, so every step that
-        // can fail without touching the store has already run. From here to
-        // `commit` below, any early exit of this iteration destroys
-        // `replacement`, which removes the partial tree and puts the old one
-        // back (PayloadReplacement, payload.cppm).
-        std::optional<PayloadReplacement> replacement;
         if (const auto revision = foreignPayload || readOnlyPayload
                 ? RevisionVerdict{}
                 : payload_revision_verdict(ctx.install_dir, node.revision);
             revision.stale || (payloadInstalled && !node.rebindReason.empty())) {
             log::info("reinstalling {}@{}: {}", node.name, node.version,
                       revision.stale ? revision.reason() : node.rebindReason);
-            auto aside = set_aside_payload(ctx.install_dir);
-            if (!aside) {
-                const auto message = std::format(
-                    "{}; the installed payload (revision {}) is unchanged",
-                    aside.error(), revision.recorded);
+            unchanged = std::format("the installed payload (revision {}) is unchanged", revision.recorded);
+            payloadInstalled = false;
+        }
+
+        // The install hook is to run over a payload that is here: another
+        // revision's, another platform's, an incomplete one's (design
+        // 2026-12-27 D234). A hook starts by emptying its directory, and the
+        // programs of every scope run from it, so the tree is moved aside.
+        //
+        // Only now: the artifact was downloaded and verified in phase 1 and
+        // extracted above, so every step that can fail without touching the
+        // store has already run. From here to
+        // `commit` below, any early exit of this iteration destroys
+        // `replacement`, which removes the partial tree and puts the old one
+        // back (PayloadReplacement, payload.cppm).
+        //
+        // And only with what the hook installs from in hand. The planner
+        // decides what is downloaded and this loop what is installed; where
+        // the two answered differently, the hook had nothing to move in and
+        // left the version empty.
+        std::optional<PayloadReplacement> replacement;
+        if (!payloadInstalled && !readOnlyPayload && node.pkgType != 3 /* Config */
+            && payload_has_content(ctx.install_dir)) {
+            std::string why;
+            if (dlIt == downloadResults.end() && states_a_resource_(node)) {
+                why = "its download is not part of this install";
+            } else if (auto aside = set_aside_payload(ctx.install_dir); aside) {
+                replacement.emplace(std::move(*aside));
+            } else {
+                why = std::move(aside).error();
+            }
+            if (!why.empty()) {
+                const auto message = std::format("{}; {}", why, unchanged);
                 log::error("[{}@{}] {}", node.name, node.version, message);
-                if (onStatus) {
-                    onStatus({ node.name, InstallPhase::Failed, 0.0f, message });
-                }
+                if (onStatus) onStatus({ node.name, InstallPhase::Failed, 0.0f, message });
                 continue;
             }
-            replacement.emplace(std::move(*aside));
-            payloadInstalled = false;
         }
 
         // Nothing left to do (#632): the payload is current, and its config()

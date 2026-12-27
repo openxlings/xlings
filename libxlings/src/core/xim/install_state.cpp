@@ -6,6 +6,8 @@ import xlings.core.xvm.owner;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xim.host_facts;
+import xlings.core.config;
+import xlings.core.profile;
 
 namespace xlings::xim {
 
@@ -124,12 +126,12 @@ InstallStateReport installation_state(
         return report;
     }
 
-    if (report.payloadPresent && !report.ledgerPresent
-        && report.stampedRegistrations > 0) {
+    if (report.payloadPresent && report.stampedRegistrations > 0
+        && ledger.registered_nowhere(namespaceName, name, version)) {
         report.state = InstallState::Incomplete;
         report.reason = std::format(
-            "the install recorded {} registration(s) and the version database "
-            "has none of them", report.stampedRegistrations);
+            "the install recorded {} registration(s) and no scope of this home "
+            "has them", report.stampedRegistrations);
         return report;
     }
 
@@ -143,11 +145,11 @@ bool unverifiable_stamped_payload(const LedgerIndex& ledger,
                                   std::string_view name,
                                   std::string_view version,
                                   const std::filesystem::path& payloadDir) {
-    if (ledger.references(namespaceName, name, version)) return false;
     if (!payload_has_content(payloadDir)) return false;
     return stamped_registration_count(payloadDir) == kRegisteredUnrecorded
         && std::filesystem::is_regular_file(
-               payloadDir / std::filesystem::path(kPayloadStampFile));
+               payloadDir / std::filesystem::path(kPayloadStampFile))
+        && ledger.registered_nowhere(namespaceName, name, version);
 }
 
 RevisionVerdict payload_revision_verdict(const std::filesystem::path& payloadDir,
@@ -186,22 +188,53 @@ namespace xlings::xim {
                        recipe, recorded);
 }
 
-LedgerIndex::LedgerIndex(const xvm::VersionDB& db, const std::string& xlingsHome) {
+namespace {
+
+void add_coordinates_(LedgerIndex::Coordinates& out, const xvm::VersionDB& db, const std::string& xlingsHome) {
     for (const auto& [target, info] : db) {
         for (const auto& [versionKey, data] : info.versions) {
             if (data.path.empty()) continue;
-            const auto expanded = xvm::expand_path(data.path, xlingsHome);
-            if (auto coord = xvm::coordinate_from_payload_path(expanded)) {
-                coords_.insert(std::move(*coord));
-            }
+            if (auto coord = xvm::coordinate_from_payload_path(xvm::expand_path(data.path, xlingsHome)))
+                out.insert(std::move(*coord));
         }
     }
+}
+
+}  // namespace
+
+LedgerIndex::LedgerIndex(const xvm::VersionDB& db, const std::string& xlingsHome, Others others)
+    : others_(std::move(others)) {
+    add_coordinates_(coords_, db, xlingsHome);
+}
+
+LedgerIndex home_ledger(const xvm::VersionDB& db) {
+    return LedgerIndex(db, Config::paths().homeDir.string(), [] {
+        LedgerIndex::OtherScopes out;
+        const auto& home = Config::paths().homeDir;
+        const auto projects = profile::load_project_snapshots(home, Config::project_places());
+        out.allRead = projects.unreadable.empty();
+        for (const auto& project : projects.readable) add_coordinates_(out.registered, project.versions, home.string());
+        return out;
+    });
 }
 
 [[nodiscard]] bool LedgerIndex::references(std::string_view namespaceName,
                                   std::string_view name,
                                   std::string_view version) const {
     return coords_.contains(xvm::InstallCoordinate{
+        .ns = std::string(namespaceName),
+        .package = std::string(name),
+        .version = std::string(version),
+    });
+}
+
+[[nodiscard]] bool LedgerIndex::registered_nowhere(std::string_view namespaceName,
+                                                   std::string_view name,
+                                                   std::string_view version) const {
+    if (references(namespaceName, name, version)) return false;
+    if (!others_) return true;
+    if (!read_) read_ = others_();
+    return read_->allRead && !read_->registered.contains(xvm::InstallCoordinate{
         .ns = std::string(namespaceName),
         .package = std::string(name),
         .version = std::string(version),

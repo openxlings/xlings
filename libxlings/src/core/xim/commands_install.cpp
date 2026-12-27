@@ -350,6 +350,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         return match;
     };
 
+    const auto coordinate_ = [](const PackageMatch& match) {
+        return match.version.empty() ? match.canonicalName : match.canonicalName + "@" + match.version;
+    };
+
     // What the plan would install, as it is shown.
     //
     // Each entry is `[coordinate, note, revision]`. The note says why a
@@ -391,6 +395,24 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     };
     DownloaderConfig dlConfig;
     if (const auto mirror = Config::mirror(); !mirror.empty()) dlConfig.preferredMirror = mirror;
+    // -g is the shell's scope from the start (cmd_install), and every answer above and below is read in it. A package
+    // only the project's index has is the exception: registered in the shell's scope, its removal would not find it.
+    // The plan is what names one, a dependency included; it is said, and the command goes on in the project's scope,
+    // whose plan the caller makes again.
+    const auto left_to_project_ = [&](const InstallPlan& of) {
+        if (!forceGlobal) return false;
+        for (const auto& node : of.nodes)
+            if (node.scope == PackageScope::Project) {
+                log::warn("-g ignored for '{}': only exists in project-local index", node.name);
+                forceGlobal = false;
+            }
+        if (forceGlobal) return false;
+        // warn-ok: -g is dropped for the reason it names; the install goes on in its scope
+        log::warn("-g disabled: cannot globally register project-only packages (uninstall would fail)");
+        Config::set_force_global_scope(false);
+        declaredRuntime_ = read_declared_runtime_();
+        return true;
+    };
     // Download progress: a batch's state as data on the EventStream
     // (protocol 1.3). The CLI consumer draws it, the agent TUI summarises it,
     // and each keeps its own frame state under the batch's stream id. The id
@@ -412,20 +434,29 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             && home_health::healthy(Config::paths().homeDir)) {
         std::vector<PackageMatch> matches;
         std::vector<std::string> pinned;
-        for (const auto& target : targetVec) {
-            // A name this does not resolve is left to the locked part: it refreshes the index, asks, or refuses.
-            const auto match = resolve_pinned_(target, pin_to_subos_if_satisfies_(target));
-            if (!match) break;
-            matches.push_back(*match);
-            pinned.push_back(match->version.empty() ? match->canonicalName : match->canonicalName + "@" + match->version);
-        }
+        const auto resolve_targets_ = [&] {
+            matches.clear();
+            pinned.clear();
+            for (const auto& target : targetVec) {
+                // A name this does not resolve is left to the locked part: it refreshes the index, asks, or refuses.
+                const auto match = resolve_pinned_(target, pin_to_subos_if_satisfies_(target));
+                if (!match) break;
+                matches.push_back(*match);
+                pinned.push_back(coordinate_(*match));
+            }
+        };
+        resolve_targets_();
         // Where everything asked for is here already, the locked part is the whole of the install, as it was: a
         // second resolution is not spent on finding nothing to fetch.
         const bool missing = std::ranges::any_of(matches, [](const PackageMatch& match) {
             return !match.installed || match.payloadForeign;
         });
         if (missing && pinned.size() == targetVec.size()) {
-            const auto first = resolve(catalog, pinned, platform, subos_version_of_);
+            auto first = resolve(catalog, pinned, platform, subos_version_of_);
+            if (first && left_to_project_(*first)) {
+                resolve_targets_();
+                first = resolve(catalog, pinned, platform, subos_version_of_);
+            }
             const auto tasks = first && !first->has_errors()
                 ? Installer(catalog).archives_to_fetch(*first, dlConfig) : std::vector<DownloadTask>{};
             if (!tasks.empty()) {
@@ -489,7 +520,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // The pointer is read and an index that is current is not fetched again, so this costs a
             // request when nothing was published (design 2026-12-14 D101).
             SyncReport synced;
-            if (sync_all_repos(true, nullptr, nullptr, &synced)) {
+            const bool usable = sync_all_repos(true, nullptr, nullptr, &synced);
+            for (const auto& line : synced.trouble()) log::warn("[index] {}", line);
+            if (usable) {
                 catalog.rebuild(synced.needs_rebuild());
                 match = catalog.resolve_target(pinned, platform);
                 if (!match && pinned != target) {
@@ -631,10 +664,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // Without this, pin_to_subos_if_satisfies_ above is silently undone
         // when the resolver picks the catalog's highest-declared version for
         // bare-name targets.
-        target = match->canonicalName;
-        if (!match->version.empty()) {
-            target += "@" + match->version;
-        }
+        target = coordinate_(*match);
         // One match per request, in request order, so the count so far is
         // this request's index.
         if (report && requestedMatches.size() < report->size()) {
@@ -752,6 +782,17 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // Resolve dependencies
     std::optional<luban::journal::Timed> planTimed(std::in_place, "plan");
     auto planResult = resolve(catalog, targetVec, platform, subos_version_of_);
+    if (planResult && left_to_project_(*planResult)) {
+        // The packages are the ones found above; their versions are asked of the project's scope.
+        for (std::size_t i = 0; i < requestedMatches.size(); ++i) {
+            const auto at = targets[i].find('@');
+            const auto asked = requestedMatches[i].canonicalName + (at == std::string::npos ? std::string{} : targets[i].substr(at));
+            if (const auto match = resolve_pinned_(asked, pin_to_subos_if_satisfies_(asked))) requestedMatches[i] = *match;
+            targetVec[i] = coordinate_(requestedMatches[i]);
+            if (report && i < report->size()) (*report)[i].version = requestedMatches[i].version;
+        }
+        planResult = resolve(catalog, targetVec, platform, subos_version_of_);
+    }
     planTimed.reset();
     if (!planResult) {
         // #374: structured error on the wire (was a swallowed log::error)
@@ -775,26 +816,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         report_unsupported_(plan.unsupported, stream);
         return 1;
-    }
-
-    // -g: register versions/workspace in global scope so tools work outside project dir
-    if (forceGlobal) {
-        bool hasProjectOnly = false;
-        for (auto& node : plan.nodes) {
-            if (node.scope == PackageScope::Project) {
-                log::warn("-g ignored for '{}': only exists in project-local index", node.name);
-                hasProjectOnly = true;
-            }
-        }
-        if (hasProjectOnly) {
-            // warn-ok: -g is dropped for the reason it names; the install goes on in its scope
-            log::warn("-g disabled: cannot globally register project-only packages (uninstall would fail)");
-        } else {
-            Config::set_force_global_scope(true);
-            // The plan was made in the project's scope, and it is that scope's
-            // record that said "configured".
-            for (auto& node : plan.nodes) judge_configured(node);
-        }
     }
 
     auto plan_key = [](const PackageMatch& match) {
