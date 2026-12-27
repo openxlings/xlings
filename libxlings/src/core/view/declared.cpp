@@ -9,8 +9,11 @@ import xlings.core.view.declaration;
 import xlings.core.view.envs;
 import xlings.core.view.isolation;
 import xlings.core.xvm.db;
+import xlings.core.xvm.owner;
 
 namespace xlings::view::declared {
+
+static_assert(lock::kDefaultIndex == xvm::kDefaultNamespace);
 
 namespace {
 
@@ -74,7 +77,40 @@ std::optional<Composed> composed_(const fs::path& declaration) {
     return std::nullopt;
 }
 
+std::string package_of_(const std::string& target) { return lock::normalize(target.substr(0, target.find('@'))); }
+std::string command_of_(const std::string& target) {
+    const auto package = package_of_(target);
+    return package.substr(package.rfind(':') + 1);
+}
+
+// The package whose version serves `command` in the scope now; empty when none does.
+std::string serving_(const std::string& command) {
+    const auto db = Config::versions();
+    const auto key = xvm::get_active_version(Config::workspace(), command);
+    if (key.empty() || !xvm::has_version(db, command, key)) return {};
+    const auto of = xvm::package_of(db, command, key);
+    return lock::normalize(of.ns + ":" + of.package);
+}
+
 }  // namespace
+
+std::vector<std::string> targets(const nlohmann::json& workspace, const fs::path& file, std::string_view platform) {
+    const auto held = lock::read(lock_file(file));
+    auto out = lock::targets(held ? *held : lock::Lock{}, platform, declared_on(workspace, platform));
+    std::map<std::string, int> declared;
+    for (const auto& target : out) ++declared[command_of_(target)];
+    for (const auto& [command, count] : declared) {
+        if (count < 2) continue;
+        const auto serving = serving_(command);
+        const auto is = [&](const std::string& package) {
+            return std::ranges::find_if(out, [&](const std::string& t) { return command_of_(t) == command && package_of_(t) == package; });
+        };
+        auto last = is(serving);
+        if (last == out.end()) last = is(command);
+        if (last != out.end()) std::ranges::rotate(last, last + 1, out.end());
+    }
+    return out;
+}
 
 std::expected<Ask, int> ask(std::string_view platform) {
     const auto declaration = declaration_();
@@ -82,7 +118,7 @@ std::expected<Ask, int> ask(std::string_view platform) {
     if (!composed) return std::unexpected(1);
     const auto workspace = composed->settings.value("workspace", nlohmann::json::object());
     if (stale_(declaration, workspace, platform)) return std::unexpected(1);
-    return Ask{.targets = Config::workspace_install_targets(xvm::workspace_from_json(workspace)),
+    return Ask{.targets = targets(workspace, declaration, platform),
                .pins = kept_(composed->files, platform)};
 }
 

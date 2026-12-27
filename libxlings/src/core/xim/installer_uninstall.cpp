@@ -125,14 +125,14 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
 
     auto [targetName, requestedVersion] = parse_target(name);
     if (requestedVersion.empty()) {
-        requestedVersion = xvm::get_active_version(Config::effective_workspace(), targetName);
+        requestedVersion = xvm::get_active_version(Config::effective_workspace(), targetName.substr(targetName.rfind(':') + 1));
     }
     std::string resolvedTarget;
     if (requestedVersion.empty()) {
         resolvedTarget = targetName;
     } else {
         auto [ns, bareVersion] = xvm::parse_ns_version(requestedVersion);
-        if (ns.empty()) {
+        if (ns.empty() || targetName.contains(':')) {
             resolvedTarget = targetName + "@" + bareVersion;
         } else {
             resolvedTarget = ns + ":" + targetName + "@" + bareVersion;
@@ -179,8 +179,10 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             // installer already wrote instead of asking a recipe that is no
             // longer there to re-derive it.
             const auto& db = Config::versions_mut();
-            const auto* vinfo = xvm::get_vinfo(db, targetName);
-            std::string dbVersion = requestedVersion;
+            const auto command = targetName.substr(targetName.rfind(':') + 1);
+            const auto* vinfo = xvm::get_vinfo(db, command);
+            std::string dbVersion = xvm::key_of_package(db, command, targetName, xvm::strip_namespace(requestedVersion));
+            if (dbVersion.empty()) dbVersion = requestedVersion;
             if (dbVersion.empty() && vinfo && vinfo->versions.size() == 1) {
                 // Only when unambiguous. A caller with several versions and
                 // no version pinned has to say which one; cmd_remove is
@@ -188,7 +190,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                 dbVersion = vinfo->versions.begin()->first;
             }
             const xvm::VData* vdata = (vinfo && !dbVersion.empty())
-                ? xvm::get_vdata(db, targetName, dbVersion)
+                ? xvm::get_vdata(db, command, dbVersion)
                 : nullptr;
             std::optional<std::filesystem::path> derivedInstallDir;
             if (vdata) {
@@ -225,7 +227,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         installDir = Config::paths().dataDir / "xpkgs" / name;
     }
 
-    auto detachTarget = resolvedMatch ? resolvedMatch->name : targetName;
+    auto detachTarget = resolvedMatch ? resolvedMatch->name : targetName.substr(targetName.rfind(':') + 1);
     auto executingProvider = resolvedMatch
         ? (resolvedMatch->canonicalName.empty()
             ? canonical_package_name(
@@ -240,7 +242,11 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         // sat in position 0 has bare keys, and asking for `xim:2.1.222`
         // when the store holds `2.1.222` is how `remove claude` refused on
         // a home where three subos were using it.
-        detachVersion = xvm::make_ns_version(
+        // What the record says it registered comes first: a flavored one is
+        // under `<version>-<flavor>`, which neither spelling below is.
+        detachVersion = xvm::key_of_package(Config::versions_mut(), resolvedMatch->name, executingProvider,
+                                            resolvedMatch->version);
+        if (detachVersion.empty()) detachVersion = xvm::make_ns_version(
             detail_::effective_version_namespace_(
                 Config::versions_mut(),
                 resolvedMatch->namespaceName,
@@ -367,7 +373,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     // goes with the binding on both paths below: a later install here must
     // configure again rather than find a record for something taken out.
     const auto forget_configured_here = [&] {
-        if (!resolvedMatch) return false;
+        if (!resolvedMatch) return Config::forget_configured(executingProvider + "@" + executingProviderVersion);
         return Config::forget_configured(configured_identity(
             resolvedMatch->namespaceName, resolvedMatch->name,
             resolvedMatch->version));
@@ -612,7 +618,8 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     }
 
     if (catalog_) {
-        catalog_->mark_installed(*resolvedMatch, false);
+        // No match: no index has the recipe, and none states whether it is installed.
+        if (resolvedMatch) catalog_->mark_installed(*resolvedMatch, false);
     } else {
         index_->mark_installed(name, false);
     }

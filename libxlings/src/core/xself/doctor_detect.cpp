@@ -176,8 +176,8 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             const auto want = xvm::match_version(st.db, target, *declared);
             const auto running = xvm::get_active_version(selected, target);
             // Not installed is install's to say; nothing selected is InactiveInstalled's.
-            if (want.empty() || running.empty() || xvm::version_key_matches(want, running)
-                || xvm::version_key_matches(running, want))
+            if (want.empty() || running.empty() || want == running
+                || xvm::representative_version_key(st.db, target, running) == want)
                 continue;
             add({
                 .kind    = FindingKind::DeclarationNotSelected,

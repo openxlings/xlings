@@ -244,7 +244,7 @@ public:
     // Anyone asking "which of these entries is the default index" compares
     // against this name; a second copy of the literal elsewhere is how two
     // answers to one question drift apart.
-    static constexpr std::string_view DEFAULT_INDEX_REPO_NAME = "xim";
+    static constexpr std::string_view DEFAULT_INDEX_REPO_NAME = xvm::kDefaultNamespace;
     static constexpr std::string_view DEFAULT_INDEX_REPO_DIR  = "xim-pkgindex";
 
     // The URL declared for an index name, or empty when nothing declares one.
@@ -326,6 +326,7 @@ private:
                                   std::filesystem::file_time_type mtime);
     void refresh_known_projects_();
     xvm::Workspace projectWorkspace_;       // from project .xlings.json
+    std::map<std::string, std::string> projectDeclares_;   // the same by package, as written
     xvm::Workspace projectSubosWorkspace_;  // from project-local subos file
     // Per-subos installed[] sets, paired with the matching workspace map.
     // Only subos files (global subos and project subos) carry installed[];
@@ -389,6 +390,7 @@ private:
     struct EnvironmentDeclaration {
         std::filesystem::path file;
         xvm::Workspace workspace;
+        std::map<std::string, std::string> packages;   // the same by package, as written
         std::map<std::string, std::string> runners;
         std::map<std::string, std::string> bindings;
         view::ReadError failure;
@@ -1050,6 +1052,10 @@ public:
     // outside a project the environment's (XT-3, XT-7): a selection of another would not take
     // effect.
     [[nodiscard]] static std::optional<std::string> declared_version(std::string_view target);
+    // What the declaration of this command's scope says of a package (`duo`, `intel:duo`): its version or constraint,
+    // empty for any. Two packages with a command of one name each have theirs here, where `declared_version` of the
+    // command has none (design 2026-12-27 §9.2, D246).
+    [[nodiscard]] static std::optional<std::string> declares(std::string_view package);
     // Why the project's xlings.toml could not be read -- its line, the key -- or empty (XT-23,
     // XT-24). A command acting on the project stops with it.
     [[nodiscard]] static const std::string& project_declaration_error();

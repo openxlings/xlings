@@ -47,6 +47,20 @@ export namespace xlings::xim {
 int keeping_selection(const std::function<int()>& body);
 bool selection_kept();
 
+// The commands something served before the install that is running, one a hook starts included: what a package may
+// take (RegistrationBatch::servedBefore).
+class ServedBefore {
+public:
+    explicit ServedBefore(const xvm::Workspace& workspace);
+    ~ServedBefore();
+    ServedBefore(const ServedBefore&) = delete;
+    ServedBefore& operator=(const ServedBefore&) = delete;
+    [[nodiscard]] static const std::optional<std::set<std::string>>& commands();
+
+private:
+    bool outermost_ { false };
+};
+
 // A reference into nothing that a metadata transaction of this process
 // dropped from the scope it published (mcpp design 2026-10-17 X2): an active
 // version, or an installed[] entry, whose registration the version database

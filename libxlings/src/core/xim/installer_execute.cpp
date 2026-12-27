@@ -43,6 +43,7 @@ import nlohmann.json;
 import xlings.core.xself;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
+import xlings.store;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.removal;
@@ -162,6 +163,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     }
 
     auto dataDir = Config::paths().dataDir;
+    const ServedBefore served(Config::effective_workspace());
 
     // Finish what an earlier, interrupted reinstall (#620) left parked
     // under <data>/stale/: PayloadReplacement's rollback is a C++
@@ -1098,7 +1100,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // The node's version is the entry the plan chose: that version,
             // not one it is a prefix of -- a 2.44.3 this command just
             // installed is not the entry 2.44 (#739, design 2026-11-27 §7.1).
-            auto resolved = xvm::resolve_exact_version_key(db, node.name, node.version).value_or(std::string{});
+            auto resolved = xvm::key_of_package(db, node.name, node.canonicalName, node.version);
+            if (resolved.empty())
+                resolved = xvm::resolve_exact_version_key(db, node.name, node.version).value_or(std::string{});
             if (!resolved.empty()) {
                 bool payload_ok = true;
                 bool payload_is_ours = true;
@@ -1116,6 +1120,12 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                                    node.canonicalName, node.name, resolved,
                                    owner ? owner->canonical()
                                          : std::string("another package"));
+                    } else if (const auto root = store::payload_root(expanded);
+                               root && !xvm::same_store(*root, ctx.install_dir)) {
+                        // This package, as another index's store holds it.
+                        payload_is_ours = false;
+                        log::debug("{}: xvm entry {}@{} is of the copy in {} — not this one; running install hook",
+                                   node.canonicalName, node.name, resolved, root->string());
                     }
                     std::error_code ec;
                     payload_ok = std::filesystem::is_directory(expanded, ec)

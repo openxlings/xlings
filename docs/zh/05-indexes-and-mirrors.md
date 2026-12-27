@@ -202,6 +202,11 @@ xlings install gcc@14.2.0          # the official index: no namespace needed
 ```
 
 配方里不带命名空间的依赖，指的是**配方所在索引**里的同名包；只有该索引没有这个名字时才按全局规则查找。
+命令行中不带命名空间的名称的含义见[坐标写法](03-packages-and-versions.md#坐标写法命名空间在最前面)。
+
+两个索引可以发布同一个包，即命名空间与名称都相同。名称不能在两者之间选择：xlings 拒绝并写明两个索引，
+以及移除其中一个的命令（`xlings config --rm-index-repo <name>`）。声明了自身 `store` 的索引单独保存它的载荷，
+使用该索引的范围取得它的那一份。
 
 索引可以**保留**自己的命名空间（`index-compat.json`：`{"namespaces": {"reserved": ["xim", "luban"]}}`）：
 别的索引在这些命名空间里发布的包不被采用，xlings 会指出那个索引的配方。官方索引保留 `xim`、`luban`、`subos`、`config`；

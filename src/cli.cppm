@@ -52,6 +52,7 @@ struct Declaring {
     std::string label;                   // `project app`, `home environment dev`
     std::string phrase;                  // the conclusion line's words for where: `in subos <name>`, `in project <name>`
     std::string platform;                // `linux-x86_64`
+    std::function<std::string(const std::string&)> full_name;   // the package a bare name is in the indexes; unset: the default index's
 };
 // What an install reported for one requested package.
 struct InstalledTarget {

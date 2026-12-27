@@ -89,6 +89,13 @@ public:
                                   std::string_view name,
                                   std::string_view version) const;
 
+    // A record names this payload: this identity in this store. The copy
+    // another store has is recorded for the scopes that use that one.
+    [[nodiscard]] bool names(std::string_view namespaceName,
+                             std::string_view name,
+                             std::string_view version,
+                             const std::filesystem::path& payloadDir) const;
+
     // No scope of the home registers it. A scope that cannot be read leaves
     // that open, and an open question is not evidence: the answer is no.
     [[nodiscard]] bool registered_nowhere(std::string_view namespaceName,
@@ -98,7 +105,7 @@ public:
     [[nodiscard]] std::size_t size() const;
 
 private:
-    Coordinates coords_;
+    std::map<xvm::InstallCoordinate, std::set<std::string>> payloads_;   // of this scope, each with the paths recorded in it
     Others      others_;
     mutable std::optional<OtherScopes> read_;
 };

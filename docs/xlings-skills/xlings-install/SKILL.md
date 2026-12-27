@@ -73,7 +73,9 @@ confined (Linux), or not at all (`env.isolation_unavailable`).
   and the two ways on are listed.
 - `scope.declaration_unreadable`: the SubOS's `xlings.toml` is named with its line; nothing is
   installed into a file that cannot be read.
-- `xim.ambiguous_target`: several indexes have the name; use `ns:name`.
+- A name without a namespace is the official index's package, else the only other one. "is ambiguous": several
+  other indexes' packages have it; use `ns:name`. "publishes the same package": two indexes have one identity; run
+  the `--rm-index-repo` line it gives.
 - `xim.subos_absent`: `--subos` names no SubOS (`xlings subos list`).
 - `cli.needs_confirmation`: agent mode without `-y`; exit 2.
 - A step that needs the administrator is asked once after the install, or

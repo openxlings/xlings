@@ -5,6 +5,7 @@ import nlohmann.json;
 import xlings.core.config;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
+import xlings.store;
 import xlings.core.diag;
 import xlings.runtime;
 import luban.journal;
@@ -28,7 +29,9 @@ std::string in_effect_(const xvm::VersionDB& db, const xvm::Workspace& ws, const
 bool serves_(const xvm::VersionDB& db, const std::string& active, const std::string& program,
              const std::string& version) {
     if (active.empty()) return false;
-    if (active == version || xvm::strip_namespace(active) == version) return true;
+    // `version` is a key, or the bare number of a version that no key names alone: another package's of that number
+    // does not serve in its place.
+    if (active == version || (xvm::strip_namespace(active) == version && !xvm::has_version(db, program, version))) return true;
     if (const auto* vd = xvm::get_vdata(db, program, active); vd && vd->bindingGroup)
         return vd->bindingGroup->rootVersion == version;
     return false;
@@ -44,13 +47,15 @@ nlohmann::json scope_record() {
 
 namespace {
 
-// The store directory a registration's path lies in, when it is the payload `id` names (its last two
-// components, `<ns>-x-<name>/<version>`), in whichever layer's store.
-std::optional<fs::path> root_in_(const fs::path& path, const fs::path& id) {
-    const auto version = id.filename(), store_name = id.parent_path().filename();
-    for (auto p = path.lexically_normal(); !p.empty() && p != p.parent_path(); p = p.parent_path())
-        if (p.filename() == version && p.parent_path().filename() == store_name) return p;
-    return std::nullopt;
+// The payload directory a registration's path lies in, when it is `payload`'s: that identity in that store, or, for a
+// registration borrowed from another layer, in the store of the layer. The same identity in another store is another
+// copy, registered for the scopes that took that one (design 2026-12-27 §9.4).
+std::optional<fs::path> root_in_(const xvm::VData& data, const fs::path& payload) {
+    auto root = store::payload_root(data.path);
+    if (!root || root->filename() != payload.filename()
+        || root->parent_path().filename() != payload.parent_path().filename()) return std::nullopt;
+    if (data.sourceHome.empty() && !xvm::same_store(*root, payload)) return std::nullopt;
+    return root;
 }
 
 struct Registration {
@@ -65,7 +70,7 @@ std::vector<Registration> registrations_(const xvm::VersionDB& db, const fs::pat
     for (const auto& [program, info] : db)
         for (const auto& [version, data] : info.versions) {
             if (data.path.empty()) continue;
-            if (auto root = root_in_(fs::path(data.path), payload)) out.push_back({program, version, *root});
+            if (auto root = root_in_(data, payload)) out.push_back({program, version, *root});
         }
     return out;
 }

@@ -279,11 +279,8 @@ int cmd_use_in_scope(const std::string& target, const std::string& version, Even
     // The version asked for as the key it is registered under; a request that names no key exactly
     // (`latest`, a prefix, an alias) is whichever key the use resolved it to.
     Config::reload_state();
-    std::string key;
     const auto db = Config::versions();
-    if (const auto it = db.find(target); it != db.end())
-        for (const auto& [registered, _] : it->second.versions)
-            if (version_key_matches(version, registered)) key = registered;
+    auto key = resolve_exact_version_key(db, target, version).value_or(std::string{});
     const auto workspace = Config::effective_workspace();
     if (key.empty())
         if (const auto active = workspace.find(target); active != workspace.end()) key = active->second;
@@ -524,13 +521,15 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         if (!has_target(db, target)) {
             log::error("[xlings:use] '{}' not found in version database", target);
             log::error("  hint: install it first with `xlings install {}`", target);
-        } else if (const auto several = flavors_matching(db, target, version); !several.empty()) {
-            // Several distributions answer the request and none is the unflavored line (xpkg §7.2):
-            // which one is the user's to say.
+        } else if (const auto several = versions_matching(db, target, version); !several.empty()) {
+            // Several distributions, or several indexes' packages, answer the request and none is the unflavored
+            // line of the default index (xpkg §7.2, D247): which one is the user's to say.
+            const auto& registered = db.at(target).versions;
             std::string names;
-            for (const auto& key : several) names += (names.empty() ? "" : ", ") + key;
-            log::error("'{}' {} is registered by several flavors: {}", target, version, names);
-            log::error("  name one: xlings use {} {}", target, several.front());
+            for (const auto& key : several) names += (names.empty() ? "" : ", ") + shown_version(registered, key);
+            log::error("'{}' {} is registered by several {}: {}", target, version,
+                       registered.at(several.front()).flavor.empty() ? "packages" : "flavors", names);
+            log::error("  name one: xlings use {} {}", target, shown_version(registered, several.front()));
         } else {
             auto versions = get_all_versions(db, target);
             version_order::sort_desc(versions);
@@ -566,7 +565,7 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     // branch above is a separate proof: it validated every recorded runtime
     // dependency and plans their views together, so it can opt that complete
     // borrowed closure in without running or inheriting another scope's config.
-    if (!borrowed && filter_to_subos_installed_(target, {resolved}).empty()) {
+    if (!borrowed && filter_to_subos_installed_(db, target, {resolved}).empty()) {
         const auto origin = Config::version_origin(target);
         // The package that records `target@resolved`, if a record proves one;
         // `target` itself is a program name and may not be installable.
@@ -1039,7 +1038,7 @@ collect_version_candidates_(const std::string& target, bool all) {
         return out;
     }
 
-    out.versions = filter_to_subos_installed_(target, global_all);
+    out.versions = filter_to_subos_installed_(db, target, global_all);
     if (system) {
         for (const auto& v : get_all_versions(system->versions, target))
             if (std::ranges::find(out.versions, v) == out.versions.end()) {
@@ -1088,6 +1087,13 @@ collect_version_candidates_(const std::string& target, bool all) {
     return out;
 }
 
+namespace {
+std::string shown_of_(const VersionDB& db, const std::string& target, const std::string& key) {
+    const auto* info = get_vinfo(db, target);
+    return info ? shown_version(info->versions, key) : key;
+}
+}  // namespace
+
 void emit_version_panel_(const std::string& target,
                          const VersionCandidates& candidates,
                          EventStream& stream) {
@@ -1104,7 +1110,7 @@ void emit_version_panel_(const std::string& target,
         // Where it comes from in a view: the system's store, the system's choice.
         if (candidates.system.contains(ver)) path_info = ver == candidates.systemActive ? "(system, in use)" : "(system)";
         bool highlight = (ver == candidates.active);
-        fieldsJson.push_back({{"label", ver}, {"value", path_info}, {"highlight", highlight}});
+        fieldsJson.push_back({{"label", shown_of_(db, target, ver)}, {"value", path_info}, {"highlight", highlight}});
     }
     // The record (interface-ndjson-v1 §7), then the panel rendered from the same rows.
     nlohmann::json versions = nlohmann::json::array();
@@ -1176,8 +1182,9 @@ int cmd_use_by_name(const std::string& target, EventStream& stream, bool all, bo
         PromptEvent pick;
         pick.id = "select_version";
         pick.question = std::format("Which {} ?", target);
-        pick.options = candidates->versions;
-        pick.defaultValue = candidates->active;
+        const auto db = Config::versions();
+        for (const auto& key : candidates->versions) pick.options.push_back(shown_of_(db, target, key));
+        pick.defaultValue = shown_of_(db, target, candidates->active);
         // Stated, not inherited.  defaults to Select and this IS a
         // selection, so the behaviour was already right -- but relying on the
         // default is how the wrong tier goes unnoticed when a prompt is later

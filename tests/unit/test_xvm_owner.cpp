@@ -17,6 +17,7 @@
 // ever said "foreign" would pass the interesting-looking test below and fail
 // every one of the negatives.
 import std;
+import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.types;
 

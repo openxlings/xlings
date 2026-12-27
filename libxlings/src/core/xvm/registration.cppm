@@ -69,6 +69,10 @@ struct RegistrationBatch {
     std::vector<RegistrationNode> nodes;
     std::vector<RegistrationHeader> headers;
     bool useAfterInstall { false };
+    // The commands something served before the running install. One that another index's package took since, in the
+    // same install, goes to the default index's package that provides it too (design 2026-12-27 §9.3, D248): which of
+    // the two registers first is the order of a plan, not a choice. Not stated: a command stays with who holds it.
+    std::optional<std::set<std::string>> servedBefore;
 };
 
 struct RegisteredMember {

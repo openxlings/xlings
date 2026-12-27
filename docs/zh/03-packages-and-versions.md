@@ -95,6 +95,15 @@ xlings use gcc --all      # the candidates of every SubOS
 
 ### 坐标写法：命名空间在最前面
 
+包由命名空间与名称确定。不写命名空间的名称是官方索引的包（`duo` 即 `xim:duo`）；官方索引没有这个包时，
+是唯一的另一个同名包；有多个时，xlings 列出它们的全名，不安装任何一个（2026.12.28.1+）。
+
+| 命令 | 在何处查找名称 |
+|---|---|
+| `install`、`info` | 索引中的包 |
+| `remove`、`update` | 当前范围中已安装的包：只安装了 `intel:duo` 时，`remove duo` 卸载它 |
+| 配方中的依赖 | 配方所在的索引，其后与 `install` 相同 |
+
 其他索引的包写成 `<namespace>:<package>@<version>`：
 
 ```bash
@@ -126,6 +135,15 @@ xlings use java 25               # the one JDK flavor of 25 installed, or, with 
 ```
 
 不带 flavor 的版本在不带 flavor 注册的版本中选择，只有一个都不匹配时才在带 flavor 的版本中选择；`latest` 同理。
+
+不同索引的包也可以有同名的命令。安装、声明或更新另一个包时，正在提供命令的包继续提供，安装的输出写明切换的方法；
+此前没有提供者时，由官方索引的包提供。`xlings use duo` 列出两者；声明了 flavor 的包按 flavor 列出与选择：
+
+```bash
+xlings use duo 3-intel           # intel:duo, registered with the flavor `intel`
+xlings use duo intel:3.0.0       # intel:duo, registered without one
+xlings remove intel:duo          # by the package, whatever its command's version is called
+```
 
 ### 查看已安装的包
 

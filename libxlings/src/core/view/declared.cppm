@@ -5,13 +5,20 @@
 export module xlings.core.view.declared;
 
 import std;
+import nlohmann.json;
 
 export namespace xlings::view::declared {
 
 struct Ask {
-    std::vector<std::string> targets;                         // `key@constraint` on this platform
-    std::vector<std::pair<std::string, std::string>> pins;    // the locks' versions, by bare name
+    std::vector<std::string> targets;                         // `package@constraint` on this platform
+    std::vector<std::pair<std::string, std::string>> pins;    // the locks' versions, by package
 };
+
+// What an install of a declaration asks for: every package its `[dependencies]` (`workspace`) declares on `platform`,
+// one a bare name led to as its lock beside `file` names it. Two packages with a command of one name are two targets;
+// the one that serves it now, else the default index's, comes after the other, as an install of a declaration lets
+// the last serve (design 2026-12-27 §9.2, §9.3: D246, D248).
+std::vector<std::string> targets(const nlohmann::json& workspace, const std::filesystem::path& file, std::string_view platform);
 
 // The ask of the project's SubOS the configuration has selected, on `platform`. Its own lock, when
 // there is one, is checked first (XL-5): a lock that does not satisfy the declaration, or a

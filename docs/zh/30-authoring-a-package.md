@@ -78,6 +78,10 @@ xlings config --remove-xpkg hello
   做过的事，不管索引那时是什么样。
 - **命令名就是交给 `xvm.add` 的整个名字**，包括其中的点（`ld.mold`、`python3.12`）。从程序文件名中，xlings 只去掉
   home 所属系统给程序的后缀（Windows 上的 `.exe`）。
+- **包由 `namespace` 与 `name` 确定。** 不写 `namespace` 的包属于索引自身（官方索引中即 `xim:<name>`），不带命名空间的名称
+  在各处都指它。与它同名的包声明自己的命名空间，并始终以全名引用。两者的命令也同名时，该包以 flavor 注册命令：`intel:duo`
+  写作 `xvm.add("duo", { bindir = ..., flavor = "intel" })`，其版本列为 `3.0.0-intel`，与 `1.0.0` 并列
+  （[flavor](03-packages-and-versions.md#同一程序的多个发行flavor202612201)）。
 - **shell 补全用声明**，不写进 profile：
   `xvm.add("tool", { bindir = ..., completion = { bash = "share/completion/tool.bash", zsh = "share/completion/_tool", fish = "share/completion/tool.fish", pwsh = "share/completion/tool.ps1" } })`。
   载荷里的每个文件被链接到对应 shell 查找的位置，随 `xlings use` 切换、随版本卸载；xlings 的 profile 加载它们。

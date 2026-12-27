@@ -1392,3 +1392,24 @@ OFFLINE-OWN-CONTENT
 # a program a shim starts is started under the shim's name, whether xlings is registered as its image, as a
 # release's entry or as a native client
 SHIM-NAME-KEPT
+
+# a package's name without a namespace is the default index's package; where that index has none, the only other
+# one's, and several are refused with their full names. `install` and `info` read it in the indexes, `remove` and
+# `update` among what the scope has installed, a recipe in its own index first (#816)
+PKG-BARE-NAME
+
+# each package a declaration names is installed, locked and removed as itself: two of one name are two rows, a
+# version the lock keeps is its package's alone, and the lock keeps the package a bare name led to
+PKG-DECLARED-IDENTITY
+
+# packages with a command of one name are told apart by their flavor: listed as `3.0.0-intel`, chosen by `use` that
+# way, and removed by the package whatever its command's version is called
+PKG-COMMAND-FLAVOR
+
+# the package that serves a command keeps it when another with the same command is installed, declared or updated;
+# where none served, the default index's does; a project's packages do not change what the shell's commands start
+PKG-COMMAND-KEPT
+
+# one package that two indexes publish is refused with the indexes and the command that removes one, where they share
+# a store; an index with a store of its own installs its own
+PKG-ONE-IDENTITY

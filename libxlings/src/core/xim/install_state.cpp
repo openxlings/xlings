@@ -5,6 +5,7 @@ import xlings.core.xim.payload;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
+import xlings.store;
 import xlings.core.xim.host_facts;
 import xlings.core.config;
 import xlings.core.profile;
@@ -102,7 +103,7 @@ InstallStateReport installation_state(
 
     InstallStateReport report;
     report.payloadPresent = payload_has_content(payloadDir);
-    report.ledgerPresent = ledger.references(namespaceName, name, version);
+    report.ledgerPresent = ledger.names(namespaceName, name, version, payloadDir);
     report.stampedRegistrations = stamped_registration_count(payloadDir);
 
     // A failure that recorded itself. Checked first and independently of the
@@ -204,7 +205,12 @@ void add_coordinates_(LedgerIndex::Coordinates& out, const xvm::VersionDB& db, c
 
 LedgerIndex::LedgerIndex(const xvm::VersionDB& db, const std::string& xlingsHome, Others others)
     : others_(std::move(others)) {
-    add_coordinates_(coords_, db, xlingsHome);
+    for (const auto& [_, info] : db)
+        for (const auto& [__, data] : info.versions) {
+            if (data.path.empty()) continue;
+            auto path = xvm::expand_path(data.path, xlingsHome);
+            if (auto coord = xvm::coordinate_from_payload_path(path)) payloads_[std::move(*coord)].insert(std::move(path));
+        }
 }
 
 LedgerIndex home_ledger(const xvm::VersionDB& db) {
@@ -221,11 +227,27 @@ LedgerIndex home_ledger(const xvm::VersionDB& db) {
 [[nodiscard]] bool LedgerIndex::references(std::string_view namespaceName,
                                   std::string_view name,
                                   std::string_view version) const {
-    return coords_.contains(xvm::InstallCoordinate{
+    return payloads_.contains(xvm::InstallCoordinate{
         .ns = std::string(namespaceName),
         .package = std::string(name),
         .version = std::string(version),
     });
+}
+
+[[nodiscard]] bool LedgerIndex::names(std::string_view namespaceName,
+                                      std::string_view name,
+                                      std::string_view version,
+                                      const std::filesystem::path& payloadDir) const {
+    const auto at = payloads_.find(xvm::InstallCoordinate{
+        .ns = std::string(namespaceName),
+        .package = std::string(name),
+        .version = std::string(version),
+    });
+    return at != payloads_.end()
+        && std::ranges::any_of(at->second, [&](const std::string& path) {
+               const auto root = store::payload_root(path);
+               return root && xvm::same_store(*root, payloadDir);
+           });
 }
 
 [[nodiscard]] bool LedgerIndex::registered_nowhere(std::string_view namespaceName,
@@ -241,6 +263,6 @@ LedgerIndex home_ledger(const xvm::VersionDB& db) {
     });
 }
 
-[[nodiscard]] std::size_t LedgerIndex::size() const { return coords_.size(); }
+[[nodiscard]] std::size_t LedgerIndex::size() const { return payloads_.size(); }
 
 } // namespace xlings::xim

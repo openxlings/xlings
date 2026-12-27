@@ -1227,14 +1227,18 @@ nlohmann::json index_report_json_(const SyncReport& report, bool fresh, long lon
 }
 
 // `report`: what each index did, which the callers below judge.
-int update_(const std::string& target, bool yes, EventStream& stream, bool indexOnly, SyncReport& report) {
+int update_(const std::string& named, bool yes, EventStream& stream, bool indexOnly, SyncReport& report) {
+    // The package the name means among those installed here, else what the indexes say (D245).
+    const auto meant = installed_target(named);
+    if (!meant) return several_here(named, meant.error(), "update");
+    const auto& target = *meant;
     // A package named and not installed needs no index: it is said before the network is asked, from
     // what the index here knows of it (design 2026-12-14 D101).
     if (!target.empty() && !indexOnly) {
         auto& local = get_catalog();
         if (local.is_loaded()) {
             if (auto match = local.resolve_target(target, detect_platform())) {
-                if (xvm::get_active_version(Config::effective_workspace(), match->name).empty()) {
+                if (version_in_use(match->canonicalName).version.empty()) {
                     nlohmann::json plan;
                     plan["name"] = match->canonicalName;
                     plan["current"] = "";
@@ -1378,10 +1382,10 @@ int update_(const std::string& target, bool yes, EventStream& stream, bool index
         }
     }
 
-    auto bareName = match->name;
+    // As it is typed: the default index's package by its bare name.
+    const auto spelled = xvm::normalized_package(match->canonicalName);
     auto latest = match->version;
-    auto currentActive = xvm::get_active_version(
-        Config::effective_workspace(), bareName);
+    const auto [currentActive, serves] = version_in_use(match->canonicalName);
 
     nlohmann::json planPayload;
     planPayload["name"]    = match->canonicalName;
@@ -1391,8 +1395,6 @@ int update_(const std::string& target, bool yes, EventStream& stream, bool index
     stream.emit(DataEvent{"update_plan", planPayload.dump()});
 
     if (currentActive.empty()) {
-        // The PACKAGE name, which the catalog just resolved; `bareName` is
-        // whatever the user typed, and a printed command has to run as printed.
         log::warn("{} is not installed — run: xlings install {}",
                   match->canonicalName, match->canonicalName);
         return 0;
@@ -1421,13 +1423,14 @@ int update_(const std::string& target, bool yes, EventStream& stream, bool index
     // Install the new version. cmd_install handles dependency resolution,
     // download, and hooks. We pass yes=true because the user already
     // confirmed the upgrade above (and hook-driven sub-installs should
-    // never re-prompt regardless). useAfterInstall=true because update by
-    // definition moves the active pointer forward to the new version.
-    std::vector<std::string> installTargets = { bareName + "@" + latest };
+    // never re-prompt regardless). useAfterInstall because update by
+    // definition moves the active pointer forward to the new version -- the
+    // package's own: a command another package provides stays with it (D248).
+    std::vector<std::string> installTargets = { spelled + "@" + latest };
     bool inStore = false;
     auto rc = cmd_install(installTargets, /*yes=*/true, /*noDeps=*/false, stream,
                           /*forceGlobal=*/false, /*cancel=*/nullptr,
-                          /*dryRun=*/false, /*useAfterInstall=*/true, &inStore);
+                          /*dryRun=*/false, /*useAfterInstall=*/serves, &inStore);
     if (rc != 0) return rc;
     // The install asked for a version, which ends an alias; this one moved
     // along it, and goes on doing so.
@@ -1450,11 +1453,96 @@ int update_(const std::string& target, bool yes, EventStream& stream, bool index
         log::changed(std::format("active: {} -> {}", currentActive, latest), now, was);
     else
         log::changed(std::format("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest), now, was);
-    log::next(std::format("xlings remove {}@{}", bareName, currentActive), "the old version is still here");
+    log::next(std::format("xlings remove {}@{}", spelled, currentActive), "the old version is still here");
     return 0;
 }
 
 }  // namespace
+
+InUse version_in_use(const std::string& package) {
+    const auto id = xvm::normalized_package(package);
+    const auto here = xvm::packages_named(Config::versions(), Config::workspace_installed(), Config::effective_workspace(),
+                                          {}, id.substr(id.rfind(':') + 1));
+    const auto it = std::ranges::find(here, id, &xvm::NamedPackage::id);
+    if (it == here.end()) return {};
+    return it->active.empty() ? InUse{it->versions.front(), false} : InUse{it->active, true};
+}
+
+std::vector<xvm::NamedPackage> packages_here(const std::string& package, const std::string& subos) {
+    const ScopedSubosOverride scope(subos);
+    const auto name = package.substr(0, package.find('@'));
+    return xvm::packages_named(Config::versions(), Config::workspace_installed(), Config::workspace(),
+                               Config::configured_identities(), name.substr(name.rfind(':') + 1));
+}
+
+std::expected<std::string, std::vector<std::string>> installed_target(const std::string& target, const std::string& subos) {
+    const auto [_, name, version, __, named] = parse_package_target(target);
+    if (named || name.empty()) return target;
+    auto here = packages_here(name, subos);
+    const auto has = [&](const xvm::NamedPackage& p) {
+        return std::ranges::any_of(p.versions, [&](const auto& v) { return semver::satisfies_expr(v, version); });
+    };
+    if (!version.empty() && std::ranges::any_of(here, has)) std::erase_if(here, std::not_fn(has));
+    if (here.empty()) return target;
+    if (const auto* chosen = xvm::bare_choice(here)) return chosen->id + (version.empty() ? "" : "@" + version);
+    std::vector<std::string> several;
+    for (const auto& p : here) several.push_back(p.id);
+    return std::unexpected(std::move(several));
+}
+
+std::expected<std::string, std::vector<std::string>> removal_target(const std::string& target, const std::string& subos) {
+    auto meant = installed_target(target, subos);
+    const auto [_, command, version, ns, named] = parse_package_target(target);
+    if (!meant || !version.empty() || !packages_here(target, subos).empty()) return meant;
+    const ScopedSubosOverride scope(subos);
+    const auto db = Config::versions();
+    const auto installed = Config::workspace_installed().find(command);
+    if (installed == Config::workspace_installed().end()) return meant;
+    const auto serving = xvm::get_active_version(Config::workspace(), command);
+    std::set<std::string> owners;
+    for (const auto& key : installed->second) {
+        if (!xvm::has_version(db, command, key)) continue;
+        const auto of = xvm::package_of(db, command, key);
+        if (named && of.ns != ns) continue;
+        const auto package = xvm::normalized_package(of.ns + ":" + of.package);
+        std::size_t versions = 0;
+        for (const auto& here : packages_here(package, subos))
+            if (here.id == package) versions = here.versions.size();
+        const auto owner = versions < 2 ? package : package + "@" + of.version;
+        if (key == serving) return owner;
+        owners.insert(owner);
+    }
+    if (owners.empty()) return meant;
+    if (owners.size() == 1) return *owners.begin();
+    return std::unexpected(std::vector<std::string>(owners.begin(), owners.end()));
+}
+
+bool installed_within(const std::string& package, const std::string& constraint, const std::string& subos) {
+    const auto id = xvm::normalized_package(package);
+    return std::ranges::any_of(packages_here(package, subos), [&](const xvm::NamedPackage& p) {
+        return p.id == id && std::ranges::any_of(p.versions, [&](const auto& v) { return semver::satisfies_expr(v, constraint); });
+    });
+}
+
+std::string full_name(const std::string& name) {
+    const auto& catalog = get_catalog();
+    return catalog.is_loaded() ? catalog.full_name(name) : name;
+}
+
+int several_here(const std::string& target, std::span<const std::string> packages, std::string_view command) {
+    const auto at = target.find('@');
+    std::vector<diag::Action> ways;
+    for (const auto& package : packages)
+        ways.push_back({ways.empty() ? "name one" : "or", std::format("xlings {} {}{}", command, package,
+                                                                       at == std::string::npos ? "" : target.substr(at))});
+    diag::emit({
+        .code    = "xim.ambiguous_target",
+        .summary = std::format("'{}' names {} installed packages", target.substr(0, at), packages.size()),
+        .actions = std::move(ways),
+        .nothingChanged = true,
+    });
+    return 2;
+}
 
 int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly) {
     SyncReport report;

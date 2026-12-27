@@ -399,7 +399,12 @@ void record_closures_(view::lock::Lock& lock, const Declaring& d, std::span<cons
         if (t.status == "failed" || t.payload.empty()) continue;
         const auto nodes = closure_of_(t.payload, index_of);
         if (nodes.empty()) continue;
-        view::lock::record(lock, d.platform, nodes, declared);
+        // The declaration's key that led here: the name as it was asked for, or the one a row was written with.
+        auto key = view::lock::normalize(t.request.substr(0, t.request.find('@')));
+        if (const auto* row = view::lock::find(lock, nodes.front().id, d.platform); row && !row->declared_as.empty())
+            key = row->declared_as;
+        if (std::ranges::none_of(declared, [&](const std::string& k) { return view::lock::normalize(k) == key; })) key.clear();
+        view::lock::record(lock, d.platform, nodes, declared, key);
     }
 }
 
@@ -488,7 +493,7 @@ std::map<std::string, std::string> lock_pins_(const Declaring& d, std::span<cons
         for (const auto& name : moving) {
             const auto gone = view::lock::normalize(name);
             std::erase_if(lock->rows, [&](const view::lock::Row& r) {
-                return view::lock::normalize(r.id) == gone
+                return view::lock::normalize(r.id) == gone || (!r.declared_as.empty() && r.declared_as == gone)
                     || (r.dependency_of.size() == 1 && view::lock::normalize(r.dependency_of.front()) == gone);
             });
         }
@@ -501,17 +506,38 @@ std::map<std::string, std::string> lock_pins_(const Declaring& d, std::span<cons
     return pins;
 }
 
-// The key a package is declared under when it is named without its index: the one entry of that name, of
-// whichever index; none or several leave the default index's key.
+std::string full_name_(const Declaring& d, const std::string& name) { return d.full_name ? d.full_name(name) : name; }
+
+// The package a command names, by its id (`duo`, `intel:duo`). A name without its index is the default index's
+// package; the indexes are asked when the declaration or the lock has another index's of that name, which it may be
+// (design 2026-12-27 §9.2, D245).
+std::string id_of_(const Declaring& d, const Spelled& spelled) {
+    if (!spelled.ns.empty()) return view::lock::normalize(spelled.ns + ":" + spelled.name);
+    std::vector<std::string> known = ids_of_(declared_in_(d, d.platform));
+    if (const auto lock = view::lock::read(d.lock))
+        for (const auto& row : lock->rows) known.push_back(row.id);
+    const bool another = std::ranges::any_of(known, [&](const std::string& key) {
+        const auto id = view::lock::normalize(key);
+        return id.contains(':') && id.substr(id.find(':') + 1) == spelled.name;
+    });
+    return another ? view::lock::normalize(full_name_(d, spelled.name)) : spelled.name;
+}
+
+// The key a package is declared under: its own, or the bare name that led to it, where the lock says so -- or, with no
+// row for that name, the indexes.
 Key declared_key_(const Declaring& d, const Spelled& spelled) {
-    const auto plain = key_of_(spelled.ns, spelled.name);
-    if (!spelled.ns.empty()) return plain;
-    std::vector<std::string> keys;
-    for (const auto& declared : declared_in_(d, d.platform)) {
-        const auto colon = declared.key.find(':');
-        if ((colon == std::string::npos ? declared.key : declared.key.substr(colon + 1)) == spelled.name) keys.push_back(declared.key);
-    }
-    return keys.size() == 1 ? Key{keys.front(), {}} : plain;
+    const auto id = id_of_(d, spelled);
+    const auto own = key_of_(id.contains(':') ? id.substr(0, id.find(':')) : std::string{}, spelled.name);
+    if (!id.contains(':')) return own;
+    const auto declared = ids_of_(declared_in_(d, d.platform));
+    const auto has = [&](std::string_view key) {
+        return std::ranges::any_of(declared, [&](const std::string& k) { return view::lock::normalize(k) == key; });
+    };
+    if (has(id) || !has(spelled.name)) return own;
+    const auto lock = view::lock::read(d.lock);
+    const auto* row = lock ? view::lock::declared_row(*lock, spelled.name, d.platform) : nullptr;
+    const bool led = row ? view::lock::normalize(row->id) == id : view::lock::normalize(full_name_(d, spelled.name)) == id;
+    return led ? key_of_({}, spelled.name) : own;
 }
 
 std::optional<std::string> declared_constraint_(const Declaring& d, std::string_view package) {
@@ -536,7 +562,7 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
     for (const auto& t : installed) {
         if (t.status == "failed" || !edit_declaration) continue;
         const auto spelled = spelled_(t.request);
-        const auto key = key_of_(spelled.ns.empty() ? t.ns : spelled.ns, t.name.empty() ? spelled.name : t.name);
+        const auto key = declared_key_(d, {.ns = spelled.ns.empty() ? t.ns : spelled.ns, .name = t.name.empty() ? spelled.name : t.name});
         if (!written.insert(key.spelling).second) continue;   // named twice: the first version named stands
         // What the person typed is what is written: a constraint as typed, else the exact version resolved.
         const auto typed = !spelled.constraint.empty() && view::valid_constraint(spelled.constraint);
@@ -748,17 +774,27 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
     if (!unpin.empty()) moving.emplace_back(unpin);
     for (const auto& t : targets) {
         const auto spelled = spelled_(t);
-        if (edit_declaration && view::valid_constraint(spelled.constraint))
-            moving.push_back(spelled.ns.empty() ? spelled.name : spelled.ns + ":" + spelled.name);
+        if (edit_declaration && view::valid_constraint(spelled.constraint)) moving.push_back(id_of_(d, spelled));
     }
     set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, moving) : std::map<std::string, std::string>{});
     if (d.active && edit_declaration) {
         // What each package will be declared as: a constraint typed after `@`; else whatever the install resolves.
         std::map<std::string, std::string> pending;
-        // A package named twice is declared as the first version named: that is the one a version-less scope serves.
+        std::map<std::string, std::set<std::string>> declarers;   // command -> the packages declared, and asked for
+        for (const auto& declared : declared_in_(d, d.platform)) {
+            const auto id = view::lock::normalize(declared.key);
+            declarers[id.substr(id.find(':') + 1)].insert(id);
+        }
+        for (const auto& t : asked) declarers[spelled_(t).name].insert(id_of_(d, spelled_(t)));
+        // A package named twice is declared as the first version named: that is the one a version-less scope serves. A
+        // command another declared package has is chosen between them by the scope's selection, not declared.
         for (const auto& t : asked) {
             const auto spelled = spelled_(t);
-            pending.try_emplace(spelled.name, view::valid_constraint(spelled.constraint) ? spelled.constraint : std::string());
+            const auto id = id_of_(d, spelled);
+            const auto constraint = view::valid_constraint(spelled.constraint) ? spelled.constraint : std::string();
+            const auto colon = id.find(':');
+            const auto value = constraint.empty() || colon == std::string::npos ? constraint : id.substr(0, colon + 1) + constraint;
+            pending.try_emplace(spelled.name, declarers.at(spelled.name).size() == 1 ? value : std::string());
         }
         Config::set_declaring(std::move(pending));
     }
@@ -848,7 +884,7 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
     // A version taken away can be the one the declaration names. A person's own SubOS then no longer declares the
     // package, as after a removal of the whole of it; a project's file is its people's to change, and is named.
     const auto declared = whole_package || !d.active ? std::nullopt : declared_constraint_(d, package);
-    const auto met = [&] { return declared && admitted(spelled_(package).name, *declared); };
+    const auto met = [&] { return declared && admitted(std::string(package.substr(0, package.find('@'))), *declared); };
     const bool before = met();
     ui::forget_place();
     const int rc = run();

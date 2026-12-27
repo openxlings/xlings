@@ -141,12 +141,14 @@ MaterializationResult place_library(const std::string& source,
 std::expected<void, std::string> remove_library(const std::string& name, const fs::path& sysroot_lib);
 
 // Helper: filter a list of version keys (`ns:ver` or bare) down to those
-// that appear in the current subos's installed[] for `target`. Tolerant
-// of bare-vs-namespaced mismatch the same way detach_current_subos_ is —
-// the stored form is namespaced for non-primary repos but callers may
-// pass bare versions.
+// that appear in the current subos's installed[] for `target`. An entry
+// that names no record is the other spelling of the one it was written for
+// (see "Version-key identity", db.cppm) and stands for the bare version; one
+// that names a record stands for that record, another package's of the same
+// version included.
 inline std::vector<std::string>
-filter_to_subos_installed_(const std::string& target,
+filter_to_subos_installed_(const VersionDB& db,
+                           const std::string& target,
                            const std::vector<std::string>& candidates) {
     const auto& wsi = Config::workspace_installed();
     auto it = wsi.find(target);
@@ -155,7 +157,7 @@ filter_to_subos_installed_(const std::string& target,
 
     auto in_installed = [&](const std::string& v) {
         for (auto& sv : installed) {
-            if (sv == v || strip_namespace(sv) == v) return true;
+            if (sv == v || (strip_namespace(sv) == v && !has_version(db, target, sv))) return true;
         }
         return false;
     };

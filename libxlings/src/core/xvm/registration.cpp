@@ -877,7 +877,12 @@ apply_registration_batch(
             const auto verIt = dbIt->second.versions.find(activeIt->second);
             if (verIt == dbIt->second.versions.end()) return std::string{};
             if (!verIt->second.bindingGroup) return std::string{};
-            return verIt->second.bindingGroup->provider;
+            const auto& holder = verIt->second.bindingGroup->provider;
+            const auto of_default = [](const std::string& provider) { return !normalized_package(provider).contains(':'); };
+            if (batch.servedBefore && !batch.servedBefore->contains(memberTarget)
+                && of_default(batch.provider) && !of_default(holder))
+                return std::nullopt;
+            return holder;
         };
 
         std::set<std::string> contested;

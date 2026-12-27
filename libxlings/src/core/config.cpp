@@ -1207,7 +1207,8 @@ void Config::reload_state_() {
         else declared[name] = value;
     }
     // A version the index keys by name (`lts`) selects nothing by itself: what the install activated serves.
-    std::erase_if(declared, [](const auto& entry) { return xvm::names_a_version(entry.second); });
+    // Nor does a package declared with no version, or a command two declared packages have.
+    std::erase_if(declared, [](const auto& entry) { return entry.second.empty() || xvm::names_a_version(entry.second); });
     if (mode == ProjectSubosMode::Named) {
         auto ws = projectSubosWorkspace;
         merge_workspace_into_(ws, declared);

@@ -562,6 +562,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         return std::unexpected(std::format("xvm registration refused for {}@{}: {}", node.name, node.version,
                    registration.error().message));
     }
+    registration->batch.servedBefore = ServedBefore::commands();
     // A program that answers the cmdline completion protocol gets its
     // adapters in its payload before they are placed (design 2026-11-27
     // §22.3 item 8). One that cannot be written is said, never a failure.
@@ -1011,5 +1012,21 @@ int keeping_selection(const std::function<int()>& body) {
 }
 
 bool selection_kept() { return kept_selection_().load() > 0; }
+
+namespace {
+std::optional<std::set<std::string>>& served_before_() {
+    static std::optional<std::set<std::string>> commands;
+    return commands;
+}
+}  // namespace
+
+ServedBefore::ServedBefore(const xvm::Workspace& workspace) : outermost_(!served_before_()) {
+    if (!outermost_) return;
+    auto& commands = served_before_().emplace();
+    for (const auto& [command, version] : workspace)
+        if (!version.empty()) commands.insert(command);
+}
+ServedBefore::~ServedBefore() { if (outermost_) served_before_().reset(); }
+const std::optional<std::set<std::string>>& ServedBefore::commands() { return served_before_(); }
 
 }  // namespace xlings::xim

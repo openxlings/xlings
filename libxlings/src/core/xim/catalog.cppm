@@ -125,8 +125,12 @@ struct ParsedPackageTarget {
 
 ParsedPackageTarget parse_package_target(std::string target);
 
+// `removable` names the candidates' indexes that `xlings config
+// --rm-index-repo` can remove: what is left to choose between when two indexes
+// publish one package.
 std::string format_ambiguous_candidates(std::string_view target,
-                                        std::span<const PackageMatch> matches);
+                                        std::span<const PackageMatch> matches,
+                                        std::span<const std::string> removable = {});
 
 // The index a recipe was loaded from. A bare dependency name in that recipe
 // means the package of that name in THIS index first -- not whatever the
@@ -215,13 +219,21 @@ std::vector<PackageMatch> dedupe_matches_(
 //   * Only for a target with NO explicit namespace. `local:foo` is untouched;
 //     the priority answers "the user did not say which", never "the user said
 //     which and was overruled".
-//   * Only `local` is demoted. There is no rule between `xim:` and `d2x:` --
-//     inventing an order for them would be exactly the silent pick this
-//     contract forbids -- so a tie among non-local namespaces still refuses.
+//   * Only `local` is demoted here. A bare name is the default index's package
+//     when it has one, which is decided before this (`answers_bare_name_`);
+//     between two other publishers there is no rule, and a tie refuses.
 //   * The loser is NAMED (PackageMatch::demoted -> one printed line). This
 //     turns "undetermined" into "determined, and here is what it beat", which
 //     is a different thing from determinism being dropped.
 int namespace_rank_(std::string_view namespaceName);
+
+// Whether a package of `namespaceName` answers a bare name whose package is
+// `own`'s (design 2026-12-27 §9.2, D245). A name written without a namespace is
+// the default index's package -- in a recipe, that of the index the recipe is
+// in -- and only when that index has none does another publisher answer it. It
+// is what the bare spelling means, so nothing is said about the others. The
+// overlay's recipes stay candidates and rank last, as above.
+bool answers_bare_name_(std::string_view namespaceName, std::string_view own);
 
 struct NamespaceRankResult_ {
     std::vector<PackageMatch> kept;
@@ -331,13 +343,22 @@ private:
 
     static RepoState make_state_(const RepoIndexSpec& spec);
 
+    static bool publishes_(const RepoState& state, std::string_view namespaceName, const std::string& name);
+
+    // The namespace whose package a bare name is: the default index's when an
+    // index has that package, empty otherwise and for a name written in full.
+    std::string bare_name_owner_(const detail_::ParsedTarget_& parsed) const;
+
+    // `own`, when stated, leaves only what answers a bare name of that
+    // namespace (`answers_bare_name_`).
     static std::vector<PackageMatch>
     build_matches_(const RepoState& state,
                    const detail_::ParsedTarget_& parsed,
                    const std::string& platform,
                    std::string_view arch,
                    bool forSearch = false,
-                   std::vector<Unreadable>* unreadable = nullptr);
+                   std::vector<Unreadable>* unreadable = nullptr,
+                   std::string_view own = {});
 
     std::vector<PackageMatch> collect_matches_(const std::string& target,
                                                const std::string& platform,
@@ -354,6 +375,15 @@ private:
     // Names the revision the answer was decided against, so the two become
     // distinguishable. See the definition for why that matters.
     std::string not_found_(const std::string& target) const;
+
+    // For a bare name the default index's package could not answer: whose name
+    // it is, and the other packages of that name. Empty when there are none.
+    std::string other_publishers_(const std::string& target) const;
+
+    std::expected<PackageMatch, std::string> local_identity_(const std::string& target) const;
+
+    // Of the indexes these candidates came from, those the user added.
+    std::vector<std::string> removable_indexes_(std::span<const PackageMatch> matches) const;
 
     // The tie-break resolve_target applies to a candidate list: project scope
     // first, then namespace priority. `chosen` is empty when it could not
@@ -436,6 +466,13 @@ public:
     // missing stamped identity cannot turn into an all-recipe scan.
     std::expected<PackageMatch, std::string>
     resolve_local_identity(const std::string& target) const;
+
+    // The package a name (no version) stands for, written in full, by the rules
+    // of resolve_target -- of resolve_dependency for a recipe of `declarer`. No
+    // recipe is read, no version chosen and nothing said. One that is another
+    // name of a package is that package; one that nothing answers, or several
+    // do, is returned as it is.
+    std::string full_name(const std::string& name, const DeclaringRepo* declarer = nullptr) const;
 
     std::vector<PackageMatch> search(const std::string& query, const std::string& platform);
 

@@ -144,9 +144,12 @@ and more, all targets, while the index has the one package `llvm`.
   The same provider registering the same version again (a reinstall, a repair)
   keeps the spelling on disk; only a version never registered is keyed by the
   current rule.
-- readers are **lenient both ways**: `xim:2.1.222` finds a record stored as
-  `2.1.222` and the reverse. But an `ns:v` query **never** matches `other:v` in
-  another namespace — that is another index's payload.
+- a record is **of one package** (2026.12.28.1): of the key's namespace, else of
+  the one its `bindingGroup` provider or its payload's store directory states,
+  else of the default index. `xim:2.1.222` finds a record stored as `2.1.222` and
+  the reverse; a request with a namespace finds that package's records only; a
+  request with none means the default index's, and another's only where that has
+  no match and one other has (several are named, none is taken).
 - a bare key and a prefixed key for the same version with the same `path` are
   **one registration written twice** (damage from when the rule followed array
   position). Every reader treats the pair as one record, the one with
@@ -241,6 +244,13 @@ and installs them. Listing, removal and the store audit read every declared
 store. An index with a `dir` is refreshed by the program that declared it
 (`sync_index` into a staging directory, which that program checks before it
 replaces the copy in use); `xlings update` fetches it only while it is absent.
+
+A package is its namespace and name, whichever index publishes it. Two indexes
+that publish one package into one store are refused where both are visible, with
+the command that removes one; an index with a `store` of its own keeps its own
+copy, and a scope that installs from it gets that one, whatever the other store
+has. A package does not depend on a package of its own identity: the dependency
+is the package itself.
 
 #### Entries are peers; `name` decides three things
 

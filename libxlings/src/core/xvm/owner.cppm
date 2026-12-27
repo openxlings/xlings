@@ -22,48 +22,6 @@ import xlings.core.xvm.bindings;
 // and this module deliberately produces candidates rather than answers.
 export namespace xlings::xvm {
 
-// A coordinate in the form the command line accepts: `[ns:]package@version`.
-//
-// Note where the namespace sits. The versions DB keys a version as "ns:ver";
-// the command line keys the coordinate as "ns:name@ver". Anything that formats
-// the DB key straight into a command produces `mcpp@local:0.0.27`, which is
-// not a thing. See display_coordinate in xvm/db.cppm.
-struct InstallCoordinate {
-    std::string ns;        // "" when the package is unnamespaced
-    std::string package;   // the PACKAGE name, not the xvm target
-    std::string version;   // bare version, never carries the namespace
-
-    [[nodiscard]] bool empty() const;
-
-    [[nodiscard]] std::string canonical() const;
-
-    [[nodiscard]] std::string install_command() const;
-
-    friend bool operator==(const InstallCoordinate&,
-                           const InstallCoordinate&) = default;
-    friend auto operator<=>(const InstallCoordinate&,
-                            const InstallCoordinate&) = default;
-};
-
-// Recover the package identity from where its payload was put.
-//
-// The store layout is written by the installer, not guessed at here:
-// `<dataDir>/xpkgs/<ns>-x-<package>/<version>[/subdir...]`, with the `-x-`
-// separator coming from `package_store_name` and the unnamespaced case being a
-// bare `<package>`. So the payload path is not evidence ABOUT the package -- it
-// is the package identity, recorded by the code that installed it.
-//
-// This is what makes the hopeless cases resolvable. `VBoxHeadless@config:7.2.8`
-// names no package anywhere, but its payload sits in `config-x-virtualbox/7.2.8`
-// and `config:virtualbox@7.2.8` installs. Likewise `xim-musl-gnu-gcc@15.1.0` ->
-// `musl-gcc@15.1.0`, and `nm@20.1.7` -> `llvm@20.1.7`.
-//
-// Separators are normalised first. A record written on Windows and read on
-// Linux carries backslashes, and that record is exactly the one nothing else
-// can identify.
-std::optional<InstallCoordinate>
-coordinate_from_payload_path(std::string_view payloadPath);
-
 // Candidate owners for a (target, version), most trustworthy first.
 //
 // Returned as a list rather than an answer because "is this installable" can
@@ -72,7 +30,8 @@ coordinate_from_payload_path(std::string_view payloadPath);
 //
 //   1. the recorded provider. Present on anything a current client wrote, and
 //      authoritative when it is.
-//   2. the payload path. Recorded by the installer; see above. Placed above the
+//   2. the payload path. Recorded by the installer (coordinate_from_payload_path,
+//      xvm/db.cppm). Placed above the
 //      target's own name because it is the only candidate that survives a
 //      record written by another platform.
 //   3. the target itself. The 0.4.69 anchor entries ARE package-named
@@ -99,6 +58,32 @@ std::optional<InstallCoordinate>
 recorded_owner(const VersionDB& db,
                const std::string& target,
                const std::string& version);
+
+// The package a registered version is of, its namespace stated (`xim` where the record states none), and its version
+// as the package numbers it -- the key of a flavored one is not that (`3.0.0-intel`). What the record proves; where it
+// proves nothing, the program's own name, as records before the providers were written (design 2026-12-27 §9.2, D244).
+InstallCoordinate package_of(const VersionDB& db, const std::string& target, const std::string& key);
+
+// The key under which `package` (`ns:name`, or `name` of the default index) registered `target` at `version`; empty
+// when it did not. Two packages may have registered the program, so the version alone does not say which key.
+std::string key_of_package(const VersionDB& db, const std::string& target, std::string_view package,
+                           std::string_view version);
+
+// A package by its name, and the versions of it that one scope took in.
+struct NamedPackage {
+    std::string id;                      // as `normalized_package` spells it: `duo`, `intel:duo`
+    std::vector<std::string> versions;   // as the package numbers them, newest first
+    std::string active;                  // the one that serves the command of its name; empty when none does
+};
+
+// The packages called `name` in a scope: `installed` and `active` are its workspace, `configured` the identities it
+// recorded (`intel:duo@3.0.0`), which also hold a package without a command of its own name. The default index's first.
+std::vector<NamedPackage> packages_named(const VersionDB& db, const WorkspaceInstalled& installed, const Workspace& active,
+                                         std::span<const std::string> configured, const std::string& name);
+
+// Which of them a bare name means (design 2026-12-27 §9.2, D245): the default index's, else the only one. nullptr when
+// there is none, and when several other indexes' are there and the name does not choose.
+const NamedPackage* bare_choice(std::span<const NamedPackage> packages);
 
 // Does this payload path demonstrably belong to a DIFFERENT package?
 //

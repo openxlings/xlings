@@ -913,7 +913,7 @@ using xlings::xim::pin_target_to_subos;
 // A workspace stub: whatever the test says is active.
 static auto active_map(std::map<std::string, std::string> m) {
     return [m = std::move(m)](const std::string& name) -> std::string {
-        auto it = m.find(name);
+        auto it = m.find(name.starts_with("xim:") ? name.substr(4) : name);
         return it == m.end() ? std::string{} : it->second;
     };
 }
@@ -935,7 +935,7 @@ UTest XimPinToActive__UnpinnedDepTakesTheActiveVersion{"XimPinToActive.UnpinnedD
 }};
 
 UTest XimPinToActive__StripsNamespaceWhenLookingUpActive{"XimPinToActive.StripsNamespaceWhenLookingUpActive", [] {
-    // The versions DB is keyed by bare program name; the dep is namespaced.
+    // `xim:python` and `python` are one package; the version asked for is its.
     auto active = active_map({{"python", "3.11.4"}});
     expect(eq(pin_target_to_subos("xim:python@3", active), "xim:python@3.11.4"));
     expect(eq(pin_target_to_subos("python@3", active), "python@3.11.4"));
@@ -960,9 +960,9 @@ UTest XimPinToActive__AnExactEntryKeyIsNotAnsweredByALongerActiveVersion{"XimPin
     // Without the index's answer: the old prefix reading.
     expect(eq(pin_target_to_subos("xim:glibc@2.44", active), "xim:glibc@2.44.2"));
 
-    auto namespaced = active_map({{"rt", "fixture:2.44.2"}});
+    auto namespaced = active_map({{"fixture:rt", "2.44.2"}});
     expect(eq(pin_target_to_subos("fixture:rt@~2.44", namespaced), "fixture:rt@2.44.2"));
-    expect(eq(pin_target_to_subos("rt@~2.44", namespaced), "rt@2.44.2"));
+    expect(eq(pin_target_to_subos("rt@~2.44", namespaced), "rt@~2.44"));
     expect(eq(pin_target_to_subos("other:rt@~2.44", namespaced), "other:rt@~2.44"));
 }};
 
@@ -1034,11 +1034,24 @@ UTest XimNamespacePriorityTest__AnExplicitlyQualifiedLocalTargetIsUntouched{"Xim
         << "the user said which one; nothing was overruled";
 }};
 
-UTest XimNamespacePriorityTest__TwoNonLocalNamespacesStillRefuse{"XimNamespacePriorityTest.TwoNonLocalNamespacesStillRefuse", [] {
-    // There IS no rule between `xim:` and `d2x:`. Inventing one would be
-    // exactly the silent pick the deterministic-or-refuse contract forbids.
+UTest XimNamespacePriorityTest__ABareNameIsTheDefaultNamespaces{"XimNamespacePriorityTest.ABareNameIsTheDefaultNamespaces", clause{"PKG-BARE-NAME"}, [] {
+    // `tool` IS `xim:tool` (design 2026-12-27 §9.2, D245): nothing was beaten, so nothing is said.
     auto index = make_identity_index({
         identity_entry("xim", "tool", "1.0.0", "/repo/xim/tool.lua"),
+        identity_entry("d2x", "tool", "2.0.0", "/repo/d2x/tool.lua"),
+    });
+    const auto views = one_repo_view(index);
+    const auto got = xlings::xim::catalog_detail::resolve_local_identity_from_repos(views, "tool");
+    expect(fatal(static_cast<bool>(got.has_value()))) << got.error();
+    expect(eq(got->canonicalName, "xim:tool"));
+    expect(static_cast<bool>(got->demoted.empty()));
+}};
+
+UTest XimNamespacePriorityTest__TwoNonLocalNamespacesStillRefuse{"XimNamespacePriorityTest.TwoNonLocalNamespacesStillRefuse", [] {
+    // Between two other publishers there IS no rule. Inventing one would be
+    // exactly the silent pick the deterministic-or-refuse contract forbids.
+    auto index = make_identity_index({
+        identity_entry("scode", "tool", "1.0.0", "/repo/scode/tool.lua"),
         identity_entry("d2x", "tool", "2.0.0", "/repo/d2x/tool.lua"),
     });
     const auto views = one_repo_view(index);

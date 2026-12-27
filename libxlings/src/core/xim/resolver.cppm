@@ -27,7 +27,10 @@ std::string node_key_(const PackageMatch& match);
 std::expected<void, std::string> require_install_tool(InstallPlan& plan,
                                                      std::string_view toolKey);
 
-// What version of `name` THIS SUBOS is pinned to, if any.
+// What version of `package` THIS SUBOS is pinned to, if any: the package's own
+// version, for the name as the target writes it (`xim:gcc`, `gcc`, `intel:duo`).
+// Another index's package of the same name is another package, whatever is
+// active under that name (design 2026-12-27 §9.2, D244).
 //
 // Deliberately not called "active": the caller answers from a precedence, and
 // the top tier is what the subos DECLARES rather than what happens to be
@@ -35,7 +38,7 @@ std::expected<void, std::string> require_install_tool(InstallPlan& plan,
 // accident of install order. See the comment on the pin function below.
 //
 // Injected rather than read here so the resolver stays free of Config/xvm.
-using SubosVersionFn = std::function<std::string(const std::string&)>;
+using SubosVersionFn = std::function<std::string(const std::string& package)>;
 
 // Rewrite a target so this subos's own answer wins over the index's newest.
 //
