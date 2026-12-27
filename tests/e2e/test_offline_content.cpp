@@ -80,7 +80,7 @@ E2E OfflineContent__ALevelThatIsALinkIsRefused{"OfflineContent.ALevelThatIsALink
         b.link(level);
         const auto why = refused_(b.dir);
         expect(ne(why.find("is a link"), std::string::npos)) << level << ": " << why;
-        expect(ne(why.find((b.dir / level).string()), std::string::npos)) << "the path is named: " << why;
+        expect(ne(why.find((b.dir / level).make_preferred().string()), std::string::npos)) << "the path is named: " << why;
     }
 }};
 

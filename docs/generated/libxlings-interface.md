@@ -178,6 +178,7 @@ What the indexes know: which packages exist, what each is, and bringing the home
 | `index::SyncReport::indexes` | member | `std::vector<Synced> indexes` |  |
 | `index::SyncReport::fresh` | member | `bool fresh{false}` | true: nothing was asked, the last check is recent enough |
 | `index::SyncReport::checked_seconds_ago` | member | `std::int64_t checked_seconds_ago{}` |  |
+| `index::SyncReport::complete` | member | `bool complete{true}` | Every index that was asked for is up to date: the main one and each one the home or the client configured. |
 | `index::SyncReport::ok` | function | `[[nodiscard]] bool ok() const` | no index failed |
 | `index::sync` | function | `[[nodiscard]] Result<SyncReport> sync(const Scope& scope, const Call& call = {})` | Brings every configured index of the home up to date. |
 | `index::stage` | function | `[[nodiscard]] Result<std::filesystem::path> stage(const Scope& scope, std::string_view name, const std::filesystem::path& dest, const Call& call = {})` | Fetches one configured index into `dest` (a directory the caller owns; the home's own copy is not touched), so a caller can check it and put it in place itself. |

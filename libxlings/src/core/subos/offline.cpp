@@ -53,7 +53,7 @@ std::expected<bool, ErrorEvent> level_(const fs::path& root, const fs::path& at)
     if (type == fs::file_type::symlink || luban::platform::dir_link_target(at))
         return std::unexpected(refused_(
             std::format("{} is a link, and only what {} holds itself is taken", at.string(), root.string()),
-            std::format("cp -rL {0} {0}.copy, and give that directory", root.string())));
+            std::format("make a copy that holds the content (cp -rL {0} {0}.copy) and give that directory", root.string())));
     // A file beside the directories (a note, a file manager's own) is not part of the layout.
     return type == fs::file_type::directory;
 }

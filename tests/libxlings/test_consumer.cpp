@@ -292,6 +292,17 @@ E2E Libxlings__AConsumerInstallsListsSwitchesAndRemoves{"Libxlings.AConsumerInst
     expect(fatal(static_cast<bool>(synced))) << (synced ? "" : synced.error().summary);
     expect(!synced->indexes.empty());
     expect(synced->ok());
+    expect(synced->complete);
+    // One that could not be refreshed is in the report, which says that not all of them are up to date.
+    const auto served = root.parent_path() / "index" / "pkgs", aside = root.parent_path() / "index" / "away";
+    fs::rename(served, aside);
+    auto partly = libxlings::index::sync(*scope, call);
+    fs::rename(aside, served);
+    expect(fatal(static_cast<bool>(partly))) << (partly ? "" : partly.error().summary);
+    expect(!partly->ok() && !partly->complete);
+    expect(std::ranges::any_of(partly->indexes, [](const auto& i) { return i.name == "fixture" && !i.reason.empty(); }));
+    auto whole = libxlings::index::sync(*scope, call);
+    expect(whole && whole->complete);
 
     // One index fetched into a directory of the caller's, the home's own copy left alone.
     const auto staged_to = root.parent_path() / "staged-index";
