@@ -510,7 +510,7 @@ std::vector<InstalledPackageRecord> assemble_inventory(const xvm::VersionDB& db,
     // Built once for the whole inventory rather than per record: the query
     // contract says local commands answer immediately, and one pass over the
     // DB is what keeps `info` proportional to the answer instead of the home.
-    const LedgerIndex ledgerIndex(db, Config::paths().homeDir.string());
+    const auto ledgerIndex = home_ledger(db);
     std::map<std::string, InstalledPackageRecord> records;
     std::map<std::string, std::filesystem::path> catalogFallbacks;
     std::set<std::string> workspaceDerived;

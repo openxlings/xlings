@@ -223,6 +223,7 @@ std::vector<lock::Declared> declared_on(const Json& workspace, std::string_view 
             else if (const auto d = it->find("default"); d != it->end() && d->is_string()) constraint = d->get<std::string>();
             else continue;
         }
+        else continue;   // a person's .xlings.json may hold what declares nothing
         out.push_back({it.key(), constraint});
     }
     return out;

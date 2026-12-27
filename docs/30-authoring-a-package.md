@@ -104,6 +104,11 @@ xlings config --remove-xpkg hello
 - **A command's name is the whole name given to `xvm.add`**, dots included
   (`ld.mold`, `python3.12`). Of a program's file xlings takes off only the
   suffix the home's system gives a program (`.exe` on Windows).
+- **A package is its `namespace` and `name`.** Without a `namespace` it is the index's own (`xim:<name>` in the
+  official one), and that is what the bare name means everywhere. A package that shares its name with one of those
+  states its namespace and is always named in full. When it also shares a command, it registers the command with a
+  flavor -- `xvm.add("duo", { bindir = ..., flavor = "intel" })` for `intel:duo` -- so that its versions read
+  `3.0.0-intel` beside `1.0.0` ([flavors](03-packages-and-versions.md#several-distributions-of-one-program-flavors-202612201)).
 - **Shell completion is declared**, not written into a profile:
   `xvm.add("tool", { bindir = ..., completion = { bash = "share/completion/tool.bash", zsh = "share/completion/_tool", fish = "share/completion/tool.fish", pwsh = "share/completion/tool.ps1" } })`.
   Each file of the payload is linked where its shell looks, follows

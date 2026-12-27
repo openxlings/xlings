@@ -100,7 +100,8 @@ std::expected<nlohmann::json, std::string> read_versions_for_update_(const std::
 //
 // Erring toward the union can only keep a payload too long, which `xlings self clean` ends (it reads the same scopes).
 // The opposite error deletes something in use, and cannot be undone from the scope it broke.
-VersionUsers version_users_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+VersionUsers version_users_(const std::string& target, const std::string& version, const xvm::InstallCoordinate& package,
+                            const std::filesystem::path& excludePath) {
     namespace fs = std::filesystem;
     VersionUsers out;
     const auto canonical = [](const fs::path& path) {
@@ -109,15 +110,29 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     };
     const auto own = excludePath.empty() ? fs::path{} : canonical(excludePath);
     // Both spellings of a key name the same record (xvm::version_key_matches);
-    // installed[] pins the payload as hard as active does.
-    const auto matches = [&](std::string_view stored) { return xvm::version_key_matches(version, stored); };
-    const auto uses = [&](const xvm::SubosWorkspace& workspace) {
-        if (const auto it = workspace.active.find(target); it != workspace.active.end() && matches(it->second)) return true;
-        const auto it = workspace.installed.find(target);
-        return it != workspace.installed.end() && std::ranges::any_of(it->second, matches);
+    // installed[] pins the payload as hard as active does. A key whose record
+    // is another package's of the same version uses that one's payload; one
+    // that no record proves may be this one.
+    // `state`: a project's own registrations, before the home's.
+    const auto matches = [&](const std::string& stored, const xvm::VersionDB& state) {
+        if (version.empty() || !xvm::version_key_matches(version, stored)) return false;
+        auto of = xvm::recorded_owner(state, target, stored);
+        if (!of) of = xvm::recorded_owner(Config::global_versions(), target, stored);
+        return !of || package.empty() || of->same_as(package);
     };
-    const auto add = [&](const fs::path& file, std::string name, const xvm::SubosWorkspace& workspace) {
-        if (canonical(file) == own || !uses(workspace) || std::ranges::contains(out.users, name)) return;
+    const auto recorded = [&](const auto& configured) {
+        const auto of = xvm::coordinate_from_identity(configured.first);
+        return of && of->same_as(package);
+    };
+    const auto uses = [&](const xvm::SubosWorkspace& workspace, const xvm::VersionDB& state) {
+        if (std::ranges::any_of(workspace.configured, recorded)) return true;
+        if (const auto it = workspace.active.find(target); it != workspace.active.end() && matches(it->second, state)) return true;
+        const auto it = workspace.installed.find(target);
+        return it != workspace.installed.end()
+            && std::ranges::any_of(it->second, [&](const std::string& stored) { return matches(stored, state); });
+    };
+    const auto add = [&](const fs::path& file, std::string name, const xvm::SubosWorkspace& workspace, const xvm::VersionDB& state) {
+        if (canonical(file) == own || !uses(workspace, state) || std::ranges::contains(out.users, name)) return;
         out.users.push_back(std::move(name));
     };
 
@@ -126,7 +141,7 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     const auto& home = Config::paths().homeDir;
     std::vector<std::string> unreadable;
     for (const auto& subos : profile::load_subos_snapshots(home, &unreadable))
-        add(subos.dir / ".xlings.json", subos.name, subos.workspace);
+        add(subos.dir / ".xlings.json", subos.name, subos.workspace, Config::global_versions());
     for (auto& name : unreadable) {
         if (canonical(::luban::subos::HomeView{home}.subos_root() / name / ".xlings.json") == own) continue;
         out.unreadable.push_back({name, std::format("xlings self doctor --subos {}", name)});
@@ -136,7 +151,7 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     for (const auto& project : projects.readable) {
         const auto name = std::format("project {}", project.place.root.string());
         add(project.file, project.environment.empty() ? name : std::format("{} (subos {})", name, project.environment),
-            project.workspace);
+            project.workspace, project.versions);
     }
     for (const auto& place : projects.unreadable) {
         if (canonical(place.state_file()) == own) continue;
@@ -146,11 +161,12 @@ VersionUsers version_users_(const std::string& target, const std::string& versio
     return out;
 }
 
-bool is_version_referenced_anywhere_(const std::string& target, const std::string& version, const std::filesystem::path& excludePath) {
+bool is_version_referenced_anywhere_(const std::string& target, const std::string& version,
+                                     const xvm::InstallCoordinate& package, const std::filesystem::path& excludePath) {
     // The whole scan before any decision, so the decision and the report of who keeps the payload name the same scopes.
     // Reading an unreadable one as "does not use it" is how `xlings remove` deleted a payload a corrupted sibling subos
     // was still using.
-    const auto found = version_users_(target, version, excludePath);
+    const auto found = version_users_(target, version, package, excludePath);
     if (!found.users.empty()) return true;
     if (found.unreadable.empty()) return false;
     std::string names, repairs;
@@ -159,7 +175,7 @@ bool is_version_referenced_anywhere_(const std::string& target, const std::strin
         repairs += std::format("{}`{}`", repairs.empty() ? "" : ", ", scope.repair);
     }
     log::warn("{}@{} is kept: the workspace of {} could not be read, so it may still be used there, which --force does not override; {} repairs it",
-              target, version, names, repairs);
+              package.empty() ? target : package.package, package.empty() ? version : package.version, names, repairs);
     return true;
 }
 
@@ -287,12 +303,15 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
     return {};
 }
 
-std::expected<void, std::string> detach_current_subos_(const std::string& target,
-                                                       const std::string& version) {
+std::expected<void, std::string> detach_current_subos_(const std::string& target, const std::string& version,
+                                                       const std::map<std::string, std::string>& members) {
+    if (version.empty() && members.empty()) return {};
+    const auto db = Config::versions();
     auto active = Config::workspace();
     auto installed = Config::workspace_installed();
-    detach_selection_(Config::versions(), active, installed, target, version);
-    return publish_removal_state_(Config::versions(), std::move(active), std::move(installed));
+    if (!version.empty()) detach_selection_(db, active, installed, target, version);
+    for (const auto& [name, key] : members) detach_selection_(db, active, installed, name, key);
+    return publish_removal_state_(db, std::move(active), std::move(installed));
 }
 
 std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs::xpkg::XvmOp>& operations,
@@ -562,6 +581,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         return std::unexpected(std::format("xvm registration refused for {}@{}: {}", node.name, node.version,
                    registration.error().message));
     }
+    registration->batch.servedBefore = ServedBefore::commands();
     // A program that answers the cmdline completion protocol gets its
     // adapters in its payload before they are placed (design 2026-11-27
     // §22.3 item 8). One that cannot be written is said, never a failure.
@@ -1011,5 +1031,21 @@ int keeping_selection(const std::function<int()>& body) {
 }
 
 bool selection_kept() { return kept_selection_().load() > 0; }
+
+namespace {
+std::optional<std::set<std::string>>& served_before_() {
+    static std::optional<std::set<std::string>> commands;
+    return commands;
+}
+}  // namespace
+
+ServedBefore::ServedBefore(const xvm::Workspace& workspace) : outermost_(!served_before_()) {
+    if (!outermost_) return;
+    auto& commands = served_before_().emplace();
+    for (const auto& [command, version] : workspace)
+        if (!version.empty()) commands.insert(command);
+}
+ServedBefore::~ServedBefore() { if (outermost_) served_before_().reset(); }
+const std::optional<std::set<std::string>>& ServedBefore::commands() { return served_before_(); }
 
 }  // namespace xlings::xim

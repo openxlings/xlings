@@ -42,6 +42,8 @@ xlings remove broken --force -y
 - One package per command: `xlings remove ripgrep gh`, where `gh` is an
   installed package and not a version of ripgrep, is a usage error (exit 2)
   naming `xlings remove ripgrep` and `xlings remove gh`.
+- A name without a namespace is the package of that name installed in the scope, the official index's when several
+  are. `xim.ambiguous_target`: several others are and it is not; the error has the command for each (exit 2).
 - `xim.remove_absent`: not installed in this scope; the error names the
   scope that has it and the command (`--subos <name>`).
 - Other packages depend on it, or programs of a format it runs that no other

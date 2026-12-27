@@ -37,6 +37,114 @@ std::string display_coordinate(std::string_view target,
     return std::format("{}:{}@{}", ns, target, version);
 }
 
+std::string normalized_package(std::string_view package) {
+    if (package.starts_with(kDefaultNamespace) && package.size() > kDefaultNamespace.size()
+        && package[kDefaultNamespace.size()] == ':')
+        package.remove_prefix(kDefaultNamespace.size() + 1);
+    return std::string(package);
+}
+
+[[nodiscard]] bool InstallCoordinate::empty() const { return package.empty(); }
+
+[[nodiscard]] std::string InstallCoordinate::canonical() const {
+    if (ns.empty()) return std::format("{}@{}", package, version);
+    return std::format("{}:{}@{}", ns, package, version);
+}
+
+[[nodiscard]] std::string InstallCoordinate::install_command() const {
+    return std::format("xlings install {}", canonical());
+}
+
+[[nodiscard]] std::string InstallCoordinate::store_key() const {
+    return ns.empty() ? std::format("{}/{}", package, version) : std::format("{}-x-{}/{}", ns, package, version);
+}
+
+[[nodiscard]] bool InstallCoordinate::same_as(const InstallCoordinate& other) const {
+    const auto in = [](const std::string& n) { return n.empty() ? kDefaultNamespace : std::string_view(n); };
+    return package == other.package && version == other.version && in(ns) == in(other.ns);
+}
+
+std::optional<InstallCoordinate> coordinate_from_identity(std::string_view identity) {
+    const auto at = identity.rfind('@');
+    if (at == std::string_view::npos || at == 0 || at + 1 == identity.size()) return std::nullopt;
+    const auto name = identity.substr(0, at);
+    const auto colon = name.rfind(':');
+    InstallCoordinate out;
+    if (colon != std::string_view::npos) out.ns = name.substr(0, colon);
+    out.package = colon == std::string_view::npos ? name : name.substr(colon + 1);
+    out.version = identity.substr(at + 1);
+    return out.package.empty() ? std::nullopt : std::optional(std::move(out));
+}
+
+std::optional<InstallCoordinate>
+coordinate_from_payload_path(std::string_view payloadPath) {
+    // ALLOCATION-FREE until the two components it actually wants.
+    //
+    // This used to copy the path, split it into a vector<string> -- one heap
+    // allocation per component -- and then read three of them. That is fine
+    // once and ruinous in a loop: `assemble_inventory` calls it for every
+    // version record in the home, and on a real home (1312 packages, 1808
+    // records) it was ~15000 allocations that made `xlings info` take 2.4
+    // seconds of pure CPU, independent of which package was asked about.
+    //
+    // The shape being parsed is `.../xpkgs/<store>/<version>[/...]`, and only
+    // the two components after the LAST `xpkgs` matter. Scanning right to
+    // left over string_views reads exactly those.
+    if (payloadPath.empty()) return std::nullopt;
+
+    // Separator-agnostic without rewriting the string.
+    const auto is_sep = [](char c) { return c == '/' || c == '\\'; };
+
+    // Component boundaries, right to left, skipping empties (`//`, trailing
+    // separator) so the caller's path style does not change the answer.
+    const auto prev_component = [&](std::size_t& end) -> std::string_view {
+        while (end > 0 && is_sep(payloadPath[end - 1])) --end;
+        if (end == 0) return {};
+        std::size_t begin = end;
+        while (begin > 0 && !is_sep(payloadPath[begin - 1])) --begin;
+        auto piece = payloadPath.substr(begin, end - begin);
+        end = begin;
+        return piece;
+    };
+
+    // Walk back collecting components until `xpkgs`. Only the two directly
+    // after it are kept; anything deeper is a bindir and is discarded, which
+    // is what the old `parts.size() < storeIndex + 3` check expressed.
+    std::size_t cursor = payloadPath.size();
+    std::string_view store;
+    std::string_view version;
+    bool found = false;
+    for (;;) {
+        auto piece = prev_component(cursor);
+        if (piece.empty()) break;
+        if (piece == "xpkgs") { found = true; break; }
+        // Shift: the newest component becomes `store`, the previous `store`
+        // becomes `version`. When the loop ends at `xpkgs`, these hold the two
+        // that follow it.
+        version = store;
+        store   = piece;
+    }
+    if (!found || store.empty() || version.empty()) return std::nullopt;
+
+    InstallCoordinate coord;
+    coord.version = std::string(version);
+    if (const auto sep = store.find("-x-"); sep != std::string_view::npos) {
+        coord.ns      = std::string(store.substr(0, sep));
+        coord.package = std::string(store.substr(sep + 3));
+    } else {
+        coord.package = std::string(store);
+    }
+    if (coord.package.empty()) return std::nullopt;
+    return coord;
+}
+
+bool same_store(const std::filesystem::path& a, const std::filesystem::path& b) {
+    const auto left = a.parent_path().parent_path(), right = b.parent_path().parent_path();
+    if (left.lexically_normal() == right.lexically_normal()) return true;
+    std::error_code ec;
+    return std::filesystem::equivalent(left, right, ec) && !ec;   // one directory by two names: a home reached through a link
+}
+
 void add_version(VersionDB& db, const std::string& target, const std::string& version, const std::string& path, const std::string& type, const std::string& filename, const std::string& alias, const std::string& ns, const std::string& binding) {
     auto& info = db[target];
     if (info.type.empty()) info.type = type;
@@ -89,19 +197,22 @@ resolve_exact_version_key(const VersionDB& db,
     }
 
     // Collect the stored keys this spelling may stand for, collapsed to one
-    // per twin set. A namespaced query reaches only the bare spelling, so it
-    // can never be ambiguous; a bare query keeps its historical reach.
+    // per twin set. A namespaced query reaches its own package's record, in
+    // either spelling; a bare one is the default index's when it has one.
     const bool namespaced = version.find(':') != std::string::npos;
     std::vector<std::string> matches;
-    for (const auto& [storedVersion, _] : versions) {
-        if (!version_key_matches(version, storedVersion)) continue;
+    std::vector<std::string> own;   // of those, the default index's
+    for (const auto& [storedVersion, data] : versions) {
+        if (!record_answers(version, storedVersion, data)) continue;
         const auto representative =
             representative_version_key(db, target, storedVersion);
         if (std::ranges::find(matches, representative) == matches.end()) {
             matches.push_back(representative);
+            if (record_namespace(storedVersion, data) == kDefaultNamespace) own.push_back(representative);
         }
     }
     if (matches.size() == 1) return matches.front();
+    if (own.size() == 1) return own.front();
     if (matches.empty()) {
         return std::unexpected(RemovalError{
             .kind = RemovalErrorKind::VersionNotFound,
@@ -120,6 +231,23 @@ resolve_exact_version_key(const VersionDB& db,
             "bare removal version '{}' matches {} stored versions",
             version, matches.size()),
     });
+}
+
+std::string record_namespace(std::string_view key, const VData& data) {
+    if (const auto colon = key.find(':'); colon != std::string_view::npos) return std::string(key.substr(0, colon));
+    if (data.bindingGroup)
+        if (auto ns = get_namespace(data.bindingGroup->provider); !ns.empty()) return ns;
+    if (const auto place = coordinate_from_payload_path(data.path); place && !place->ns.empty()) return place->ns;
+    return std::string(kDefaultNamespace);
+}
+
+bool record_answers(std::string_view query, std::string_view key, const VData& data) {
+    if (query == key) return true;
+    const auto colon = query.find(':');
+    const auto bare = colon == std::string_view::npos ? query : query.substr(colon + 1);
+    const auto at = key.find(':');
+    if (bare != (at == std::string_view::npos ? key : key.substr(at + 1))) return false;
+    return colon == std::string_view::npos || query.substr(0, colon) == record_namespace(key, data);
 }
 
 bool version_key_matches(std::string_view query, std::string_view stored) {
@@ -401,104 +529,75 @@ bool version_key_greater(const std::string& lhs, const std::string& rhs) {
 
 namespace {
 
-// The version among `keys` a request names, by prefix or by constraint, with
-// namespace-qualified keys (`xim:16.1.0`) after the unqualified ones; empty
-// when none does. An exact key is the caller's.
-std::string match_among_(const std::vector<std::string>& keys, const std::string& prefix) {
-    auto [input_ns, input_ver] = parse_ns_version(prefix);
-
+// The version among `keys`, all of one package's namespace, that `asked` names by prefix or by constraint; empty when
+// none does. An exact key is the caller's.
+std::string best_of_(const std::vector<std::string>& keys, const std::string& asked) {
     // A constraint (design 2026-12-15 D116: `^16`, `~16.1`, `>=16 <17`, `1.2.*`): the highest version that
     // meets it, by the grammar a recipe's `deps` and `install <package>@<constraint>` use.
-    if (input_ver.find_first_of("^~<>* ") != std::string::npos) {
+    if (asked.find_first_of("^~<>* ") != std::string::npos) {
         std::vector<std::string> bare;
         std::map<std::string, std::string> keyOf;
-        for (const auto& ver : keys) {
-            auto [ver_ns, bare_ver] = parse_ns_version(ver);
-            if (!input_ns.empty() && ver_ns != input_ns && !ver_ns.empty()) continue;
-            if (keyOf.try_emplace(bare_ver, ver).second) bare.push_back(bare_ver);
-        }
-        const auto best = semver::select_best(bare, input_ver);
+        for (const auto& key : keys)
+            if (const auto version = strip_namespace(key); keyOf.try_emplace(version, key).second) bare.push_back(version);
+        const auto best = semver::select_best(bare, asked);
         return best.empty() ? std::string{} : keyOf[best];
     }
-
-    auto split = [](const std::string& s) -> std::vector<std::string> {
+    const auto split = [](const std::string& s) {
         std::vector<std::string> parts;
         std::istringstream iss(s);
         std::string part;
-        while (std::getline(iss, part, '.')) {
-            parts.push_back(part);
-        }
+        while (std::getline(iss, part, '.')) parts.push_back(part);
         return parts;
     };
+    const auto wanted = split(asked);
+    std::vector<std::string> candidates;
+    for (const auto& key : keys) {
+        const auto parts = split(strip_namespace(key));
+        if (parts.size() >= wanted.size() && std::ranges::equal(wanted, parts | std::views::take(wanted.size())))
+            candidates.push_back(key);
+    }
     // One order for every pick (version_key_greater): two keys whose numbers
     // tie are told apart by their spelling, never by where they stood.
-    auto sort_desc = [](std::vector<std::string>& candidates) {
-        std::ranges::sort(candidates, version_key_greater);
+    return candidates.empty() ? std::string{} : *std::ranges::min_element(candidates, version_key_greater);
+}
+
+// What `prefix` names among the versions of several packages, each key with its package's namespace (none: the
+// default index's). A request with a namespace is that package's. One without is the default index's, and another
+// package's when that has no match and one alone has (D245); `several` then names those of more.
+std::string match_among_(const std::vector<std::string>& keys, const std::string& prefix,
+                         std::vector<std::string>* several) {
+    std::map<std::string, std::vector<std::string>> byNamespace;
+    for (const auto& key : keys) {
+        const auto ns = get_namespace(key);
+        byNamespace[ns == kDefaultNamespace ? std::string{} : ns].push_back(key);
+    }
+    const auto [asked_ns, asked] = parse_ns_version(prefix);
+    const auto among = [&](const std::string& ns) {
+        const auto at = byNamespace.find(ns);
+        return at == byNamespace.end() ? std::string{} : best_of_(at->second, asked);
     };
-
-    auto input_parts = split(input_ver);
-
-    auto prefix_matches = [&](const std::string& bare_ver) -> bool {
-        auto ver_parts = split(bare_ver);
-        if (ver_parts.size() < input_parts.size()) return false;
-        for (std::size_t i = 0; i < input_parts.size(); ++i) {
-            if (input_parts[i] != ver_parts[i]) return false;
-        }
-        return true;
-    };
-
-    // If namespace specified, match within that namespace first. The bare
-    // spelling is the fallback: it is how the default index's records were
-    // written, and a query that names the namespace explicitly is still
-    // asking for that version (version_key_matches).
-    if (!input_ns.empty()) {
-        std::vector<std::string> candidates;
-        std::vector<std::string> bareFallback;
-        for (const auto& ver : keys) {
-            auto [ver_ns, bare_ver] = parse_ns_version(ver);
-            if (!prefix_matches(bare_ver)) continue;
-            if (ver_ns == input_ns) candidates.push_back(ver);
-            else if (ver_ns.empty()) bareFallback.push_back(ver);
-        }
-        if (candidates.empty()) candidates = std::move(bareFallback);
-        if (candidates.empty()) return {};
-        sort_desc(candidates);
-        return candidates[0];
-    }
-
-    // No namespace: prefer bare (unqualified) versions first
-    std::vector<std::string> bare_candidates;
-    std::vector<std::string> ns_candidates;
-    for (const auto& ver : keys) {
-        auto [ver_ns, bare_ver] = parse_ns_version(ver);
-        if (prefix_matches(bare_ver)) {
-            if (ver_ns.empty())
-                bare_candidates.push_back(ver);
-            else
-                ns_candidates.push_back(ver);
-        }
-    }
-
-    if (!bare_candidates.empty()) {
-        sort_desc(bare_candidates);
-        return bare_candidates[0];
-    }
-    if (!ns_candidates.empty()) {
-        sort_desc(ns_candidates);
-        return ns_candidates[0];
-    }
+    if (!asked_ns.empty()) return among(asked_ns == kDefaultNamespace ? std::string{} : asked_ns);
+    if (auto own = among({}); !own.empty()) return own;
+    std::vector<std::string> found;
+    for (const auto& [ns, _] : byNamespace)
+        if (auto chosen = among(ns); !chosen.empty()) found.push_back(std::move(chosen));
+    if (found.size() == 1) return found.front();
+    if (several) *several = std::move(found);
     return {};
 }
 
-// The keys registered under `flavor` ("" : under none), each by the version it
-// qualifies (`16.1.0-musl` as `16.1.0`).
+// The keys registered under `flavor` ("" : under none), each by the version it qualifies, with its package's namespace
+// (`16.1.0-musl` as `16.1.0`; a bare key another index's package was recorded under, as `<ns>:16.1.0`).
 std::map<std::string, std::string> keys_of_flavor_(const std::map<std::string, VData>& versions,
                                                    const std::string& flavor) {
     std::map<std::string, std::string> out;
+    const auto suffix = "-" + flavor;
     for (const auto& [key, data] : versions) {
         if (data.flavor != flavor) continue;
-        const auto suffix = "-" + flavor;
-        out.emplace(flavor.empty() || !key.ends_with(suffix) ? key : key.substr(0, key.size() - suffix.size()), key);
+        auto qualified = flavor.empty() || !key.ends_with(suffix) ? key : key.substr(0, key.size() - suffix.size());
+        if (const auto ns = record_namespace(key, data); ns != kDefaultNamespace)
+            qualified = make_ns_version(ns, strip_namespace(qualified));
+        out.emplace(std::move(qualified), key);
     }
     return out;
 }
@@ -507,19 +606,26 @@ std::map<std::string, std::string> keys_of_flavor_(const std::map<std::string, V
 // recorded flavor (`16.1-musl`) selects among that flavor's versions; one with
 // none selects among the unflavored versions, and among the flavored ones only
 // when none of those matches -- the one flavor that matches, or nothing, with
-// `several` the keys of every flavor that does. `pick` answers one set of keys.
+// `several` the keys of every flavor that does. `pick` answers one set of keys,
+// and names its own several when it cannot choose.
 template <typename Pick>
 std::string by_flavor_(const std::map<std::string, VData>& versions, const std::string& request,
                        Pick pick, std::vector<std::string>* several) {
     std::set<std::string> flavors;
     for (const auto& [_, data] : versions)
         if (!data.flavor.empty()) flavors.insert(data.flavor);
+    std::vector<std::string> undecided;
     auto answer = [&](const std::string& flavor, const std::string& asked) {
         const auto keys = keys_of_flavor_(versions, flavor);
-        std::vector<std::string> spelled;
+        std::vector<std::string> spelled, tied;
         for (const auto& [qualified, _] : keys) spelled.push_back(qualified);
-        const auto chosen = pick(spelled, asked);
+        const auto chosen = pick(spelled, asked, &tied);
+        for (const auto& qualified : tied) undecided.push_back(keys.at(qualified));
         return chosen.empty() ? std::string{} : keys.at(chosen);
+    };
+    const auto left_open = [&] {
+        if (several) *several = undecided;
+        return std::string{};
     };
     // The longest flavor the request ends in: `aarch64-musl` before `musl`.
     std::string named;
@@ -527,23 +633,35 @@ std::string by_flavor_(const std::map<std::string, VData>& versions, const std::
         if (flavor.size() > named.size() && request.size() > flavor.size() + 1
             && request.ends_with("-" + flavor))
             named = flavor;
-    if (!named.empty()) return answer(named, request.substr(0, request.size() - named.size() - 1));
+    if (!named.empty()) {
+        auto chosen = answer(named, request.substr(0, request.size() - named.size() - 1));
+        return chosen.empty() ? left_open() : chosen;
+    }
     if (auto plain = answer({}, request); !plain.empty()) return plain;
+    if (!undecided.empty()) return left_open();
     std::vector<std::string> found;
     for (const auto& flavor : flavors)
         if (auto chosen = answer(flavor, request); !chosen.empty()) found.push_back(chosen);
-    if (found.size() == 1) return found.front();
-    if (several) *several = std::move(found);
-    return {};
+    if (found.size() == 1 && undecided.empty()) return found.front();
+    undecided.insert(undecided.end(), found.begin(), found.end());
+    return left_open();
+}
+
+// The highest version of the default index's package, one side-loaded for it (`local:`) included, before another
+// index's: what `latest` names, and what serves in place of a version that was taken away -- which one version always
+// does, so this chooses where a request would be asked back.
+std::string highest_(const std::vector<std::string>& keys, const std::string&, std::vector<std::string>*) {
+    std::vector<std::string> own;
+    for (const auto& key : keys)
+        if (const auto ns = get_namespace(key); ns.empty() || ns == kDefaultNamespace || ns == "local") own.push_back(key);
+    const auto& among = own.empty() ? keys : own;
+    return among.empty() ? std::string{} : *std::ranges::min_element(among, version_key_greater);
 }
 
 } // namespace
 
 std::string pick_highest_version(const std::map<std::string, VData>& versions) {
-    return by_flavor_(versions, "latest", [](std::vector<std::string> keys, const std::string&) {
-        std::ranges::sort(keys, version_key_greater);
-        return keys.empty() ? std::string{} : keys.front();
-    }, nullptr);
+    return by_flavor_(versions, "latest", highest_, nullptr);
 }
 
 std::string match_version(const VersionDB& db,
@@ -565,17 +683,24 @@ std::string match_version(const VersionDB& db,
     return chosen.empty() ? std::string{} : representative_version_key(db, target, chosen);
 }
 
-std::vector<std::string> flavors_matching(const VersionDB& db, const std::string& target,
-                                          const std::string& request) {
+std::vector<std::string> versions_matching(const VersionDB& db, const std::string& target,
+                                           const std::string& request) {
     auto it = db.find(target);
     if (it == db.end() || it->second.versions.contains(request)) return {};
     std::vector<std::string> several;
-    const auto pick = [&](const std::vector<std::string>& keys, const std::string& asked) {
-        return request == "latest" ? (keys.empty() ? std::string{} : *std::ranges::min_element(keys, version_key_greater))
-                                   : match_among_(keys, asked);
-    };
-    if (!by_flavor_(it->second.versions, request, pick, &several).empty()) return {};
-    return several;
+    const auto chosen = request == "latest" ? by_flavor_(it->second.versions, request, highest_, &several)
+                                            : by_flavor_(it->second.versions, request, match_among_, &several);
+    return chosen.empty() ? several : std::vector<std::string>{};
+}
+
+std::string shown_version(const std::map<std::string, VData>& versions, const std::string& key) {
+    const auto at = versions.find(key);
+    if (at == versions.end() || at->second.flavor.empty()) return key;
+    const auto bare = strip_namespace(key);
+    const bool alone = std::ranges::none_of(versions, [&](const auto& other) {
+        return other.first != key && strip_namespace(other.first) == bare;
+    });
+    return alone ? bare : key;
 }
 
 bool names_a_version(const std::string& declared) {
@@ -586,7 +711,10 @@ bool names_a_version(const std::string& declared) {
 bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version) {
     if (declared == version || names_a_version(declared)) return true;
     const auto chosen = match_version(db, target, declared);
-    return !chosen.empty() && (chosen == version || strip_namespace(chosen) == strip_namespace(version));
+    if (chosen.empty()) return false;
+    if (chosen == version) return true;
+    // `version` as a person typed it: the key it stands for.
+    return !has_version(db, target, version) && match_version(db, target, version) == chosen;
 }
 
 std::string get_active_version(const Workspace& workspace,
@@ -1458,19 +1586,31 @@ nlohmann::json program_index_to_json(const VersionDB& db) {
 Workspace workspace_from_json(const nlohmann::json& j) {
     Workspace ws;
     if (!j.is_object()) return ws;
+    std::map<std::string, std::string> declarer;   // command -> the package that declares it
     for (auto it = j.begin(); it != j.end(); ++it) {
         auto resolved = resolve_platform_workspace_value_(it.value());
         if (!resolved) continue;
         // A package of another index is declared as "index:name"; the workspace names the program, and its
         // version names the index (`fixture:1.0.0`, as the registration is kept) -- design 2026-12-15 D115.
+        const auto package = normalized_package(it.key());
         const auto colon = it.key().find(':');
-        if (colon == std::string::npos || resolved->empty()) {
-            ws[colon == std::string::npos ? it.key() : it.key().substr(colon + 1)] = *resolved;
-            continue;
-        }
-        ws[it.key().substr(colon + 1)] = it.key().substr(0, colon + 1) + *resolved;
+        const auto command = colon == std::string::npos ? it.key() : it.key().substr(colon + 1);
+        const auto value = colon == std::string::npos || resolved->empty() ? *resolved
+                                                                           : it.key().substr(0, colon + 1) + *resolved;
+        // Two packages with a command of one name are both declared, and neither is what the name selects: the
+        // selection chooses between them, as where no version is declared (design 2026-12-27 §9.2, §9.3).
+        const auto [at, first] = declarer.try_emplace(command, package);
+        ws[command] = first || at->second == package ? value : std::string{};
     }
     return ws;
+}
+
+std::map<std::string, std::string> declared_packages(const nlohmann::json& j) {
+    std::map<std::string, std::string> out;
+    if (!j.is_object()) return out;
+    for (auto it = j.begin(); it != j.end(); ++it)
+        if (auto resolved = resolve_platform_workspace_value_(it.value())) out[normalized_package(it.key())] = std::move(*resolved);
+    return out;
 }
 
 nlohmann::json workspace_to_json(const Workspace& ws) {
@@ -1495,6 +1635,19 @@ subos_host_facts_from_json(const nlohmann::json& doc) {
             if (readable) facts.emplace(f.key(), f->get<std::string>());
         }
         if (readable && !facts.empty()) out.emplace(e.key(), std::move(facts));
+    }
+    return out;
+}
+
+std::map<std::string, int> configured_from_json(const nlohmann::json& doc) {
+    std::map<std::string, int> out;
+    auto it = doc.find("configured");
+    if (it == doc.end() || !it->is_object()) return out;
+    for (auto e = it->begin(); e != it->end(); ++e) {
+        if (e.key().empty() || !e->is_number_integer()) continue;
+        const auto revision = e->get<long long>();
+        if (revision < 0 || revision > std::numeric_limits<int>::max()) continue;
+        out.emplace(e.key(), static_cast<int>(revision));
     }
     return out;
 }

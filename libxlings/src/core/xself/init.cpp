@@ -1418,12 +1418,12 @@ ShimSyncSummary sync_shim_tables() {
     }
 
     auto projects = project_contributions();
-    auto db = Config::versions();
     luban::journal::Timed routesTimed(std::format("routes ({} projects)", projects.size()),
                                std::format("rebuilding command routes for {} project(s)", projects.size()));
 
     const auto sync_one = [&](const fs::path& subosDir,
                               const xvm::Workspace& active,
+                              const xvm::VersionDB& db,
                               std::string_view label,
                               bool observed) {
         if (subosDir.empty()) return;
@@ -1499,7 +1499,7 @@ ShimSyncSummary sync_shim_tables() {
         (Config::xvm_artifact_subos_dir() == Config::global_subos_dir())
             ? Config::global_workspace_observed()
             : true;
-    sync_one(Config::xvm_artifact_subos_dir(), Config::workspace(), "scope",
+    sync_one(Config::xvm_artifact_subos_dir(), Config::workspace(), Config::versions(), "scope",
              scopeObserved);
 
 
@@ -1508,11 +1508,13 @@ ShimSyncSummary sync_shim_tables() {
     // that is. `project_contributions()` is what carries them there.
     //
     // And this is the one that must not be trusted blindly -- it is a
-    // DIFFERENT scope than the one this command wrote, read separately.
+    // DIFFERENT scope than the one this command wrote, read separately. Its
+    // versions are the home's: a project's registration of the same version
+    // is of the project's copy, and the shell's command does not start that.
     if (Config::has_project_config()) {
         auto globalDir = Config::global_subos_dir();
         if (globalDir != Config::xvm_artifact_subos_dir()) {
-            sync_one(globalDir, Config::global_workspace(), "global",
+            sync_one(globalDir, Config::global_workspace(), Config::global_versions(), "global",
                      Config::global_workspace_observed());
         }
     }

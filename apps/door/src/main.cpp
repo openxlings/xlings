@@ -39,6 +39,7 @@ namespace rec = xlings::entry::record;
 
 std::string arch_name();
 void apply_env(const rec::Record& r);
+int exec_client(const fs::path& home, const std::string& file, int argc, char** argv);
 int exec_target(const std::string& file, int argc, char** argv);
 
 // The single-file container (design 2026-12-14 E9, N3): a 64 KiB header followed by the ok image,
@@ -305,7 +306,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.27.1";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2026.12.28.1";
 
 // This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
 // taken as a domain's dispatcher by it.
@@ -384,11 +385,13 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
         std::error_code ec;
         // A home that already carries its configuration (or a SubOS) is somebody's existing home:
         // run the image without writing into it first. `self init` on an empty directory lays out
-        // the home itself. Only a cold home's first run installs the carried files and the layout.
+        // the home itself, and `self uninstall` needs none laid out: one it refuses to remove
+        // (`XLINGS_HOME=/`, a person's own directory) was given these files before the refusal.
+        // Only another command's first run on a cold home installs the carried files and the layout.
         const bool existing_home = fs::exists(home / ".xlings.json", ec) || fs::exists(home / "subos", ec);
-        const bool self_init = argc >= 3 && argv[1] && argv[2]
-            && std::string_view(argv[1]) == "self" && std::string_view(argv[2]) == "init";
-        if (!fs::exists(store_image, ec) && !existing_home && !self_init) {
+        const std::string_view action = argc >= 3 && argv[1] && argv[2] && std::string_view(argv[1]) == "self" ? argv[2] : "";
+        const bool lays_home = action != "init" && action != "uninstall";
+        if (!fs::exists(store_image, ec) && !existing_home && lays_home) {
             // First run (or this version's first run): hand the carried files to the image, which
             // installs them into the store and lays the home out before the command runs (N3).
             fs::create_directories(home, ec);
@@ -464,8 +467,11 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
             if (loaded->format == "native") {
                 const auto self = luban::platform::get_executable_path();
                 std::error_code cec;
-                if (fs::weakly_canonical(loaded->file, cec) != fs::weakly_canonical(self, cec))
-                    return left_to_the_entry() ? 0 : exec_target(loaded->file, argc, argv);
+                // A release's entry registered as a program (its recipe did, until 2026-12-28): what runs is its image,
+                // which the registrations name below.
+                if (resolve::image_of_entry(loaded->file, arch_name()).empty()
+                    && fs::weakly_canonical(loaded->file, cec) != fs::weakly_canonical(self, cec))
+                    return left_to_the_entry() ? 0 : exec_client(home, loaded->file, argc, argv);
             } else if (loaded->format == "ok") {
                 if (starts_programs_itself(loaded->file, argv[0]) && left_to_the_entry()) return 0;
                 if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
@@ -506,7 +512,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     if (target.kind == resolve::Target::Kind::Native) {
         std::error_code cec;
         if (fs::weakly_canonical(target.file, cec) != fs::weakly_canonical(luban::platform::get_executable_path(), cec))
-            return left_to_the_entry() ? 0 : exec_target(target.file.string(), argc, argv);
+            return left_to_the_entry() ? 0 : exec_client(home, target.file.string(), argc, argv);
     }
     if (target.kind == resolve::Target::Kind::Broken || target.kind == resolve::Target::Kind::Native) {
         std::println(std::cerr, "xlings: {}", target.kind == resolve::Target::Kind::Broken
@@ -585,10 +591,10 @@ void leave_given_directories() {
         luban::platform::unset_env_variable(std::string(name));
 }
 
-int exec_target(const std::string& file, int argc, char** argv) {
+int exec_target(const std::string& file, int argc, char** argv, const std::string& argv0) {
     leave_given_directories();
     std::vector<std::string> storage;
-    storage.push_back(file);
+    storage.push_back(argv0);
     for (int i = 1; i < argc; ++i) storage.emplace_back(argv[i]);
     std::vector<char*> args;
     for (auto& s : storage) args.push_back(s.data());
@@ -596,6 +602,17 @@ int exec_target(const std::string& file, int argc, char** argv) {
     if (auto rc = luban::platform::handoff_exec(file, static_cast<int>(storage.size()), args.data()))
         return *rc;
     return 127;
+}
+
+int exec_target(const std::string& file, int argc, char** argv) { return exec_target(file, argc, argv, file); }
+
+// A native xlings in this process's place. It is one program for every name, as this entry is: a shim's stays the one
+// it was called by, or every program of a project would answer as xlings. Its home is stated: started from the store, a
+// release that was packed as a home took its own payload for it, and what it installed went there.
+int exec_client(const fs::path& home, const std::string& file, int argc, char** argv) {
+    luban::platform::set_env_variable("XLINGS_HOME", home.string());
+    const std::string called = argv[0] ? argv[0] : "xlings";
+    return exec_target(file, argc, argv, rec::takes_entry_words(called) ? file : called);
 }
 
 // Runs an ok image as a fresh process of this entry in its okrun role: the start's environment is

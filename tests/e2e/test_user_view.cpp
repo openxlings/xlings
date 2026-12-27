@@ -177,6 +177,9 @@ E2E UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserView.
     // then borrowed (luban-os-ci L2-02: a second system's user could not).
     r = home.xlings({"remove", "fixture-data", "-y"}, inSystem);
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    // It registers no command: the user's choice is taken back, and the payload is the system's to keep.
+    const auto chosen = Json::parse(tk::read_file(home.dir() / "subos/default/.xlings.json"));
+    expect(!chosen.value("configured", Json::object()).contains("xim:fixture-data@1.0.0")) << r.transcript() << chosen.dump(1);
     guard.set(true);
     {
         const auto file = system / "subos/default/.xlings.json";

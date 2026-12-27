@@ -34,7 +34,8 @@ xlings subos new site --offline-from ./bundle
 - `--from <source>` forks a SubOS or a template; `--dry-run` with it says what it would be made of (each
   layer, its index, its manifest) and makes nothing.
 - `--offline-from <dir>` makes it from the payloads and index under `<dir>` (`payloads`, `index`) first, with no
-  network for what they hold.
+  network for what they hold. `<dir>` holds them itself: `payloads/<package>/<version>` and `index/<name>` are
+  directories, and one that is a link is refused before anything is made (`cp -rL` makes a copy with the content).
 - `--runtime <spec>` binds a runtime (`glibc@2.44`).
 - `--proxy <url>` sends its network through that SOCKS5h proxy from its first entry.
 - `--domain <home>` builds a rootfs at that logical home prefix in an owned namespace;

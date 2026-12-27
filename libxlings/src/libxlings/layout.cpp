@@ -3,6 +3,7 @@ module libxlings.layout;
 import std;
 import libxlings.package;
 import xlings.core.xim.catalog;
+import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 
 namespace libxlings::layout {

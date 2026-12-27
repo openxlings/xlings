@@ -11,6 +11,11 @@ import luban.platform.target;
 
 namespace xlings::xim {
 
+std::vector<std::string> declared_targets(const nlohmann::json& workspace, const std::filesystem::path& file,
+                                          std::string_view platform) {
+    return view::declared::targets(workspace, file, platform);
+}
+
 int cmd_install_declared(EventStream& stream, luban::runtime::CancellationToken* cancel, bool reconfig) {
     if (!Config::has_project_config()) {
         stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,

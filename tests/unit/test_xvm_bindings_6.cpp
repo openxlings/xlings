@@ -25,6 +25,7 @@ import xlings.core.xim.repo;
 import xlings.core.xim.extract;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
+import xlings.core.xvm.owner;
 import xlings.core.xvm.groups;
 import xlings.core.xvm.bindings;
 import xlings.core.xvm.removal;
@@ -1704,11 +1705,58 @@ UTest VersionKeyIdentity__ANamespacedQueryDoesNotReachAnotherNamespace{"VersionK
 
 UTest VersionKeyIdentity__ABareQueryStaysAmbiguousAcrossDifferentPayloads{"VersionKeyIdentity.ABareQueryStaysAmbiguousAcrossDifferentPayloads", [] {
     fx::VersionDB db;
-    db["foo"].versions["xim:1.0"].path = "/p/xim";
+    db["foo"].versions["acme:1.0"].path = "/p/acme";
     db["foo"].versions["scode:1.0"].path = "/p/scode";
     const auto resolved = fx::resolve_exact_version_key(db, "foo", "1.0");
     expect(fatal(!static_cast<bool>(resolved.has_value())));
     expect(eq(resolved.error().kind, fx::RemovalErrorKind::AmbiguousVersion));
+    expect(eq(fx::match_version(db, "foo", "1"), ""));
+    expect(eq(fx::versions_matching(db, "foo", "1"), std::vector<std::string>{"acme:1.0", "scode:1.0"}));
+    // The default index's is the one a bare version means (design 2026-12-27 §9.2, D245).
+    db["foo"].versions["xim:1.0"].path = "/p/xim";
+    const auto own = fx::resolve_exact_version_key(db, "foo", "1.0");
+    expect(fatal(static_cast<bool>(own.has_value()))) << own.error().message;
+    expect(eq(*own, "xim:1.0"));
+    expect(eq(fx::match_version(db, "foo", "1"), "xim:1.0"));
+}};
+
+// ── D244: whose version a record is ──
+UTest VersionKeyIdentity__ARecordSaysWhosePackageItIs{"VersionKeyIdentity.ARecordSaysWhosePackageItIs", clause{"PKG-COMMAND-FLAVOR"}, [] {
+    fx::VersionDB db;
+    auto& versions = db["duo"].versions;
+    versions["1.0.0"].path = "/h/data/xpkgs/xim-x-duo/1.0.0/bin";
+    expect(eq(fx::record_namespace("1.0.0", versions.at("1.0.0")), "xim"));
+    // Another package's version of the same number is not this record.
+    expect(eq(fx::match_version(db, "duo", "intel:1.0.0"), ""));
+    expect(!static_cast<bool>(fx::resolve_exact_version_key(db, "duo", "intel:1.0.0").has_value()));
+    expect(eq(fx::match_version(db, "duo", "xim:1"), "1.0.0"));
+    // A bare key written while that index was the home's first is that index's, by where its payload is.
+    versions["2.0.0"].path = "/h/data/xpkgs/scode-x-duo/2.0.0/bin";
+    expect(eq(fx::record_namespace("2.0.0", versions.at("2.0.0")), "scode"));
+    expect(eq(fx::match_version(db, "duo", "scode:2.0.0"), "2.0.0"));
+    expect(eq(fx::match_version(db, "duo", "2.0"), "2.0.0")) << "the only one that has it";
+    // A flavored key names neither the package nor its version; the record does.
+    auto& flavored = versions["intel:3.0.0-intel"];
+    flavored.flavor = "intel";
+    flavored.path = "/h/data/xpkgs/intel-x-duo/3.0.0/bin";
+    flavored.bindingGroup = fx::BindingGroupRef{.provider = "intel:duo", .providerVersion = "3.0.0"};
+    const auto of = xlings::xvm::package_of(db, "duo", "intel:3.0.0-intel");
+    expect(eq(of.ns, "intel"));
+    expect(eq(of.version, "3.0.0"));
+    expect(eq(xlings::xvm::key_of_package(db, "duo", "intel:duo", "3.0.0"), "intel:3.0.0-intel"));
+    expect(eq(xlings::xvm::key_of_package(db, "duo", "duo", "3.0.0"), ""));
+    expect(eq(fx::shown_version(versions, "intel:3.0.0-intel"), "3.0.0-intel"));
+    expect(eq(fx::match_version(db, "duo", "3.0.0-intel"), "intel:3.0.0-intel"));
+    // The packages called `duo` in a scope, the default index's first.
+    const auto named = xlings::xvm::packages_named(db, {{"duo", {"1.0.0", "2.0.0", "intel:3.0.0-intel"}}}, {{"duo", "intel:3.0.0-intel"}},
+                                                   {}, "duo");
+    expect(fatal(eq(named.size(), 3u)));
+    expect(eq(named[0].id, "duo"));
+    expect(eq(named[1].id, "intel:duo"));
+    expect(eq(named[1].active, "3.0.0"));
+    expect(eq(xlings::xvm::bare_choice(named)->id, "duo"));
+    expect(xlings::xvm::bare_choice(std::span(named).subspan(1)) == nullptr);
+    expect(eq(xlings::xvm::bare_choice(std::span(named).subspan(2))->id, "scode:duo"));
 }};
 
 // ── twins: one registration written twice is one record ──

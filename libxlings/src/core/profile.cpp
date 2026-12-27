@@ -186,6 +186,7 @@ std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
             }
             auto workspace = xvm::subos_workspace_from_json(json["workspace"]);
             workspace.hostFacts = xvm::subos_host_facts_from_json(json);
+            workspace.configured = xvm::configured_from_json(json);
             snapshots.push_back({
                 .name = name,
                 .dir = entry.path(),
@@ -206,7 +207,9 @@ ProjectSnapshots load_project_snapshots(const fs::path& xlingsHome, std::span<co
     std::set<fs::path> read;   // one project may be named by two spellings of its path
     const auto workspace_of = [](const nlohmann::json& state) {
         const auto at = state.find("workspace");
-        return at != state.end() ? xvm::subos_workspace_from_json(*at) : xvm::SubosWorkspace{};
+        auto workspace = at != state.end() ? xvm::subos_workspace_from_json(*at) : xvm::SubosWorkspace{};
+        workspace.configured = xvm::configured_from_json(state);
+        return workspace;
     };
     for (const auto& place : places) {
         std::error_code ec;
@@ -272,7 +275,9 @@ bool save_subos_workspace(const fs::path& subosRoot,
 //
 //   1. the workspace registrations: the active and installed targets of every
 //      SubOS, and of every project that installed through this home, mapped
-//      through the versions DB (a project's: its own) to their payloads;
+//      through the versions DB (a project's: its own) to their payloads; and
+//      the packages it recorded as configured, which one that registers
+//      nothing (used by its path) is in no other way;
 //   2. the views: every link a SubOS's or a project environment's trees (`usr`,
 //      `etc`, `share`, `lib`, `lib64`, `bin`), a root generation's record, or the
 //      environment's runtime (`abi.gen`) holds into a payload -- the measured case is
@@ -344,6 +349,8 @@ add_registered_(const fs::path& xlingsHome, const std::vector<ProjectSnapshot>& 
     // after `xlings remove` cleared its active but the user kept
     // installed[]) was eligible for GC.
     auto add_refs_from_workspace = [&](const xvm::SubosWorkspace& sws, const xvm::VersionDB& db) {
+        for (const auto& [identity, _] : sws.configured)
+            if (const auto package = xvm::coordinate_from_identity(identity)) referenced.insert(package->store_key());
         std::set<std::string> targetNames;
         for (auto& [target, _] : sws.active) targetNames.insert(target);
         for (auto& [target, _] : sws.installed) targetNames.insert(target);
@@ -503,8 +510,13 @@ std::vector<std::string> find_subos_referencing(
         std::vector<std::string>* unreadable) {
     std::vector<std::string> result;
     for (auto& snapshot : load_subos_snapshots(xlingsHome, unreadable)) {
+        const auto named = [&](const auto& configured) {
+            const auto package = xvm::coordinate_from_identity(configured.first);
+            return package && package->package == target;
+        };
         if (snapshot.workspace.active.contains(target)
-            || snapshot.workspace.installed.contains(target)) {
+            || snapshot.workspace.installed.contains(target)
+            || std::ranges::any_of(snapshot.workspace.configured, named)) {
             result.push_back(snapshot.name);
         }
     }
@@ -540,7 +552,11 @@ std::vector<std::string> find_subos_pinning_version(
                 }
             }
         }
-        if (pinned) result.push_back(snapshot.name);
+        const auto configured = [&](const auto& record) {
+            const auto package = xvm::coordinate_from_identity(record.first);
+            return package && package->package == target && package->version == xvm::strip_namespace(version);
+        };
+        if (pinned || std::ranges::any_of(ws.configured, configured)) result.push_back(snapshot.name);
     }
     return result;
 }

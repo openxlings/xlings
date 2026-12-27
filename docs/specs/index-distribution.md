@@ -60,6 +60,7 @@ the candidates for the region (the chosen server first, GitHub always appended)
   -> each candidate in turn (any failure, HTTP 404 included, tries the next)
   -> the pointer -> the artefact it names, verified by sha256
   -> unpacked and swapped in atomically (data/xim-pkgindex)
+  -> where no candidate gave the artefact: each once more, two seconds later
   -> on failure: the repository itself (git, §6)
 ```
 
@@ -71,6 +72,24 @@ the session (a 404 is not).
 The sha256 comes from the pointer, so a mirror serving an older tarball is
 refused and the next candidate used: **correctness never depends on a mirror
 being current**.
+
+**What a refresh ends with (2026.12.28.1).** Each index is `updated`, `unchanged` (the snapshot here is the one the pointer
+names for this client), `skipped` (the time limit of §6), or `failed`: nothing was fetched, and the copy that was here
+serves. A failed index is told as `not refreshed`, with the reason, and never as up to date; the next command asks
+again. Clauses `INDEX-NOT-REFRESHED`, `INDEX-ASKED-AGAIN`.
+
+`xlings update` ends with what was asked for:
+
+| Index | Not refreshed |
+|---|---|
+| the main index | exit code 1 |
+| one the home, the project or a client configures (`index_repos`), a sub-index it pins included | exit code 1 |
+| a sub-index the main index declares (`awesome`, `scode`, `d2x`) | exit code 0; told with the reason |
+| any, skipped by `XLINGS_UPDATE_TIMEOUT` | exit code 0; told with the reason |
+
+`xlings update <package>`, and an install that refreshes the index on its way, tell it and go on with the index there
+is; their exit code is their own work's. The time of the last check is recorded when every index that was asked for
+answered, so one that cannot be had and was not asked for does not send every command to the network.
 
 ## 4. Which source an index uses
 

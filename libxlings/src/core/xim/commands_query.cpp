@@ -241,17 +241,20 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     // actually serving. Compare against the release the active version belongs
     // to, not against the member version, because a member of a release
     // carries its own version string (node's `npm` is at `node-24.15.0`).
-    const auto served_by_this_row = [&](std::string_view program,
-                                        const std::string& rowVersion) {
+    // And to the package: another index's package of the same version is
+    // another row (design 2026-12-27 §9.2, D244).
+    const auto served_by_this_row = [&](std::string_view program, const auto& row) {
         const auto it = ws.find(std::string(program));
         if (it == ws.end() || it->second.empty()) return false;
         std::string release = it->second;
         if (const auto* vd = xvm::get_vdata(db, std::string(program), release);
             vd && vd->bindingGroup) {
+            if (xvm::normalized_package(vd->bindingGroup->provider) != xvm::normalized_package(row.canonicalName)) return false;
+            if (vd->bindingGroup->providerVersion == row.version) return true;
             release = vd->bindingGroup->rootVersion;
         }
-        return release == rowVersion
-            || xvm::strip_namespace(release) == rowVersion;
+        return release == row.version
+            || xvm::strip_namespace(release) == row.version;
     };
 
     nlohmann::json listItems = nlohmann::json::array();
@@ -266,15 +269,17 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         // `package.programs` promise installer.cppm:1847 verifies.
         std::string status;
         const auto bareName = match.canonicalName.substr(match.canonicalName.find(':') + 1);
-        if (!match.payloadPresent && !xvm::has_version(db, bareName, match.version)
-            && Config::declared_version(bareName) == match.version) {
+        const bool declaredHere = Config::declares(match.canonicalName) == match.version
+            || Config::declared_version(bareName) == match.version;
+        if (!match.payloadPresent && xvm::key_of_package(db, bareName, match.canonicalName, match.version).empty()
+            && !xvm::has_version(db, bareName, match.version) && declaredHere) {
             status = "not installed";   // it is here by its declaration alone
         } else if (!match.degradedReason.empty()) {
             status = "degraded: " + match.degradedReason;
         } else if (!match.active && !match.programs.empty()
             && std::ranges::none_of(match.programs,
                 [&](std::string_view program) {
-                    return served_by_this_row(program, match.version);
+                    return served_by_this_row(program, match);
                 })) {
             status = "inactive";
             ++inactive;
@@ -293,9 +298,9 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         }
         // The version in effect because the scope's declaration says so (XT-8): `info` names the file.
         // A declaration names a package (its workspace key), or one of its programs.
-        if (Config::declared_version(bareName) == match.version
+        if (declaredHere
             || std::ranges::any_of(match.programs, [&](std::string_view program) {
-                   return Config::declared_version(program) && served_by_this_row(program, match.version);
+                   return Config::declared_version(program) && served_by_this_row(program, match);
                })) {
             status += status.empty() ? "" : " \u00b7 ";
             status += "declared";
@@ -312,7 +317,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
                            {"subos", match.suboses}};
         if (!match.programs.empty())
             row["active"] = std::ranges::any_of(match.programs, [&](std::string_view program) {
-                return served_by_this_row(program, match.version);
+                return served_by_this_row(program, match);
             });
         if (!match.degradedReason.empty()) row["degraded"] = match.degradedReason;
         if (status.find("declared") != std::string::npos) row["declared"] = true;
@@ -434,8 +439,9 @@ int cmd_sync_index(const std::string& name, const std::filesystem::path& dest, E
     if (const auto* e = xlings::utils::env_cstr("XLINGS_INDEX_SOURCE"); e && *e) source = e;
     std::error_code ec;
     std::filesystem::create_directories(dir.parent_path(), ec);
-    if (!sync_one_repo(*repo, dir, source, Config::mirror(), projectScope, /*force=*/true, /*linkLocalSource=*/true)) {
-        stream.emit(ErrorEvent{.code = ErrorCode::Network, .message = "cannot sync the index '" + name + "'",
+    if (const auto synced = sync_one_repo(*repo, dir, source, Config::mirror(), projectScope, /*force=*/true, /*linkLocalSource=*/true);
+        synced.state == RepoOutcome::State::Failed) {
+        stream.emit(ErrorEvent{.code = ErrorCode::Network, .message = std::format("cannot sync the index '{}': {}", name, synced.reason),
                                .recoverable = true, .hint = "check the network or proxy, then try again"});
         return 1;
     }
@@ -710,7 +716,12 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         auto target = match->name;
 
         auto activeVer = xvm::get_active_version(ws, target);
-        if (!activeVer.empty()) {
+        // Another package's version of the command is said with its package.
+        const auto serving = activeVer.empty() ? std::nullopt : xvm::recorded_owner(db, target, activeVer);
+        const auto servingPackage = serving ? (serving->ns.empty() ? "" : serving->ns + ":") + serving->package : match->canonicalName;
+        if (xvm::normalized_package(servingPackage) != xvm::normalized_package(match->canonicalName)) {
+            addField(extraJson, "active", std::format("{} ({})", serving->version, servingPackage), true);
+        } else if (!activeVer.empty()) {
             addField(extraJson, "active", activeVer, true);
             facts["active"] = activeVer;
             // Which SubOS or project it comes from; the layer's file and key are for a program, as `from`.
@@ -722,8 +733,14 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
             }
         }
 
-        // Newest first, like every list of versions.
+        // Newest first, like every list of versions. This package's: another
+        // one's versions of the command are its own (D244).
         auto allVers = xvm::get_all_versions(db, target);
+        std::erase_if(allVers, [&](const std::string& key) {
+            const auto of = xvm::recorded_owner(db, target, key);
+            return of && xvm::normalized_package((of->ns.empty() ? "" : of->ns + ":") + of->package)
+                != xvm::normalized_package(match->canonicalName);
+        });
         version_order::sort_desc(allVers);
         facts["installed"] = allVers;
         if (!allVers.empty()) {

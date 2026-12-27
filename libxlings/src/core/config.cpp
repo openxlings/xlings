@@ -51,9 +51,6 @@ file_stat_(const std::filesystem::path& p) {
     return std::pair{size, mtime};
 }
 
-// The `configured` record of a subos file (#632). Anything that is not a
-// non-negative integer is dropped: a record that cannot be read proves nothing,
-// and a missing entry only means "configure it", the safe direction.
 // The top-level `aliases` of a subos file: package -> alias (§7.3). A value
 // that is not a string is not an alias, and is dropped.
 std::map<std::string, std::string> aliases_from_json_(const nlohmann::json& doc) {
@@ -65,24 +62,10 @@ std::map<std::string, std::string> aliases_from_json_(const nlohmann::json& doc)
     return out;
 }
 
-std::map<std::string, int> configured_from_json_(const nlohmann::json& doc) {
-    std::map<std::string, int> out;
-    auto it = doc.find("configured");
-    if (it == doc.end() || !it->is_object()) return out;
-    for (auto e = it->begin(); e != it->end(); ++e) {
-        if (e.key().empty() || !e->is_number_integer()) continue;
-        const auto revision = e->get<long long>();
-        if (revision < 0 || revision > std::numeric_limits<int>::max()) continue;
-        out.emplace(e.key(), static_cast<int>(revision));
-    }
-    return out;
-}
-
 } // namespace detail_
 
 using detail_::file_stat_;
 using detail_::aliases_from_json_;
-using detail_::configured_from_json_;
 
 void capture_ambient_home_env() {
     if (detail_::ambientHomeCaptured_) return;   // first call wins
@@ -579,7 +562,7 @@ Config::read_workspace_file_(const std::filesystem::path& path) {
             it != json.end() && it->is_object()) {
             sws = xvm::subos_workspace_from_json(*it);
         }
-        sws.configured = configured_from_json_(json);
+        sws.configured = xvm::configured_from_json(json);
         sws.hostFacts = xvm::subos_host_facts_from_json(json);
         sws.aliases = aliases_from_json_(json);
         return sws;
@@ -1207,7 +1190,8 @@ void Config::reload_state_() {
         else declared[name] = value;
     }
     // A version the index keys by name (`lts`) selects nothing by itself: what the install activated serves.
-    std::erase_if(declared, [](const auto& entry) { return xvm::names_a_version(entry.second); });
+    // Nor does a package declared with no version, or a command two declared packages have.
+    std::erase_if(declared, [](const auto& entry) { return entry.second.empty() || xvm::names_a_version(entry.second); });
     if (mode == ProjectSubosMode::Named) {
         auto ws = projectSubosWorkspace;
         merge_workspace_into_(ws, declared);
@@ -1627,11 +1611,15 @@ void Config::stop_index_snapshots() {
     return !resolve_repo_source(repo, projectScope).empty();
 }
 
-void Config::set_force_global_scope(bool force) {
+bool Config::set_force_global_scope(bool force) {
     auto& self = instance_();
-    if (self.forceGlobalScope_ == force) return;
+    const bool previous = self.forceGlobalScope_;
+    if (previous == force) return previous;
+    const auto told = self.told_project_();
     self.forceGlobalScope_ = force;
+    self.tell_project_(told);
     self.update_effective_paths_();
+    return previous;
 }
 
 std::string Config::set_active_subos_override(std::string name) {

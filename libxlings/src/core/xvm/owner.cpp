@@ -7,68 +7,6 @@ import xlings.core.xvm.bindings;
 
 namespace xlings::xvm {
 
-std::optional<InstallCoordinate>
-coordinate_from_payload_path(std::string_view payloadPath) {
-    // ALLOCATION-FREE until the two components it actually wants.
-    //
-    // This used to copy the path, split it into a vector<string> -- one heap
-    // allocation per component -- and then read three of them. That is fine
-    // once and ruinous in a loop: `assemble_inventory` calls it for every
-    // version record in the home, and on a real home (1312 packages, 1808
-    // records) it was ~15000 allocations that made `xlings info` take 2.4
-    // seconds of pure CPU, independent of which package was asked about.
-    //
-    // The shape being parsed is `.../xpkgs/<store>/<version>[/...]`, and only
-    // the two components after the LAST `xpkgs` matter. Scanning right to
-    // left over string_views reads exactly those.
-    if (payloadPath.empty()) return std::nullopt;
-
-    // Separator-agnostic without rewriting the string.
-    const auto is_sep = [](char c) { return c == '/' || c == '\\'; };
-
-    // Component boundaries, right to left, skipping empties (`//`, trailing
-    // separator) so the caller's path style does not change the answer.
-    const auto prev_component = [&](std::size_t& end) -> std::string_view {
-        while (end > 0 && is_sep(payloadPath[end - 1])) --end;
-        if (end == 0) return {};
-        std::size_t begin = end;
-        while (begin > 0 && !is_sep(payloadPath[begin - 1])) --begin;
-        auto piece = payloadPath.substr(begin, end - begin);
-        end = begin;
-        return piece;
-    };
-
-    // Walk back collecting components until `xpkgs`. Only the two directly
-    // after it are kept; anything deeper is a bindir and is discarded, which
-    // is what the old `parts.size() < storeIndex + 3` check expressed.
-    std::size_t cursor = payloadPath.size();
-    std::string_view store;
-    std::string_view version;
-    bool found = false;
-    for (;;) {
-        auto piece = prev_component(cursor);
-        if (piece.empty()) break;
-        if (piece == "xpkgs") { found = true; break; }
-        // Shift: the newest component becomes `store`, the previous `store`
-        // becomes `version`. When the loop ends at `xpkgs`, these hold the two
-        // that follow it.
-        version = store;
-        store   = piece;
-    }
-    if (!found || store.empty() || version.empty()) return std::nullopt;
-
-    InstallCoordinate coord;
-    coord.version = std::string(version);
-    if (const auto sep = store.find("-x-"); sep != std::string_view::npos) {
-        coord.ns      = std::string(store.substr(0, sep));
-        coord.package = std::string(store.substr(sep + 3));
-    } else {
-        coord.package = std::string(store);
-    }
-    if (coord.package.empty()) return std::nullopt;
-    return coord;
-}
-
 std::vector<InstallCoordinate>
 owner_candidates(const VersionDB& db,
                  const std::string& target,
@@ -173,23 +111,95 @@ recorded_owner(const VersionDB& db,
     return std::nullopt;
 }
 
+InstallCoordinate package_of(const VersionDB& db, const std::string& target, const std::string& key) {
+    InstallCoordinate out;
+    if (auto recorded = recorded_owner(db, target, key)) {
+        out = std::move(*recorded);
+    } else {
+        const auto* data = get_vdata(db, target, key);
+        out.package = target;
+        out.version = strip_namespace(key);
+        if (data) out.ns = record_namespace(key, *data);
+        else out.ns = get_namespace(key);
+        if (const auto suffix = data ? "-" + data->flavor : std::string{};
+            suffix.size() > 1 && out.version.ends_with(suffix))
+            out.version.resize(out.version.size() - suffix.size());
+    }
+    if (out.ns.empty()) out.ns = kDefaultNamespace;
+    return out;
+}
+
+std::string key_of_package(const VersionDB& db, const std::string& target, std::string_view package,
+                           std::string_view version) {
+    const auto* info = get_vinfo(db, target);
+    if (!info) return {};
+    const auto wanted = normalized_package(package);
+    for (const auto& [key, _] : info->versions) {
+        const auto of = package_of(db, target, key);
+        if (of.version == version && normalized_package(of.ns + ":" + of.package) == wanted)
+            return representative_version_key(db, target, key);
+    }
+    return {};
+}
+
+std::optional<std::pair<std::string, std::string>>
+registration_of_package(const VersionDB& db, std::string_view package, std::string_view version) {
+    const auto of = [&](const std::string& target) -> std::optional<std::pair<std::string, std::string>> {
+        auto key = key_of_package(db, target, package, version);
+        return key.empty() ? std::nullopt : std::optional(std::pair{target, std::move(key)});
+    };
+    if (auto own = of(std::string(package.substr(package.rfind(':') + 1)))) return own;
+    for (const auto& [target, _] : db)
+        if (auto one = of(target)) return one;
+    return std::nullopt;
+}
+
+std::vector<NamedPackage> packages_named(const VersionDB& db, const WorkspaceInstalled& installed, const Workspace& active,
+                                         std::span<const std::string> configured, const std::string& name) {
+    std::map<std::string, NamedPackage> found;
+    const auto take = [&](std::string id, std::string version) -> NamedPackage& {
+        auto& package = found[id];
+        package.id = std::move(id);
+        if (!std::ranges::contains(package.versions, version)) package.versions.push_back(std::move(version));
+        return package;
+    };
+    const auto serving = get_active_version(active, name);
+    // An entry that names no record may be the other spelling of one; one of no record at all still says what the
+    // scope took in: its namespace, and this name.
+    const auto record = [&](const std::string& entry) {
+        const auto key = has_version(db, name, entry) ? entry : resolve_exact_version_key(db, name, entry).value_or(entry);
+        const auto of = package_of(db, name, key);
+        if (of.package != name) return;   // another package's command of this name
+        auto& package = take(normalized_package(of.ns + ":" + of.package), of.version);
+        if (entry == serving) package.active = of.version;
+    };
+    if (const auto it = installed.find(name); it != installed.end()) std::ranges::for_each(it->second, record);
+    // What a declaration writes for a version (`^16`, one not installed yet) names no record, and nothing was taken in.
+    if (has_version(db, name, serving)) record(serving);
+    for (const auto& identity : configured)
+        if (const auto of = coordinate_from_identity(identity); of && of->package == name)
+            take(normalized_package(of->ns.empty() ? of->package : of->ns + ":" + of->package), of->version);
+    std::vector<NamedPackage> out;
+    for (auto& [_, package] : found) {
+        std::ranges::sort(package.versions, version_key_greater);
+        out.push_back(std::move(package));
+    }
+    std::ranges::stable_partition(out, [](const NamedPackage& p) { return !p.id.contains(':'); });
+    return out;
+}
+
+const NamedPackage* bare_choice(std::span<const NamedPackage> packages) {
+    if (packages.empty()) return nullptr;
+    const auto& first = packages.front();
+    return packages.size() == 1 || !first.id.contains(':') ? &first : nullptr;
+}
+
 }
 
 
 // ── out-of-line class members ──────────────────────────────────
 
 namespace xlings::xvm {
-
-[[nodiscard]] bool InstallCoordinate::empty() const { return package.empty(); }
-
-[[nodiscard]] std::string InstallCoordinate::canonical() const {
-    if (ns.empty()) return std::format("{}@{}", package, version);
-    return std::format("{}:{}@{}", ns, package, version);
-}
-
-[[nodiscard]] std::string InstallCoordinate::install_command() const {
-    return std::format("xlings install {}", canonical());
-}
 
 [[nodiscard]] bool
 payload_path_names_another_package(std::string_view payloadPath,

@@ -211,6 +211,11 @@ package file, so a client without a dedicated UI can still print a meaningful
 line. Byte-level progress of an index artefact download is `download_progress`
 (§6.3.2), not this.
 
+The `index_synced` data event says what each index did: `updated`, `unchanged`, `skipped` or `failed`, with `from`,
+`to` and, for the last two, `reason`. An index that keeps its copy because nothing could be fetched is `failed`
+(2026.12.28.1; before, it was `unchanged`). Without `target` the result's exit code is 1 when the main index or a configured
+one failed ([index distribution](index-distribution.md), §3).
+
 `index_rebuild`'s steps come from the index's own `pkgindex-build.lua`. Since
 2026.9.29.1 their output reaches xlings through libxpkg's `BuildOutput`, not the
 process's stdout; the events' phase and message are unchanged.
@@ -658,7 +663,8 @@ one that provisions it acts on `current` (1.11+):
 `sync_index {"name": "...", "dest": "..."}` syncs the configured index `name`
 into `dest` (its own directory when `dest` is absent) and reports
 `{"dataKind":"index_synced","payload":{"name":..,"dir":..}}`. A caller checks
-the staged copy and swaps it into place itself.
+the staged copy and swaps it into place itself. An index that could not be fetched is an `error` (`E_NETWORK`) with the
+reason, also where `dest` holds an earlier copy (2026.12.28.1; before, that was a success).
 
 ### 7.5 `system_status`'s `binding_state` (1.11+)
 

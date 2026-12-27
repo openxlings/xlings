@@ -244,6 +244,13 @@ xlings install gcc@14.2.0          # the official index: no namespace needed
 
 A bare dependency inside a recipe means the package of that name **in the
 index the recipe came from**; only a name that index lacks falls through.
+What a bare name means on the command line is in
+[Coordinates](03-packages-and-versions.md#coordinates-the-namespace-first).
+
+Two indexes may publish one package, the same namespace and name. Its name cannot
+choose between them: xlings refuses it, names both and gives the command that
+removes one (`xlings config --rm-index-repo <name>`). An index declared with a
+`store` of its own keeps its copy apart, and a scope that uses that index gets it.
 
 An index may **reserve** its namespaces (`index-compat.json`:
 `{"namespaces": {"reserved": ["xim", "luban"]}}`): a package another index

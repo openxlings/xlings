@@ -191,8 +191,9 @@ xlings self clean --dry-run  # what it would delete
 ```
 
 A payload is kept when anything in the home references it: a SubOS's
-registrations, a link in a SubOS's tree, a root generation, the dependencies its
-users' install records name, or a **root** another program registered under
+registrations and the packages it installed, a link in a SubOS's tree, a root
+generation, the dependencies its users' install records name, or a **root**
+another program registered under
 `data/roots/<owner>/` (mcpp registers one for each payload a build uses). When
 one of these cannot be read, nothing is removed and the command says which.
 The roots' format is in [store roots](specs/store-roots.md).

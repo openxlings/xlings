@@ -435,6 +435,12 @@ int run_install_(EventStream& stream, std::span<const std::string> targets, bool
     return rc;
 }
 
+// The scope, with the indexes to read a bare package name by.
+Declaring naming_(Declaring d) {
+    d.full_name = xim::full_name;
+    return d;
+}
+
 void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins) {
     xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins)});
 }
@@ -486,13 +492,13 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                 log::error("{}", declared.error().message);
                 return 1;
             }
-            auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
-            auto targets = Config::workspace_install_targets(workspace);
+            const auto targets = xim::declared_targets(declared->settings.value("workspace", nlohmann::json::object()), toml,
+                                                         declaring_project_(cur, no_declare).platform);
             int rc = 0;
             if (targets.empty())
                 log::println("project {} declares no packages", declaring_project_(cur, no_declare).name);
             else
-                rc = install_declaring_(declaring_project_(cur, no_declare), targets, /*edit_declaration=*/false, locked,
+                rc = install_declaring_(naming_(declaring_project_(cur, no_declare)), targets, /*edit_declaration=*/false, locked,
                                         &declared->settings["workspace"],
                                         [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
                                         set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
@@ -524,8 +530,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                 auto content = luban::platform::read_file_to_string(cfg.string());
                 auto json = nlohmann::json::parse(content, nullptr, false);
                 if (!json.is_discarded() && json.contains("workspace") && json["workspace"].is_object()) {
-                    auto workspace = xvm::workspace_from_json(json["workspace"]);
-                    auto targets = Config::workspace_install_targets(workspace);
+                    const auto targets = xim::declared_targets(json["workspace"], cfg, declaring_project_(cur, no_declare).platform);
                     if (!targets.empty()) {
                         // Project-config install: the workspace file declares
                         // which versions should be active in this subos, so
@@ -579,10 +584,11 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
             log::error("{}", declared.error().message);
             return 1;
         }
-        auto workspace = xvm::workspace_from_json(declared->settings.value("workspace", nlohmann::json::object()));
+        const auto targets = xim::declared_targets(declared->settings.value("workspace", nlohmann::json::object()), toml,
+                                                     declaring_(false, "", no_declare, false).platform);
         int rc = 0;
-        if (auto targets = Config::workspace_install_targets(workspace); !targets.empty())
-            rc = install_declaring_(declaring_(false, "", no_declare, false), targets, /*edit_declaration=*/false, locked,
+        if (!targets.empty())
+            rc = install_declaring_(naming_(declaring_(false, "", no_declare, false)), targets, /*edit_declaration=*/false, locked,
                                     &declared->settings["workspace"],
                                     [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
                                     set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
@@ -816,7 +822,7 @@ int xlings_acts_on_home_(std::span<const std::string> targets, std::string_view 
 int self_update_check_(EventStream& stream) {
     Config::set_force_global_scope(true);
     (void)Config::set_active_subos_override("default");
-    const int rc = xim::cmd_update("", true, stream, /*indexOnly=*/true);
+    const int rc = xim::cmd_update_for_client(stream);
     const auto newer = update_notice::pending();
     const auto advisories = update_notice::advisories();
     stream.emit(DataEvent{"update_available",
@@ -1631,7 +1637,7 @@ int dispatch_(int argc, char* argv[]) {
         bool global = args.is_flag_set("global");
         bool useAfter = args.is_flag_set("use");
         const std::string subos(args.value("subos").value_or(""));
-        const int rc = install_declaring_(declaring_(global, subos, noDeclare, false), targets, /*edit_declaration=*/true, false, nullptr,
+        const int rc = install_declaring_(naming_(declaring_(global, subos, noDeclare, false)), targets, /*edit_declaration=*/true, false, nullptr,
                                   [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, global, useAfter, reconfig, out); },
                                   set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                   verbose_());
@@ -1729,14 +1735,19 @@ int dispatch_(int argc, char* argv[]) {
         }
         // A whole package taken out of the scope is taken out of its declaration (design 2026-12-15 D118); after
         // one version, or a removal that is not of this scope alone, it depends on what is left (2026-12-23 D219).
-        const bool whole = target.find('@') == std::string::npos && !args.is_flag_set("all-subos");
         const std::string subosName(args.value("subos").value_or(""));
-        const auto admitted = [](const std::string& package, const std::string& constraint) {
-            const auto& installed = Config::workspace_installed();
-            const auto here = installed.find(package);
-            return here != installed.end() && std::ranges::contains(here->second, xvm::match_version(Config::versions(), package, constraint));
+        // The package removed is the one taken out of the declaration: the name is read once, for both (design
+        // 2026-12-27 §9.2, D245, D246). In every SubOS (`--all-subos`) each is asked for its own.
+        if (!args.is_flag_set("all-subos")) {
+            const auto meant = xim::removal_target(target, subosName);
+            if (!meant) return xim::several_here(target, meant.error(), "remove");
+            target = *meant;
+        }
+        const bool whole = target.find('@') == std::string::npos && !args.is_flag_set("all-subos");
+        const auto admitted = [subosName](const std::string& package, const std::string& constraint) {
+            return xim::installed_within(package, constraint, subosName);
         };
-        return remove_declaring_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false), target, whole, admitted,
+        return remove_declaring_(naming_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false)), target, whole, admitted,
                                  [&] { return xim::cmd_remove(target, yes, stream, force, all, subosScope); },
                                  [&](const nlohmann::json& r) { emit_declaration_(stream, r); }, verbose_());
     };
@@ -1746,12 +1757,15 @@ int dispatch_(int argc, char* argv[]) {
         std::string target;
         if (args.positional_count() > 0) {
             if (!parse_target_spec_(args, target)) return 1;
+            const auto meant = xim::installed_target(target, std::string(args.value("subos").value_or("")));
+            if (!meant) return xim::several_here(target, meant.error(), "update");
+            target = *meant;
         }
         bool yes = args.is_flag_set("yes");
         // A declared package moves with its declaration, and the lock follows (design 2026-12-15 D117); one the
         // declaration does not name is updated as before.
         if (!target.empty() && target.find('@') == std::string::npos) {
-            const auto d = declaring_(args.is_flag_set("global"), std::string(args.value("subos").value_or("")), false, false);
+            const auto d = naming_(declaring_(args.is_flag_set("global"), std::string(args.value("subos").value_or("")), false, false));
             if (const auto constraint = d.active ? declared_constraint_(d, target) : std::nullopt) {
                 // The index is asked first, as a bare `update` asks it, and its answer is said once.
                 if (const int synced = xim::cmd_update(target, yes, stream, /*indexOnly=*/true); synced != 0) return synced;
@@ -1762,7 +1776,7 @@ int dispatch_(int argc, char* argv[]) {
                 return update_declaring_(d, target, what, [&](const std::string& to, bool edit) {
                     const std::vector<std::string> moved{to};
                     return install_declaring_(d, moved, edit, false, nullptr,
-                                              [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, true, false, out); },
+                                              [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, choice->serves, false, out); },
                                               set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                               verbose_(), target);
                 });

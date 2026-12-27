@@ -138,6 +138,9 @@ Target from_registration(const fs::path& home, std::string_view selection, std::
         return {.kind = Target::Kind::Image, .file = image, .source = std::string(source)};
     for (const auto& program : {payload / program_file(), payload / "bin" / program_file()}) {
         if (!is_file(program)) continue;
+        // The entry of a release: what is selected is that release, whose client is its image.
+        if (auto image = image_of_entry(program, arch); !image.empty())
+            return {.kind = Target::Kind::Image, .file = image, .source = std::string(source)};
         // A door registered as a program carries no client: the selection names nothing to run, and
         // the images are searched as for a home without registrations.
         if (!door_build_of(program).empty())
@@ -181,6 +184,12 @@ fs::path package_of(const fs::path& door) {
     if (loaders.filename() == "xlings" && loaders.parent_path().filename() == "libexec")
         return loaders.parent_path().parent_path();
     return dir.parent_path();
+}
+
+fs::path image_of_entry(const fs::path& entry, std::string_view arch) {
+    for (const auto& image : {package_of(entry) / "lib" / std::string(arch) / "xlings.oke", entry.parent_path() / "xlings.okb"})
+        if (is_file(image)) return image;
+    return {};
 }
 
 fs::path door_of(const fs::path& package, std::string_view system) {

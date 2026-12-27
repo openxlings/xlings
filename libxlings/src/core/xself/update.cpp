@@ -8,8 +8,10 @@ import xlings.core.entry_binary;
 import xlings.core.xself.init;
 import xlings.core.xvm.db;
 import xlings.core.log;
-import xlings.terminal.glyph;
 import luban.platform;
+import xlings.runtime;
+import xlings.core.update_notice;
+import xlings.core.xim.commands;
 
 namespace xlings::xself {
 
@@ -19,8 +21,7 @@ namespace {
 // path), on every platform.
 std::string reinstall_command_() { return entry_reinstall_command(); }
 
-// A step run as a child process: its own output is kept for a failure and shown live under -v, and
-// what the step shows by default is the one line that says what it did (design 2026-12-14 D101).
+// A step run as a child process: its own output is kept for a failure and shown live under -v (design 2026-12-14 D101).
 struct Step {
     int rc{0};
     std::string out;
@@ -30,22 +31,6 @@ Step run_step_(const std::string& command) {
     if (log::get_level() == log::Level::Debug) return {luban::platform::exec(command), {}};
     auto [rc, out] = luban::platform::run_command_capture(command + " 2>&1");
     return {rc, std::move(out)};
-}
-
-// The last line of `out` that begins with a done or warning mark: what the child concluded, in the
-// plain text a captured child writes. Said again as this program says it.
-std::string conclusion_(const std::string& out) {
-    std::string last;
-    std::istringstream in(out);
-    for (std::string line; std::getline(in, line);)
-        if (line.starts_with(glyph::done) || line.starts_with(glyph::warn)) last = line;
-    return last;
-}
-
-void say_conclusion_(const std::string& out) {
-    const auto line = conclusion_(out);
-    const auto space = line.find(' ');
-    if (space != std::string::npos) log::status(line.starts_with(glyph::warn) ? log::Form::Caution : log::Form::Done, line.substr(space + 1));
 }
 
 void show_failure_(const Step& step) {
@@ -114,20 +99,13 @@ int cmd_update(bool user) {
     xlings::utils::set_env("XLINGS_UPGRADE_DEFERRED", "1");
     xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", "default");
     (void)Config::set_active_subos_override("default");
-    // Both children run with `--ui-mode cli`: no progress bars. This command's
-    // output is a short narrative of steps; a bar redrawn inside it, followed
-    // by the next step's log, left the two glued together, and the downloads
-    // here (index artifacts, the xlings payload) each still say when they
-    // start and finish.
+    // The indexes, told in one line. Nobody reads the events: no progress is drawn in a short narrative of steps.
+    EventStream events;
     xlings::utils::set_env("XLINGS_INDEX_PIN", "newest");
-    const auto indexStep = run_step_("xlings --ui-mode cli update");
-    int rc = indexStep.rc;
+    int rc = xim::cmd_update_for_client(events);
     xlings::utils::set_env("XLINGS_INDEX_PIN", "");
-    if (rc == 0) {
-        say_conclusion_(indexStep.out);
-    }
+    update_notice::withdraw();   // "a newer xlings: run self update" is this command
     if (rc != 0) {
-        show_failure_(indexStep);
         log::error("failed to update package index -- nothing was changed, you are still on {}",
                    Info::VERSION);
         log::error("  the other mirror:  xlings config --mirror {} && xlings self update",

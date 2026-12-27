@@ -77,16 +77,10 @@ std::optional<PackageMatch> installed_from_records_(std::string_view target, std
     const auto wantVersion = xvm::strip_namespace(std::string(version));
     std::vector<std::tuple<std::string, std::string, std::string>> found;
     for (const auto& identity : Config::configured_identities()) {
-        const auto at = identity.rfind('@');
-        if (at == std::string::npos) continue;
-        const auto coordinate = std::string_view(identity).substr(0, at);
-        const auto c = coordinate.find(':');
-        const auto ns = c == std::string_view::npos ? std::string_view{} : coordinate.substr(0, c);
-        const auto name = c == std::string_view::npos ? coordinate : coordinate.substr(c + 1);
-        const auto ver = identity.substr(at + 1);
-        if (name != wantName || (!wantNs.empty() && ns != wantNs)) continue;
-        if (!wantVersion.empty() && ver != wantVersion) continue;
-        found.emplace_back(std::string(ns), std::string(name), ver);
+        const auto of = xvm::coordinate_from_identity(identity);
+        if (!of || of->package != wantName || (!wantNs.empty() && of->ns != wantNs)) continue;
+        if (!wantVersion.empty() && of->version != wantVersion) continue;
+        found.emplace_back(of->ns, of->package, of->version);
     }
     if (found.size() != 1) return std::nullopt;
     const auto& [ns, name, ver] = found.front();
@@ -125,14 +119,14 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
 
     auto [targetName, requestedVersion] = parse_target(name);
     if (requestedVersion.empty()) {
-        requestedVersion = xvm::get_active_version(Config::effective_workspace(), targetName);
+        requestedVersion = xvm::get_active_version(Config::effective_workspace(), targetName.substr(targetName.rfind(':') + 1));
     }
     std::string resolvedTarget;
     if (requestedVersion.empty()) {
         resolvedTarget = targetName;
     } else {
         auto [ns, bareVersion] = xvm::parse_ns_version(requestedVersion);
-        if (ns.empty()) {
+        if (ns.empty() || targetName.contains(':')) {
             resolvedTarget = targetName + "@" + bareVersion;
         } else {
             resolvedTarget = ns + ":" + targetName + "@" + bareVersion;
@@ -171,6 +165,9 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             resolvedMatch = *recorded;
             pkgFile = recorded->pkgFile;
             installDir = recorded->storeRoot / detail_::effective_store_name_(*recorded) / recorded->version;
+            // A payload of a client that kept no recipe beside it: there is
+            // none to run, which is not a recipe that cannot be read.
+            recipeUnavailable = pkgFile.empty() && kept_recipe(installDir).has_value();
         } else {
             // The recipe is gone from every index the catalog knows about --
             // deleted upstream, an index repo pointed elsewhere, whatever.
@@ -179,8 +176,10 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             // installer already wrote instead of asking a recipe that is no
             // longer there to re-derive it.
             const auto& db = Config::versions_mut();
-            const auto* vinfo = xvm::get_vinfo(db, targetName);
-            std::string dbVersion = requestedVersion;
+            const auto command = targetName.substr(targetName.rfind(':') + 1);
+            const auto* vinfo = xvm::get_vinfo(db, command);
+            std::string dbVersion = xvm::key_of_package(db, command, targetName, xvm::strip_namespace(requestedVersion));
+            if (dbVersion.empty()) dbVersion = requestedVersion;
             if (dbVersion.empty() && vinfo && vinfo->versions.size() == 1) {
                 // Only when unambiguous. A caller with several versions and
                 // no version pinned has to say which one; cmd_remove is
@@ -188,7 +187,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                 dbVersion = vinfo->versions.begin()->first;
             }
             const xvm::VData* vdata = (vinfo && !dbVersion.empty())
-                ? xvm::get_vdata(db, targetName, dbVersion)
+                ? xvm::get_vdata(db, command, dbVersion)
                 : nullptr;
             std::optional<std::filesystem::path> derivedInstallDir;
             if (vdata) {
@@ -225,7 +224,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         installDir = Config::paths().dataDir / "xpkgs" / name;
     }
 
-    auto detachTarget = resolvedMatch ? resolvedMatch->name : targetName;
+    auto detachTarget = resolvedMatch ? resolvedMatch->name : targetName.substr(targetName.rfind(':') + 1);
     auto executingProvider = resolvedMatch
         ? (resolvedMatch->canonicalName.empty()
             ? canonical_package_name(
@@ -234,15 +233,27 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             : resolvedMatch->canonicalName)
         : (recipeUnavailable ? recipeUnavailableProvider : targetName);
     auto detachVersion = resolvedMatch ? resolvedMatch->version : requestedVersion;
+    // The registrations the scope sees: in a project the home's too, where a package the shell has as well is registered.
+    // The project's alone gave another package's registration for it, or none, and the scope's selection stayed.
+    // One copy for the scans below: `Config::versions()` returns it by value, and asking it once per entry made one of
+    // them quadratic: 24 s of a `remove` on a home of 5,000 entries.
+    const auto versionDb = Config::versions();
     if (resolvedMatch) {
         // The spelling the records were WRITTEN with, not the one today's
         // verdict would mint: a package installed while the default index
         // sat in position 0 has bare keys, and asking for `xim:2.1.222`
         // when the store holds `2.1.222` is how `remove claude` refused on
         // a home where three subos were using it.
-        detachVersion = xvm::make_ns_version(
+        // What the record says it registered comes first: a flavored one is
+        // under `<version>-<flavor>`, which neither spelling below is, and a
+        // package need not register its own name (`tealdeer` is `tldr`).
+        // Asked for its own name alone, one in use in another SubOS was used
+        // by nobody, and its payload was deleted there.
+        if (auto at = xvm::registration_of_package(versionDb, executingProvider, resolvedMatch->version))
+            std::tie(detachTarget, detachVersion) = std::move(*at);
+        else detachVersion = xvm::make_ns_version(
             detail_::effective_version_namespace_(
-                Config::versions_mut(),
+                versionDb,
                 resolvedMatch->namespaceName,
                 resolvedMatch->name,
                 resolvedMatch->canonicalName,
@@ -256,10 +267,6 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                              : xvm::strip_namespace(detachVersion));
 
     bool borrowedRemoval = false;
-    // One copy of the database for the whole scan. `Config::versions()`
-    // returns it by value, and asking it once per entry made this loop
-    // quadratic: 24 s of a `remove` on a home of 5,000 entries.
-    const auto versionDb = Config::versions();
     for (const auto& [registeredTarget, info] : versionDb) {
         for (const auto& [key, data] : info.versions) {
             const auto owner = xvm::recorded_owner(versionDb, registeredTarget, key);
@@ -295,9 +302,15 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         if (borrowedRemoval)
             break;
     }
+    // A payload in the system layer's store is the layer's, also of a package
+    // that registers nothing and so has no registration to say it was lent:
+    // a user's view takes back its own choice.
+    if (const auto& layer = Config::paths().systemLayer; !borrowedRemoval && !layer.empty())
+        borrowedRemoval = xvm::same_store(installDir, layer / "data" / "xpkgs" / installDir.parent_path().filename()
+                                                          / installDir.filename());
 
     auto removalSnapshot = snapshot_xpkg_removal_context(
-        Config::versions_mut(), Config::workspace(), {},
+        versionDb, Config::workspace(), {},
         executingProvider, executingProviderVersion,
         detachTarget, detachVersion);
 
@@ -334,7 +347,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         removalContext = std::move(*removalSnapshot);
     } else if (notThisProviders(removalSnapshot.error().kind)
                && detail_::executing_provider_owns_no_version(
-                      Config::versions_mut(), detachTarget,
+                      versionDb, detachTarget,
                       executingProvider, installDir)) {
         log::info("{}: registers no xvm version; running its uninstall hook "
                   "and removing the payload",
@@ -357,8 +370,10 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         detachVersion = memberIt->second;
     }
 
-    auto stillReferenced = borrowedRemoval || (!detachVersion.empty()
-        && detail_::is_version_referenced_anywhere_(detachTarget, detachVersion, currentWorkspacePath));
+    const auto package = xvm::coordinate_from_identity(executingProvider + "@" + executingProviderVersion)
+                             .value_or(xvm::InstallCoordinate{});
+    auto stillReferenced = borrowedRemoval
+        || detail_::is_version_referenced_anywhere_(detachTarget, detachVersion, package, currentWorkspacePath);
     // A user's view that chose it keeps the payload (design 2026-10-20 §4.7).
     if (!stillReferenced && !detachVersion.empty() && !views_choosing(detachTarget, detachVersion).empty())
         stillReferenced = true;
@@ -367,14 +382,14 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     // goes with the binding on both paths below: a later install here must
     // configure again rather than find a record for something taken out.
     const auto forget_configured_here = [&] {
-        if (!resolvedMatch) return false;
+        if (!resolvedMatch) return Config::forget_configured(executingProvider + "@" + executingProviderVersion);
         return Config::forget_configured(configured_identity(
             resolvedMatch->namespaceName, resolvedMatch->name,
             resolvedMatch->version));
     };
 
     if (stillReferenced) {
-        if (auto detached = detail_::detach_current_subos_(detachTarget, detachVersion); !detached)
+        if (auto detached = detail_::detach_current_subos_(detachTarget, detachVersion, removalContext.members); !detached)
             return std::unexpected(detached.error());
         if (forget_configured_here()) Config::save_workspace();
         log::debug("{}@{} detached from current subos; payload retained",
@@ -384,13 +399,12 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         // the same scan's answer (version_users_), named.
         std::vector<std::string> keptFor;
         if (borrowedRemoval) keptFor.push_back("the layer that lent it");
-        if (!detachVersion.empty()) {
-            auto found = detail_::version_users_(detachTarget, detachVersion, currentWorkspacePath);
-            keptFor.insert(keptFor.end(), found.users.begin(), found.users.end());
-            for (const auto& scope : found.unreadable) keptFor.push_back(scope.name + " (unreadable)");
+        auto found = detail_::version_users_(detachTarget, detachVersion, package, currentWorkspacePath);
+        keptFor.insert(keptFor.end(), found.users.begin(), found.users.end());
+        for (const auto& scope : found.unreadable) keptFor.push_back(scope.name + " (unreadable)");
+        if (!detachVersion.empty())
             for (const auto& user : views_choosing(detachTarget, detachVersion))
                 keptFor.push_back(user + "'s own choice");
-        }
         return UninstallOutcome{
             .detachedOnly = true,
             .keptFor      = std::move(keptFor),
@@ -509,8 +523,9 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
 
         xvm_ops = executor.xvm_operations();
     } else {
-        log::info("{}: no index provides its recipe anymore; withdrawing its "
-                  "registration and payload directly", detachTarget);
+        // Said to the user once, with the outcome (cmd_remove).
+        log::debug("{}: no index provides its recipe anymore; withdrawing its "
+                   "registration and payload directly", executingProvider);
     }
 
     // Process xvm operations collected by the uninstall hook, or synthesise
@@ -586,9 +601,9 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             }
             // providers_named matches the bare name; a namespaced install
             // records the canonical one, so ask again under it.
-            if (executingProvider != detachTarget) {
+            if (const auto bare = xvm::strip_namespace(executingProvider); executingProvider != bare) {
                 for (const auto& binding :
-                         mf::providers_named(*doc, detachTarget)) {
+                         mf::providers_named(*doc, bare)) {
                     changed |= mf::remove_provider(*doc, binding);
                 }
             }
@@ -612,7 +627,8 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     }
 
     if (catalog_) {
-        catalog_->mark_installed(*resolvedMatch, false);
+        // No match: no index has the recipe, and none states whether it is installed.
+        if (resolvedMatch) catalog_->mark_installed(*resolvedMatch, false);
     } else {
         index_->mark_installed(name, false);
     }

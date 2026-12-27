@@ -15,6 +15,7 @@ xlings use gcc 16
 xlings use gcc@11
 xlings use gcc
 xlings use gcc --all
+xlings use duo 3-intel        # a version registered with the flavor `intel`; as `xlings use duo` lists it
 xlings use llvm 22 --strict
 xlings use zlib 4 --force     # although a version that follows it would be left outside its range
 xlings use node 22.11.0 -g     # in the shell's SubOS (`--global`), not the project's
@@ -32,6 +33,8 @@ xlings use node 22.11.0 -g     # in the shell's SubOS (`--global`), not the proj
 
 - Exit 0 means the version serves the program in this scope; `interface use_version` says it as
   `scope_change`.
+- "is registered by several": versions of several flavors or packages answer the request and none is the
+  unflavored line of the official index; name one of those listed.
 - `xvm.not_in_subos`: the version is not installed in this scope
   (`xlings install <name>@<version>`).
 - `xvm.unknown_target`: the name is not one this home knows.

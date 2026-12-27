@@ -24,7 +24,6 @@ namespace xlings {
 
 using detail_::file_stat_;
 using detail_::aliases_from_json_;
-using detail_::configured_from_json_;
 
 [[nodiscard]] bool Config::acts_on_project_() const {
     return hasProjectConfig_ && !forceGlobalScope_ && (activeSubosOverride_.empty() || activeSubosOverride_ == projectVariant_);
@@ -90,6 +89,16 @@ using detail_::configured_from_json_;
     return {scope.name, scope.dir, scope.project, base};
 }
 
+std::string Config::told_project_() const {
+    return forceGlobalScope_ ? withheldProject_ : utils::get_env_or_default("XLINGS_PROJECT_DIR");
+}
+
+void Config::tell_project_(const std::string& dir) {
+    withheldProject_ = forceGlobalScope_ ? dir : std::string{};
+    if (forceGlobalScope_)  xlings::utils::unset_env("XLINGS_PROJECT_DIR");
+    else if (!dir.empty())  xlings::utils::set_env("XLINGS_PROJECT_DIR", dir);
+}
+
 void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
     // The declaration: xlings.toml when the directory has one (XT-1); a .xlings.json beside it is
@@ -99,7 +108,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     // A SubOS of the project beside its default, selected by --subos or by the shell that entered it (D123).
     // The shell's choice (XLINGS_PROJECT_SUBOS) is for the project that shell entered, not for another one it walks into.
     std::string variant;
-    const auto enteredProject = utils::get_env_or_default("XLINGS_PROJECT_DIR");
+    const auto enteredProject = told_project_();
     const auto entered = !enteredProject.empty() && fs::path(enteredProject).lexically_normal() == dir.lexically_normal()
                              ? utils::get_env_or_default("XLINGS_PROJECT_SUBOS") : std::string{};
     // A named declaration `xlings.<name>.toml` is that SubOS of the project.
@@ -124,7 +133,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             projectDeclaration_ = toml;
             projectFailure_ = declared.error();
             projectSubosMode_ = ProjectSubosMode::Anonymous;
-            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
+            tell_project_(dir.string());
             return;
         }
         json = std::move(declared->settings);
@@ -176,7 +185,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             hasProjectConfig_ = true;
             // Export project dir so child processes (shims, os.execute)
             // can find project workspace even when CWD changes.
-            xlings::utils::set_env("XLINGS_PROJECT_DIR", dir.string());
+            tell_project_(dir.string());
             // Project-level mirror/lang override global
             if (json.contains("mirror") && json["mirror"].is_string()) {
                 mirror_ = json["mirror"].get<std::string>();
@@ -190,6 +199,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             load_ui_prefs_from_json_(json);
             if (json.contains("workspace") && json["workspace"].is_object()) {
                 projectWorkspace_ = xvm::workspace_from_json(json["workspace"]);
+                projectDeclares_ = xvm::declared_packages(json["workspace"]);
             }
             projectIndexRepos_ = parse_index_repos_json(json, mirror_);
             load_resource_servers_from_json_(json, projectResourceServers_);
@@ -236,7 +246,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
                     auto sws = xvm::subos_workspace_from_json(projectStateJson["workspace"]);
                     projectSubosWorkspace_ = std::move(sws.active);
                     projectSubosInstalled_ = std::move(sws.installed);
-                    projectSubosConfigured_ = configured_from_json_(projectStateJson);
+                    projectSubosConfigured_ = xvm::configured_from_json(projectStateJson);
                     projectSubosHostFacts_ = xvm::subos_host_facts_from_json(projectStateJson);
                     projectSubosAliases_ = aliases_from_json_(projectStateJson);
                 } else {
@@ -270,6 +280,7 @@ void Config::load_project_config_() {
     projectSubosMode_ = ProjectSubosMode::None;
     environmentDeclarations_.clear();
     projectWorkspace_.clear();
+    projectDeclares_.clear();
     projectVersions_.clear();
     projectSubosWorkspace_.clear();
     projectSubosInstalled_.clear();
@@ -369,7 +380,7 @@ void Config::load_project_config_() {
     // at all, or only projectScope:false ones) — check XLINGS_PROJECT_DIR
     // env var as a last resort.
     if (!hasProjectConfig_) {
-        auto env_project = utils::get_env_or_default("XLINGS_PROJECT_DIR");
+        auto env_project = told_project_();
         if (!env_project.empty()) {
             auto dir = fs::path(env_project);
             if (declares(dir)) {
@@ -623,6 +634,16 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
     return it->second;
 }
 
+[[nodiscard]] std::optional<std::string> Config::declares(std::string_view package) {
+    auto& self = instance_();
+    const std::map<std::string, std::string>* declared = nullptr;
+    if (self.acts_on_project_()) declared = &self.projectDeclares_;
+    else if (const auto env = self.environment_layer_()) declared = &self.environment_declaration_(env->dir).packages;
+    if (!declared) return std::nullopt;
+    const auto it = declared->find(xvm::normalized_package(package));
+    return it == declared->end() ? std::nullopt : std::optional<std::string>(it->second);
+}
+
 [[nodiscard]] std::map<std::string, std::string> Config::runners() {
     auto& self = instance_();
     std::map<std::string, std::string> out;
@@ -681,6 +702,7 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
         out.file = file;
         if (auto d = view::read(file, view::Declares::Environment)) {
             out.workspace = xvm::workspace_from_json(d->settings["workspace"]);
+            out.packages = xvm::declared_packages(d->settings["workspace"]);
             if (const auto r = d->settings.find("runners"); r != d->settings.end() && r->is_object())
                 for (auto it = r->begin(); it != r->end(); ++it)
                     if (it.value().is_string()) out.runners[it.key()] = it.value().get<std::string>();

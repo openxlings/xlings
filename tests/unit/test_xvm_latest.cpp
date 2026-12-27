@@ -28,6 +28,17 @@ UTest XvmLatest__LocalScopeWinsOnlyWhenActuallyHighest{"XvmLatest.LocalScopeWins
     expect(eq(pick_highest_version(v), "local:0.4.99"));
 }};
 
+// Another index's package with this command is another package: its higher version is not the later one of this.
+UTest XvmLatest__AnotherIndexsPackageIsNotALaterVersion{"XvmLatest.AnotherIndexsPackageIsNotALaterVersion", clause{"PKG-BARE-NAME"}, [] {
+    std::map<std::string, VData> v;
+    v["1.0.0"];
+    v["intel:3.0.0"];
+    expect(eq(pick_highest_version(v), "1.0.0"));
+    v.erase("1.0.0");
+    v["intel:2.0.0"];
+    expect(eq(pick_highest_version(v), "intel:3.0.0"));
+}};
+
 UTest XvmLatest__PlainNumericOrdering{"XvmLatest.PlainNumericOrdering", [] {
     std::map<std::string, VData> v;
     v["0.4.9"];

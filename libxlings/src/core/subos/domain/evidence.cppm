@@ -1,6 +1,7 @@
 export module xlings.core.home.evidence;
 
 import std;
+import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 
 export namespace xlings::home::evidence {

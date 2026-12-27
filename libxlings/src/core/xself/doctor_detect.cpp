@@ -176,8 +176,8 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
             const auto want = xvm::match_version(st.db, target, *declared);
             const auto running = xvm::get_active_version(selected, target);
             // Not installed is install's to say; nothing selected is InactiveInstalled's.
-            if (want.empty() || running.empty() || xvm::version_key_matches(want, running)
-                || xvm::version_key_matches(running, want))
+            if (want.empty() || running.empty() || want == running
+                || xvm::representative_version_key(st.db, target, running) == want)
                 continue;
             add({
                 .kind    = FindingKind::DeclarationNotSelected,
@@ -1165,7 +1165,7 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         // nothing like it. Putting it behind `--deep` would hide the finding
         // from the default command, which is the command people run.
         {
-            const xim::LedgerIndex ledgerIndex(st.db, st.homeStr);
+            const auto ledgerIndex = xim::home_ledger(st.db);
             std::error_code sec;
             for (const auto& storeRoot : {Config::global_data_dir() / "xpkgs",
                                           Config::project_data_dir() / "xpkgs"}) {

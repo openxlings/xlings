@@ -32,7 +32,8 @@ std::string package_scope_label(PackageScope scope) {
 }
 
 std::string format_ambiguous_candidates(std::string_view target,
-                                        std::span<const PackageMatch> matches) {
+                                        std::span<const PackageMatch> matches,
+                                        std::span<const std::string> removable) {
     std::string msg = std::format("package '{}' is ambiguous, candidates:\n", target);
     for (std::size_t i = 0; i < matches.size(); ++i) {
         auto& match = matches[i];
@@ -44,14 +45,24 @@ std::string format_ambiguous_candidates(std::string_view target,
             package_scope_label(match.scope),
             match.repoName);
     }
-    msg += "\nuse one of:\n";
     // Each line a command that picks THAT candidate: the overlay's copy of a
     // name an index also has is `local:<name>` (#747 -- two identical lines
-    // offered no choice at all).
-    for (auto& match : matches) {
-        const auto name = match.repoName == "local" ? "local:" + match.name : match.canonicalName;
-        msg += std::format("  xlings install {}@{}\n", name, match.version);
-    }
+    // offered no choice at all). One package that two indexes publish has one
+    // coordinate: no spelling picks between them, the set of indexes does
+    // (design 2026-12-27 §9.4).
+    std::vector<std::string> coordinates;
+    for (const auto& match : matches)
+        coordinates.push_back(std::format("{}@{}",
+            match.repoName == "local" ? "local:" + match.name : match.canonicalName, match.version));
+    const auto single = [&](const std::string& c) { return std::ranges::count(coordinates, c) == 1; };
+    std::string choices;
+    for (const auto& c : coordinates)
+        if (single(c)) choices += std::format("  xlings install {}\n", c);
+    if (!choices.empty()) msg += "\nuse one of:\n" + choices;
+    if (std::ranges::all_of(coordinates, single)) return msg;
+    msg += "\nmore than one of these indexes publishes the same package, and its name cannot tell them "
+           "apart: keep one\n";
+    for (const auto& repo : removable) msg += std::format("  xlings config --rm-index-repo {}\n", repo);
     return msg;
 }
 
@@ -300,6 +311,10 @@ std::vector<PackageMatch> dedupe_matches_(
     return unique;
 }
 
+bool answers_bare_name_(std::string_view namespaceName, std::string_view own) {
+    return namespaceName == own || namespaceName == "local";
+}
+
 int namespace_rank_(std::string_view namespaceName) {
     return namespaceName == "local" ? 1 : 0;   // lower wins
 }
@@ -370,6 +385,12 @@ resolve_local_identity_from_repos(
     std::vector<PackageMatch> subMatches;
     std::optional<std::string_view> namespaceName;
     if (parsed.explicitNamespace) namespaceName = parsed.namespaceName;
+    // A bare name is the default index's package when it has one (D245).
+    const bool owned = !parsed.explicitNamespace
+        && std::ranges::any_of(repos, [&](const LocalIdentityRepoView& repo) {
+               return repo.index && !repo.subIndex
+                   && !repo.index->find_candidates(parsed.name, Config::DEFAULT_INDEX_REPO_NAME).empty();
+           });
     for (const auto& repo : repos) {
         if (repo.index == nullptr) continue;
         auto& destination = repo.subIndex
@@ -384,6 +405,8 @@ resolve_local_identity_from_repos(
             if (!matched) continue;
             const auto* entry = repo.index->find_entry(*matched);
             if (entry == nullptr) continue;
+            if (owned && !detail_::answers_bare_name_(entry->identity.namespaceName, Config::DEFAULT_INDEX_REPO_NAME))
+                continue;
             destination.push_back({
                 .query = parsed.raw,
                 .rawName = *matched,
@@ -546,8 +569,20 @@ PackageCatalog::RepoState PackageCatalog::make_state_(const RepoIndexSpec& spec)
     return state;
 }
 
+bool PackageCatalog::publishes_(const RepoState& state, std::string_view namespaceName, const std::string& name) {
+    return !state.index.find_candidates(name, namespaceName).empty();
+}
+
+std::string PackageCatalog::bare_name_owner_(const detail_::ParsedTarget_& parsed) const {
+    if (parsed.explicitNamespace) return {};
+    constexpr std::string_view own = Config::DEFAULT_INDEX_REPO_NAME;
+    const auto has = [&](const RepoState& r) { return !r.spec.subIndex && publishes_(r, own, parsed.name); };
+    return std::ranges::any_of(projectRepos_, has) || std::ranges::any_of(globalRepos_, has) ? std::string(own)
+                                                                                             : std::string{};
+}
+
 std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state, const detail_::ParsedTarget_& parsed, const std::string& platform, std::string_view arch, bool forSearch,
-                                                         std::vector<Unreadable>* unreadable) {
+                                                         std::vector<Unreadable>* unreadable, std::string_view own) {
     std::optional<std::string_view> namespaceName;
     if (parsed.explicitNamespace) namespaceName = parsed.namespaceName;
 
@@ -567,6 +602,7 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
 
         auto* entry = state.index.find_entry(*matched);
         if (!entry) continue;
+        if (!own.empty() && !detail_::answers_bare_name_(entry->identity.namespaceName, own)) continue;
         auto pkg = state.index.load_package(*matched);
         if (!pkg) {
             if (unreadable) unreadable->push_back({entry->canonicalName, pkg.error()});
@@ -645,11 +681,15 @@ std::vector<PackageMatch> PackageCatalog::collect_matches_(const std::string& ta
         lookup.namespaceName.clear();
     }
 
+    // Read from the names of the indexes, not from the matches: a version the
+    // default index lacks does not turn the name into another publisher's.
+    const auto own = bare_name_owner_(parsed);
+
     unreadable_.clear();
     auto collect = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
             if (overlayOnly && repo.spec.name != "local") continue;
-            auto matches = build_matches_(repo, lookup, platform, arch, false, &unreadable_);
+            auto matches = build_matches_(repo, lookup, platform, arch, false, &unreadable_, own);
             if (repo.spec.subIndex) {
                 for (auto& match : matches) {
                     subMatches.push_back(std::move(match));
@@ -855,11 +895,12 @@ std::vector<std::string> PackageCatalog::platforms_offering_(const std::string& 
     // (That flag had no caller until now: `search` reaches the index another
     // way, so the one place it was built for was the one place not using it.)
     auto parsed = detail_::parse_target_(target);
+    const auto own = bare_name_owner_(parsed);
     std::vector<std::string> out;
     auto scan = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
             for (auto& m : build_matches_(repo, parsed, /*platform=*/"", /*arch=*/{},
-                                          /*forSearch=*/true)) {
+                                          /*forSearch=*/true, nullptr, own)) {
                 auto pkg = repo.index.load_package(m.rawName);
                 if (!pkg) continue;
                 for (auto& [plat, versions] : pkg->xpm.entries) {
@@ -1011,13 +1052,49 @@ std::expected<PackageMatch, std::string> PackageCatalog::resolve_target(const st
             }
             return std::unexpected(std::format(
                 "package '{}' has no build for {} (available on: {})",
-                target, platform.empty() ? "this platform" : platform, list));
+                target, platform.empty() ? "this platform" : platform, list) + other_publishers_(target));
         }
-        return std::unexpected(not_found_(target));
+        return std::unexpected(not_found_(target) + other_publishers_(target));
     }
     auto decision = decide_(target, std::move(matches));
     if (decision.chosen) return std::move(*decision.chosen);
-    return std::unexpected(format_ambiguous_candidates(target, decision.tied));
+    return std::unexpected(format_ambiguous_candidates(target, decision.tied, removable_indexes_(decision.tied)));
+}
+
+std::string PackageCatalog::other_publishers_(const std::string& target) const {
+    const auto parsed = detail_::parse_target_(target);
+    const auto own = bare_name_owner_(parsed);
+    if (own.empty()) return {};
+    std::set<std::string> others;
+    const auto scan = [&](const std::vector<RepoState>& repos) {
+        for (const auto& repo : repos)
+            for (const auto& candidate : repo.index.find_candidates(parsed.name, std::nullopt))
+                if (const auto* entry = repo.index.find_entry(repo.index.resolve(candidate));
+                    entry && !detail_::answers_bare_name_(entry->identity.namespaceName, own))
+                    others.insert(entry->canonicalName);
+    };
+    scan(projectRepos_);
+    scan(globalRepos_);
+    if (others.empty()) return {};
+    std::string names;
+    for (const auto& name : others) names += (names.empty() ? "" : ", ") + name;
+    return std::format("\n  '{}' is {}:{}; also published: {}", parsed.name, own, parsed.name, names);
+}
+
+std::vector<std::string> PackageCatalog::removable_indexes_(std::span<const PackageMatch> matches) const {
+    std::vector<std::string> removable;
+    for (const auto& match : matches) {
+        if (match.scope != PackageScope::Global) continue;
+        const auto it = std::ranges::find_if(globalRepos_, [&](const RepoState& r) {
+            return r.spec.name == match.repoName;
+        });
+        if (it == globalRepos_.end() || it->spec.subIndex) continue;
+        if (match.repoName == Config::DEFAULT_INDEX_REPO_NAME
+            || match.repoName == "local") continue;
+        if (std::ranges::find(removable, match.repoName) == removable.end())
+            removable.push_back(match.repoName);
+    }
+    return removable;
 }
 
 PackageCatalog::Decision_
@@ -1092,7 +1169,10 @@ PackageCatalog::resolve_dependency(const std::string& spec,
     std::vector<PackageMatch> nameOnly;
     for (const auto& repo : repos) {
         if (repo.spec.name != declarer.repoName) continue;
-        for (auto& match : build_matches_(repo, parsed, platform, forArch, /*forSearch=*/true)) {
+        // Of the publishers one index has, the index's own comes first (D245).
+        const auto first = publishes_(repo, repo.spec.defaultNamespace, parsed.name) ? repo.spec.defaultNamespace
+                                                                                     : std::string{};
+        for (auto& match : build_matches_(repo, parsed, platform, forArch, /*forSearch=*/true, nullptr, first)) {
             (match.version.empty() ? nameOnly : own).push_back(std::move(match));
         }
     }
@@ -1100,7 +1180,7 @@ PackageCatalog::resolve_dependency(const std::string& spec,
     if (!own.empty()) {
         auto decision = decide_(spec, std::move(own));
         if (decision.chosen) return std::move(*decision.chosen);
-        return std::unexpected(format_ambiguous_candidates(spec, decision.tied));
+        return std::unexpected(format_ambiguous_candidates(spec, decision.tied, removable_indexes_(decision.tied)));
     }
     if (!nameOnly.empty()) {
         // The name binds to this index. Switching to another index's package
@@ -1124,24 +1204,11 @@ PackageCatalog::resolve_dependency(const std::string& spec,
     if (matches.empty()) return resolve_target(spec, platform, forArch);
     auto decision = decide_(spec, std::move(matches));
     if (decision.chosen) return std::move(*decision.chosen);
-
-    std::vector<std::string> removable;
-    for (const auto& match : decision.tied) {
-        if (match.scope != PackageScope::Global) continue;
-        const auto it = std::ranges::find_if(globalRepos_, [&](const RepoState& r) {
-            return r.spec.name == match.repoName;
-        });
-        if (it == globalRepos_.end() || it->spec.subIndex) continue;
-        if (match.repoName == Config::DEFAULT_INDEX_REPO_NAME
-            || match.repoName == "local") continue;
-        if (std::ranges::find(removable, match.repoName) == removable.end())
-            removable.push_back(match.repoName);
-    }
     return std::unexpected(format_ambiguous_dependency(
-        spec, declarer.repoName, decision.tied, removable));
+        spec, declarer.repoName, decision.tied, removable_indexes_(decision.tied)));
 }
 
-std::expected<PackageMatch, std::string> PackageCatalog::resolve_local_identity(const std::string& target) const {
+std::expected<PackageMatch, std::string> PackageCatalog::local_identity_(const std::string& target) const {
     std::vector<catalog_detail::LocalIdentityRepoView> views;
     views.reserve(projectRepos_.size() + globalRepos_.size());
     const auto append = [&](const std::vector<RepoState>& repos) {
@@ -1159,8 +1226,29 @@ std::expected<PackageMatch, std::string> PackageCatalog::resolve_local_identity(
     };
     append(projectRepos_);
     append(globalRepos_);
-    auto match = catalog_detail::resolve_local_identity_from_repos(
-        views, target);
+    return catalog_detail::resolve_local_identity_from_repos(views, target);
+}
+
+std::string PackageCatalog::full_name(const std::string& name, const DeclaringRepo* declarer) const {
+    const auto parsed = detail_::parse_target_(name);
+    std::set<std::string> own;   // the declaring index's packages of this name
+    if (!parsed.explicitNamespace && declarer && !declarer->repoName.empty())
+        for (const auto& repo : declarer->scope == PackageScope::Project ? projectRepos_ : globalRepos_) {
+            if (repo.spec.name != declarer->repoName) continue;
+            auto candidates = repo.index.find_candidates(parsed.name, repo.spec.defaultNamespace);
+            if (candidates.empty()) candidates = repo.index.find_candidates(parsed.name, std::nullopt);
+            for (const auto& candidate : candidates)
+                if (const auto* entry = repo.index.find_entry(repo.index.resolve(candidate))) own.insert(entry->canonicalName);
+        }
+    if (own.size() == 1) return *own.begin();
+    if (!own.empty()) return name;
+    // A name written in full may be another name of a package (an entry that refers to one): that package.
+    const auto match = local_identity_(name.substr(0, name.find('@')));
+    return match ? match->canonicalName : name;
+}
+
+std::expected<PackageMatch, std::string> PackageCatalog::resolve_local_identity(const std::string& target) const {
+    auto match = local_identity_(target);
     // Announce here too. Self-review caught the asymmetry: this path
     // applied the namespace priority and said nothing, so a bare stamped
     // identity resolved by inventory would have been a SILENT pick -- the

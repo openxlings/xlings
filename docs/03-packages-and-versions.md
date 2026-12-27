@@ -115,6 +115,17 @@ gcc activated without its glibc would run and not compile.
 
 ### Coordinates: the namespace first
 
+A package is its namespace and its name. A name written without a namespace is the
+official index's package (`duo` is `xim:duo`); where that index has none, it is the
+only other one of that name, and with several xlings lists their full names and
+installs nothing (2026.12.28.1+).
+
+| Command | Where the name is looked up |
+|---|---|
+| `install`, `info` | the packages of the indexes |
+| `remove`, `update` | the packages installed in this scope: with only `intel:duo` installed, `remove duo` removes that one |
+| a recipe's dependency | the index the recipe is in, then as `install` |
+
 A package of another index is `<namespace>:<package>@<version>`:
 
 ```bash
@@ -152,6 +163,18 @@ xlings use java 25               # the one JDK flavor of 25 installed, or, with 
 
 A version with no flavor selects among the versions registered with none,
 and among the flavored ones only when none matches; `latest` does the same.
+
+Packages of different indexes may have a command of one name too. The one that
+serves it goes on serving when another is installed, declared or updated, and the
+install says how to switch; where none served, the official index's does. `xlings
+use duo` lists both, and a package that declares a flavor is listed and chosen by
+it:
+
+```bash
+xlings use duo 3-intel           # intel:duo, registered with the flavor `intel`
+xlings use duo intel:3.0.0       # intel:duo, registered without one
+xlings remove intel:duo          # by the package, whatever its command's version is called
+```
 
 ### What is installed
 

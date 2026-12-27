@@ -58,6 +58,11 @@ fs::path package_of(const fs::path& door);
 // root when `package` is empty (the member of a package's archive).
 fs::path door_of(const fs::path& package, std::string_view system);
 
+// The image of the release whose entry `entry` is: lib/<arch>/xlings.oke of its package, or the xlings.okb beside it.
+// Empty for a client that runs by itself. An entry registered as a program is no client: started by its own file it
+// is asked what it was asked before, and knows no more than its file's name of what it was called.
+fs::path image_of_entry(const fs::path& entry, std::string_view arch);
+
 // The release a door was built for, from its marker `XLINGS_DOOR_BUILD=<version>` read from the file
 // without running it (design 2026-12-17 D150); empty for a file that is not a door (a client carries
 // the marker's name, never a version after it).

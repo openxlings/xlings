@@ -18,11 +18,6 @@ std::string quote(std::string_view v) {
     return out + "\"";
 }
 
-std::string bare_name(std::string_view id) {
-    const auto colon = id.find(':');
-    return std::string(colon == std::string_view::npos ? id : id.substr(colon + 1));
-}
-
 bool less_row(const Row& a, const Row& b) { return std::tie(a.id, a.platform) < std::tie(b.id, b.platform); }
 
 }  // namespace
@@ -64,6 +59,7 @@ std::expected<Lock, std::string> read(const std::filesystem::path& file) {
             row.platform = (*t)["platform"].value_or(std::string());
             row.index = (*t)["index"].value_or(std::string());
             row.sha256 = (*t)["sha256"].value_or(std::string());
+            row.declared_as = (*t)["declared_as"].value_or(std::string());
             if (const auto* d = (*t)["dependency_of"].as_array())
                 for (const auto& e : *d)
                     if (const auto s = e.value<std::string>()) row.dependency_of.push_back(*s);
@@ -84,6 +80,7 @@ std::string render(const Lock& lock) {
         out += std::format("\n[[package]]\nid = {}\nversion = {}\nplatform = {}\n", quote(r.id), quote(r.version), quote(r.platform));
         if (!r.index.empty()) out += std::format("index = {}\n", quote(r.index));
         if (!r.sha256.empty()) out += std::format("sha256 = {}\n", quote(r.sha256));
+        if (!r.declared_as.empty()) out += std::format("declared_as = {}\n", quote(r.declared_as));
         if (!r.dependency_of.empty()) {
             auto deps = r.dependency_of;
             std::ranges::sort(deps);
@@ -119,14 +116,23 @@ const Row* find(const Lock& lock, std::string_view id, std::string_view platform
     return nullptr;
 }
 
+const Row* declared_row(const Lock& lock, std::string_view key, std::string_view platform) {
+    const auto want = normalize(key);
+    for (const auto& r : lock.rows)
+        if (r.platform == platform && !r.declared_as.empty() && r.declared_as == want) return &r;
+    return find(lock, key, platform);
+}
+
 namespace {
 
 // A row nothing declared needs: no declared package's closure holds it, and it is not declared itself.
 void prune_(Lock& lock, std::string_view platform, std::span<const std::string> declared) {
     std::set<std::string> keep;
     for (const auto& d : declared) keep.insert(normalize(d));
+    for (auto& r : lock.rows)
+        if (r.platform == platform && (keep.contains(normalize(r.id)) || !keep.contains(r.declared_as))) r.declared_as.clear();
     std::erase_if(lock.rows, [&](const Row& r) {
-        return r.platform == platform && r.dependency_of.empty() && !keep.contains(normalize(r.id));
+        return r.platform == platform && r.dependency_of.empty() && r.declared_as.empty() && !keep.contains(normalize(r.id));
     });
 }
 
@@ -140,11 +146,13 @@ void drop_(Lock& lock, std::string_view platform, std::string_view declared_id) 
 }  // namespace
 
 void forget(Lock& lock, std::string_view platform, std::string_view declared_id, std::span<const std::string> declared) {
-    drop_(lock, platform, declared_id);
+    const auto* row = declared_row(lock, declared_id, platform);
+    drop_(lock, platform, row ? std::string(row->id) : std::string(declared_id));
     prune_(lock, platform, declared);
 }
 
-void record(Lock& lock, std::string_view platform, std::span<const Node> closure, std::span<const std::string> declared) {
+void record(Lock& lock, std::string_view platform, std::span<const Node> closure, std::span<const std::string> declared,
+            std::string_view key) {
     if (closure.empty()) return;
     const auto top = normalize(closure.front().id);
     // What the package contributed before is taken out; a row another declared package needs keeps its place.
@@ -182,6 +190,10 @@ void record(Lock& lock, std::string_view platform, std::span<const Node> closure
         row->sha256 = n.sha256;
         if (id != top && std::ranges::none_of(row->dependency_of, [&](const std::string& d) { return normalize(d) == top; }))
             row->dependency_of.push_back(closure.front().id);
+        // The key that led here, unless the declaration names the package itself.
+        if (id == top && !key.empty() && normalize(key) != top
+            && std::ranges::none_of(declared, [&](const std::string& d) { return normalize(d) == top; }))
+            row->declared_as = normalize(key);
     }
     std::ranges::sort(lock.rows, less_row);
 }
@@ -199,11 +211,8 @@ Delta diff(const Lock& before, const Lock& after) {
 }
 
 std::optional<std::string> pinned(const Lock& lock, std::string_view platform, const Declared& declared) {
-    const auto want = normalize(declared.key);
-    for (const auto& r : lock.rows) {
-        if (r.platform != platform || normalize(r.id) != want) continue;
-        if (declared.constraint.empty() || semver::satisfies_expr(r.version, declared.constraint)) return r.version;
-    }
+    const auto* row = declared_row(lock, declared.key, platform);
+    if (row && (declared.constraint.empty() || semver::satisfies_expr(row->version, declared.constraint))) return row->version;
     return std::nullopt;
 }
 
@@ -211,10 +220,7 @@ std::vector<Problem> check(const Lock& lock, std::string_view platform, std::spa
     std::vector<Problem> out;
     const bool anyPlatform = std::ranges::any_of(lock.rows, [&](const Row& r) { return r.platform == platform; });
     for (const auto& d : declared) {
-        const auto want = normalize(d.key);
-        const Row* row = nullptr;
-        for (const auto& r : lock.rows)
-            if (r.platform == platform && normalize(r.id) == want) { row = &r; break; }
+        const auto* row = declared_row(lock, d.key, platform);
         if (!row) {
             out.push_back({!anyPlatform && !lock.rows.empty() ? Problem::Kind::NoPlatform : Problem::Kind::NoRow, d.key,
                            !anyPlatform && !lock.rows.empty() ? std::format("no rows for {}", platform)
@@ -230,7 +236,17 @@ std::vector<Problem> check(const Lock& lock, std::string_view platform, std::spa
 std::map<std::string, std::string> pins(const Lock& lock, std::string_view platform) {
     std::map<std::string, std::string> out;
     for (const auto& r : lock.rows)
-        if (r.platform == platform) out[bare_name(r.id)] = r.version;
+        if (r.platform == platform) out[normalize(r.id)] = r.version;
+    return out;
+}
+
+std::vector<std::string> targets(const Lock& lock, std::string_view platform, std::span<const Declared> declared) {
+    std::vector<std::string> out;
+    for (const auto& d : declared) {
+        const auto* row = declared_row(lock, d.key, platform);
+        const bool bound = row && !row->declared_as.empty() && row->declared_as == normalize(d.key);
+        out.push_back((bound ? row->id : d.key) + (d.constraint.empty() ? "" : "@" + d.constraint));
+    }
     return out;
 }
 

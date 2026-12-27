@@ -77,7 +77,7 @@ and is repaired by `xlings self doctor --fix`.
 
 | Step | What it does | When it fails |
 |---|---|---|
-| index | syncs the index, routed to the newest snapshot | nothing changed; the other mirror and the install script are named |
+| index | syncs the index, routed to the newest snapshot | the main index was not refreshed: nothing changed; the other mirror and the install script are named. Another index was not: that is said, and the update goes on (2026.12.28.1) |
 | xlings | installs and selects the newest xlings (download, verification, probe, switch, the entry moving forward) | nothing changed; the command and the install script are named |
 | home | `xlings __upgrade-finish`, run by the version just selected: the upgrade of the home, said in one line, then each pending item with its command | the next command of the new version runs it |
 

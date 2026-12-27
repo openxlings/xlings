@@ -19,6 +19,7 @@ import luban.platform;
 import luban.platform.target;
 import luban.http;
 import xlings.core.xvm.db;
+import xlings.core.xvm.owner;
 import luban.runtime.cancellation;
 // Leaf module (std + log + platform only), so importing it here does not
 // recreate the xim.commands <-> xself cycle that keeps `self update` shelling
@@ -226,10 +227,46 @@ int cmd_install_declared(EventStream& stream, luban::runtime::CancellationToken*
 struct InstallContext {
     std::string scope;                        // `in project app`, or empty when the scope needs no saying
     bool declaration_follows { false };       // a declaration line comes after the conclusion
-    std::map<std::string, std::string> pins;  // bare package name -> the locked version
+    std::map<std::string, std::string> pins;  // package (`duo`, `intel:duo`) -> the locked version
 };
 void set_install_context(InstallContext context);
 const InstallContext& install_context();
+
+// The version of a package in effect where the command acts: the one that serves its commands, whose names need not be
+// the package's; else the one the scope declares, else the newest it has (another package serves, or the package has no
+// command). Empty when it is not here.
+struct InUse {
+    std::string version;
+    bool serves { false };
+};
+InUse version_in_use(const std::string& package);
+
+// The packages called by `package`'s name that a scope took in: the current one's, or that of `subos`.
+std::vector<xvm::NamedPackage> packages_here(const std::string& package, const std::string& subos = {});
+
+// `[ns:]name[@version]` as the package it means among those (design 2026-12-27 §9.2, D245), written in full when it is
+// not the default index's. A version narrows them to the packages that have it here. What is not here stays as typed;
+// a name that several other indexes' packages have is their names.
+std::expected<std::string, std::vector<std::string>> installed_target(const std::string& target,
+                                                                      const std::string& subos = {});
+
+// The same for a removal, where the name may also be a command's that no package here is called by: the package whose
+// version serves it (the only one that has it, when none does), at that version when the scope has others of it.
+std::expected<std::string, std::vector<std::string>> removal_target(const std::string& target,
+                                                                    const std::string& subos = {});
+
+// Whether a version of the package the constraint admits is installed in the scope.
+bool installed_within(const std::string& package, const std::string& constraint, const std::string& subos = {});
+
+// What an install of a declaration asks for (`view::declared::targets`), for the command line.
+std::vector<std::string> declared_targets(const nlohmann::json& workspace, const std::filesystem::path& file,
+                                          std::string_view platform);
+
+// The package a name stands for in the indexes, written in full; the name itself when the indexes do not say.
+std::string full_name(const std::string& name);
+
+// Said when a name means several packages here: each with the command that names it (`remove`, `update`). 2.
+int several_here(const std::string& target, std::span<const std::string> packages, std::string_view command);
 
 // What `update` of a declared package installs: the newest version of the package the index has within the
 // constraint, or the name itself when the constraint is a version the index keys by name (`lts`: it moves with
@@ -244,6 +281,7 @@ struct UpdateChoice {
     std::string active;     // empty: it is not installed here
     std::string within;
     std::string newest;
+    bool serves { false };  // `active` serves the package's command; else another package does, and keeps it
     // The constraint is a version alone, as `install` writes the one it resolved: it admits nothing newer.
     bool pinned { false };
     [[nodiscard]] bool newer() const;    // `newest` is newer than `within`
@@ -479,7 +517,12 @@ int cmd_clear_xpkg(const std::string& what);
 // remove old versions.
 // `indexOnly`: the index step of a package's update, said as that update says it, and nothing moved: the caller
 // moves the package (a declared one, within its constraint).
+// The exit code of `update` alone is 1 where an index that was asked for -- the main one, each configured one -- was not
+// refreshed (design 2026-12-27 D238).
 int cmd_update(const std::string& target, bool yes, EventStream& stream, bool indexOnly = false);
+// The same refresh for `self update`: what it needs is the main index, which names the newest xlings, and the exit code
+// is that one's. Another that could not be had is told, and the update goes on.
+int cmd_update_for_client(EventStream& stream);
 
 // What the commands' implementation units share (commands, commands_install, commands_remove,
 // commands_query).

@@ -37,6 +37,69 @@ std::string get_namespace(const std::string& s);
 std::string display_coordinate(std::string_view target,
                                std::string_view versionKey);
 
+// The namespace a name written without one has (design 2026-12-27 §9.2, D244): the default index's. Its packages are
+// `gcc` or `xim:gcc`, and their versions are recorded without a namespace.
+inline constexpr std::string_view kDefaultNamespace = "xim";
+
+// A package's name with the default namespace left out: one spelling for one package.
+std::string normalized_package(std::string_view package);
+
+// A coordinate in the form the command line accepts: `[ns:]package@version`.
+//
+// Note where the namespace sits. The versions DB keys a version as "ns:ver";
+// the command line keys the coordinate as "ns:name@ver". Anything that formats
+// the DB key straight into a command produces `mcpp@local:0.0.27`, which is
+// not a thing. See display_coordinate in xvm/db.cppm.
+struct InstallCoordinate {
+    std::string ns;        // "" when the package is unnamespaced
+    std::string package;   // the PACKAGE name, not the xvm target
+    std::string version;   // bare version, never carries the namespace
+
+    [[nodiscard]] bool empty() const;
+
+    [[nodiscard]] std::string canonical() const;
+
+    [[nodiscard]] std::string install_command() const;
+
+    // Its payload's place in a store: `<ns>-x-<package>/<version>`.
+    [[nodiscard]] std::string store_key() const;
+
+    // The same package at the same version; a namespace that is not stated is the default one.
+    [[nodiscard]] bool same_as(const InstallCoordinate& other) const;
+
+    friend bool operator==(const InstallCoordinate&,
+                           const InstallCoordinate&) = default;
+    friend auto operator<=>(const InstallCoordinate&,
+                            const InstallCoordinate&) = default;
+};
+
+// The coordinate an identity spells (`intel:duo@3.0.0`, a scope's `configured` record); nullopt when it is none.
+std::optional<InstallCoordinate> coordinate_from_identity(std::string_view identity);
+
+// Recover the package identity from where its payload was put.
+//
+// The store layout is written by the installer, not guessed at here:
+// `<dataDir>/xpkgs/<ns>-x-<package>/<version>[/subdir...]`, with the `-x-`
+// separator coming from `package_store_name` and the unnamespaced case being a
+// bare `<package>`. So the payload path is not evidence ABOUT the package -- it
+// is the package identity, recorded by the code that installed it.
+//
+// This is what makes the hopeless cases resolvable. `VBoxHeadless@config:7.2.8`
+// names no package anywhere, but its payload sits in `config-x-virtualbox/7.2.8`
+// and `config:virtualbox@7.2.8` installs. Likewise `xim-musl-gnu-gcc@15.1.0` ->
+// `musl-gcc@15.1.0`, and `nm@20.1.7` -> `llvm@20.1.7`.
+//
+// Separators are normalised first. A record written on Windows and read on
+// Linux carries backslashes, and that record is exactly the one nothing else
+// can identify.
+std::optional<InstallCoordinate>
+coordinate_from_payload_path(std::string_view payloadPath);
+
+// Whether two payload directories (`<...>/xpkgs/<store name>/<version>`) are of one store. The coordinate says which
+// package, the store whose copy: two stores may each hold one identity, and a record of the one says nothing about the
+// other (design 2026-12-27 §9.4).
+bool same_store(const std::filesystem::path& a, const std::filesystem::path& b);
+
 // Add or update a version entry in the database.
 // If ns is non-empty, the version key becomes "ns:version".
 void add_version(VersionDB& db,
@@ -113,6 +176,16 @@ remove_version(VersionDB& db,
 // (xim/installer.cpp version_namespace_), and the helpers here make the
 // records that were written meanwhile reachable and repairable.
 // .agents/docs/2026-09-02-version-key-namespace-flip-plan.md
+
+// The namespace of the package a stored version belongs to, by what the record states: its key, the release that
+// registered it, the store directory its payload is in; the default one for a record that states none (D244). A bare
+// key is the default index's spelling, and also what a home wrote for another index while that one was its first.
+std::string record_namespace(std::string_view key, const VData& data);
+
+// Whether a version request means this record: a bare one any package's, a namespaced one that package's alone. What
+// selects or removes a version asks this; `version_key_matches` below is for the readers that keep a payload when in
+// doubt.
+bool record_answers(std::string_view query, std::string_view key, const VData& data);
 
 // May a key written as `query` refer to the record stored as `stored`?
 // Equal keys, of course. Otherwise the bare versions must agree and at least
@@ -196,18 +269,23 @@ std::string pick_highest_version(const std::map<std::string, VData>& versions);
 //   1. Exact match
 //   2. By flavor (xpkg §7.2): a request ending in a recorded flavor (`16.1-musl`) among that
 //      flavor's versions; one with none among the unflavored versions, then among the flavored
-//      ones when exactly one flavor matches (several: empty; flavors_matching names them)
+//      ones when exactly one flavor matches (several: empty; versions_matching names them)
 //   3. If namespace specified: prefix-match only within that namespace
-//   4. If no namespace: prefer bare (unqualified) versions, then fallback to any namespace
+//   4. If no namespace: the default index's versions, then those of the one other namespace that has a match
+//      (several: empty; versions_matching names them), as a bare package name is read (D245)
 // pick_highest_version answers `latest` by the same flavor rule.
 std::string match_version(const VersionDB& db,
                           const std::string& target,
                           const std::string& prefix);
 
-// The versions of every flavor a request with no flavor matches when it matches no unflavored
-// version and more than one flavor: what `use` names instead of choosing. Empty otherwise.
-std::vector<std::string> flavors_matching(const VersionDB& db, const std::string& target,
-                                          const std::string& request);
+// The versions a request could mean when nothing chooses among them: of several flavors, or of several packages of
+// other indexes, and none of the unflavored line or the default index. What `use` names instead of choosing.
+std::vector<std::string> versions_matching(const VersionDB& db, const std::string& target,
+                                           const std::string& request);
+
+// A version key as it is listed: the flavor tells two distributions apart, so the namespace the key carries beside it
+// is left out (`3.0.0-intel` for `intel:3.0.0-intel`) unless another version of this program would read the same.
+std::string shown_version(const std::map<std::string, VData>& versions, const std::string& key);
 
 // A declaration's value that is a version the index keys by name (`lts`, `latest`), not a version or a constraint:
 // it moves with the index and selects nothing by itself (design 2026-12-15 D115). `fixture:lts` names it as well.
@@ -452,6 +530,9 @@ resolve_platform_workspace_value_(const nlohmann::json& value) {
 
 Workspace workspace_from_json(const nlohmann::json& j);
 
+// The same declaration by package: `normalized_package` to its version or constraint, one entry for each declared.
+std::map<std::string, std::string> declared_packages(const nlohmann::json& j);
+
 nlohmann::json workspace_to_json(const Workspace& ws);
 
 // Subos-flavored workspace parser. Accepts three value shapes per target:
@@ -479,6 +560,10 @@ SubosWorkspace subos_workspace_from_json(const nlohmann::json& j);
 // nothing, and a missing one only means "configure it", the safe direction.
 std::map<std::string, std::map<std::string, std::string>>
 subos_host_facts_from_json(const nlohmann::json& doc);
+
+// The `configured` record of a scope's document (#632). Anything that is not a non-negative integer is dropped: a
+// record that cannot be read proves nothing, and a missing entry only means "configure it", the safe direction.
+std::map<std::string, int> configured_from_json(const nlohmann::json& doc);
 
 // Subos workspace serializer. Always emits the C2 object form with
 // `active` and `installed` keys. The `installed` set is normalized to

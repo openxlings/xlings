@@ -48,7 +48,9 @@ Result<SyncReport> sync(const Scope& scope, const Call& call) {
     });
     const auto record = out.first("index_synced");
     if (out.exit != 0 && record.empty()) return std::unexpected(xlings::libapi::problem_of(out, "the index sync"));
-    return xlings::libapi::records::sync_report(record);
+    auto report = xlings::libapi::records::sync_report(record);
+    report.complete = out.exit == 0;
+    return report;
 }
 
 Result<std::filesystem::path> stage(const Scope& scope, std::string_view name, const std::filesystem::path& dest, const Call& call) {

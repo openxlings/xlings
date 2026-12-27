@@ -142,3 +142,43 @@ UTest ViewLock__TheCheckNamesWhatTheDeclarationChangedOrMisses{"ViewLock.TheChec
     expect(!lock::pinned(l, kLinux, {"gcc", "^17"}).has_value());
     expect(eq(lock::pins(l, kLinux).at("gcc"), std::string("16.1.0")));
 }};
+
+// Two packages of one name are two rows, and a version kept is its package's (design 2026-12-27 §9.2, D246).
+UTest ViewLock__TwoPackagesOfOneNameAreKeptApart{"ViewLock.TwoPackagesOfOneNameAreKeptApart", tag{"area:scope"}, clause{"PKG-DECLARED-IDENTITY"}, [] {
+    lock::Lock l;
+    const std::vector<std::string> declared{"duo", "intel:duo"};
+    lock::record(l, kLinux, std::vector{node_("xim:duo", "1.0.0")}, declared, "duo");
+    lock::record(l, kLinux, std::vector{node_("intel:duo", "3.0.0")}, declared, "intel:duo");
+    expect(eq(lock::pins(l, kLinux), std::map<std::string, std::string>{{"duo", "1.0.0"}, {"intel:duo", "3.0.0"}}));
+    expect(eq(lock::render(l).find("declared_as"), std::string::npos)) << "each is declared as itself";
+    const std::vector<lock::Declared> asked{{"duo", "^1"}, {"intel:duo", ""}};
+    expect(lock::check(l, kLinux, asked).empty());
+    expect(eq(lock::targets(l, kLinux, asked), std::vector<std::string>{"duo@^1", "intel:duo"}));
+    lock::forget(l, kLinux, "intel:duo", std::vector<std::string>{"duo"});
+    expect(eq(lock::pins(l, kLinux), std::map<std::string, std::string>{{"duo", "1.0.0"}}));
+}};
+
+UTest ViewLock__ABareNameStaysThePackageItLedTo{"ViewLock.ABareNameStaysThePackageItLedTo", tag{"area:scope"}, clause{"PKG-DECLARED-IDENTITY"}, [] {
+    lock::Lock l;
+    const std::vector<std::string> declared{"apitab", "gcc"};
+    const std::vector<lock::Declared> asked{{"apitab", "^1"}};
+    // A lock without the key, as an earlier client wrote it, answers for no bare name.
+    l.rows.push_back({.id = "farna:apitab", .version = "1.0.0", .platform = std::string(kLinux)});
+    expect(eq(lock::check(l, kLinux, asked).size(), std::size_t{1}));
+    lock::record(l, kLinux, std::vector{node_("farna:apitab", "1.0.0")}, declared, "apitab");
+    const auto file = file_(lock::render(l));
+    const auto read = lock::read(file);
+    expect(fatal(static_cast<bool>(read))) << read.error();
+    expect(eq(read->rows.front().declared_as, std::string("apitab")));
+    expect(lock::check(*read, kLinux, asked).empty());
+    expect(eq(lock::pinned(*read, kLinux, asked.front()).value_or(""), std::string("1.0.0")));
+    expect(eq(lock::targets(*read, kLinux, asked), std::vector<std::string>{"farna:apitab@^1"}));
+    // The default index's package of that name, needed by another declared one, is a row of its own beside it.
+    lock::record(l, kLinux, std::vector{node_("xim:gcc", "16.1.0", {"xim:apitab"}), node_("xim:apitab", "2.0.0")}, declared, "gcc");
+    expect(eq(lock::declared_row(l, "apitab", kLinux)->id, std::string("farna:apitab")));
+    expect(eq(lock::declared_row(l, "xim:gcc", kLinux)->id, std::string("xim:gcc")));
+    // Written in full since: the row is the package's own, and the name stands for the default index's again.
+    lock::record(l, kLinux, std::vector{node_("farna:apitab", "1.0.0")}, std::vector<std::string>{"farna:apitab", "gcc"}, "farna:apitab");
+    expect(eq(lock::find(l, "farna:apitab", kLinux)->declared_as, std::string()));
+    expect(eq(lock::declared_row(l, "apitab", kLinux)->id, std::string("xim:apitab")));
+}};

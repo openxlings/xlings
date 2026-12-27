@@ -84,7 +84,9 @@ env -u XLINGS_PROJECT_DIR "$INSTALLED_HOME/bin/xlings" self uninstall -y \
 [[ "$rc" == "1" ]] || fail "T5: safety reject XLINGS_HOME=/ exit $rc != 1"
 log "PASS T5: XLINGS_HOME=/ refused (exit 1)"
 
-# T6 — safety refusal when XLINGS_HOME=$HOME
+# T6 — safety refusal when XLINGS_HOME=$HOME, which stays as it was: a release's first run laid a home
+# out there before the refusal (in / as well, for a user who may write there).
+left_before="$(ls -A "$INSTALL_USER_DIR")"
 rc=0
 HOME="$INSTALL_USER_DIR" \
 XLINGS_HOME="$INSTALL_USER_DIR" \
@@ -92,7 +94,9 @@ PATH="$(minimal_system_path)" \
 env -u XLINGS_PROJECT_DIR "$INSTALLED_HOME/bin/xlings" self uninstall -y \
     </dev/null >/dev/null 2>&1 || rc=$?
 [[ "$rc" == "1" ]] || fail "T6: safety reject XLINGS_HOME=\$HOME exit $rc != 1"
-log "PASS T6: XLINGS_HOME=\$HOME refused (exit 1)"
+[[ "$(ls -A "$INSTALL_USER_DIR")" == "$left_before" ]] || \
+    fail "T6: the refused directory was written to: $(ls -A "$INSTALL_USER_DIR" | tr '\n' ' ')"
+log "PASS T6: XLINGS_HOME=\$HOME refused (exit 1), nothing written"
 
 # T7 — --keep-data -y keeps the user's data: data/ AND every subos with its
 # home. It used to print "data: KEEP" and delete every subos home regardless.

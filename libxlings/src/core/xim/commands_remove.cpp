@@ -123,24 +123,49 @@ selected_payloadless_config_has_uninstall_(
     return executor->has_hook(xpkg::HookType::Uninstall);
 }
 
+namespace {
+
+// Whether a package's id, or the name another package's recipe calls it by, is the target: by identity where the
+// target's is known, by bare name otherwise (design 2026-12-27 §9.2, D244).
+struct IsTarget_ {
+    PackageCatalog& catalog;
+    std::string bare;        // `duo`
+    std::string canonical;   // `intel:duo`; empty: only the name is known
+
+    static std::string name_of(const std::string& spec) { return spec.substr(0, spec.find('@')); }
+    static std::string bare_of(const std::string& spec) {
+        const auto name = name_of(spec);
+        return name.substr(name.rfind(':') + 1);
+    }
+    bool operator()(const std::string& package) const {
+        return canonical.empty() ? bare_of(package) == bare
+                                 : xvm::normalized_package(name_of(package)) == xvm::normalized_package(canonical);
+    }
+    // A dependency as the recipe of `declarer` writes it: a bare name is its own index's package first.
+    bool named_by(const std::string& dependency, const PackageMatch& declarer) const {
+        if (bare_of(dependency) != bare) return false;
+        if (canonical.empty()) return true;
+        const DeclaringRepo index{.repoName = declarer.repoName, .scope = declarer.scope};
+        const auto name = catalog.full_name(name_of(dependency), &index);
+        return !name.contains(':') || (*this)(name);   // a name the indexes no longer answer may be it
+    }
+};
+
+}  // namespace
+
 std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
                                             std::string_view targetBare,
                                             std::string_view targetCanonical) {
     std::vector<Dependent> dependents;
     const auto platform = detect_platform();
-    const auto bare_of = [](const std::string& s) {
-        auto noVer = s.substr(0, s.find('@'));
-        return noVer.substr(noVer.rfind(':') + 1);
-    };
+    const IsTarget_ is_target{catalog, std::string(targetBare), std::string(targetCanonical)};
 
     // Current subos only. A package installed in another subos resolves
     // through that subos's own payloads; removing THIS target here detaches
     // rather than deletes, which is exactly the case that must not be
     // reported as breaking anything.
     for (const auto& rec : collect_inventory(catalog, /*allSubos=*/false)) {
-        // By bare name: the same package can be installed under two
-        // namespaces, and neither of them is "not the target".
-        if (bare_of(rec.canonicalName) == targetBare) continue;
+        if (is_target(rec.canonicalName)) continue;
 
         auto depMatch = catalog.resolve_target(
             rec.canonicalName + "@" + rec.version, platform);
@@ -187,11 +212,9 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
         if (!list) continue;
 
         for (const auto& dep : *list) {
-            // "xim:zlib@1.3.1" -> "zlib". Compare bare names: the namespace
-            // a consumer writes is not always the one the target resolved
-            // under, and a version range must not make a real dependency
-            // invisible to this check.
-            if (bare_of(dep) == targetBare) {
+            // "xim:zlib@1.3.1" -> "xim:zlib": a version range must not make a
+            // real dependency invisible to this check.
+            if (is_target.named_by(dep, *depMatch)) {
                 dependents.push_back({rec.canonicalName, rec.version});
                 break;
             }
@@ -255,10 +278,7 @@ RemovalCheck removal_check(PackageCatalog& catalog,
     namespace fs = std::filesystem;
     RemovalCheck out;
     const auto platform = detect_platform();
-    const auto bare_of = [](const std::string& s) {
-        auto noVer = s.substr(0, s.find('@'));
-        return noVer.substr(noVer.rfind(':') + 1);
-    };
+    const IsTarget_ is_target{catalog, std::string(targetBare), std::string(targetCanonical)};
     const auto constraint_of = [](std::string_view spec) {
         auto at = spec.find('@');
         return at == std::string_view::npos ? std::string{} : std::string(spec.substr(at + 1));
@@ -302,14 +322,14 @@ RemovalCheck removal_check(PackageCatalog& catalog,
     auto graph = xvm::graph::read(Config::stores());
     xvm::graph::apply_bindings(graph, Config::bindings());
     const auto bound_to_target = [&](const std::string& dependent, const std::string& dependentVersion) {
-        const auto from = bare_of(dependent) + "@" + dependentVersion;
+        const auto from = IsTarget_::bare_of(dependent) + "@" + dependentVersion;
         for (const auto* edge : graph.into(targetBare))
             if (edge->from == from && edge->kind == xvm::graph::Kind::bound && edge->resolved == version) return true;
         return false;
     };
 
     for (const auto& rec : collect_inventory(catalog, /*allSubos=*/false)) {
-        if (bare_of(rec.canonicalName) == targetBare) continue;
+        if (is_target(rec.canonicalName)) continue;
         auto depMatch = catalog.resolve_target(rec.canonicalName + "@" + rec.version, platform);
         if (!depMatch) continue;
         const auto consumerDir = depMatch->storeRoot
@@ -327,8 +347,7 @@ RemovalCheck removal_check(PackageCatalog& catalog,
                 for (const auto& d : doc["deps"]) {
                     if (!d.is_object()) continue;
                     const auto name = d.value("name", std::string{});
-                    if (targetCanonical.empty() ? bare_of(name) != targetBare
-                                                : name != targetCanonical) continue;
+                    if (!is_target(name)) continue;
                     // It resolved another version: this removal is not its
                     // business -- unless that version is gone already, and
                     // then it runs whichever one PATH finds.
@@ -374,7 +393,7 @@ RemovalCheck removal_check(PackageCatalog& catalog,
         }
         if (!list) continue;
         for (const auto& dep : *list) {
-            if (bare_of(dep) != targetBare) continue;
+            if (!is_target.named_by(dep, *depMatch)) continue;
             const auto constraint = constraint_of(dep);
             if (!constraint.empty() && !semver::satisfies_expr(version, constraint)) break;
             // A record that cannot be read does not say which version it resolved: "could not read"
@@ -470,30 +489,11 @@ int cmd_remove_resolved_(const std::string& target,
         // disk"; a stale record with no payload is exactly the case removal
         // exists to clean up, not a reason to leave it alone.
         if (!match->installed && !payloadlessUninstallProven) {
-            bool hasDbRecord = false;
-            if (auto at = resolveTarget.find('@'); at != std::string::npos) {
-                // Strip the VERSION first, from `resolveTarget` (the
-                // concrete coordinate this call resolved to), then the
-                // namespace -- the same order stripVer/bare_of use
-                // elsewhere in this file. The old code stripped only the
-                // namespace, and did it from `target` (the argument as
-                // typed) rather than `resolveTarget`: for a bare `remove
-                // <name>` that string never had a namespace to strip, so
-                // the bug was invisible there, but the repair ladder (and
-                // anyone else calling `remove ns:name@version` directly)
-                // always passes the full coordinate. Looking up
-                // "unfixable@1.0.0" as a TARGET NAME in a DB keyed by the
-                // bare "unfixable" always misses -- `hasDbRecord` came
-                // back false for a record that plainly existed, and a
-                // BrokenPayload repair's `remove --force` silently no-op'd
-                // on exactly the payload-already-gone case it exists to
-                // clean up (2026.9.12, found while building F1's e2e).
-                auto bareBeforeVersion = resolveTarget.substr(0, at);
-                auto bareTargetName =
-                    bareBeforeVersion.substr(bareBeforeVersion.rfind(':') + 1);
-                auto version = resolveTarget.substr(at + 1);
-                hasDbRecord = xvm::has_version(Config::versions(), bareTargetName, version);
-            }
+            // By the package: the payload-already-gone case is what a repair's
+            // `remove --force` cleans up, and another package's record of this
+            // version is not it.
+            const bool hasDbRecord = !xvm::key_of_package(Config::versions(), match->name, match->canonicalName,
+                                                          match->version).empty();
             if (!hasDbRecord) {
                 log::warn("{}@{} is not installed", displayName, displayVersion);
                 return 0;
@@ -550,12 +550,8 @@ int cmd_remove_resolved_(const std::string& target,
     // clean pass. Take the bare name the way the subos-membership check above
     // already does, and check regardless.
     if (!force) {
-        const auto bare_of = [](const std::string& s) {
-            auto noVer = s.substr(0, s.find('@'));
-            return noVer.substr(noVer.rfind(':') + 1);
-        };
         const auto targetBare =
-            match ? bare_of(match->canonicalName) : bare_of(target);
+            IsTarget_::bare_of(match ? match->canonicalName : target);
 
         // With a resolved payload the question is about THIS version
         // (removal_check); without one, by name, as before.
@@ -734,9 +730,14 @@ int cmd_remove_resolved_(const std::string& target,
 // currently points at). Handles the membership guard, DB-first version
 // resolution (including `--all`), and dispatches to cmd_remove_resolved_
 // once per version.
-int cmd_remove_in_scope_(const std::string& target, bool yes,
+int cmd_remove_in_scope_(const std::string& named, bool yes,
                          EventStream& stream, bool force, bool all,
                          PackageCatalog& catalog) {
+    // Which package the name means, among those this scope has (design 2026-12-27 §9.2, D245).
+    const auto meant = removal_target(named);
+    if (!meant) return several_here(named, meant.error(), "remove");
+    const auto& target = *meant;
+    const auto id = xvm::normalized_package(target.substr(0, target.find('@')));
     // Resolve up-front so the prompt and summary can show the canonical
     // name + version + active subos. When the user did not pin a version,
     // prefer the active one — catalog.resolve_target's default is the
@@ -755,26 +756,29 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
     // never had. Refuse early and tell them where the package actually
     // lives.
     {
-        auto stripVer = [](const std::string& s) {
-            auto at = s.find('@');
-            return (at == std::string::npos) ? s : s.substr(0, at);
-        };
-        auto bareWithoutVer = stripVer(target);
-        auto bareName = bareWithoutVer.substr(bareWithoutVer.rfind(':') + 1);
+        const auto bareName = id.substr(id.rfind(':') + 1);
 
+        // The name in the workspace may be another package's command: then this one is not here.
+        const auto of_name = packages_here(id);
+        const bool here = std::ranges::contains(of_name, id, &xvm::NamedPackage::id);
+        const bool elsewhere = !of_name.empty() && !here;
         const auto& ws  = Config::workspace();
         const auto& wsi = Config::workspace_installed();
         bool in_active    = ws.contains(bareName) && !ws.at(bareName).empty();
         bool in_installed = wsi.contains(bareName) && !wsi.at(bareName).empty();
 
-        if (!in_active && !in_installed) {
+        if (elsewhere || (!in_active && !in_installed)) {
             // Which subos(es) DO have this package? Computed first, because it
             // is what separates the two cases below.
             auto referencing = xlings::profile::find_subos_referencing(
                 Config::paths().homeDir, bareName);
             std::erase(referencing, subos);
+            std::erase_if(referencing, [&](const std::string& other) {
+                const auto there = packages_here(id, other);
+                return !there.empty() && !std::ranges::contains(there, id, &xvm::NamedPackage::id);
+            });
 
-            if (!referencing.empty()) {
+            if (!here && !referencing.empty()) {
                 // The case this guard was written for (0.4.19+): the package
                 // lives in ANOTHER subos. Removing it here detaches rather
                 // than removes, and the cross-subos refcount path would then
@@ -808,7 +812,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                     .code    = "xim.remove_absent",
                     .summary = std::format(
                         "{} is not installed in this subos ({}), so there is "
-                        "nothing to remove", bareName,
+                        "nothing to remove", id,
                         Config::scope_label()),
                     .facts   = { { "installed in subos", where } },
                     .actions = {
@@ -820,11 +824,11 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         // subos their shell is in.
                         { "remove it there",
                           std::format("xlings remove {} --subos {}",
-                                      bareName, referencing.front()) },
+                                      id, referencing.front()) },
                         // Task 5: the scripted version of switching to each
                         // referencing subos and removing it there by hand.
                         { "remove it everywhere",
-                          std::format("xlings remove {} --all-subos", bareName) },
+                          std::format("xlings remove {} --all-subos", id) },
                     },
                 });
                 return 0;
@@ -842,9 +846,24 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
             // cascade that produced the aarch64 failure in #509, where an
             // unconfigured gcc payload emitted binaries carrying the packaging
             // machine's PT_INTERP and the error named the wrong file entirely.
-            bool payloadOnDisk = false;
-            {
+            // A package the scope recorded needs no search: its registration,
+            // or its payload in the store of its own index (a project's index
+            // keeps its payloads in the project), says it is here. Searched in
+            // the home's store alone, one of a project's index was "not
+            // installed", and its declaration was taken out all the same.
+            const auto recorded = [&](const std::string& version) {
+                if (xvm::registration_of_package(Config::versions(), id, version)) return true;
+                const auto at = catalog.resolve_target(
+                    std::format("{}@{}", id.contains(':') ? id : std::format("{}:{}", xvm::kDefaultNamespace, id), version),
+                    detect_platform());
+                return at && at->installed;
+            };
+            bool payloadOnDisk = here
+                && std::ranges::any_of(std::ranges::find(of_name, id, &xvm::NamedPackage::id)->versions, recorded);
+            if (!payloadOnDisk) {
                 namespace fs = std::filesystem;
+                const auto wanted = catalog.full_name(id);
+                const auto wantedNs = wanted.substr(0, wanted.contains(':') ? wanted.find(':') : 0);
                 const auto store = Config::paths().dataDir / "xpkgs";
                 std::error_code pec;
                 if (fs::is_directory(store, pec)) {
@@ -854,6 +873,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         auto marker = storeName.find("-x-");
                         if (marker == std::string::npos) continue;
                         if (storeName.substr(marker + 3) != bareName) continue;
+                        if (!wantedNs.empty() && storeName.substr(0, marker) != wantedNs) continue;
                         for (const auto& verDir :
                              luban::platform::dir_entries(pkgDir.path())) {
                             if (!verDir.is_directory()) continue;
@@ -947,7 +967,7 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                         .code    = "xim.remove_absent",
                         .summary = std::format(
                             "{} is not installed in this subos ({}), so there "
-                            "is nothing to remove", bareName,
+                            "is nothing to remove", id,
                             Config::scope_label()),
                         .actions = { { "see what is here", "xlings list" } },
                     });
@@ -955,13 +975,15 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
                 }
             }
 
-            if (payloadOnDisk) {
+            if (payloadOnDisk && !here) {
                 // The fact, not the outcome: whether the payload goes is
                 // decided by who else uses it, and the summary says which.
+                // A package the scope recorded, with no command of its own
+                // name, is simply installed: nothing to say.
                 // warn-ok: says why a payload with no registration is removed
                 log::warn("xlings: '{}' is not registered in {}, but a "
                           "payload is on disk; removing what is left of it here",
-                          bareName, place_());
+                          id, place_());
             }
         }
     }
@@ -972,125 +994,101 @@ int cmd_remove_in_scope_(const std::string& target, bool yes,
     // index must not block a removal the version DB alone can already do
     // (openxlings/xlings#578).
     std::vector<std::string> resolveTargets;
-    // A version as the database keys it ("luban:2026.10.18.1" for a package
-    // of another namespace than the default) names the package's namespace,
-    // not the version's: the target takes the namespace, the version the rest.
-    auto targetAt = [&](const std::string& key) {
-        auto [ns, ver] = xvm::parse_ns_version(key);
-        if (ns.empty()) return target + "@" + key;
-        const bool named = target.find(':') != std::string::npos;
-        return (named ? target : ns + ":" + target) + "@" + ver;
+    const auto bareName = id.substr(id.rfind(':') + 1);
+    // The versions are the package's own numbers, not the keys its commands are registered under: a key carries
+    // the namespace, and the flavor of one that has it (`intel:3.0.0-intel` for `intel:duo@3.0.0`).
+    const auto of_package = [&](const std::vector<xvm::NamedPackage>& packages) -> const xvm::NamedPackage* {
+        const auto it = std::ranges::find(packages, id, &xvm::NamedPackage::id);
+        return it == packages.end() ? nullptr : &*it;
+    };
+    // Named so that the indexes answer with this package: its bare name, where they still read it as this one.
+    const auto name = [&] {
+        if (id.contains(':')) return id;
+        const auto read = catalog.full_name(id);
+        return xvm::normalized_package(read) == id ? id : std::format("{}:{}", xvm::kDefaultNamespace, id);
+    }();
+    const auto targetAt = [&](const std::string& version) { return name + "@" + version; };
+    // Every version of it the home has registered, whichever scope took it in.
+    const auto registered = [&] {
+        const auto db = Config::versions();
+        return xvm::packages_named(db, {{bareName, xvm::get_all_versions(db, bareName)}}, {}, {}, bareName);
+    }();
+    // Several and none active: which one is meant is a real question.
+    const auto which_one = [&](const std::vector<std::string>& versions) {
+        log::error("'{}' has {} versions installed in {} and "
+                   "none is active; say which one",
+                   id, versions.size(), place_());
+        for (const auto& v : versions) log::next(std::format("xlings remove {}@{}", id, v));
+        log::next(std::format("xlings remove {} --all", id), "or remove all of them");
+        return 2;
     };
     if (target.find('@') != std::string::npos) {
-        resolveTargets = { target };
+        resolveTargets = { targetAt(target.substr(target.find('@') + 1)) };
+    } else if (all) {
+        // `--all`: every version this target has in the DB, highest
+        // first, each going through the full pipeline below. Nothing
+        // registered under this name falls through to the ordinary
+        // single-shot path so the payloadless-config / absent handling
+        // above still decides the outcome.
+        if (const auto* mine = of_package(registered))
+            for (const auto& v : mine->versions) resolveTargets.push_back(targetAt(v));
+        else
+            resolveTargets = { target };
     } else {
-        auto bareName = target.substr(target.rfind(':') + 1);
-
-        if (all) {
-            // `--all`: every version this target has in the DB, highest
-            // first, each going through the full pipeline below.
-            const auto db = Config::versions();
-            const auto* vinfo = xvm::get_vinfo(db, bareName);
-            std::vector<std::string> versions;
-            if (vinfo) {
-                for (const auto& [v, _] : vinfo->versions) versions.push_back(v);
-                version_order::sort_desc(versions);
+        const auto of_name = packages_here(id);
+        const auto* mine = of_package(of_name);
+        // `remove <name>` with several versions installed here: SAY SO.
+        //
+        // This started as a refusal -- list the candidates, exit 2, on the
+        // reasoning that in every error `remove` raises about multi-version
+        // state the active binding is not the version being complained about.
+        // E2E-13 killed it, and was right to: `remove <pkg>` taking the active
+        // version and re-pointing the binding at the highest survivor is a
+        // documented, tested contract (docs/bugfixes/2026-04-25-...), and
+        // "run it three times to clear three versions" is a loop people write.
+        // The evidence behind the refusal came from the ERROR paths of #541 ②;
+        // generalising it to the ordinary path was not supported by it.
+        //
+        // What survives is the half that was actually missing: the user cannot
+        // see that this package has other versions here, or how to name them.
+        // Same move as the entry binary in this release -- ANNOUNCE the
+        // divergence, do not refuse it -- and consistency with that is most of
+        // the argument.
+        //
+        // `--force` is exempt: the xpkg hook path (pkgmanager.remove) passes it
+        // precisely because a recipe swapping a provider mid-install has
+        // already reasoned about what it replaces, and an extra paragraph in
+        // the middle of an install helps nobody.
+        if (!force && mine && mine->versions.size() > 1 && !mine->active.empty()) {
+            log::warn("'{}' has {} versions installed in {}; this "
+                      "removes the ACTIVE one only",
+                      id, mine->versions.size(), place_());
+            for (const auto& v : mine->versions) {
+                // warn-ok: the list of what the user may name next
+                log::warn("  xlings remove {}@{}", id, v);
             }
-            if (versions.empty()) {
-                // Nothing registered under this name -- fall through to the
-                // ordinary single-shot path so the payloadless-config /
-                // absent handling above still decides the outcome.
-                resolveTargets = { target };
-            } else {
-                for (const auto& v : versions) {
-                    resolveTargets.push_back(targetAt(v));
-                }
-            }
-        } else {
-            // `remove <name>` with several versions installed here: SAY SO.
-            //
-            // This started as a refusal -- list the candidates, exit 2, on the
-            // reasoning that in every error `remove` raises about multi-version
-            // state the active binding is not the version being complained about.
-            // E2E-13 killed it, and was right to: `remove <pkg>` taking the active
-            // version and re-pointing the binding at the highest survivor is a
-            // documented, tested contract (docs/bugfixes/2026-04-25-...), and
-            // "run it three times to clear three versions" is a loop people write.
-            // The evidence behind the refusal came from the ERROR paths of #541 ②;
-            // generalising it to the ordinary path was not supported by it.
-            //
-            // What survives is the half that was actually missing: the user cannot
-            // see that this package has other versions here, or how to name them.
-            // Same move as the entry binary in this release -- ANNOUNCE the
-            // divergence, do not refuse it -- and consistency with that is most of
-            // the argument.
-            //
-            // `--force` is exempt: the xpkg hook path (pkgmanager.remove) passes it
-            // precisely because a recipe swapping a provider mid-install has
-            // already reasoned about what it replaces, and an extra paragraph in
-            // the middle of an install helps nobody.
-            if (!force) {
-                const auto& wsi = Config::workspace_installed();
-                if (auto it = wsi.find(bareName);
-                    it != wsi.end() && it->second.size() > 1) {
-                    auto versions = it->second;
-                    version_order::sort_desc(versions);
-                    log::warn("'{}' has {} versions installed in {}; this "
-                              "removes the ACTIVE one only",
-                              bareName, versions.size(), place_());
-                    for (const auto& v : versions) {
-                        // warn-ok: the list of what the user may name next
-                        log::warn("  xlings remove {}@{}", target, v);
-                    }
-                }
-            }
-
-            auto active = xvm::get_active_version(
-                Config::effective_workspace(), bareName);
-            // Fall back to the DB when the active binding has been cleared
-            // (or never set -- #578: a record with no active binding at
-            // all). The catalog's default version pick is the recipe's
-            // highest *declared* version, which may not match what's on
-            // disk; picking from the xvm DB instead anchors the resolution
-            // to reality. Only silently, though, when there is exactly one
-            // candidate -- with several and no active binding, which one
-            // the user means is a real question, not a default to guess.
-            if (active.empty()) {
-                // The database has to outlive the pointer into it.
-                // Config::versions() returns by VALUE, so passing the call
-                // directly to get_vinfo() handed back a pointer into a
-                // temporary that died at the end of that full expression --
-                // and the next line read it. Use-after-free: `xlings remove
-                // glibc` on a home where glibc is registered but not active
-                // SIGSEGV'd on the released musl-static build and threw
-                // bad_alloc on a glibc one, from pick_highest_version
-                // walking a map that was gone.
-                //
-                // Reported 2026-07-28; reproduces identically on 2026.7.27.2,
-                // .3 and .4, so it is as old as this fallback.
-                const auto db = Config::versions();
-                const auto* vinfo = xvm::get_vinfo(db, bareName);
-                if (vinfo && !vinfo->versions.empty()) {
-                    if (vinfo->versions.size() == 1) {
-                        active = vinfo->versions.begin()->first;
-                    } else {
-                        std::vector<std::string> versions;
-                        for (const auto& [v, _] : vinfo->versions) {
-                            versions.push_back(v);
-                        }
-                        version_order::sort_desc(versions);
-                        log::error(
-                            "'{}' has {} versions installed in {} and "
-                            "none is active; say which one",
-                            bareName, versions.size(), place_());
-                        for (const auto& v : versions) log::next(std::format("xlings remove {}@{}", target, v));
-                        log::next(std::format("xlings remove {} --all", target), "or remove all of them");
-                        return 2;
-                    }
-                }
-            }
-            resolveTargets = { active.empty() ? target : targetAt(active) };
         }
+        // Fall back to the versions registered when no version of it serves
+        // its command (#578: a record with no active binding at all, or
+        // another package's command of that name). The catalog's default
+        // version pick is the recipe's highest *declared* version, which may
+        // not match what's on disk; the records anchor the resolution to
+        // reality. Only silently, though, when there is exactly one candidate
+        // -- with several and none active, which one the user means is a real
+        // question, not a default to guess.
+        //
+        // A package without a command of its name: the version in use is what
+        // `update` reads too. The index's own pick, taken before, could be
+        // one that is not here.
+        std::string version = mine ? mine->active : std::string{};
+        const auto* commands = of_package(registered);
+        const auto* candidates = mine ? mine : commands;
+        if (version.empty() && candidates) {
+            if (commands && candidates->versions.size() > 1) return which_one(candidates->versions);
+            version = version_in_use(id).version;
+            if (version.empty()) version = candidates->versions.front();
+        }
+        resolveTargets = { version.empty() ? target : targetAt(version) };
     }
 
     int rc = 0;
@@ -1133,30 +1131,38 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     result.threshold = threshold;
     const auto bareName = name.substr(name.rfind(':') + 1);
 
+    // Which package the name means, among those the home has registered (D245).
+    std::string id = xvm::normalized_package(name);
+    const auto db = Config::versions();
+    if (!name.contains(':')) {
+        const auto registered = xvm::packages_named(db, {{bareName, xvm::get_all_versions(db, bareName)}}, {}, {}, bareName);
+        if (const auto* chosen = xvm::bare_choice(registered)) {
+            id = chosen->id;
+        } else if (!registered.empty()) {
+            std::vector<std::string> several;
+            for (const auto& package : registered) several.push_back(package.id);
+            return std::unexpected(several_here(name, several, "remove"));
+        }
+    }
+    // The version of it a key stands for; empty for another package's.
+    const auto version_of = [&](const std::string& key) {
+        if (key.empty() || !xvm::has_version(db, bareName, key)) return std::string{};
+        const auto of = xvm::package_of(db, bareName, key);
+        return xvm::normalized_package(of.ns + ":" + of.package) == id ? of.version : std::string{};
+    };
+
     // The candidates: every registered version (strictly older than the bound, when there is one).
     std::vector<std::string> candidates;
     std::vector<std::pair<std::string, std::string>> keep;  // version, why
-    std::map<std::string, std::string> coordinate;          // version -> ns:name@version
-    const auto target_of = [&](const std::string& v) {
-        auto it = coordinate.find(v);
-        return it != coordinate.end() ? it->second : std::format("{}@{}", name, v);
-    };
-    {
-        const auto db = Config::versions();
-        if (const auto* vinfo = xvm::get_vinfo(db, bareName)) {
-            // Keys carry the namespace of a non-default index ("fixture:1.0.0").
-            for (const auto& [key, _] : vinfo->versions) {
-                const auto v = xvm::strip_namespace(key);
-                if (bounded) {
-                    if (!semver::parse(v)) { keep.push_back({v, "not a version"}); continue; }
-                    if (semver::compare(v, threshold) >= 0) continue;
-                }
-                candidates.push_back(v);
-                if (auto colon = key.find(':'); colon != std::string::npos) {
-                    coordinate[v] = std::format("{}:{}@{}", key.substr(0, colon), bareName, v);
-                }
-            }
+    const auto target_of = [&](const std::string& v) { return std::format("{}@{}", id, v); };
+    for (const auto& key : xvm::get_all_versions(db, bareName)) {
+        const auto v = version_of(key);
+        if (v.empty() || std::ranges::contains(candidates, v)) continue;
+        if (bounded) {
+            if (!semver::parse(v)) { keep.push_back({v, "not a version"}); continue; }
+            if (semver::compare(v, threshold) >= 0) continue;
         }
+        candidates.push_back(v);
     }
     result.name = bareName;
     if (candidates.empty()) {
@@ -1171,10 +1177,11 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     std::map<std::string, std::string> inUse;                    // version -> why
     std::map<std::string, std::vector<std::string>> installedIn; // version -> subos
     for (const auto& snap : snapshots) {
-        auto active = xvm::strip_namespace(xvm::get_active_version(snap.workspace.active, bareName));
+        const auto active = version_of(xvm::get_active_version(snap.workspace.active, bareName));
         if (!active.empty()) inUse.try_emplace(active, std::format("active in subos '{}'", snap.name));
         if (auto it = snap.workspace.installed.find(bareName); it != snap.workspace.installed.end()) {
-            for (const auto& v : it->second) installedIn[xvm::strip_namespace(v)].push_back(snap.name);
+            for (const auto& key : it->second)
+                if (const auto v = version_of(key); !v.empty()) installedIn[v].push_back(snap.name);
         }
     }
     // The projects this home knows (#708). One that is gone -- its directory
@@ -1203,11 +1210,12 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     }
     for (const auto& project : projects.readable) {
         const auto why = std::format("used by project {}", project.place.root.string());
-        if (const auto active = xvm::strip_namespace(xvm::get_active_version(project.workspace.active, bareName)); !active.empty())
+        if (const auto active = version_of(xvm::get_active_version(project.workspace.active, bareName)); !active.empty())
             inUse.try_emplace(active, why);
         const auto installed = project.workspace.installed.find(bareName);
         if (installed == project.workspace.installed.end()) continue;
-        for (const auto& version : installed->second) inUse.try_emplace(xvm::strip_namespace(version), why);
+        for (const auto& key : installed->second)
+            if (const auto version = version_of(key); !version.empty()) inUse.try_emplace(version, why);
     }
     result.forgotten = gone;
     result.forgot = !dryRun;
@@ -1244,7 +1252,8 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
         if (where.empty()) where.push_back(std::string{});
         for (const auto& subosName : where) {
             ScopedSubosOverride scope(subosName);
-            auto check = removal_check(catalog, bareName, {}, g.version, g.dir, goingVersions);
+            const auto canonical = id.contains(':') ? id : std::format("{}:{}", xvm::kDefaultNamespace, id);
+            auto check = removal_check(catalog, bareName, canonical, g.version, g.dir, goingVersions);
             if (!check.blockers.empty()) {
                 const auto& b = check.blockers.front();
                 keep.push_back({g.version, b.reason == "linked"
@@ -1444,7 +1453,7 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
         const auto& wsi = Config::workspace_installed();
         bool inActive    = ws.contains(bareName) && !ws.at(bareName).empty();
         bool inInstalled = wsi.contains(bareName) && !wsi.at(bareName).empty();
-        if (!inActive && !inInstalled && yes) {
+        if (!inActive && !inInstalled && packages_here(target).empty() && yes) {
             auto referencing = xlings::profile::find_subos_referencing(
                 Config::paths().homeDir, bareName);
             std::erase(referencing, Config::paths().activeSubos);

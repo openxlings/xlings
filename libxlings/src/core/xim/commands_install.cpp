@@ -150,7 +150,9 @@ std::optional<UpdateChoice> update_choice(const std::string& package, const std:
     choice.package = match->canonicalName;
     choice.name = match->name;
     choice.newest = match->version;
-    choice.active = xvm::get_active_version(Config::effective_workspace(), match->name);
+    const auto now = version_in_use(match->canonicalName);
+    choice.active = now.version;
+    choice.serves = now.serves || now.version.empty();
     choice.pinned = choice.within == constraint && semver::parse(constraint).has_value();
     return choice;
 }
@@ -281,6 +283,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         return subosmf::is_binding(runtime) ? runtime : std::string{};
     };
     std::string declaredRuntime_ = read_declared_runtime_();
+    // The versions and the selection of the scope, read once per plan for the same reason.
+    struct Here_ {
+        xvm::VersionDB versions;
+        xvm::Workspace active;
+    };
+    const auto read_here_ = [] { return Here_{Config::versions(), Config::effective_workspace()}; };
+    auto here_ = read_here_();
 
     bool declaredConflictReported_ = false;
 
@@ -296,19 +305,48 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // applied here only, with a `starts_with` test of its own, which made
     // `@1.1` match an active `1.10` and left every dependency resolving to the
     // index's newest version.
-    auto subos_version_of_ = [&](const std::string& name) -> std::string {
+    const auto version_here_ = [&](const std::string& package, const std::string& name) -> std::string {
+        const auto& db = here_.versions;
+        const auto active = xvm::get_active_version(here_.active, name);
+        if (active.empty()) return {};
+        // A value that names no record is a declaration's (`^16`, or a version not installed yet), written for the
+        // package of its namespace.
+        if (!xvm::has_version(db, name, active)) {
+            const auto ns = xvm::get_namespace(active);
+            return xvm::normalized_package(ns.empty() ? name : ns + ":" + name) == package ? xvm::strip_namespace(active)
+                                                                                           : std::string{};
+        }
+        const auto of = [&](const std::string& key) -> std::string {
+            const auto owner = xvm::package_of(db, name, key);
+            return xvm::normalized_package(owner.ns + ":" + owner.package) == package ? owner.version : std::string{};
+        };
+        if (auto version = of(active); !version.empty()) return version;
+        // Another package provides the command here; the newest of this one that this scope took in is what it has.
+        std::string newest;
+        const auto& installed = Config::workspace_installed();
+        if (const auto it = installed.find(name); it != installed.end())
+            for (const auto& key : it->second)
+                if (auto version = of(key); !version.empty() && (newest.empty() || semver::compare(version, newest) > 0))
+                    newest = std::move(version);
+        return newest;
+    };
+    auto subos_version_of_ = [&](const std::string& asked) -> std::string {
+        const auto package = xvm::normalized_package(catalog.full_name(asked));
         // What the environment's lock keeps comes first: an install resolves a locked package to the
         // locked version while the declaration still admits it (design 2026-12-15 D117).
         if (const auto& pins = install_context().pins; !pins.empty())
-            if (const auto it = pins.find(name); it != pins.end()) return it->second;
-        const auto active =
-            xvm::get_active_version(Config::effective_workspace(), name);
+            if (const auto it = pins.find(package); it != pins.end()) return it->second;
+        const auto name = package.substr(package.rfind(':') + 1);
+        auto active = version_here_(package, name);
+        // A package asked for by another name of it may serve the command of that name alone.
+        if (const auto spelled = asked.substr(asked.rfind(':') + 1); active.empty() && spelled != name)
+            active = version_here_(package, spelled);
 
         // Scoped by construction rather than by consulting a list of runtime
         // package names: the only name this tier answers for is the one this
         // subos declares, and a subos can only declare a runtime.
         if (!declaredRuntime_.empty()
-            && subosmf::binding_name(declaredRuntime_) == name) {
+            && xvm::normalized_package(subosmf::binding_name(declaredRuntime_)) == package) {
             const std::string declared{subosmf::binding_version(declaredRuntime_)};
             if (!active.empty() && active != declared
                 && !declaredConflictReported_) {
@@ -348,6 +386,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             match = catalog.resolve_target(target, platform);
         }
         return match;
+    };
+
+    const auto coordinate_ = [](const PackageMatch& match) {
+        return match.version.empty() ? match.canonicalName : match.canonicalName + "@" + match.version;
     };
 
     // What the plan would install, as it is shown.
@@ -391,6 +433,25 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     };
     DownloaderConfig dlConfig;
     if (const auto mirror = Config::mirror(); !mirror.empty()) dlConfig.preferredMirror = mirror;
+    // -g is the shell's scope from the start (cmd_install), and every answer above and below is read in it. A package
+    // only the project's index has is the exception: registered in the shell's scope, its removal would not find it.
+    // The plan is what names one, a dependency included; it is said, and the command goes on in the project's scope,
+    // whose plan the caller makes again.
+    const auto left_to_project_ = [&](const InstallPlan& of) {
+        if (!forceGlobal) return false;
+        for (const auto& node : of.nodes)
+            if (node.scope == PackageScope::Project) {
+                log::warn("-g ignored for '{}': only exists in project-local index", node.name);
+                forceGlobal = false;
+            }
+        if (forceGlobal) return false;
+        // warn-ok: -g is dropped for the reason it names; the install goes on in its scope
+        log::warn("-g disabled: cannot globally register project-only packages (uninstall would fail)");
+        Config::set_force_global_scope(false);
+        declaredRuntime_ = read_declared_runtime_();
+        here_ = read_here_();
+        return true;
+    };
     // Download progress: a batch's state as data on the EventStream
     // (protocol 1.3). The CLI consumer draws it, the agent TUI summarises it,
     // and each keeps its own frame state under the batch's stream id. The id
@@ -412,20 +473,29 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             && home_health::healthy(Config::paths().homeDir)) {
         std::vector<PackageMatch> matches;
         std::vector<std::string> pinned;
-        for (const auto& target : targetVec) {
-            // A name this does not resolve is left to the locked part: it refreshes the index, asks, or refuses.
-            const auto match = resolve_pinned_(target, pin_to_subos_if_satisfies_(target));
-            if (!match) break;
-            matches.push_back(*match);
-            pinned.push_back(match->version.empty() ? match->canonicalName : match->canonicalName + "@" + match->version);
-        }
+        const auto resolve_targets_ = [&] {
+            matches.clear();
+            pinned.clear();
+            for (const auto& target : targetVec) {
+                // A name this does not resolve is left to the locked part: it refreshes the index, asks, or refuses.
+                const auto match = resolve_pinned_(target, pin_to_subos_if_satisfies_(target));
+                if (!match) break;
+                matches.push_back(*match);
+                pinned.push_back(coordinate_(*match));
+            }
+        };
+        resolve_targets_();
         // Where everything asked for is here already, the locked part is the whole of the install, as it was: a
         // second resolution is not spent on finding nothing to fetch.
         const bool missing = std::ranges::any_of(matches, [](const PackageMatch& match) {
             return !match.installed || match.payloadForeign;
         });
         if (missing && pinned.size() == targetVec.size()) {
-            const auto first = resolve(catalog, pinned, platform, subos_version_of_);
+            auto first = resolve(catalog, pinned, platform, subos_version_of_);
+            if (first && left_to_project_(*first)) {
+                resolve_targets_();
+                first = resolve(catalog, pinned, platform, subos_version_of_);
+            }
             const auto tasks = first && !first->has_errors()
                 ? Installer(catalog).archives_to_fetch(*first, dlConfig) : std::vector<DownloadTask>{};
             if (!tasks.empty()) {
@@ -470,6 +540,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
     }
     declaredRuntime_ = read_declared_runtime_();
+    here_ = read_here_();
 
     for (auto& target : targetVec) {
         auto pinned = pin_to_subos_if_satisfies_(target);
@@ -489,7 +560,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // The pointer is read and an index that is current is not fetched again, so this costs a
             // request when nothing was published (design 2026-12-14 D101).
             SyncReport synced;
-            if (sync_all_repos(true, nullptr, nullptr, &synced)) {
+            const bool usable = sync_all_repos(true, nullptr, nullptr, &synced);
+            for (const auto& line : synced.trouble()) log::warn("[index] {}", line);
+            if (usable) {
                 catalog.rebuild(synced.needs_rebuild());
                 match = catalog.resolve_target(pinned, platform);
                 if (!match && pinned != target) {
@@ -518,7 +591,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     .code = ErrorCode::InvalidInput,
                     .message = match.error(),
                     .recoverable = true,
-                    .hint = "install a specific candidate with its full namespace:name@version",
+                    .hint = "xlings info <namespace:name> says what each one is",
                 });
                 return 1;
             }
@@ -631,10 +704,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // Without this, pin_to_subos_if_satisfies_ above is silently undone
         // when the resolver picks the catalog's highest-declared version for
         // bare-name targets.
-        target = match->canonicalName;
-        if (!match->version.empty()) {
-            target += "@" + match->version;
-        }
+        target = coordinate_(*match);
         // One match per request, in request order, so the count so far is
         // this request's index.
         if (report && requestedMatches.size() < report->size()) {
@@ -678,12 +748,16 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 auto& m = requestedMatches[i];
                 const std::size_t asked_at = i;
                 const bool versioned = asked_at < targets.size() && targets[asked_at].find('@') != std::string::npos;
+                // Its command there may be another package's: then this one is not provided (D244).
+                const auto is_this = [&](const xvm::InstallCoordinate& of) {
+                    return xvm::normalized_package(of.ns + ":" + of.package) == xvm::normalized_package(m.canonicalName);
+                };
                 if (const auto it = system->workspace.active.find(m.name); it != system->workspace.active.end()
+                    && is_this(xvm::package_of(system->versions, m.name, it->second))
                     && (!versioned || xvm::version_key_matches(m.version, it->second))) {
                     // The system's own: a bare name takes the version it has.
                     if (!versioned) {
-                        auto v = it->second;
-                        if (const auto colon = v.rfind(':'); colon != std::string::npos) v = v.substr(colon + 1);
+                        const auto v = xvm::package_of(system->versions, m.name, it->second).version;
                         m.version = v;
                         targetVec[i] = m.canonicalName + "@" + v;
                     }
@@ -699,7 +773,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 // none (a library, data) -- its configuration recorded there.
                 const auto installed = system->workspace.installed.find(m.name);
                 const bool registered = (installed != system->workspace.installed.end()
-                    && std::ranges::any_of(installed->second, [&](const std::string& v) { return xvm::version_key_matches(m.version, v); }))
+                    && std::ranges::any_of(installed->second, [&](const std::string& v) {
+                           return xvm::version_key_matches(m.version, v) && is_this(xvm::package_of(system->versions, m.name, v));
+                       }))
                     || configured.contains(m.canonicalName + "@" + m.version);
                 if (!(registered && std::filesystem::is_directory(payload, ec) && payload_has_content(payload)
                       && !stamped_incomplete(payload)))
@@ -752,6 +828,17 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // Resolve dependencies
     std::optional<luban::journal::Timed> planTimed(std::in_place, "plan");
     auto planResult = resolve(catalog, targetVec, platform, subos_version_of_);
+    if (planResult && left_to_project_(*planResult)) {
+        // The packages are the ones found above; their versions are asked of the project's scope.
+        for (std::size_t i = 0; i < requestedMatches.size(); ++i) {
+            const auto at = targets[i].find('@');
+            const auto asked = requestedMatches[i].canonicalName + (at == std::string::npos ? std::string{} : targets[i].substr(at));
+            if (const auto match = resolve_pinned_(asked, pin_to_subos_if_satisfies_(asked))) requestedMatches[i] = *match;
+            targetVec[i] = coordinate_(requestedMatches[i]);
+            if (report && i < report->size()) (*report)[i].version = requestedMatches[i].version;
+        }
+        planResult = resolve(catalog, targetVec, platform, subos_version_of_);
+    }
     planTimed.reset();
     if (!planResult) {
         // #374: structured error on the wire (was a swallowed log::error)
@@ -775,26 +862,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         report_unsupported_(plan.unsupported, stream);
         return 1;
-    }
-
-    // -g: register versions/workspace in global scope so tools work outside project dir
-    if (forceGlobal) {
-        bool hasProjectOnly = false;
-        for (auto& node : plan.nodes) {
-            if (node.scope == PackageScope::Project) {
-                log::warn("-g ignored for '{}': only exists in project-local index", node.name);
-                hasProjectOnly = true;
-            }
-        }
-        if (hasProjectOnly) {
-            // warn-ok: -g is dropped for the reason it names; the install goes on in its scope
-            log::warn("-g disabled: cannot globally register project-only packages (uninstall would fail)");
-        } else {
-            Config::set_force_global_scope(true);
-            // The plan was made in the project's scope, and it is that scope's
-            // record that said "configured".
-            for (auto& node : plan.nodes) judge_configured(node);
-        }
     }
 
     auto plan_key = [](const PackageMatch& match) {
@@ -929,10 +996,29 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     bool aliasesChanged = false;
     auto activate_requested_targets = [&]() {
         auto db = Config::versions();
-        for (auto& match : requestedMatches) {
+        // Of several packages asked for that have a command of one name, one serves it (D248): the last with --use, as
+        // of several versions; else the default index's, or the first. The others are said to be installed beside it.
+        std::map<std::string, const PackageMatch*> server;
+        for (const auto& match : requestedMatches) {
+            if (!succeeded(match)) continue;
+            auto& at = server[match.name];
+            const bool first = match.namespaceName == Config::DEFAULT_INDEX_REPO_NAME
+                && at && at->namespaceName != Config::DEFAULT_INDEX_REPO_NAME;
+            if (!at || useAfterInstall || first) at = &match;
+        }
+        const auto beside = [&](const PackageMatch* match) {
+            const auto it = server.find(match->name);
+            return it != server.end() && it->second->canonicalName != match->canonicalName;
+        };
+        std::vector<const PackageMatch*> inOrder;
+        for (const auto& match : requestedMatches) inOrder.push_back(&match);
+        std::ranges::stable_partition(inOrder, std::not_fn(beside));
+        for (const auto* at : inOrder) {
+            const auto& match = *at;
             // Nothing to say about a request that did not happen. The error
             // for it has already been emitted from the same record.
             if (!succeeded(match)) continue;
+            const bool another = beside(at);
             // The alias it was asked by is what `update` follows (design
             // 2026-11-27 §7.3); a version asked for ends that, and a request
             // with no version leaves the record as it is.
@@ -955,21 +1041,20 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // installer.cppm process_xvm_operations_.
             // A version a declaration keeps out is not selected here: the postcondition says so,
             // once, with the declaration's way out (design 2026-12-11 §5.4, §5.6).
+            // The key the version is registered under: another index's package keeps its namespace in it
+            // (`fixture:2.0.0`), and its flavor (`fixture:2.0.0-x`); the default index's keeps neither but the flavor.
+            auto key = xvm::key_of_package(db, match.name, match.canonicalName, match.version);
+            if (key.empty()) key = xvm::make_ns_version(detail_::version_namespace_(match.namespaceName), match.version);
             const auto declared = Config::declared_version(match.name);
-            const bool keptOut = declared && !xvm::version_key_matches(match.version, *declared)
-                                 && !xvm::declaration_selects(db, match.name, *declared, match.version);
-            // The key the version is registered under: another index's package keeps its
-            // namespace in it (`fixture:2.0.0`), the primary index's does not.
-            std::string key = match.version;
-            if (!xvm::has_version(db, match.name, key) && !match.namespaceName.empty())
-                key = match.namespaceName + ":" + match.version;
-            const bool already = !active.empty() && (active == key || xvm::version_key_matches(key, active));
+            const bool admitted = declared && xvm::declaration_selects(db, match.name, *declared, key);
+            const bool keptOut = declared && !admitted;
+            const bool already = !active.empty() && active == key;
             // The declaration names this version: what is declared is what runs (design 2026-12-11
             // §5.4), so the selection follows it as a first install's does.
-            const bool declaredHere = declared && xvm::version_key_matches(match.version, *declared);
+            const bool declaredHere = admitted && xvm::strip_namespace(*declared) == match.version;
             if (selection_kept()) {
                 // Asked to select nothing (keepSelection): the payload is used by its path.
-            } else if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut
+            } else if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut && !another
                 && xvm::has_version(db, match.name, key)) {
                 auto useRet = xvm::cmd_use(match.name, key, stream);
                 if (useRet != 0) {
@@ -983,16 +1068,15 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                         .recoverable = true,
                     });
                 }
-            } else if (!active.empty() && !xvm::version_key_matches(match.version, active)) {
-                // `active` is the stored key: another index's package keeps
-                // its namespace in it (`subos:0.1.0`), and that is the same
-                // version, not a reason to tell the user to switch to it.
+            } else if (!active.empty() && !already && xvm::has_version(db, match.name, key)) {
                 // Declining to switch is a decision, and it used to be a
                 // silent one: `install llvm@20.1.7` printed nothing but
                 // success while `clang++` stayed on 22.1.8, so the version
                 // the user asked for was installed and unreachable.
-                log::println("{}@{} installed, but '{}' still resolves to {}", match.canonicalName, match.version, match.name, active);
-                log::next(std::format("xlings use {} {}", match.name, match.version), "to switch");
+                const auto& registered = db.at(match.name).versions;
+                log::println("{}@{} installed, but '{}' still resolves to {}", match.canonicalName, match.version, match.name,
+                             xvm::shown_version(registered, active));
+                log::next(std::format("xlings use {} {}", match.name, xvm::shown_version(registered, key)), "to switch");
             }
             log::debug("version: {}", match.version);
             if (requestedAlreadyInstalled[plan_key(match)]) {
