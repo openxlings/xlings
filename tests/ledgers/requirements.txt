@@ -1358,3 +1358,33 @@ PROGRESS-CHANGED-ROWS
 # prefix included, and is not downloaded again; a private domain is reserved as a domain before
 # anything is placed in it (#809)
 DOM-CARRIED
+
+# a payload is the home's and a registration one scope's: a package another scope installed is complete, so
+# the next scope configures it for itself and its files are not made again; a scope that cannot be read is
+# not evidence that an install did not finish (#813)
+SCOPE-PAYLOAD-SHARED
+
+# `install -g` acts in the shell's scope from the first name it resolves to the programs its hooks start,
+# also where the project's declaration cannot be used; a package only the project's index has stays the
+# project's
+SCOPE-GLOBAL-WHOLE
+
+# an install hook that runs over a payload that is there runs with that payload set aside and its download
+# in hand; one that fails leaves the payload there was
+PAYLOAD-RERUN-ASIDE
+
+# an index that keeps its snapshot because no source gave the new one is `not refreshed`, with why, and is
+# asked for again by the next command; `update` ends with 1 where the main index or one the home or the
+# project configures was not refreshed, and with 0 where one the main index declares was not (#814)
+INDEX-NOT-REFRESHED
+
+# where no source gave an index's archive, each is asked once more after a moment, within the refresh's
+# time limit
+INDEX-ASKED-AGAIN
+
+# the foreground of a terminal is the caller's before, while and after a program its shim starts (#812)
+SHIM-FOREGROUND
+
+# `subos new --offline-from` takes what the directory holds itself: a level of its layout that is a link, or
+# an index under a name of the home's own, is refused before anything is placed; links inside are kept as links
+OFFLINE-OWN-CONTENT

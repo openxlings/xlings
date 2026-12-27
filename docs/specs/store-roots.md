@@ -91,3 +91,29 @@ xlings self clean             # remove it
 ```
 
 A refusal prints `gc refused: <which part> could not be read ...` and exits 1.
+
+## 4. One payload, many scopes (2026.12.28.1)
+
+A payload is the home's; a registration is one scope's: a SubOS of the home shares the home's versions
+database, and a project has its own. A package that one scope installed is therefore complete for the next.
+
+**Complete.** The install writes into the payload how many programs, libraries and files it registered. A
+payload that says so is incomplete only when *no* scope of the home has any of them: the acting scope, the home,
+and every project the home knows. A scope whose state cannot be read may be the one that has them, so the payload
+is not incomplete then. A payload whose install said that it did not finish is incomplete, whatever is registered.
+Clause `SCOPE-PAYLOAD-SHARED`.
+
+A complete payload is used as it is: the scope that asks for the package runs its `config()` and nothing is
+downloaded, unpacked or replaced. (Before 2026.12.28.1 the acting scope's registrations alone were read: a package a
+project had installed was made again for a second project, which replaced the files the first one's programs ran
+from, and `install -g` inside the project ran the install hook with nothing downloaded and emptied the payload.)
+
+**Made again.** Where an install hook does run for a version whose payload is there -- an incomplete one, one of
+another packaging revision, one of another platform -- the payload is moved aside first and comes back when the hook
+fails. An entry that names a download is not made again in a run that did not fetch it: the payload stays, and the
+install fails with the reason. Clause `PAYLOAD-RERUN-ASIDE`.
+
+**`install -g`.** The command acts in the shell's scope from its first step: a name without a version takes the
+version the shell's scope has, else the index's newest, never the one the project declares. The programs its hooks
+start are the shell's scope's as well, so the command works where the project's declaration cannot be used. A package
+that only the project's index has is installed in the project, and that is said. Clause `SCOPE-GLOBAL-WHOLE`.

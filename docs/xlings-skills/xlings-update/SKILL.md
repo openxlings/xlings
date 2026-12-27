@@ -37,8 +37,12 @@ xlings update -v              # each index's step
 
 ## Refusals
 
-- An index that cannot be reached keeps its last snapshot and the line says so (`not refreshed`,
+- An index that cannot be reached keeps its last snapshot and the line says so with the reason (`not refreshed`,
   `kept`); the other indexes still update.
+- Exit code of `xlings update`: 1 when the main index or one listed in `index_repos` was not refreshed; 0 when only
+  one that came along with the main index was not, or the time limit (`XLINGS_UPDATE_TIMEOUT`) left one out. In a
+  script that can go on with the index it has, state that: `xlings update || true`.
+- `xlings update <package>` goes on with the index there is; its exit code is the package's.
 - A mirror's snapshot can lag the publisher: the update log says since when the mirror holds it.
 
 ## Related

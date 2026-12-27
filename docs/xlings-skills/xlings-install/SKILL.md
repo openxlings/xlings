@@ -57,6 +57,10 @@ confined (Linux), or not at all (`env.isolation_unavailable`).
   install hooks.
 - Scope: the project's inside a project, else the current SubOS; `-g` (`--global`) the
   shell's SubOS, `--subos <name>` that SubOS, `--system` the system layer.
+- `-g` inside a project is the command as it would run outside of it: a name without a version is not the version the
+  project declares, and an unusable `xlings.toml` does not stop it.
+- A package another project or SubOS installed is used from the store: only its configuration runs here, and the files
+  the others run are not replaced.
 
 ## Refusals
 

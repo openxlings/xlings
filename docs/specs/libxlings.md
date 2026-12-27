@@ -203,7 +203,8 @@ named, as in the command line (`upgrade-and-compatibility.md`).
   `install::plan`, `remove::plan` read; they fetch nothing and change nothing. (`install::plan`
   resolves from the index copy on disk.)
 - `index::sync` brings every configured index up to date, as `xlings update` does; a failed index is
-  in the report and the call still returns it. `index::stage` fetches one index into a directory the
+  in the report and the call still returns it. The report's `complete` (2026.12.28.1) is what the command's exit
+  code says: every index that was asked for, the main one and each configured one, is up to date. `index::stage` fetches one index into a directory the
   caller owns and leaves the home's copy alone.
 - `install::apply` resolves the plan's requests again as it runs: an index that moved in between is the
   index's answer. It installs the packages and their dependencies and registers them in the scope.
