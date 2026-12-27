@@ -72,6 +72,15 @@ tk::RunResult start_(const tk::Home& home, const std::string& program, const fs:
     return tk::run(o);
 }
 
+// What the client saw, `out`: this home, under whatever spelling, and the words it was started by.
+void expect_client_(const tk::Home& home, const fs::path& out, const std::string& called) {
+    const auto seen = tk::read_file(out);
+    const auto end = seen.find('\n');
+    std::error_code ec;
+    expect(fs::equivalent(seen.substr(0, end), home.dir(), ec)) << seen;
+    expect(eq(seen.substr(std::min(end, seen.size() - 1) + 1), called + "\n--version\n"));
+}
+
 }  // namespace
 
 E2E ShimNames__AReleasesEntryRegisteredAsAProgramKeepsThem{"ShimNames.AReleasesEntryRegisteredAsAProgramKeepsThem", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-NAME-KEPT"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
@@ -132,9 +141,9 @@ E2E ShimNames__ANativeXlingsIsStartedUnderThem{"ShimNames.ANativeXlingsIsStarted
     const auto r = start_(home, "steady", project, {{"XTEST_CLIENT_PROBE", out.string()}});
     expect(eq(r.exit_code, 0)) << r.transcript();
     expect(fatal(static_cast<bool>(fs::exists(out)))) << r.transcript();
-    expect(eq(tk::read_file(out), std::format("{}\n{}\n--version\n", home.dir().string(), (scope / "bin" / "steady").string())));
+    expect_client_(home, out, (scope / "bin" / "steady").string());
     // Under its own name it is started by its file, as before.
     const auto itself = start_(home, "xlings", project, {{"XTEST_CLIENT_PROBE", out.string()}});
     expect(eq(itself.exit_code, 0)) << itself.transcript();
-    expect(eq(tk::read_file(out), std::format("{}\n{}\n--version\n", home.dir().string(), client.string())));
+    expect_client_(home, out, client.string());
 }};
