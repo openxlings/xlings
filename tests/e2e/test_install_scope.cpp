@@ -169,7 +169,6 @@ E2E InstallScope__TwoProjectsAndTheShellShareOnePayload{"InstallScope.TwoProject
         for (const auto& dir : {first, second, f->home.root()}) expect(eq(f->runs("tool", dir), "tool 1.0.0\n")) << dir;
 }};
 
-// The version of a name without one is the scope's: with -g the shell's, as the same command outside the project.
 // The payload goes with its last user, and what the home registers of it goes with the payload.
 E2E InstallScope__TheHomeForgetsAPayloadAProjectRemovedLast{"InstallScope.TheHomeForgetsAPayloadAProjectRemovedLast", tag{"area:xim"}, clause{"SCOPE-PAYLOAD-SHARED"}, cap::xlings_bin, [] {
     const auto f = fixture_("install-scope-last");
@@ -191,6 +190,24 @@ E2E InstallScope__TheHomeForgetsAPayloadAProjectRemovedLast{"InstallScope.TheHom
     expect(!static_cast<bool>(ran.transcript().contains("broken payload"))) << ran.transcript();
 }};
 
+// A command the shell had first is registered by the home, and the project that uses it too has it still when the
+// shell removes its own: the project's commands are found in the home's records as in the project's.
+E2E InstallScope__AProjectKeepsACommandTheShellHadFirst{"InstallScope.AProjectKeepsACommandTheShellHadFirst", tag{"area:xim"}, clause{"SCOPE-PAYLOAD-SHARED"}, cap::xlings_bin, [] {
+    const auto f = fixture_("install-scope-first");
+    ok_(f->in(f->home.root(), {"install", "tool@1.0.0", "-g", "-y"}));
+    const auto project = f->project("p", kTool1);
+    ok_(f->in(project, {"install", "-y"}));
+    const auto there = [&] { return static_cast<bool>(fs::exists(fs::symlink_status(f->shim("tool")))); };
+    expect(fatal(there()));
+    ok_(f->in(f->home.root(), {"remove", "tool", "-y"}));
+    expect(there()) << "the project's command is gone with the shell's";
+    if constexpr (!tk::is_windows)   // the program is a shell script
+        expect(eq(f->runs("tool", project), "tool 1.0.0\n"));
+    ok_(f->in(project, {"remove", "tool", "-y"}));
+    expect(!there());
+}};
+
+// The version of a name without one is the scope's: with -g the shell's, as the same command outside the project.
 E2E InstallScope__AGlobalInstallTakesTheShellsVersionAndNotTheProjects{"InstallScope.AGlobalInstallTakesTheShellsVersionAndNotTheProjects", tag{"area:xim"}, clause{"SCOPE-GLOBAL-WHOLE"}, cap::xlings_bin, [] {
     const auto f = fixture_("scope-global-version");
     const auto project = f->project("project", kTool1);

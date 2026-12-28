@@ -119,6 +119,27 @@ E2E ListScope__APackageOfAnotherSubosIsNotListed{"ListScope.APackageOfAnotherSub
     expect(!static_cast<bool>(home.xlings({"list"}).transcript().contains("more in other")));
 }};
 
+// So is what a project alone uses: the shell's list has it when the shell uses it.
+E2E ListScope__APackageOfAProjectIsNotListedInTheShell{"ListScope.APackageOfAProjectIsNotListedInTheShell", tag{"area:interface"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("list-project");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[dependencies]\nfixture-tool = \"1.0.0\"\n");
+    const auto in_project = [&](std::vector<std::string> args) { return home.xlings(tk::RunOptions{.argv = std::move(args), .cwd = project}); };
+    const auto installed = in_project({"install", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto listed = [&](const auto& ran) { return static_cast<bool>(ran.out.contains("fixture-tool")); };
+    const auto said = home.xlings({"list"});
+    expect(!listed(said) && static_cast<bool>(said.transcript().contains("1 more in other SubOSes and projects"))) << said.transcript();
+    expect(listed(home.xlings({"list", "--all"})));
+    expect(listed(in_project({"list"})));
+    const auto too = home.xlings({"install", "xim:fixture-tool@1.0.0", "-y"});
+    expect(fatal(eq(too.exit_code, 0))) << too.transcript();
+    expect(listed(home.xlings({"list"})));
+    expect(listed(in_project({"list"})));
+}};
+
 // A call that a refusal ends says why in its `error` too, for a client that reads errors alone (#820).
 E2E CapabilityRecords__ARefusalIsTheErrorOfItsCall{"CapabilityRecords.ARefusalIsTheErrorOfItsCall", tag{"area:interface"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("refusal-error");

@@ -669,6 +669,10 @@ std::vector<xvm::ProjectContribution> project_contributions() {
         // state -- one predicate, two callers, so a project cannot contribute
         // a name a subos would have rejected.
         auto names = xvm::compute_desired(db, active, {});
+        // What the home registers already is not written into a project's state a second time, so its own
+        // records are not all of what it uses: a command the shell had first is the home's record.
+        std::erase_if(active, [&](const auto& one) { return xvm::get_vdata(db, one.first, one.second) != nullptr; });
+        names.merge(xvm::compute_desired(Config::global_versions(), active, {}));
 
         // A project never contributes the entry binary's own names. They are
         // this home's, placed by `ensure_subos_shims` and protected from

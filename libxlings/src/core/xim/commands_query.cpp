@@ -125,21 +125,29 @@ namespace {
 
 // THE STORE IS EVERY SCOPE'S, A LISTING IS ONE'S (#819). The inventory adds what the store holds and the
 // scope does not record, for a package with nothing to run, which no scope records. A package another SubOS
-// records is that one's: it is taken out of `rows' here, and counted. A project stands on a SubOS (its
-// `base'), whose packages are its own too.
+// or a project records is that one's: it is taken out of `rows' here, and counted. A project stands on a
+// SubOS (its `base'), whose packages are its own too.
 std::size_t leave_out_other_scopes(std::vector<InstalledPackageRecord>& rows) {
     if (std::ranges::none_of(rows, [](const auto& row) { return row.suboses.empty(); })) return 0;
-    const auto scope = scope_record_();
-    const auto& db = Config::versions();
-    std::set<std::string> elsewhere;   // package@version
-    for (const auto& workspace : detail::load_inventory_workspaces(/*allSubos=*/true)) {
-        if (workspace.current || workspace.name == scope.value("base", std::string())) continue;
-        const std::array one{workspace};
-        for (const auto& [target, version] : detail::requested_pairs(one))
-            if (const auto owner = xvm::recorded_owner(db, target, version)) elsewhere.insert(owner->canonical());
-    }
+    const auto base = scope_record_().value("base", std::string());
+    const auto db = Config::versions();
+    std::set<std::string> here, elsewhere;   // package@version
+    const auto note = [&](std::set<std::string>& into, const InventoryWorkspace& scope, const xvm::VersionDB& own) {
+        const std::array one{scope};
+        for (const auto& [target, version] : detail::requested_pairs(one)) {
+            auto owner = xvm::recorded_owner(own, target, version);
+            if (!owner) owner = xvm::recorded_owner(db, target, version);
+            if (owner) into.insert(owner->canonical());
+        }
+    };
+    for (const auto& scope : detail::load_inventory_workspaces(/*allSubos=*/true))
+        note(scope.current || scope.name == base ? here : elsewhere, scope, db);
+    const auto places = Config::project_places();
+    for (const auto& project : profile::load_project_snapshots(Config::paths().homeDir, places).readable)
+        note(elsewhere, {.name = {}, .active = project.workspace.active, .installed = project.workspace.installed}, project.versions);
     return std::erase_if(rows, [&](const auto& row) {
-        return row.suboses.empty() && elsewhere.contains(row.canonicalName + "@" + row.version);
+        const auto id = row.canonicalName + "@" + row.version;
+        return row.suboses.empty() && elsewhere.contains(id) && !here.contains(id);
     });
 }
 
@@ -156,7 +164,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     auto installed = collect_inventory(catalog, all, inventoryFilter);
     const auto elsewhere = all ? 0 : leave_out_other_scopes(installed);
     const auto name_the_others = [&] {
-        if (elsewhere > 0) log::next("xlings list --all", std::format("{} more in other SubOSes", elsewhere));
+        if (elsewhere > 0) log::next("xlings list --all", std::format("{} more in other SubOSes and projects", elsewhere));
     };
 
     // `--all` walks every subos under the home; one that a hand-edit left

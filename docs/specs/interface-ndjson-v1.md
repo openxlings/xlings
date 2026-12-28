@@ -627,7 +627,7 @@ by kind); warnings and errors go to stderr.
 
 | Record | Emitted by | Payload |
 |---|---|---|
-| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, programs, subos, active?, degraded?, declared?, system?}`; `programs` are those the recipe declares, or, where it declares none, those the package registered; `active` only for a package with programs. A package that another SubOS alone uses is not in the list of this one, though the store both share holds it (*2026.12.29.1*); `list --all` has every SubOS's |
+| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, programs, subos, active?, degraded?, declared?, system?}`; `programs` are those the recipe declares, or, where it declares none, those the package registered; `active` only for a package with programs. A package that another SubOS or a project alone uses is not in the list of this one, though the store both share holds it (*2026.12.29.1*); `list --all` has every SubOS's |
 | `package_info` | `package_info`, `xlings info` | the package: `package`, `namespace`, `name`, `version`, `index`, `description`, `type`, `categories`, `keywords`, `archs`, `status`, `versions`, `extensions` |
 | `installed_versions` | `list_installed_versions` | `target`, `subos`, `versions`: `{version, active, path?, system?}` |
 | `resolutions` | `xlings why` | `target`, `resolutions`: `{package, deps}`, each dep as its resolution record wrote it |

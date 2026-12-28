@@ -184,8 +184,8 @@ xlings list --subos dev          # another SubOS's
 xlings list --all                # every SubOS's, each row with where it is used
 ```
 
-The store is one for every SubOS; a list is of one. A package that another SubOS alone uses is not in it, and
-the last line counts such packages.
+The store is one for every SubOS; a list is of one. A package that another SubOS or a project
+alone uses is not in it, and the last line counts such packages.
 
 ## How it works
 
