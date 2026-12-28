@@ -148,8 +148,12 @@ xlings remove intel:duo          # by the package, whatever its command's versio
 ### 查看已安装的包
 
 ```bash
-xlings list
+xlings list                      # the current SubOS's packages, or the project's
+xlings list --subos dev          # another SubOS's
+xlings list --all                # every SubOS's, each row with where it is used
 ```
+
+存储由所有 SubOS 共用，列表只属于一个。只有其他 SubOS 使用的包不在其中，末行给出这类包的数目。
 
 ## 工作原理
 

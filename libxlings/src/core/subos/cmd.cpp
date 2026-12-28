@@ -1304,7 +1304,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         // A root is its owner's to declare: --owner says so, --rootfs alone does not.
         if (rootfs && (!owner.is_object() || owner.value("kind", std::string{}) != "rootfs"))
             return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
-                               owner::command("new", name, fromSpec.empty() ? std::string{} : " --edition " + fromSpec));
+                               owner::command("new", name, fromSpec.empty() ? std::string{} : " --xpkg " + fromSpec));
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
         const auto platformName = std::string(luban::subos::caps::platform_name());
         if (abi == "linux" && platformName == "linux") abi = "native";

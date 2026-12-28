@@ -319,8 +319,15 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
         [emit_index_step](std::string_view, const xim::BracketedStep& step) {
             emit_index_step(step);
         });
-    // Every note, warning and refusal the capability says, as its whole record (X2d).
-    diag::set_observer([&session](const diag::Diagnostic& d) {
+    // Every note, warning and refusal the capability says, as its whole record (X2d). The last refusal is
+    // kept: it is the reason of a call that fails and emits no `error` of its own.
+    std::optional<diag::Diagnostic> refusal;
+    std::mutex refusalLock;
+    diag::set_observer([&](const diag::Diagnostic& d) {
+        if (d.level == diag::Level::Error) {
+            std::scoped_lock lock(refusalLock);
+            refusal = d;
+        }
         session.emit_event(Event{DataEvent{"diagnostic", diag::to_json(d).dump()}});
     });
     struct ObserverReset_ {
@@ -378,9 +385,17 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     // having emitted an ErrorEvent (e.g. a cmd_* path still routing failures
     // through log::error, which interface mode suppresses) would otherwise
     // produce a bare {"exitCode":N,"kind":"result"} with no diagnostics —
-    // exactly the issue #374 silent failure. Synthesize a generic error as a
-    // backstop so consumers always get a reason.
-    if (exit_code != 0 && !session.saw_error()) {
+    // exactly the issue #374 silent failure. A refusal it said as a
+    // `diagnostic` is that reason (#820: a client that reads errors alone was
+    // told there was none); without one, a generic error is the backstop.
+    if (exit_code != 0 && !session.saw_error() && refusal) {
+        session.emit_event(Event{ErrorEvent{
+            .code = ErrorCode::Unsupported,
+            .message = refusal->code.empty() ? refusal->summary : refusal->code + ": " + refusal->summary,
+            .recoverable = false,
+            .hint = refusal->actions.empty() ? std::string{} : refusal->actions.front().command,
+        }});
+    } else if (exit_code != 0 && !session.saw_error()) {
         session.emit_event(Event{ErrorEvent{
             .code = ErrorCode::Internal,
             .message = cap_name + " failed (exit " + std::to_string(exit_code)

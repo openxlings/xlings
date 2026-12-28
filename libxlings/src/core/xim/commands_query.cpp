@@ -121,6 +121,30 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
     return 0;
 }
 
+namespace {
+
+// THE STORE IS EVERY SCOPE'S, A LISTING IS ONE'S (#819). The inventory adds what the store holds and the
+// scope does not record, for a package with nothing to run, which no scope records. A package another SubOS
+// records is that one's: it is taken out of `rows' here, and counted. A project stands on a SubOS (its
+// `base'), whose packages are its own too.
+std::size_t leave_out_other_scopes(std::vector<InstalledPackageRecord>& rows) {
+    if (std::ranges::none_of(rows, [](const auto& row) { return row.suboses.empty(); })) return 0;
+    const auto scope = scope_record_();
+    const auto& db = Config::versions();
+    std::set<std::string> elsewhere;   // package@version
+    for (const auto& workspace : detail::load_inventory_workspaces(/*allSubos=*/true)) {
+        if (workspace.current || workspace.name == scope.value("base", std::string())) continue;
+        const std::array one{workspace};
+        for (const auto& [target, version] : detail::requested_pairs(one))
+            if (const auto owner = xvm::recorded_owner(db, target, version)) elsewhere.insert(owner->canonical());
+    }
+    return std::erase_if(rows, [&](const auto& row) {
+        return row.suboses.empty() && elsewhere.contains(row.canonicalName + "@" + row.version);
+    });
+}
+
+}  // namespace
+
 int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     auto* loaded = ensure_catalog(stream, CatalogNeed::Local);
     if (!loaded) return 1;
@@ -130,6 +154,10 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         ? std::optional<std::string_view>{}
         : std::optional<std::string_view>{filter};
     auto installed = collect_inventory(catalog, all, inventoryFilter);
+    const auto elsewhere = all ? 0 : leave_out_other_scopes(installed);
+    const auto name_the_others = [&] {
+        if (elsewhere > 0) log::next("xlings list --all", std::format("{} more in other SubOSes", elsewhere));
+    };
 
     // `--all` walks every subos under the home; one that a hand-edit left
     // unreadable is silently skipped by load_subos_snapshots() (see
@@ -191,7 +219,8 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             log::println("no installed packages found");
         } else {
             log::println("no packages installed in current subos");
-            log::next("xlings list --all", "every SubOS's packages");
+            if (elsewhere > 0) name_the_others();
+            else log::next("xlings list --all", "every SubOS's packages");
         }
         return 0;
     }
@@ -351,6 +380,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         total += scope.starts_with("project ") ? " · " + scope : " · SubOS " + scope;
     }
     log::total("{}", total);
+    name_the_others();
     return 0;
 }
 

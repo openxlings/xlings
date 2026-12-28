@@ -572,6 +572,10 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         std::move(candidateDb), std::move(candidateWorkspace), std::move(candidateInstalled), xvm_ops);
     if (!published)
         return std::unexpected(published.error());
+    if (const auto back = detail_::take_back_home_registration_(executingProvider, executingProviderVersion); !back)
+        // warn-ok: derived state: the package is removed, and doctor finds and repairs the entry left
+        log::warn("the home still registers {}@{}, which is removed: {}; `xlings self doctor --fix` takes it back",
+                  executingProvider, executingProviderVersion, back.error());
     if (forget_configured_here()) {
         try {
             Config::save_workspace();

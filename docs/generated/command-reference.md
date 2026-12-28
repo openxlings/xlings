@@ -60,7 +60,7 @@ List installed packages
 
 Effect: `read`; scope: `subos`
 
-Options: `-a, --all` — Show every subos; `--json` — Print the result as JSON on stdout (installed_packages)
+Options: `-a, --all` — Show every subos; `--subos <NAME>` — List this SubOS's packages, instead of the current one's; `--json` — Print the result as JSON on stdout (installed_packages)
 
 ## `xlings info <package> [version]`
 

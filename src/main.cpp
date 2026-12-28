@@ -69,11 +69,28 @@ void name_the_door() {
         if (fs::exists(*image, ec)) luban::subos::door::use_program(*image);
     }
 }
+
+// An image started under its own file's name (`okrun xlings-<version>.okb`) is xlings, whatever the file is
+// called. Told by the suffix as well: a shim may be a link to the image, which is then named as the shim is.
+bool started_as_its_own_file(const char* argv0) {
+    if constexpr (mcpplibs::os::is_image) {
+        const auto image = mcpplibs::os::env::image();
+        if (!image || !argv0 || std::filesystem::path(argv0).filename() != image->filename()) return false;
+        const auto suffix = image->extension();
+        return suffix == ".okb" || suffix == ".oke";
+    }
+    return false;
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
     (void)*kEntryMarker;   // read, so that the program keeps it
-    name_the_door();
+    // A host door has no door of its own. An image with no native entry beside it starts itself as the
+    // door, and that program asked for a door again before it answered as one: in a SubOS sandbox, where every
+    // start asks who runs it, each program started the next until no process could be made. What a door
+    // cannot answer itself it says it cannot.
+    const bool as_door = argc >= 2 && std::string_view(argv[1]) == "__door";
+    if (!as_door) name_the_door();
     // The single-file entry's first run hands the carried snapshot to this image as a start
     // argument (design 2026-12-14 E9, N3): the image runs in the entry's process, where openkal
     // fixes the environment at start.
@@ -223,7 +240,7 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 
-    const bool is_cli = xlings::xvm::is_xlings_binary(program_name);
+    const bool is_cli = as_door || xlings::xvm::is_xlings_binary(program_name) || started_as_its_own_file(argv[0]);
 
     // `--system <os>-<arch>` (with `--at <dir>`, where that home lies in its system): the home of another
     // system beneath this run's home. Taken out here as `--home` is, before the command or after it.

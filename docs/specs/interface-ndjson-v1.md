@@ -627,7 +627,7 @@ by kind); warnings and errors go to stderr.
 
 | Record | Emitted by | Payload |
 |---|---|---|
-| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, programs, subos, active?, degraded?, declared?, system?}`; `programs` are those the recipe declares, or, where it declares none, those the package registered; `active` only for a package with programs |
+| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, programs, subos, active?, degraded?, declared?, system?}`; `programs` are those the recipe declares, or, where it declares none, those the package registered; `active` only for a package with programs. A package that another SubOS alone uses is not in the list of this one, though the store both share holds it (*2026.12.29.1*); `list --all` has every SubOS's |
 | `package_info` | `package_info`, `xlings info` | the package: `package`, `namespace`, `name`, `version`, `index`, `description`, `type`, `categories`, `keywords`, `archs`, `status`, `versions`, `extensions` |
 | `installed_versions` | `list_installed_versions` | `target`, `subos`, `versions`: `{version, active, path?, system?}` |
 | `resolutions` | `xlings why` | `target`, `resolutions`: `{package, deps}`, each dep as its resolution record wrote it |
@@ -818,6 +818,9 @@ homes migrate on their own. A recipe that changes what its config does raises
   (exitCode 1), then exit.
 - **While running**: `error` events in the stream; `recoverable=true` means the
   run continues; `recoverable=false` is usually followed by the `result` line.
+- **A refusal said as a `diagnostic`** (§6.3.3) that ends the call is also its `error`: `E_UNSUPPORTED`, the message
+  the refusal's code and summary, the `hint` its first action's command (*2026.12.29.1*). Before, a call that emitted
+  no `error` of its own ended in `E_INTERNAL`, "no error detail on the stream".
 - **Arguments missing `inputSchema.required`**: `E_INVALID_INPUT`, exitCode 1, the
   capability not run (§3.3.1).
 - **A confirmation needed and not given** (2026.9.26.1+): `E_INVALID_INPUT`,

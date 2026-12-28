@@ -17,7 +17,7 @@ members = [
 
 [package]
 name = "xlings"
-version = "2026.12.28.2"
+version = "2026.12.29.1"
 description = "Universal package management infrastructure tool with SubOS isolation"
 license = "Apache-2.0"
 repo = "https://github.com/openxlings/xlings"
@@ -69,9 +69,10 @@ windows = "llvm@23.1.3"
 # runner a package carries has a thread's stack on Windows (openkal-image 0.10.2). Needs mcpp 2026.12.26.1.
 # 0.34.1: xlings ends under a runner of before okrun 0.10.0, which an installed home has, and as a program where it
 # began from a snapshot (openkal-musl 0.32.1).
-# 0.34.4: libokrt 1.0.2, built with openkal-llvm-runtime 0.23.1: a name put together from its parts keeps its drive.
+# 0.34.6: libokrt 1.0.2, built with openkal-llvm-runtime 0.23.1: a name put together from its parts keeps its drive;
+# openkal-image 0.10.5: zeros follow each image in the .okb, so it starts where a runner keeps nothing (D257).
 [target.'cfg(os = "openkal")']
-platform = "openkal-platform@0.34.4"
+platform = "openkal-platform@0.34.6"
 
 [target.x86_64-openkal]
 toolchain = "llvm@23.1.3"

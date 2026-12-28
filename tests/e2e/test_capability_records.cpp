@@ -89,6 +89,53 @@ E2E CapabilityRecords__ListEmitsInstalledPackagesAndPrintsItWithJson{"Capability
     expect(static_cast<bool>(std::ranges::contains((*row)["subos"], nlohmann::json("default")))) << row->dump();
 }};
 
+// A listing is one scope's (#819): what another SubOS alone uses is in the store both share, and not here.
+E2E ListScope__APackageOfAnotherSubosIsNotListed{"ListScope.APackageOfAnotherSubosIsNotListed", tag{"area:interface"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("list-scope");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "new", "dev"}).exit_code, 0)));
+    auto installed = home.xlings({"install", "xim:fixture-tool@1.0.0", "--subos", "dev", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto names = [&](std::vector<std::string> args) {
+        std::set<std::string> out;
+        const auto ran = home.xlings(args);
+        const auto doc = nlohmann::json::parse(ran.out, nullptr, false);
+        expect(fatal(static_cast<bool>(doc.is_object()))) << ran.transcript();
+        for (const auto& p : doc["packages"]) out.insert(p.value("name", ""));
+        return out;
+    };
+    expect(!names({"list", "--json"}).contains("fixture-tool")) << "a package of `dev` alone is listed in `default`";
+    expect(names({"list", "--all", "--json"}).contains("fixture-tool"));
+    expect(names({"list", "--subos", "dev", "--json"}).contains("fixture-tool"));
+    expect(eq(home.xlings({"list", "--subos", "none"}).exit_code, 1));
+    expect(eq(home.xlings({"list", "--subos", "dev", "--all"}).exit_code, 2));
+    const auto said = home.xlings({"list"});
+    expect(static_cast<bool>(said.transcript().contains("1 more in other SubOSes"))) << said.transcript();
+    // Used here as well, it is listed here.
+    installed = home.xlings({"install", "xim:fixture-tool@1.0.0", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(names({"list", "--json"}).contains("fixture-tool"));
+    expect(!static_cast<bool>(home.xlings({"list"}).transcript().contains("more in other")));
+}};
+
+// A call that a refusal ends says why in its `error` too, for a client that reads errors alone (#820).
+E2E CapabilityRecords__ARefusalIsTheErrorOfItsCall{"CapabilityRecords.ARefusalIsTheErrorOfItsCall", tag{"area:interface"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("refusal-error");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    const auto ran = home.xlings({"interface", "subos_command", "--args", R"({"argv":["new","sbox","--from","luban:tiny","--rootfs"]})"});
+    expect(eq(ran.exit_code, 1)) << ran.transcript();
+    std::vector<nlohmann::json> errors;
+    for (const auto line : std::views::split(ran.out, '\n')) {
+        const auto j = nlohmann::json::parse(std::string_view(line), nullptr, false);
+        if (j.is_object() && j.value("kind", "") == "error") errors.push_back(j);
+    }
+    expect(fatal(eq(errors.size(), 1u))) << ran.transcript();
+    expect(static_cast<bool>(errors[0].value("message", "").contains("subos.luban_tier"))) << errors[0].dump();
+    expect(eq(errors[0].value("hint", ""), "luban new sbox --xpkg luban:tiny")) << errors[0].dump();
+}};
+
 E2E CapabilityRecords__EveryReadEmitsTheRecordsItDeclares{"CapabilityRecords.EveryReadEmitsTheRecordsItDeclares", tag{"area:interface"}, tag{"medium"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("capability-records");
     tk::place_entry(home.dir() / "bin" / "xlings");

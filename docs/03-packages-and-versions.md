@@ -179,8 +179,13 @@ xlings remove intel:duo          # by the package, whatever its command's versio
 ### What is installed
 
 ```bash
-xlings list
+xlings list                      # the current SubOS's packages, or the project's
+xlings list --subos dev          # another SubOS's
+xlings list --all                # every SubOS's, each row with where it is used
 ```
+
+The store is one for every SubOS; a list is of one. A package that another SubOS alone uses is not in it, and
+the last line counts such packages.
 
 ## How it works
 
