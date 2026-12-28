@@ -21,8 +21,12 @@
 
 ## 2. 名字的根（D251、D252）
 
-**D251（openkal-llvm-runtime 0.23.1）。** `X:` 之后接以任一分隔符开头的名字，结果是该卷上的名字。名字拆成各段再依次拼接，
-得到原来的名字。xlings 的代码不改：逐段拼接本身是正确的写法。
+**D251（openkal-llvm-runtime 0.23.1，libokrt 1.0.2）。** `X:` 之后接以任一分隔符开头的名字，结果是该卷上的名字。名字拆成各段
+再依次拼接，得到原来的名字。xlings 的代码不改：逐段拼接本身是正确的写法。
+
+做这一拼接的函数由标准库的头文件编译。openkal 的映像从 libokrt 取标准库（openkal-platform 的 `sysroot`），平台声明的各层版本
+只用于 `sysroot = "source"` 和本机目标，因此只发布运行时不能改变映像。libokrt 1.0.2 以 0.23.1 构建，openkal-platform 0.34.4
+引用它；不改任何名字、布局与常量。
 
 **D252（mcpplibs.os 0.4.26）。** `fs::locate` 在名字成为绝对名字之后才去掉末尾的分隔符。
 
@@ -78,7 +82,7 @@
 | 编号 | 内容 |
 |---|---|
 | V195 | Windows，家目录在 `C:`，工作目录在 `D:`：安装以另一个版本登记命令的包，退出码为 0，命令生效 |
-| V196 | 名字拆开再拼接：`C:/Users/x`、`C:\Users\x`、`/a/b`、`D:x/y`（openkal-llvm-runtime 的探针） |
+| V196 | 名字拆开再拼接：`C:/Users/x`、`C:\Users\x`、`/a/b`、`D:x/y`（openkal-llvm-runtime 的探针；libokrt 的 `tests/drives`，以 1.0.1 的头文件构建时四项中三项失败） |
 | V197 | Windows，工作目录为 `C:\`：安装、运行该命令、卸载均成功且不出现警告（28.1 在盘根运行该命令时以 126 退出） |
 | V198 | `fs::locate` 对文件系统的根给出“该目录自身”；在根中启动程序（mcpplibs.os 的测试） |
 | V199 | #817 的步骤：整个文件系统只读时，程序与 shell 在同一进程组 |
@@ -94,15 +98,20 @@ V195、V197 加入 Windows 的持续集成。V199、V200 在 Linux 的持续集�
 
 | 顺序 | 仓库 | 内容 | 状态 |
 |---|---|---|---|
-| 1 | mcpp | 层的头文件由上至下搜索，与依赖的次序无关；openkal-llvm-runtime 的示例以路径引用自身，需要它才能构建 | 已实现，测试中 |
-| 2 | openkal-llvm-runtime 0.23.1 | D251 | 已实现，待 1 合入后运行 CI |
-| 2 | mcpplibs.os 0.4.26 | D252 | PR #51 |
-| 3 | openkal-platform 0.34.3 | 引用 0.23.1 | 已准备 |
-| 4 | mcpp-index | 以上三项的条目，一个 PR | |
-| 5 | luban.base | 引用 os 0.4.26 | |
-| 6 | xlings 2026.12.28.2 | 引用新的平台与库；D253、D254、D256；V195、V197、V199 到 V203 | |
-| 7 | xim-pkgindex、AUR | 28.2 的条目；`xlings`、`xlings-bin` | |
-| 8 | 五个系统上的更新与全新安装；关闭 #812、#817 | | |
+| 1 | mcpp | 层的头文件由上至下搜索，与依赖的次序无关；openkal-llvm-runtime 的示例以路径引用自身，需要它才能构建 | mcpp#1164，未合入；运行时的持续集成以该分支构建 mcpp |
+| 2 | openkal-llvm-runtime 0.23.1 | D251 | 已发布 |
+| 2 | mcpplibs.os 0.4.26 | D252 | 已发布 |
+| 3 | openkal-platform 0.34.3 | 引用 0.23.1 | 已发布 |
+| 3 | libokrt 1.0.2 | 以 0.23.1 构建映像的标准库（D251 到达映像） | 已发布 |
+| 3 | openkal-platform 0.34.4 | 引用 libokrt 1.0.2 | 已发布 |
+| 4 | mcpp-index、xim-pkgindex | 以上各项的条目 | 已合入 |
+| 5 | luban.base | 引用 os 0.4.26、cmdline 0.8.0 与平台 0.34.4 | 已合入 |
+| 6 | xlings 2026.12.28.2 | 引用新的平台与库；D253、D254、D256；V195、V197、V199 到 V203 | 本次改动 |
+| 7 | xim-pkgindex、AUR | 28.2 的条目；`xlings`、`xlings-bin` | 发布之后 |
+| 8 | 五个系统上的更新与全新安装；关闭 #812、#817 | | 发布之后 |
+
+xlings 同时改为引用 mcpplibs.cmdline 0.8.0：mcpp 2026.12.28.1 需要它，并与 libxlings 同在一个依赖图中。帮助、补全与
+`--agent-skill-doc` 在全部命令上与 0.6.0 时一致。
 
 规范：[升级与兼容](../../docs/specs/upgrade-and-compatibility.md) 中入口与镜像的约定写明请求的名字由入口给出、镜像原位写入。
 
