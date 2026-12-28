@@ -29,3 +29,10 @@ SHIM-SCRIPT-ARGV
 # an x86_64 door started on an ARM64 machine hands the call, under its own name, to the ARM64 door
 # its package carries, which reads the package's image as the launcher does
 WINDOWS-MACHINE-DOOR
+
+# ── 2026.12.28.2: a drive's root is a name ──────────────────────────────────────────────────────
+
+# on Windows, a home on one drive and a working directory on another, and a working directory at the root of a
+# drive: a package whose command has another version than its own is installed, is in effect, runs and is removed
+# (design 2026-12-28 D251, D252)
+DRIVE-ROOT-NAMES
