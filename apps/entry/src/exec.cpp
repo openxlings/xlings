@@ -145,7 +145,7 @@ Place place_of_request(const fs::path& home) {
         // number is this process' in the namespace /proc is of, which the image sees through the same /proc.
         if (memory && !self.empty()) {
             const auto name = fs::path("/proc") / self / "fd" / std::to_string(memory->stream().handle());
-            if (fs::read_symlink(name, ec).native().starts_with("/memfd:")) return {std::move(*memory), name};
+            if (fs::read_symlink(name, ec).native().starts_with(fs::path("/memfd:").native())) return {std::move(*memory), name};
         }
     }
     return {{}, file_in(home)};
