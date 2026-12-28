@@ -1688,10 +1688,22 @@ std::vector<std::string> Config::list_subos_names() {
 }
 
 void Config::save_versions() {
-    namespace fs = std::filesystem;
     auto& self = instance_();
-    bool useGlobal = !self.acts_on_project_() || self.projectDir_.empty();
-    if (useGlobal) self.ensure_global_versions_();
+    const bool home = !self.acts_on_project_() || self.projectDir_.empty();
+    if (home) self.ensure_global_versions_();
+    self.write_versions_(home);
+}
+
+void Config::save_home_versions(xvm::VersionDB versions) {
+    auto& self = instance_();
+    self.ensure_global_versions_();
+    self.globalVersions_ = std::move(versions);
+    self.write_versions_(/*home=*/true);
+}
+
+void Config::write_versions_(bool useGlobal) {
+    namespace fs = std::filesystem;
+    auto& self = *this;
     auto configPath = useGlobal
         ? self.paths_.homeDir / ".xlings.json"
         : self.project_state_path_();

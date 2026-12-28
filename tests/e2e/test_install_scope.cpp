@@ -170,6 +170,27 @@ E2E InstallScope__TwoProjectsAndTheShellShareOnePayload{"InstallScope.TwoProject
 }};
 
 // The version of a name without one is the scope's: with -g the shell's, as the same command outside the project.
+// The payload goes with its last user, and what the home registers of it goes with the payload.
+E2E InstallScope__TheHomeForgetsAPayloadAProjectRemovedLast{"InstallScope.TheHomeForgetsAPayloadAProjectRemovedLast", tag{"area:xim"}, clause{"SCOPE-PAYLOAD-SHARED"}, cap::xlings_bin, [] {
+    const auto f = fixture_("install-scope-last");
+    const auto registers = [&] { return tk::read_file(f->home.dir() / ".xlings.json").contains("fixture-x-tool"); };
+    auto ran = f->in(f->home.root(), {"install", "tool@1.0.0", "-g", "-y"});
+    expect(fatal(eq(ran.exit_code, 0))) << ran.transcript();
+    const auto project = f->project("p", "[dependencies]\n\"fixture:tool\" = \"1.0.0\"\n");
+    ran = f->in(project, {"install", "-y"});
+    expect(fatal(eq(ran.exit_code, 0))) << ran.transcript();
+    expect(registers());
+    ran = f->in(f->home.root(), {"remove", "tool", "-y"});
+    expect(fatal(eq(ran.exit_code, 0))) << ran.transcript();
+    expect(fs::exists(f->payload("tool", "1.0.0"))) << "the project still uses it";
+    ran = f->in(project, {"remove", "tool", "-y"});
+    expect(fatal(eq(ran.exit_code, 0))) << ran.transcript();
+    expect(!fs::exists(f->payload("tool", "1.0.0")));
+    expect(!registers()) << "the home names a payload that is gone";
+    ran = f->in(f->home.root(), {"self", "doctor"});
+    expect(!static_cast<bool>(ran.transcript().contains("broken payload"))) << ran.transcript();
+}};
+
 E2E InstallScope__AGlobalInstallTakesTheShellsVersionAndNotTheProjects{"InstallScope.AGlobalInstallTakesTheShellsVersionAndNotTheProjects", tag{"area:xim"}, clause{"SCOPE-GLOBAL-WHOLE"}, cap::xlings_bin, [] {
     const auto f = fixture_("scope-global-version");
     const auto project = f->project("project", kTool1);

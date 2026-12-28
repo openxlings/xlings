@@ -121,6 +121,10 @@ another packaging revision, one of another platform -- the payload is moved asid
 fails. An entry that names a download is not made again in a run that did not fetch it: the payload stays, and the
 install fails with the reason. Clause `PAYLOAD-RERUN-ASIDE`.
 
+**Removed.** The payload goes with its last user, and what the home registers of it goes with the payload, also where
+that user is a project (*2026.12.29.1*; before, a project's removal took back its own registrations alone, and
+`self doctor` named a broken payload). Clause `SCOPE-PAYLOAD-SHARED`.
+
 **`install -g`.** The command acts in the shell's scope from its first step: a name without a version takes the
 version the shell's scope has, else the index's newest, never the one the project declares. The programs its hooks
 start are the shell's scope's as well, so the command works where the project's declaration cannot be used. A package

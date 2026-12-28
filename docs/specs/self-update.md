@@ -55,9 +55,9 @@ An older client's registration of an okb payload (its payload root registered as
 brings it to the ok form (`apps/entry/src/compat`, drop in 2027.6).
 
 An image started with no native entry beside it (`okrun xlings.okb`) is its own host door: it starts
-itself in that role when it first asks one. A program in that role has no host door (*2026.12.28.3*):
+itself in that role when it first asks one. A program in that role has no host door (*2026.12.29.1*):
 what it cannot answer itself it says it cannot, and it starts no other door. An image started under
-its own file's name is xlings, whatever the file is called (*2026.12.28.3*).
+its own file's name, one that ends in `.okb` or `.oke`, is xlings (*2026.12.29.1*).
 
 A shim or a home's entry that replaces itself with a program, the program itself or a loader
 of it, removes `KAL_PREOPENS` and `KAL_GRANT_RIGHTS` from the environment first

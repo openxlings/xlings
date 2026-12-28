@@ -303,6 +303,27 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
     return {};
 }
 
+std::expected<void, std::string> take_back_home_registration_(const std::string& provider, const std::string& version) {
+    if (&Config::versions_mut() == &Config::global_versions()) return {};   // the scope's own, taken back with it
+    auto home = Config::global_versions();
+    const auto at = xvm::registration_of_package(home, provider, version);
+    if (!at) return {};
+    const auto context = snapshot_xpkg_removal_context(home, {}, {}, provider, version, at->first, at->second);
+    if (!context) return std::unexpected(context.error().message);
+    xvm::Workspace active;   // no scope of the home uses it: the payload would have been kept
+    xvm::WorkspaceInstalled installed;
+    const auto removed = apply_xpkg_removal_operations(
+        home, active, installed, {{.op = "remove", .name = at->first, .version = at->second}}, *context,
+        {.purgeSelection = true});
+    if (!removed) return std::unexpected(removed.error().message);
+    try {
+        Config::save_home_versions(std::move(home));
+    } catch (const std::exception& error) {
+        return std::unexpected(std::string(error.what()));
+    }
+    return {};
+}
+
 std::expected<void, std::string> detach_current_subos_(const std::string& target, const std::string& version,
                                                        const std::map<std::string, std::string>& members) {
     if (version.empty() && members.empty()) return {};

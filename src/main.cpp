@@ -71,11 +71,13 @@ void name_the_door() {
 }
 
 // An image started under its own file's name (`okrun xlings-<version>.okb`) is xlings, whatever the file is
-// called: a shim's name is never that of the image which answers it.
+// called. Told by the suffix as well: a shim may be a link to the image, which is then named as the shim is.
 bool started_as_its_own_file(const char* argv0) {
     if constexpr (mcpplibs::os::is_image) {
         const auto image = mcpplibs::os::env::image();
-        return image && argv0 && std::filesystem::path(argv0).filename() == image->filename();
+        if (!image || !argv0 || std::filesystem::path(argv0).filename() != image->filename()) return false;
+        const auto suffix = image->extension();
+        return suffix == ".okb" || suffix == ".oke";
     }
     return false;
 }

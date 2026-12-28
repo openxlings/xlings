@@ -15,7 +15,7 @@ import xlings.core.system;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.28.3";
+    static constexpr std::string_view VERSION = "2026.12.29.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -582,6 +582,7 @@ private:
     bool globalVersionsLoaded_ { false };
     bool globalWorkspaceLoaded_ { false };
     bool indexConfigLoaded_ { false };
+    void write_versions_(bool home);   // the writer of the two above
     void ensure_global_versions_();
     void ensure_global_workspace_();
     void ensure_index_config_();
@@ -1144,6 +1145,8 @@ public:
 
     // Save .xlings.json versions section (project-local if project config exists)
     static void save_versions();
+    // The home's registrations, replaced and saved whatever scope the command acts on; under the home's lock.
+    static void save_home_versions(xvm::VersionDB versions);
 
     // Which xlings set this home up.
     //

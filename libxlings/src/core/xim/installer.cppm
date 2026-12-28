@@ -296,6 +296,10 @@ std::expected<void, std::string> save_resolution_(const PlanNode& node, const mc
 std::optional<xvm::SubosWorkspace> load_workspace_file_checked_(const std::filesystem::path& path);
 void detach_selection_(const xvm::VersionDB& db, xvm::Workspace& active, xvm::WorkspaceInstalled& installed,
                        const std::string& target, const std::string& version);
+// What the home registers of a payload that a project, its last user, removed. A project's removal writes the
+// project's registrations alone, and the home's named a directory that was gone (`self doctor`: broken payload).
+std::expected<void, std::string> take_back_home_registration_(const std::string& provider, const std::string& version);
+
 std::expected<void, std::string> publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorkspace,
                                                         xvm::WorkspaceInstalled candidateInstalled,
                                                         const std::vector<mcpplibs::xpkg::XvmOp>& operations = {});

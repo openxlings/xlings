@@ -606,7 +606,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     const auto kind = luban::subos::root::read_kind(home, name);
     if (!kind || *kind != luban::subos::roles::Kind::Rootfs)
         return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
-                           owner::command("new", name, from.empty() ? std::string{} : " --edition " + from));
+                           owner::command("new", name, from.empty() ? std::string{} : " --xpkg " + from));
     if (declared && (!declared->init.empty() || !declared->abi.empty() || !declared->boot.empty())) {
         const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
