@@ -15,7 +15,7 @@ import xlings.core.system;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.28.2";
+    static constexpr std::string_view VERSION = "2026.12.28.3";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 

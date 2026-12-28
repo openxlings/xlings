@@ -106,6 +106,30 @@ version=$("${clean_env[@]}" "$door" --argv0=xlings -- "$okb" --version 2>&1) \
   || fail "this release's entry could not load the raw .okb: $version"
 echo "$version"
 grep -q '^xlings ' <<<"$version" || fail "the raw .okb answered --version with: $version"
+
+# A start that keeps nothing: a runner keeps a snapshot of an image after its first start, and where it can
+# keep none (a service without a home, a read-only cache, a confined run) the image's data is mapped from the
+# .okb itself. What follows the image in the archive reached the start of its .bss, and 2026.12.28.2 ended
+# with SIGSEGV there while every start with a cache answered. The cache named here lies beneath a file, and
+# with no home of its user the runner has no other place (with one, it keeps the snapshot there).
+: > "$work/no-directory"
+kept=$("${clean_env[@]}" env -u HOME -u USERPROFILE -u LOCALAPPDATA -u XDG_CACHE_HOME \
+       OKRUN_CACHE="$work/no-directory/cache" "$door" --argv0=xlings -- "$okb" --version 2>&1) \
+  || fail "the raw .okb does not start where its runner can keep nothing: $kept"
+grep -q '^xlings ' <<<"$kept" || fail "the raw .okb started without a snapshot answered --version with: $kept"
+
+# Started under its own file's name, as a downloaded file is, it is xlings and no command's shim.
+named=$("${clean_env[@]}" "$door" -- "$okb" --version 2>&1) || fail "$(basename "$okb") under its own name: $named"
+[[ "$named" == "$version" ]] || fail "$(basename "$okb") under its own name answered --version with: $named"
+
+# In a SubOS sandbox every start asks the host door who runs it, and a raw image is its own door: that
+# program asked for a door again, and each started the next. It answers, and leaves no program behind.
+if [[ "$os" == linux ]]; then
+  sandboxed=$(timeout -s KILL 60 "${clean_env[@]}" XLINGS_SUBOS_MODE=sandbox \
+              "$door" --argv0=xlings -- "$okb" --version 2>&1) \
+    || fail "the raw .okb does not end in a SubOS sandbox: $(tail -n 3 <<<"$sandboxed")"
+  [[ "$sandboxed" == "$version" ]] || fail "the raw .okb in a SubOS sandbox answered --version with: $sandboxed"
+fi
 "${clean_env[@]}" "$door" --argv0=xlings -- "$okb" self doctor \
   || fail "self doctor with the raw .okb reports a defect in the home"
 
