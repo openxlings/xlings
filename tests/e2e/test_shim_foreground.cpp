@@ -73,3 +73,31 @@ E2E ShimForeground__AProgramLeavesTheTerminalWithItsCaller{"ShimForeground.AProg
         expect(eq(tk::read_file(out), std::format("held true well {} others 0 held true\n", kStarts))) << cwd.string() << "\n" << r.transcript();
     }
 }};
+
+// The same where nothing but the probe's own result can be written (#817): the image could not leave its request in the
+// home, and started each program itself, in a group of its own that took the foreground.
+E2E ShimForeground__AReadOnlyHomeKeepsIt{"ShimForeground.AReadOnlyHomeKeepsIt", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-READ-ONLY-HOME"}, only{mcpplibs::mtest::platform::linux}, cap::pty, cap::xlings_bin, [] {
+    const auto bwrap = hc::bwrap_here();
+    if (bwrap.empty()) skip("no bwrap that can make a root here");
+    auto home = hc::seeded("shim-foreground-read-only", {{"steady", hc::recipe({.name = "steady"})}});
+    const auto installed = home.xlings({"install", "steady", "-y"});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    const auto shim = home.dir() / "subos" / "default" / "bin" / "steady";
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[dependencies]\n");
+    const auto written = home.root() / "written";
+    fs::create_directories(written);
+    for (const auto& cwd : {home.root(), project}) {
+        const auto out = written / "foreground.txt";
+        std::error_code ec;
+        fs::remove(out, ec);
+        tk::RunOptions o{.argv = hc::read_only_root(bwrap, written), .env = home.env(), .cwd = cwd, .timeout = 110s, .pty = true};
+        o.argv.push_back(luban::platform::get_executable_path().string());
+        o.env["XTEST_FOREGROUND_PROBE"] = out.string();
+        o.env["XTEST_FOREGROUND_RUN"] = std::format("'{}' > /dev/null 2>&1", shim.string());
+        const auto r = tk::run(o);
+        expect(eq(r.exit_code, 0)) << r.transcript();
+        expect(fatal(static_cast<bool>(fs::exists(out)))) << r.transcript();
+        expect(eq(tk::read_file(out), std::format("held true well {} others 0 held true\n", kStarts))) << cwd.string() << "\n" << r.transcript();
+    }
+}};

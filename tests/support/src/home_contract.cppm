@@ -130,6 +130,26 @@ bool has_nocase(std::string_view text, std::string_view needle) {
     return lower(plain(text)).find(lower(needle)) != std::string::npos;
 }
 
+// A bwrap that can make a root on this machine, for what a case does to the program under test from outside it; empty
+// where there is none. (testkit's `cap::bwrap' is of xlings' own sandbox, which an ok package has not.)
+std::string bwrap_here() {
+    for (const char* at : {"/usr/bin/bwrap", "/usr/local/bin/bwrap", "/usr/lib/xlings/bwrap"}) {
+        std::error_code ec;
+        if (fs::exists(at, ec) && tk::run({.argv = {at, "--ro-bind", "/", "/", "--", "/bin/sh", "-c", "exit 0"}}).exit_code == 0)
+            return at;
+    }
+    return {};
+}
+
+// The words that run a program where the whole file system is read only but `writable'; without `proc', where there is
+// no /proc either.
+std::vector<std::string> read_only_root(const std::string& bwrap, const fs::path& writable, bool proc = true) {
+    std::vector<std::string> words{bwrap, "--ro-bind", "/", "/", "--dev", "/dev"};
+    words.insert(words.end(), {proc ? "--proc" : "--tmpfs", "/proc"});
+    words.insert(words.end(), {"--bind", writable.string(), writable.string(), "--"});
+    return words;
+}
+
 Json read_json(const fs::path& file) { return Json::parse(tk::read_file(file), nullptr, false); }
 void write_json(const fs::path& file, const Json& json) { tk::write_file(file, json.dump(2)); }
 

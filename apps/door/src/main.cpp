@@ -356,24 +356,33 @@ resolve::Target find_xlings_target(const fs::path& home, const fs::path& scope) 
 // a program; false in a process that no entry waits for.
 bool left_to_the_entry() { return xlings::entry::exec::request_handoff({}); }
 
-bool starts_programs_itself(const fs::path& image, const char* argv0) {
-    if (rec::takes_entry_words(argv0 ? argv0 : "xlings")) return false;   // `subos use`, which images answer from the first
-    // `<store>/xim-x-xlings/<version>/...'; an image that lies elsewhere is this entry's own release's.
+// Whether an image is of a release before `version': `<store>/xim-x-xlings/<version>/...'. One that lies elsewhere is
+// this entry's own release's.
+bool of_before(const fs::path& image, std::string_view version) {
     constexpr std::string_view package = "/xim-x-xlings/";
     const auto file = image.generic_string();
     const auto at = file.find(package);
     if (at == file.npos) return false;
-    const auto version = std::string_view(file).substr(at + package.size());
-    return resolve::compare_versions(version.substr(0, version.find('/')), "2026.12.27.1") < 0;
+    const auto of = std::string_view(file).substr(at + package.size());
+    return resolve::compare_versions(of.substr(0, of.find('/')), version) < 0;
+}
+
+bool starts_programs_itself(const fs::path& image, const char* argv0) {
+    if (rec::takes_entry_words(argv0 ? argv0 : "xlings")) return false;   // `subos use`, which images answer from the first
+    return of_before(image, "2026.12.27.1");
+}
+
+// The words that name `image' the place of its request; none where no entry waits for one.
+std::vector<std::string> handoff_words(const fs::path& home, const fs::path& image, std::string_view named) {
+    if (named.empty()) return {};
+    return {"__exec-handoff", xlings::entry::exec::name_for(home, named, of_before(image, "2026.12.28.2")).string()};
 }
 
 int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_view exec_handoff = {}) {
-    const std::string handoff(exec_handoff);
-    const auto add_handoff = [&](std::vector<const char*>& args) {
-        if (!handoff.empty()) {
-            args.push_back("__exec-handoff");
-            args.push_back(handoff.c_str());
-        }
+    std::vector<std::string> named;
+    const auto add_handoff = [&](std::vector<const char*>& args, const fs::path& image) {
+        named = handoff_words(home, image, exec_handoff);
+        for (const auto& word : named) args.push_back(word.c_str());
     };
     char why[512] = {};
     okrun_options options{};
@@ -411,7 +420,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
             boot.push_back(homeText.c_str());
             boot.push_back("__door-program");
             boot.push_back(self.c_str());
-            add_handoff(boot);
+            add_handoff(boot, {});
             for (int i = 1; i < argc; ++i) boot.push_back(argv[i]);
             if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
                                          static_cast<int>(boot.size()), boot.data(), &options, why, sizeof why)) {
@@ -431,7 +440,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
             start.push_back(homeText.c_str());
             start.push_back("__door-program");
             start.push_back(self.c_str());
-            add_handoff(start);
+            add_handoff(start, {});
             for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
             if (int rc = okrun_run_bytes(carried->image, carried->image_size, "xlings",
                                          static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
@@ -486,10 +495,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
                     storage.push_back(homeText.c_str());
                     storage.push_back("__door-program");
                     storage.push_back(self.c_str());
-                    if (!handoff.empty()) {
-                        storage.push_back("__exec-handoff");
-                        storage.push_back(handoff.c_str());
-                    }
+                    add_handoff(storage, loaded->file);
                     for (int i = 1; i < argc; ++i) storage.push_back(argv[i]);
                     if (int rc = okrun_run_file(loaded->file.c_str(), static_cast<int>(storage.size()),
                                                 storage.data(), &options, why, sizeof why)) {
@@ -535,7 +541,7 @@ int run_xlings_image(const fs::path& home, int argc, char** argv, std::string_vi
     start.push_back(homeText.c_str());
     start.push_back("__door-program");
     start.push_back(self.c_str());
-    add_handoff(start);
+    add_handoff(start, image);
     for (int i = 1; i < argc; ++i) start.push_back(argv[i]);
     if (int rc = okrun_run_file(image.string().c_str(), static_cast<int>(start.size()), start.data(), &options, why, sizeof why)) {
         std::println(std::cerr, "xlings: {}", why);
@@ -745,21 +751,18 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
 
 // Runs a package's image named by its launcher (an okrun command line) for a supervised command:
 // the same start the launcher would give, with the handoff request named beside the door.
-int run_explicit_image(std::string_view image, std::string_view argv0, int nargs, char** args,
+int run_explicit_image(const fs::path& home, std::string_view image, std::string_view argv0, int nargs, char** args,
                        std::string_view exec_handoff) {
     char why[512] = {};
     okrun_options options{};
     const auto self = luban::platform::get_executable_path().string();
     options.loader = self.c_str();
-    const std::string handoff(exec_handoff);
+    const auto named = handoff_words(home, fs::path(image), exec_handoff);
     std::vector<const char*> start;
     start.push_back(argv0.data());
     start.push_back("__door-program");
     start.push_back(self.c_str());
-    if (!handoff.empty()) {
-        start.push_back("__exec-handoff");
-        start.push_back(handoff.c_str());
-    }
+    for (const auto& word : named) start.push_back(word.c_str());
     for (int i = 0; i < nargs; ++i) start.push_back(args[i] ? args[i] : "");
     const std::string path(image);
     if (int rc = okrun_run_file(path.c_str(), static_cast<int>(start.size()), start.data(), &options,
@@ -791,16 +794,6 @@ bool wants_exec_supervision(int argc, char** argv) {
     return wants_exec_supervision(words);
 }
 
-// The file an entry names for one start, in a directory its owner alone reads. Unique among the machines and
-// containers that share a home: a process number is not.
-fs::path request_file(const fs::path& home) {
-    const auto dir = home / "data" / "runtimedir" / "exec";
-    std::error_code ec;
-    if (fs::create_directories(dir, ec)) fs::permissions(dir, fs::perms::owner_all, ec);
-    std::random_device random;
-    return dir / std::format("{:08x}{:08x}{:08x}", random(), random(), random());
-}
-
 // The run of a supervised command: the native entry spawns a child of itself to run the image
 // with a handoff request path, waits for it, and takes the request it left (if any) into its own
 // process. 127 is a start failure, 126 a failed replacement; otherwise the child's code. Nothing: the
@@ -811,9 +804,9 @@ std::optional<int> supervise_child(const fs::path& home, std::vector<std::string
         return 127;
     } else {
         if (!luban::platform::on_posix()) return 127;
-        const auto request = request_file(home);
+        const auto request = xlings::entry::exec::place_of_request(home);
         const auto self = luban::platform::get_executable_path();
-        child_args.insert(child_args.begin() + 1, {request.string(), home.string()});
+        child_args.insert(child_args.begin() + 1, {request.name.string(), home.string()});
         mcpplibs::os::process::spawn_options o;
         o.program = self;
         o.argv0 = child_argv0.empty() ? child_args.front() : std::string(child_argv0);
@@ -828,7 +821,7 @@ std::optional<int> supervise_child(const fs::path& home, std::vector<std::string
         }
         auto ended = started->wait();
         const int rc = ended ? ended->shell_code() : 127;
-        if (auto requested = xlings::entry::exec::take_handoff(request); requested) {
+        if (auto requested = xlings::entry::exec::take_handoff(request.name); requested) {
             auto& r = *requested;
             if (r.argv.empty()) return std::nullopt;
             mcpplibs::os::process::spawn_options x;
@@ -1021,7 +1014,7 @@ int main(int argc, char* argv[]) {
         const std::string_view request = argv[2];
         const std::string_view argv0 = argv[4];
         const std::string_view image = argv[5];
-        return run_explicit_image(image, argv0, argc - 6, argv + 6, request);
+        return run_explicit_image(fs::path(argv[3]), image, argv0, argc - 6, argv + 6, request);
     }
     if (argc >= 2 && std::string_view(argv[1]) == "__session-host") {
         if (argc < 4) return 125;

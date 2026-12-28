@@ -1417,3 +1417,12 @@ PKG-ONE-IDENTITY
 # a payload is in use where a scope of the home installed its package, whatever that registers: a removal in one
 # SubOS and `self clean` keep it, and the last removal deletes it
 PKG-PAYLOAD-IN-USE
+
+# the request an image leaves for its entry says where it ends, and a cut one is none; the entry names memory where
+# there is /proc and a file of the home elsewhere, an older image is given a file the memory names, and a writer
+# that cannot open the name says so and nothing else (design 2026-12-28 D253, D254, D256)
+ENTRY-REQUEST
+
+# a home that is only read changes nothing of what a program started by its shim has -- its process, group,
+# descriptors and the terminal's foreground -- and without /proc the program still starts (#817)
+SHIM-READ-ONLY-HOME
