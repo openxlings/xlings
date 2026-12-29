@@ -155,7 +155,7 @@ int cmd_index_list(const std::string& filter, bool asJson, EventStream& stream) 
         // They differ whenever the pointer moved since the last update, and
         // reporting only the second would answer a question the user did
         // not ask while looking like it answered theirs.
-        nlohmann::json table{{"headers", {"snapshot", "published", "xlings", ""}}, {"rows", nlohmann::json::array()}};
+        nlohmann::json table{{"headers", {"snapshot", "published", "xlings", ""}}, {"spare", {"xlings", "published"}}, {"rows", nlohmann::json::array()}};
         if (rows) table["title"] = title;
         for (const auto& s : view.snapshots) {
             const auto req = requirement_for(s.requirements, "xlings");

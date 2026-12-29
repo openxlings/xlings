@@ -230,7 +230,7 @@ int cmd_log(const std::vector<std::string>& args, EventStream& stream) {
         const auto files = all_ops_();
         if (files.empty()) { log::report("no operations recorded yet ({})", Config::display_path(ops_root_())); return 0; }
         std::size_t shown = 0;
-        Json table{{"headers", {"started", "trace", "exit", "command"}}, {"rows", Json::array()}};
+        Json table{{"headers", {"started", "trace", "exit", "command"}}, {"spare", {"started", "exit"}}, {"rows", Json::array()}};
         for (const auto& f : files) {
             if (++shown > 20) break;
             const auto op = read_op_(f);

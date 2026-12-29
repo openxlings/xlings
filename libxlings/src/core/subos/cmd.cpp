@@ -1771,6 +1771,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         } else if (!live) log::info("'{}' has no running session", name);
         else {
             nlohmann::json table{{"headers", {"SUBOS", "SESSION", "BACKEND", "STARTED", "PID", "MODE"}},
+                {"spare", {"BACKEND", "PID", "STARTED"}},
                 {"rows", nlohmann::json::array({{live->instance, live->id, live->backend, live->started,
                     std::to_string(live->supervisor_pid),
                     (live->detached ? std::format("detached, ttl {}s", live->ttl) : std::string("attached"))

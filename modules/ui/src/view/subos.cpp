@@ -38,7 +38,8 @@ Entry entry_(const json& e) {
 // llvm is one package and about forty commands. A count below zero was not made.
 void show_entries_(std::span<const Entry> entries) {
     const auto room = screen::room();
-    Rows block{.columns = {{Overflow::Keep}, {Overflow::Keep, true}, {Overflow::Keep, true}, {Overflow::Wrap}}};
+    // A SubOS is one row at any width: its directory is there whole or not at all, and goes before the count of commands.
+    Rows block{.columns = {{}, {.right = true}, {.right = true, .rank = 1}, {.rank = 2}}};
     for (const auto& e : entries) {
         Row row{.mark = e.active ? Mark::Current : Mark::None};
         row.cells.push_back({{e.name, Role::Plain, e.active}});

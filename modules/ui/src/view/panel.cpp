@@ -240,7 +240,8 @@ std::string ago_(const std::string& text) {
 }  // namespace
 
 // A table under its `title`, the row in effect marked (`current`). A person reads how long ago a time was, a
-// program the time. The last column goes on under itself.
+// program the time. The last column goes on under itself; a window too narrow for all of them is without those
+// `spare` names, the first of them first.
 void show_table_(const json& j) {
     const auto headers = j.value("headers", json::array()), rows = j.value("rows", json::array());
     const bool person = screen::room().terminal;
@@ -248,7 +249,11 @@ void show_table_(const json& j) {
     Rows block;
     block.columns.resize(headers.size(), {Overflow::Keep});
     if (!block.columns.empty()) block.columns.back().overflow = Overflow::Wrap;
-    for (const auto& h : headers) block.header.push_back(h.get<std::string>());
+    const auto spare = j.value("spare", json::array());
+    for (std::size_t c = 0; c < headers.size(); ++c) {
+        block.header.push_back(headers[c].get<std::string>());
+        block.columns[c].rank = static_cast<int>(spare.end() - std::ranges::find(spare, headers[c]));
+    }
     for (int n = 0; const auto& r : rows) {
         Row row{.mark = person && n++ == current ? Mark::Current : Mark::None};
         for (const auto& c : r) row.cells.push_back({{person ? ago_(c.get<std::string>()) : c.get<std::string>()}});

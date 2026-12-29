@@ -123,6 +123,11 @@ the window's width is the only limit a row has, and a package coordinate, a vers
 shortened. The description in `list`, `search` and an install's plan is shortened, which `…` says and `info` gives in full;
 `list`'s status is shortened too, and takes a line of its own where under twelve columns are left.
 
+A window too narrow for a table is without the columns that identify nothing, so that a thing stays one row: of a SubOS its
+directory and then its number of commands, of an index snapshot the xlings it needs and then when it was published, of a run
+in `self log` when it began and then its status, of a session its backend, its process and then when it began. Plain text and
+the records for programs have every column (since 2026.12.29.2).
+
 Each role has one colour ([Themes §3](themes.md)). A verdict colours its icon and not its sentence. Nothing is said by colour
 alone.
 
