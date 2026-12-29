@@ -622,6 +622,8 @@ private:
     // at startup -- re-deriving those mid-command would change behavior
     // under the user rather than protect it.
     void reload_state_();
+    // The same with nothing read: every layer comes from disk when it is next asked for.
+    void drop_state_();
 
     static Config& instance_() {
         static Config inst;

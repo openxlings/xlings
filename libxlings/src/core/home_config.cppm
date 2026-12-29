@@ -78,9 +78,10 @@ enum class HomeCaptureMode {
     // it lexes on like SkipVersions, so a key appended after `versions` is
     // still captured; `truncated` says which happened.
     AbortAtVersions,
-    // Lex the whole file but never materialize `versions`. Captures
-    // everything else, including `xim` which sorts after `versions`. What
-    // the CLI needs on a home whose versions DB lives in its own file.
+    // Never materialize `versions`, and miss nothing else, including `xim`
+    // which sorts after `versions`: the whole file is lexed, or, where these
+    // bytes are such a dump and `versions` is its last key, what comes before
+    // it. What the CLI needs on a home whose versions DB lives in its own file.
     SkipVersions,
 };
 
@@ -96,8 +97,8 @@ struct HomeConfigCapture {
     // There is a slip in the file: `json` is what can be read of it
     // (xlings.entry.loose_json), and home_health says the rest.
     bool mended { false };
-    // True for AbortAtVersions: the parse stopped at `versions`, so keys
-    // that sort after it (`xim`) are absent BY DESIGN, not because the file
+    // True for AbortAtVersions: the parse stopped at `versions` and the file
+    // has keys after it (`xim`), absent here BY DESIGN, not because the file
     // lacks them.
     bool truncated { false };
     // Size and mtime of the file the capture came from. A caller that

@@ -6,7 +6,7 @@ import nlohmann.json;
 import luban.platform;
 import xlings.core.home_identity;
 import xlings.core.home.domain_producer_source;
-import xlings.entry.loose_json;
+import xlings.core.home_config;
 import luban.subos.situation;
 import luban.subos.door;
 
@@ -150,23 +150,14 @@ std::expected<bool, std::string> shares_store(const fs::path& home) {
 
 namespace {
 
-// Its .xlings.json has a non-empty `upstreams`. Read again only when the
-// file changed: an index build asks once per recipe.
+// Its .xlings.json has a non-empty `upstreams`. Asked once per recipe of an index build: the capture is read once,
+// and stops before the version records, nine tenths of a home that has been used for a while.
 bool declares_upstreams(const fs::path& home) {
-    struct Seen { std::uintmax_t size; fs::file_time_type mtime; bool declared; };
-    static std::map<fs::path, Seen> known;
     if (home.empty()) return false;
-    const auto file = home / ".xlings.json";
-    std::error_code sizeError, timeError;
-    const auto size = fs::file_size(file, sizeError);
-    const auto mtime = fs::last_write_time(file, timeError);
-    if (sizeError || timeError) return false;
-    if (auto it = known.find(home); it != known.end() && it->second.size == size && it->second.mtime == mtime)
-        return it->second.declared;
-    const auto config = entry::loose_json::read(luban::platform::read_file(file).value_or("")).doc;
-    const bool declared = config.contains("upstreams") && config["upstreams"].is_array() && !config["upstreams"].empty();
-    known[home] = {size, mtime, declared};
-    return declared;
+    const auto config = home_config_capture(home_config_path(home), HomeCaptureMode::AbortAtVersions);
+    if (!config || !config->ok) return false;
+    const auto stated = config->json.find("upstreams");
+    return stated != config->json.end() && stated->is_array() && !stated->empty();
 }
 
 }  // namespace

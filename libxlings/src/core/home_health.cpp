@@ -186,7 +186,8 @@ Reading read(const fs::path& home) {
 }
 
 bool healthy(const fs::path& home) {
-    const auto cap = home_config_capture(home_config_path(home), HomeCaptureMode::SkipVersions);
+    // Every field but `versions` comes before it, and a file read no further than that is one xlings dumped.
+    const auto cap = home_config_capture(home_config_path(home), HomeCaptureMode::AbortAtVersions);
     return !cap || (cap->ok && !cap->mended && std::ranges::all_of(kFields, [&](const Field& f) {
         const auto it = cap->json.find(std::string(f.name));
         return it == cap->json.end() || it->type() == f.type || unset(f, *it);

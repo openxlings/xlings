@@ -151,6 +151,45 @@ void ShimViewTest__SkipCaptureLosesOnlyVersions::body_() {
     expect(!static_cast<bool>(cap->json.contains("versions")));
 }
 
+// A dump with nothing after `versions` is captured in full by stopping there, so both modes are one read of the file.
+struct ShimViewTest__VersionsAsTheLastKeyMakesBothModesOne : ShimViewTest { void body_(); };
+
+UTest ShimViewTest__VersionsAsTheLastKeyMakesBothModesOne_case{"ShimViewTest.VersionsAsTheLastKeyMakesBothModesOne", [] { ShimViewTest__VersionsAsTheLastKeyMakesBothModesOne f; luban::testkit::run_fixture(f); }};
+
+void ShimViewTest__VersionsAsTheLastKeyMakesBothModesOne::body_() {
+    // A value that spells the start of a top-level key is written with its newline escaped, and is not one.
+    const nlohmann::json config = {{"activeSubos", "default"}, {"mirror", "CN"}, {"upgrade", "a\n  \"b"},
+                                   {"versions", {{"x", {{"type", "program"}, {"note", "c\n  \"d"}}}}}};
+    writeHomeConfig(config.dump(2));
+    writeVersionsDbWrapper(R"({})");
+    const auto whole = xlings::home_config_capture(home_ / ".xlings.json", xlings::HomeCaptureMode::SkipVersions);
+    const auto first = xlings::home_config_capture(home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
+    expect(fatal(ne(whole, nullptr)));
+    expect(eq(whole.get(), first.get()));
+    expect(whole->ok);
+    expect(!whole->truncated);
+    expect(eq(whole->json.value("upgrade", ""), "a\n  \"b"));
+    expect(!whole->json.contains("versions"));
+}
+
+// With a key after `versions` the two modes differ, dumped by xlings or not.
+struct ShimViewTest__AKeyAfterVersionsOfADumpIsNotMissed : ShimViewTest { void body_(); };
+
+UTest ShimViewTest__AKeyAfterVersionsOfADumpIsNotMissed_case{"ShimViewTest.AKeyAfterVersionsOfADumpIsNotMissed", [] { ShimViewTest__AKeyAfterVersionsOfADumpIsNotMissed f; luban::testkit::run_fixture(f); }};
+
+void ShimViewTest__AKeyAfterVersionsOfADumpIsNotMissed::body_() {
+    writeHomeConfig(nlohmann::json{{"activeSubos", "default"}, {"versions", {{"x", {{"type", "program"}}}}},
+                                   {"xim", {{"note", "a\n  \"versions\""}}}}.dump(2));
+    writeVersionsDbWrapper(R"({})");
+    const auto first = xlings::home_config_capture(home_ / ".xlings.json", xlings::HomeCaptureMode::AbortAtVersions);
+    const auto whole = xlings::home_config_capture(home_ / ".xlings.json", xlings::HomeCaptureMode::SkipVersions);
+    expect(fatal(ne(first, nullptr) && ne(whole, nullptr)));
+    expect(first->truncated);
+    expect(!first->json.contains("xim"));
+    expect(!whole->truncated);
+    expect(whole->json.contains("xim"));
+}
+
 struct ShimViewTest__NestedStructureSurvivesTheCapture : ShimViewTest { void body_(); };
 
 UTest ShimViewTest__NestedStructureSurvivesTheCapture_case{"ShimViewTest.NestedStructureSurvivesTheCapture", [] { ShimViewTest__NestedStructureSurvivesTheCapture f; luban::testkit::run_fixture(f); }};
