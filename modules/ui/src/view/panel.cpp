@@ -215,11 +215,21 @@ void show_list_(const json& j) {
 
 namespace {
 
-// A time a program wrote (`2026-12-29T17:59:47Z`) as how long ago that was; any other text as it is.
+// A time a program wrote (`2026-12-29T17:59:47Z`) as how long ago that was; any other text as it is. Read by
+// hand: libc++ has no `std::chrono::parse`.
 std::string ago_(const std::string& text) {
-    std::istringstream in(text);
-    std::chrono::sys_seconds at;
-    if (text.size() < 19 || !(in >> std::chrono::parse("%Y-%m-%dT%H:%M:%S", at))) return text;
+    constexpr std::string_view form = "0000-00-00T00:00:00";
+    if (text.size() < form.size()) return text;
+    std::array<int, 6> part{};
+    for (std::size_t i = 0, n = 0; i < form.size(); ++i) {
+        const bool digit = text[i] >= '0' && text[i] <= '9';
+        if (digit != (form[i] == '0') || (!digit && text[i] != form[i])) return text;
+        if (digit) part[n] = part[n] * 10 + (text[i] - '0');
+        else ++n;
+    }
+    const std::chrono::year_month_day day{std::chrono::year{part[0]}, std::chrono::month(unsigned(part[1])), std::chrono::day(unsigned(part[2]))};
+    if (!day.ok()) return text;
+    const auto at = std::chrono::sys_days{day} + std::chrono::hours{part[3]} + std::chrono::minutes{part[4]} + std::chrono::seconds{part[5]};
     const auto past = std::max<long long>((std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) - at).count(), 0);
     if (past < 90) return std::format("{} s ago", past);
     if (past < 5400) return std::format("{} min ago", past / 60);
