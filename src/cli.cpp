@@ -1081,11 +1081,7 @@ int dispatch_(int argc, char* argv[]) {
             if (group && !group->children.empty() && !(path.size() == 1 && path[0] == "index")) {
                 std::string typed = "xlings";
                 for (const auto part : path) typed += " " + std::string(part);
-                std::string message = std::format("{}: a subcommand is required", typed);
-                std::size_t width = 0;
-                for (const auto& child : group->children) width = std::max(width, child.name.size());
-                for (const auto& child : group->children) message += std::format("\n  {:<{}}  {}", child.name, width, child.description);
-                return say_usage_error_(message, typed);
+                return say_group_alone_(*group, typed);
             }
         }
     }
@@ -1745,7 +1741,10 @@ int dispatch_(int argc, char* argv[]) {
             return xim::installed_within(package, constraint, subosName);
         };
         return remove_declaring_(naming_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false)), target, whole, admitted,
-                                 [&] { return xim::cmd_remove(target, yes, stream, force, all, subosScope); },
+                                 [&] -> std::optional<int> {
+                                     const int rc = xim::cmd_remove(target, yes, stream, force, all, subosScope);
+                                     return stream.declined() ? std::nullopt : std::optional(rc);
+                                 },
                                  [&](const nlohmann::json& r) { emit_declaration_(stream, r); }, verbose_());
     };
     // update

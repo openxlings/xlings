@@ -226,7 +226,8 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         if (all) {
             log::println("no installed packages found");
         } else {
-            log::println("no packages installed in current subos");
+            if (filter.empty()) log::println("no packages installed in current subos");
+            else log::println("no package installed in current subos has '{}' in its name", filter);
             if (elsewhere > 0) name_the_others();
             else log::next("xlings list --all", "every SubOS's packages");
         }

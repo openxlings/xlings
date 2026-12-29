@@ -82,7 +82,12 @@ the room it is drawn in: width, height, colour, icon set.
 | `help::Page` | `--help` of xlings and of each command |
 
 What qualifies a value or a statement (where it is from, what it was before) stands after it in the quiet colour, and whole on
-the next row where this one does not hold both. Commands that follow stand in one column and their purposes in another.
+the next row where this one does not hold both. Commands that follow stand in one column and their purposes in another; a
+command much wider than the others has its purpose beside it, or under it in that column.
+
+A table states a time as how long ago it was to a person, and as the time to a program; the row in effect has the mark of
+the one in effect (`index list`, `self log`, `subos ps`). A command that only holds others, named alone, lists them
+with what each does, and exits 2.
 
 A fact there are many of (versions, SubOSes) is a list: one row of it that counts the rest (`… 296 more`), or all of it in
 columns where the command was asked for everything (`info --all`).

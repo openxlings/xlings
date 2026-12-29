@@ -76,9 +76,9 @@ more robust than a Git sync, and Git stays the fallback:
 
 ```console
 $ xlings index list
-  ◆ mcpplibs
-    artifact: https://gitcode.com/xlings-res/mcpp-index  [CN]
-         then: https://github.com/xlings-res/mcpp-index  [GLOBAL]
+mcpplibs
+  artifact: https://gitcode.com/xlings-res/mcpp-index  [CN]
+  then:     https://github.com/xlings-res/mcpp-index  [GLOBAL]
 ```
 
 What a publisher provides is in [31](31-hosting-an-index.md) and

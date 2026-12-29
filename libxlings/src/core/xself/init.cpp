@@ -614,7 +614,7 @@ int cmd_init(const InitOptions& opts) {
             log::info("home: {} (selected by {})", home.string(), locator.string());
         }
     }
-    log::info("init ok");
+    log::result("the home is ready: {}", home.string());
     return 0;
 }
 

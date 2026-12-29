@@ -83,14 +83,14 @@ int cmd_config(EventStream& stream) {
 
     auto& repos = Config::global_index_repos();
     for (auto& repo : repos) {
-        addField(L("config.index_repo"), repo.name + " : " + repo.url);
+        addField(L("config.index_repo"), repo.name + " " + repo.url);
     }
 
     if (Config::has_project_config()) {
         addField(L("config.project_data"), shownPath(Config::project_data_dir()));
         auto& projectRepos = Config::project_index_repos();
         for (auto& repo : projectRepos) {
-            addField(L("config.project_repo"), repo.name + " : " + repo.url);
+            addField(L("config.project_repo"), repo.name + " " + repo.url);
         }
     }
 

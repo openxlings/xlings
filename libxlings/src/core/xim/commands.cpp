@@ -121,11 +121,13 @@ bool confirmed_or_refused_(EventStream& stream, std::string id,
     return std::visit(EventStream::on{
         [&](EventStream::Chosen&& c) {
             if (c.value == "y") return true;
+            stream.decline();
             log::println("cancelled");
             *rc = 0;
             return false;
         },
         [&](EventStream::Cancelled&&) {
+            stream.decline();
             log::println("cancelled");
             *rc = 0;
             return false;

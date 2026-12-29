@@ -49,7 +49,7 @@ xlings.entry = { path = "../apps/entry" }
 xlings.i18n     = { path = "../modules/i18n" }
 xlings.runtime  = { path = "../modules/runtime" }
 xlings.terminal = { path = "../modules/terminal" }   # which frontend speaks
-mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "7ae3215c619e1699769cba844bb018ef9b8255a0" }   # the symbols and the lock of the terminal for the log
+mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "56cd8c31330e12799a022ca765c27f7e726b5164" }   # the symbols and the lock of the terminal for the log
 luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }
 luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }      # asking before what cannot be undone
 luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }    # one event model, one journal

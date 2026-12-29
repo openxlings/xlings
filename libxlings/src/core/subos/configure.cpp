@@ -507,7 +507,7 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
         log::report("  {:<14} {:<9} {}", g.value("gate", ""),
                      g.value("supported", false) ? g.value("enforced", "") : "no", g.value("reason", ""));
     for (auto& inst : report["instances"]) {
-        log::report("subos {}", inst.value("instance", ""));
+        log::report("subos {}:", inst.value("instance", ""));
         for (auto& f : inst["findings"]) {
             const auto level = f.value("level", "");
             const char* mark = level == "ok" ? "✓" : level == "warn" ? "!" : "✗";
@@ -675,7 +675,7 @@ int run_status_(int argc, char* argv[], EventStream& stream,
         const auto& cb = out["clipboard"];
         log::report("  clipboard  copy: {}, paste: {}{}", cb.value("copy", ""), cb.value("paste", ""),
                      cb.value("copy", "") == "host" && cb.value("paste", "") == "host" ? std::string{}
-                         : "  (the host's: " + cb.value("grant", "") + ")");
+                         : " (the host's: " + cb.value("grant", "") + ")");
     }
     if (out.contains("session"))
         log::report("  session    {} ({})", out["session"].value("id", ""),

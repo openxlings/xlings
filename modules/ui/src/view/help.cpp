@@ -37,6 +37,13 @@ void print_subcommand_help(std::string_view name, std::string_view description, 
          screen::Kind::Text);
 }
 
+void show_commands_of(std::string_view command, std::span<const HelpOpt> subcmds) {
+    show(Message{.mark = Mark::Failed, .summary = std::format("{} takes a command", command)}, screen::Kind::Message, screen::Stream::Err);
+    show(help::Page{.groups = {group_("help.subcommands", subcmds)},
+                    .next = {{std::format("{} <command> --help", command), "what one takes"}}},
+         screen::Kind::Text, screen::Stream::Err);
+}
+
 void print_help(std::string_view version, std::span<const HelpOpt> commands, std::span<const HelpOpt> options, std::size_t more) {
     std::vector<Command> next;
     if (more > 0) next.push_back({"xlings --help --all", prose::fill(i18n::tr("help.more_commands"), {std::to_string(more)})});

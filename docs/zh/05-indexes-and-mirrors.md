@@ -72,9 +72,9 @@ Git 作为回退：
 
 ```console
 $ xlings index list
-  ◆ mcpplibs
-    artifact: https://gitcode.com/xlings-res/mcpp-index  [CN]
-         then: https://github.com/xlings-res/mcpp-index  [GLOBAL]
+mcpplibs
+  artifact: https://gitcode.com/xlings-res/mcpp-index  [CN]
+  then:     https://github.com/xlings-res/mcpp-index  [GLOBAL]
 ```
 
 发布方需要提供什么，见 [31](31-hosting-an-index.md) 与 [specs/index-distribution](../specs/index-distribution.md)。

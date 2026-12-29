@@ -153,6 +153,9 @@ The caller declares the **direction** of the default:
 | `Proceed` | the default is "go on" (install / update) | carries on — the existing behaviour E2E-48 asserts |
 | `Refuse` | the default is "do not" (remove) | reports `Diagnostic{Error}`, exit 2, **never pretends to succeed** |
 
+A person who answers no has asked for nothing: the command prints `cancelled`, exits 0, and changes nothing. What follows
+a command that did its work, its declaration and its lock, is not done either (since 2026.12.29.2).
+
 This came from a real defect: `--agent` answered every prompt with its
 `defaultValue`, and two confirmations had opposite defaults —
 `xlings remove foo --agent` printed `cancelled` and exited 0 with the package

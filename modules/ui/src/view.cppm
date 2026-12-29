@@ -40,6 +40,7 @@ void after_question();
 void show_result(Stream stream, cliui::Mark mark, std::string_view text, std::string_view remark = {});
 void show_detail(Stream stream, std::string_view text);
 void show_line(Stream stream, std::string_view text);
+void show_report_line(Stream stream, std::string_view text);
 void show_total(Stream stream, std::string_view text);
 void show_next(Stream stream, std::string_view command, std::string_view why);
 void show_message(Stream stream, const cliui::Message& message);
@@ -60,6 +61,8 @@ struct HelpArg { std::string name, desc; bool required { false }; };
 
 void print_subcommand_help(std::string_view name, std::string_view description, std::span<const HelpArg> args,
                            std::span<const HelpOpt> opts, std::span<const HelpOpt> subcmds = {});
+// A command that only holds others, named alone: they are listed, on standard error.
+void show_commands_of(std::string_view command, std::span<const HelpOpt> subcmds);
 // The root's: its commands and options as the declared tree has them, `more` the commands left for `--all`.
 void print_help(std::string_view version, std::span<const HelpOpt> commands, std::span<const HelpOpt> options, std::size_t more = 0);
 

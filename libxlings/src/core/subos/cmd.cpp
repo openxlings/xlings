@@ -249,20 +249,19 @@ UseNameResolution_ resolve_use_name_(std::string_view query,
         return {.exitCode = 2};
     }
 
-    emit_candidates_(stream, resolution, query);
-    std::string nearest;
-    for (const auto& candidate : resolution.candidates) {
-        if (!nearest.empty()) nearest += ", ";
-        nearest += candidate.name;
-    }
-    stream.emit(ErrorEvent{
+    if (stream.structured()) emit_candidates_(stream, resolution, query);
+    std::string names;
+    for (const auto& candidate : resolution.candidates) names += (names.empty() ? "" : ", ") + candidate.name;
+    ErrorEvent missing{
         .code = ErrorCode::NotFound,
         .message = std::format("subos '{}' not found", query),
         .recoverable = true,
-        .hint = nearest.empty()
-            ? "create it first: xlings subos new " + std::string(query)
-            : "did you mean: " + nearest,
-    });
+        .hint = names.empty() ? std::format("create it first: xlings subos new {}", query) : "there are: " + names,
+        .summary = std::format("no SubOS is named {}", query),
+        .next = {{std::format("xlings subos new {}", query), "create it"}},
+    };
+    if (!names.empty()) missing.facts.emplace_back("SubOSes", names);
+    stream.emit(missing);
     return {.exitCode = 1};
 }
 
@@ -1036,11 +1035,14 @@ int run(int argc, char* argv[], EventStream& stream) {
     if (sub == "i")  sub = "info";
 
     auto usageError = [&](std::string_view detail) {
+        constexpr std::string_view missing = "missing <name> for: ";
         stream.emit(ErrorEvent{
             .code = ErrorCode::InvalidInput,
             .message = std::string(detail),
             .recoverable = false,
-            .hint = "usage: xlings subos <new|use|list|ls|remove|rm|info|i|stop|runtime> [name]",
+            .hint = std::format("xlings subos {} --help", sub),
+            .summary = detail.starts_with(missing) ? std::format("{} takes the name of a SubOS", detail.substr(missing.size())) : std::string(detail),
+            .next = {{std::format("xlings subos {} --help", sub), "how it is used"}},
         });
     };
     // A name already taken is not a usage mistake: it says so, and what to do

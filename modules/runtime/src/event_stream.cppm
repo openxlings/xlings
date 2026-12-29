@@ -32,6 +32,7 @@ private:
     bool interactive_ { true };   // selection tier
     bool canConfirm_  { true };   // confirmation tier
     bool structured_  { false };  // a program reads the events (xlings interface)
+    bool declined_ { false };
 
 public:
     EventStream() = default;
@@ -81,6 +82,11 @@ public:
     // what a command routed elsewhere answers must then come back as events.
     void set_structured(bool on) { structured_ = on; }
     [[nodiscard]] bool structured() const { return structured_; }
+
+    // Whether a person was asked to go on and said no: the command ends with 0 and did nothing, so
+    // what follows a command that did its work -- its declaration, its lock -- is not done either.
+    void decline() { declined_ = true; }
+    [[nodiscard]] bool declined() const { return declined_; }
 
     // Prompt with optional cancellation and timeout support.
     //

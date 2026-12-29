@@ -166,7 +166,13 @@ void show_doctor_(const json& j) {
         const bool said = f.value("count", false) || label == "hint" || label.ends_with("nothing to do") || (label == "status" && !verdict.empty());
         if (!said) list.push_back(f);
     }
-    if (!list.empty()) show(Fields{.groups = {fields_(list, true)}}, screen::Kind::Fields);
+    // The command that answers a finding stands under it.
+    std::vector<Field> found;
+    for (auto& f : fields_(list, true)) {
+        if (f.mark == Mark::Next && !found.empty() && found.back().remark.empty()) found.back().remark = std::move(f.value);
+        else found.push_back(std::move(f));
+    }
+    if (!found.empty()) show(Fields{.groups = {std::move(found)}}, screen::Kind::Fields);
     if (verdict.empty()) {
         if (!notes.empty()) show_detail(Stream::Out, notes);
         if (!repairs.empty()) show(Message{.next = {{repairs, "repairs what it can"}}}, screen::Kind::Message);
@@ -207,19 +213,40 @@ void show_list_(const json& j) {
     show(block, screen::Kind::Rows);
 }
 
+namespace {
+
+// A time a program wrote (`2026-12-29T17:59:47Z`) as how long ago that was; any other text as it is.
+std::string ago_(const std::string& text) {
+    std::istringstream in(text);
+    std::chrono::sys_seconds at;
+    if (text.size() < 19 || !(in >> std::chrono::parse("%Y-%m-%dT%H:%M:%S", at))) return text;
+    const auto past = std::max<long long>((std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) - at).count(), 0);
+    if (past < 90) return std::format("{} s ago", past);
+    if (past < 5400) return std::format("{} min ago", past / 60);
+    if (past < 172800) return std::format("{} h ago", past / 3600);
+    return std::format("{} days ago", past / 86400);
+}
+
+}  // namespace
+
+// A table under its `title`, the row in effect marked (`current`). A person reads how long ago a time was, a
+// program the time. The last column goes on under itself.
 void show_table_(const json& j) {
     const auto headers = j.value("headers", json::array()), rows = j.value("rows", json::array());
+    const bool person = screen::room().terminal;
+    const auto current = j.value("current", -1);
     Rows block;
     block.columns.resize(headers.size(), {Overflow::Keep});
-    const auto add = [&](const json& cells, Role role) {
-        Row row;
-        for (const auto& c : cells) row.cells.push_back({{c.get<std::string>(), role}});
+    if (!block.columns.empty()) block.columns.back().overflow = Overflow::Wrap;
+    for (const auto& h : headers) block.header.push_back(h.get<std::string>());
+    for (int n = 0; const auto& r : rows) {
+        Row row{.mark = person && n++ == current ? Mark::Current : Mark::None};
+        for (const auto& c : r) row.cells.push_back({{person ? ago_(c.get<std::string>()) : c.get<std::string>()}});
         block.rows.push_back(std::move(row));
-    };
-    if (!headers.empty()) add(headers, Role::Muted);
-    for (const auto& r : rows)
-        if (r.is_array()) add(r, Role::Plain);
-    show(block, screen::Kind::Rows);
+    }
+    const auto title = j.value("title", "");
+    const auto room = screen::room();
+    screen::write(Stream::Out, screen::Kind::Rows, (title.empty() ? std::string() : heading({{title}}, room)) + draw(block, room));
 }
 
 }  // namespace xlings::ui

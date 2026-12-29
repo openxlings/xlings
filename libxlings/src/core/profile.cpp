@@ -613,14 +613,10 @@ int gc(const fs::path& xlingsHome, bool dryRun, std::vector<Collected>* collecte
         }
     }
 
-    auto totalMb = static_cast<int>(static_cast<double>(freedBytes) / 1e5) / 10.0;
-    if (dryRun) {
-        log::total("[xlings:store] gc dry-run: {} packages, {} MB would be freed",
-            removedCount, totalMb);
-    } else {
-        log::total("[xlings:store] gc: {} packages removed, {} MB freed",
-            removedCount, totalMb);
-    }
+    const auto totalMb = static_cast<int>(static_cast<double>(freedBytes) / 1e5) / 10.0;
+    const auto packages = std::format("{} package{}", removedCount, removedCount == 1 ? "" : "s");
+    if (dryRun) log::result("[xlings:store] gc dry-run: {} would be removed, {} MB freed", packages, totalMb);
+    else log::result("[xlings:store] gc: {} removed, {} MB freed", packages, totalMb);
     return 0;
 }
 

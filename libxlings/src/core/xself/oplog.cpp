@@ -5,6 +5,7 @@ import nlohmann.json;
 import xlings.core.config;
 import xlings.core.log;
 import luban.journal;
+import xlings.runtime;
 import luban.platform;
 
 namespace xlings::xself {
@@ -198,7 +199,7 @@ std::string redact_for_bundle(std::string text, const fs::path& home, const fs::
     return text;
 }
 
-int cmd_log(const std::vector<std::string>& args) {
+int cmd_log(const std::vector<std::string>& args, EventStream& stream) {
     std::optional<std::string> trace, bundleTo, subos;
     bool json = false, bundle = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -229,6 +230,7 @@ int cmd_log(const std::vector<std::string>& args) {
         const auto files = all_ops_();
         if (files.empty()) { log::report("no operations recorded yet ({})", Config::display_path(ops_root_())); return 0; }
         std::size_t shown = 0;
+        Json table{{"headers", {"started", "trace", "exit", "command"}}, {"rows", Json::array()}};
         for (const auto& f : files) {
             if (++shown > 20) break;
             const auto op = read_op_(f);
@@ -238,10 +240,11 @@ int cmd_log(const std::vector<std::string>& args) {
                 std::println("{}", row.dump());
                 continue;
             }
-            log::report("{}  {}  {:>4}  {}{}", op.first_ts.empty() ? "?" : op.first_ts.substr(0, 19), op.trace.substr(0, 12),
-                         op.exit ? std::to_string(*op.exit) : "...", display_(command_of_(op.header)),
-                         op.declared.empty() ? "" : "  [declared " + joined_(op.declared) + "]");
+            table["rows"].push_back({op.first_ts.empty() ? "?" : op.first_ts.substr(0, 19), op.trace.substr(0, 12),
+                                     op.exit ? std::to_string(*op.exit) : "...",
+                                     display_(command_of_(op.header)) + (op.declared.empty() ? "" : "  [declared " + joined_(op.declared) + "]")});
         }
+        if (!json) stream.emit(DataEvent{"table", table.dump()});
         if (!json) log::next("xlings self log <trace>", "one of them");
         return 0;
     }

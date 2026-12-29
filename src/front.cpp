@@ -59,13 +59,13 @@ bool show_line_(const log::Line& line) {
                 case log::Level::Error: marked(Mark::Failed); break;
             }
             break;
-        case Text:    if (!text.empty()) ui::show_line(stream, text); break;
+        case Text:    if (!text.empty()) ui::show_report_line(stream, text); break;
         case Detail:  ui::show_detail(stream, text); break;
         case Result:
         case Done:    ui::show_result(stream, Mark::Done, text); break;
         case Failed:  ui::show_result(stream, Mark::Failed, text); break;
         case Caution: ui::show_result(stream, Mark::Warn, text); break;
-        case Current: ui::show_result(stream, Mark::Next, text); break;
+        case Current: ui::show_result(stream, Mark::Current, text); break;
         case Next:    ui::show_next(stream, text, line.note); break;
         case Total:   ui::show_total(stream, text); break;
         case Pulse:   screen::status(std::string(text)); break;
@@ -115,6 +115,21 @@ int say_usage_error_(const std::string& message, const std::string& command) {
     if (drawn_(Stream::Err)) ui::show_message(Stream::Err, {.mark = Mark::Failed, .summary = message, .next = {{command + " --help", "how it is used"}}});
     else screen::write(Stream::Err, screen::Kind::Message, std::format("{}{}\nxlings: see '{} --help'", message.starts_with("xlings") ? "" : "xlings: ", message, command));
     return 2;
+}
+
+// `xlings subos`: a command that only holds others, named without one of them.
+int say_group_alone_(const spec::CommandSpec& group, const std::string& typed) {
+    if (drawn_(Stream::Err)) {
+        std::vector<ui::HelpOpt> commands;
+        for (const auto& child : group.children) commands.push_back({child.name, child.description});
+        ui::show_commands_of(typed, commands);
+        return 2;
+    }
+    std::string message = std::format("{}: a subcommand is required", typed);
+    std::size_t width = 0;
+    for (const auto& child : group.children) width = std::max(width, child.name.size());
+    for (const auto& child : group.children) message += std::format("\n  {:<{}}  {}", child.name, width, child.description);
+    return say_usage_error_(message, typed);
 }
 
 std::optional<int> show_parse_error_(const mcpplibs::cmdline::ParseError& e) {

@@ -95,7 +95,8 @@ int update_declaring_(const Declaring& d, std::string_view package, const Updati
 // A package removed, and taken out of the declaration and the lock when the whole package went.
 // `admitted`: whether a version of the package that the constraint admits is installed in this SubOS.
 using Admitted = std::function<bool(const std::string& package, const std::string& constraint)>;
-int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<int()>& run,
+// `run` is the removal: its exit code, or nothing where the person asked said no and all stays as it is.
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<std::optional<int>()>& run,
                       const EmitRecord& emit, bool verbose);
 
 // The parts of the command line by responsibility, for cli.cpp; not exported.
@@ -108,6 +109,7 @@ void load_configured_look_();        // the theme and the icons
 void show_error_(const ErrorEvent& e);
 void show_log_(const LogEvent& e);
 int say_usage_error_(const std::string& message, const std::string& command);   // 2
+int say_group_alone_(const spec::CommandSpec& group, const std::string& typed);   // 2
 std::optional<int> show_parse_error_(const mcpplibs::cmdline::ParseError& e);    // nullopt: the parser's plain text says it
 void handle_prompt(EventStream& stream, const PromptEvent& p);
 void show_update_notice_once_(bool agent, bool asked);

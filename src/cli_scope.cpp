@@ -867,7 +867,7 @@ std::optional<std::string> declared_below_(const Declaring& d, std::string_view 
 
 }  // namespace
 
-int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<int()>& run,
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<std::optional<int>()>& run,
                       const EmitRecord& emit, bool verbose) {
     if (d.active && whole_package)
         if (const auto below = declared_below_(d, package)) {
@@ -887,8 +887,8 @@ int remove_declaring_(const Declaring& d, std::string_view package, bool whole_p
     const auto met = [&] { return declared && admitted(std::string(package.substr(0, package.find('@'))), *declared); };
     const bool before = met();
     ui::forget_place();
-    const int rc = run();
-    if (rc != 0 || !d.active) return rc;
+    const auto rc = run();
+    if (rc.value_or(0) != 0 || !rc || !d.active) return rc.value_or(0);
     if (!whole_package) {
         if (!before || met()) return 0;
         if (d.project) {
