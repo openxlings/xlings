@@ -511,6 +511,28 @@ UTest ShimRecords__ADottedNameHasItsOwnRecord{"ShimRecords.ADottedNameHasItsOwnR
     fs::remove_all(root, ec);
 }};
 
+// What the entry does with a door in the registrations it does with one here (EntryResolve.ARegisteredDoorIsNoClient).
+UTest ShimRecords__ARegisteredDoorIsLeftToTheRegistrations{"ShimRecords.ARegisteredDoorIsLeftToTheRegistrations", clause{"ENTRY-RESOLVE"}, [] {
+    const auto home = make_temp_dir("door-record");
+    const auto subos = home / "subos" / "default";
+    fs::create_directories(subos / "bin");
+    luban::testkit::write_file(home / ".xlings.json", "{}");
+    for (const bool door : {false, true}) {
+        const auto version = door ? "9.9.9" : "9.9.8";
+        const auto payload = home / "data/xpkgs/xim-x-xlings" / version / "bin";
+        // Assembled, so that this file is no door's marker.
+        luban::testkit::write_file(payload / named("xlings"), door ? std::string("..XLINGS_DOOR_") + "BUILD=2026.12.18.1.." : "a client");
+        xvm::VersionDB db;
+        xvm::add_version(db, "xlings", version, payload.string(), "program", "", "");
+        xvm::write_shim_records(subos, {{"xlings", version}}, db, {}, {.home_dir = home});
+        const auto r = xlings::entry::record::read(xlings::entry::record::record_file(subos, "xlings"));
+        expect(fatal(static_cast<bool>(r)));
+        expect(eq(r->fallback, door)) << r->file;
+    }
+    std::error_code ec;
+    fs::remove_all(home, ec);
+}};
+
 UTest ShimNames__TheCommandListAndTheProgramIndexKeepWholeNames{"ShimNames.TheCommandListAndTheProgramIndexKeepWholeNames", clause{"PROGRAM-NAME-DOTTED"}, [] {
     auto root = make_temp_dir("dotted-index");
     const auto bin = root / "subos" / "default" / "bin";

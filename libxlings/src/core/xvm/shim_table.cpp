@@ -406,6 +406,12 @@ void write_shim_records(const std::filesystem::path& subos_dir,
                 continue;
             }
         }
+        // A door registered as a program is no client: started, it would only ask for the selection again. The entry
+        // knows it in the registrations (entry.resolve), and is left to read them.
+        if (record_format == "native" && program == "xlings" && !xlings::entry::resolve::door_build_of(file).empty()) {
+            write_record(r);
+            continue;
+        }
         r.fallback = false;
         r.format = record_format;
         r.file = file.string();

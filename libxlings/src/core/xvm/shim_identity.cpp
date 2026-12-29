@@ -24,7 +24,9 @@ std::string legacy_fingerprint() { return std::format("[{}:self]: failed to crea
 // directory from being read end to end on every rebuild.
 constexpr std::uintmax_t kMaxXlingsBuildSize = 256ull * 1024 * 1024;
 
-constexpr std::size_t kChunk = 1u << 20;
+// Read in pieces of at most a megabyte; a small file (the host's bwrap, asked about at every entry of a sandbox) does not
+// pay for clearing one.
+std::vector<char> pieces_for(std::uintmax_t size) { return std::vector<char>(std::min<std::uintmax_t>(size, 1u << 20)); }
 
 } // namespace
 
@@ -64,7 +66,7 @@ ShimClassifier::kind_of_(const fs::path& path, const luban::platform::FileIdenti
     std::string buf;
     std::string carry;
     bool marked = false, door = false, legacy = false;
-    std::vector<char> chunk(kChunk);
+    auto chunk = pieces_for(size);
     while (in && !marked) {
         in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
         const auto got = static_cast<std::size_t>(in.gcount());
@@ -165,8 +167,8 @@ bool same_bytes(const fs::path& a, const fs::path& b) {
     std::ifstream ia(a, std::ios::binary);
     std::ifstream ib(b, std::ios::binary);
     if (!ia || !ib) return false;
-    std::vector<char> ba(kChunk), bb(kChunk);
-    while (ia && ib) {
+    auto ba = pieces_for(sa), bb = pieces_for(sb);
+    while (ia && ib && !ba.empty()) {
         ia.read(ba.data(), static_cast<std::streamsize>(ba.size()));
         ib.read(bb.data(), static_cast<std::streamsize>(bb.size()));
         const auto na = ia.gcount();
