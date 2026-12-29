@@ -215,7 +215,7 @@ else
 fi
 
 INIT_OUT=$("$OUT_DIR/bin/xlings" self init 2>&1) || fail "xlings self init failed"
-echo "$INIT_OUT" | grep -q "init ok" || fail "self init output missing success marker"
+echo "$INIT_OUT" | grep -q "the home is ready" || fail "self init output missing success marker"
 for d in data/xpkgs data/runtimedir data/xim-index-repos data/local-indexrepo subos/default/bin subos/default/lib subos/default/usr subos/default/generations config/shell; do
   [[ -d "$OUT_DIR/$d" ]] || fail "directory $d missing after self init"
 done

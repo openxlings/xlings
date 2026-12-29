@@ -151,7 +151,7 @@ Copy-Item "$themeSrc\*.json" "$OUT_DIR\config\themes\" -Force
 
 $initOut = & "$OUT_DIR\bin\xlings.exe" self init 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0) { Fail "xlings self init failed" }
-if ($initOut -notmatch "init ok") { Fail "self init output missing success marker" }
+if ($initOut -notmatch "the home is ready") { Fail "self init output missing success marker" }
 $requiredRuntimeDirs = @(
   "data\xpkgs",
   "data\runtimedir",
