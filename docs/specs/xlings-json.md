@@ -36,14 +36,14 @@ A person may edit the home's file. A slip in it costs the member it is in:
 
 - **Reading.** Comments, and a comma that nothing follows, are passed over. Where the text still is
   no JSON, each member of the outermost object is read by itself. A setting whose value cannot be
-  read, or is not of its type, takes its default. The version records come from `data/versions.json`
-  and the SubOS registry from `subos/` where the file does not give all of them. A command that only
+  read, or is not of its type, takes its default. The version records come from `data/releases/`
+  (`data/versions.json` where there is none) and the SubOS registry from `subos/` where the file does not give all of them. A command that only
   reads says one line when it ends and does not write the file.
 - **Changing.** Every writer of the file starts from that reading. The first one keeps the file as
   `.xlings.json.corrupt-<time>` beside it, writes what was read, says so in one line and goes on.
   `xlings self doctor --fix` is the same repair, on request.
 - **Unknown.** Two things are not repaired unasked: a file the system does not let xlings read, and
-  version records that neither the file nor `data/versions.json` gives while the store holds
+  version records that none of these files gives while the store holds
   packages. The change stops before it begins; its line names the log of the operation.
 
 ```text
@@ -98,6 +98,11 @@ No program of a package is run in a home that states a `system` other than this
 machine's, or a `system_home` other than the place where it lies here.
 
 ### `versions` entries
+
+Since 2026.12.29.2 a home's registrations are kept a file per release, and a SubOS's
+selection by package ([release records](release-records.md)). `versions` here and
+`workspace` of a SubOS are written once per command for earlier clients (until 2027.7);
+what one of those changes in them is taken over.
 
 The keys of `versions` are **xvm target names**: the names `xlings use` switches.
 A target is not necessarily a package: llvm registers `clang`, `lld`, `llvm-ar`
@@ -369,7 +374,9 @@ while it does; a command that only reads takes no lock.
 asks, and fetches the plan's archives into the download cache **before** it
 takes the lock, each archive under the download cache's own lock of that file,
 so one archive is fetched by one process at a time (*2026.12.25.1*; before, the
-lock was held from the plan to the registration, downloads included). It then
+lock was held from the plan to the registration, downloads included). Each is
+extracted as soon as it is fetched, also before the lock is taken
+(*2026.12.29.2*, [release records](release-records.md) §4). It then
 takes the lock, resolves the plan again, and installs: what it reads and writes
 under the lock is that second plan. An archive only the second resolution needs
 is fetched there; a source that failed the first fetch is not asked again in the
@@ -534,6 +541,9 @@ older client reads every `workspace` key as a target name):
 "configured": { "xim:gcc@16.1.0": 1 }
 ```
 
+A SubOS keeps it in `packages.json` as well, which is the one this client reads
+(2026.12.29.2, [release records](release-records.md)).
+
 The value is the recipe's `revision` when `config()` last ran in this scope.
 `install` leaves a present payload's configuration alone only when the record
 names the recipe's current revision and every ledger entry the payload owns is
@@ -544,7 +554,7 @@ claimed by the scope. No record means "configure" (the safe direction).
 
 | Field | Type | Meaning |
 |---|---|---|
-| `workspace` | `object` | what is installed and active (below) |
+| `workspace` | `object` | what is installed and active (below); since 2026.12.29.2 written for earlier clients, the selection being in `packages.json` ([release records](release-records.md) §2) |
 | `subos_info` | `object` | what the SubOS is: its runtime and environment declarations (below) |
 | `configured` | `object` | the scope's install record (above) |
 | `storage` | `string` | `"shared"`, `"tmpfs"`, `"image"` |

@@ -148,9 +148,11 @@ xlings config --remove-xpkg hello
 - A published version's resource is immutable: a new payload gets a new asset
   name and a raised revision.
 - **`floor`** on a version: when the new revision fixes something every installed
-  copy has, raise `floor` to it, and programs that use the package replace older
-  copies; otherwise leave it out, older copies stay usable, and `xlings install`
-  brings the new packaging.
+  copy has, raise `floor` to it: programs that use the package, and installs that
+  need it as a dependency, replace older copies. Otherwise leave it at the value it
+  had: older copies stay usable, and `xlings install` of the package by its name
+  brings the new packaging. The default index's check asks an entry that raises
+  `revision` to state it.
 - A payload has no hard links (Android and FAT refuse `link(2)`).
 - **The runtime is the environment's.** A package that depends on `glibc` (or
   `musl`, or `gcc-runtime`) is bound to its environment's runtime through

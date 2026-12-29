@@ -30,9 +30,9 @@ xlings subos status box                       # the generation, the history, nam
 
 ## 呈现
 
-根的 workspace 每变动一次（`install`、`use`、`remove`）就呈现一次：xlings 写出内容表的下一代（程序、链接、根看到的本 home 视图、
+每一条改变根的 workspace 的命令（`install`、`use`、`remove`）在结束时呈现一次，与包的数量无关，因此回滚回到这条命令之前。xlings 写出内容表的下一代（程序、链接、根看到的本 home 视图、
 workspace），由根的呈现者把它变成根。呈现者提交 `/usr` 的新一代（`<subos>/root` 指向 `root.gen/<k>`，切换是一次 rename，
-放置好的代从不修改）、布置目录树并填充 `/etc`。呈现失败时根停在原来的代；这次变动被报告，workspace 被恢复。
+放置好的代从不修改）、布置目录树并填充 `/etc`。呈现失败时根停在原来的代，然后逐个呈现这条命令的包：根拒绝的那个包与需要它的包被报告并恢复原状，其余的保留。
 
 根在进程内呈现，不启动任何其他产品的程序。所有者文件指名了呈现者（`instance.json` 的 `presenter`）时，是为子系统不认识的视图
 留下的扩展点：改为对实例目录运行包用 `presents = { <名字> = ... }` 声明的命令；没有已安装的包声明的呈现者被拒绝。旧版 luban 做的根把 `luban` 写作呈现者；这个名字按子系统自己的呈现者读，这样的根照常被呈现。

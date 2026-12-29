@@ -37,14 +37,16 @@ without it the command refuses (`subos.luban_tier`) and names the owner's comman
 
 ## Presenting
 
-Every change to a root's workspace (`install`, `use`, `remove`) is presented:
-xlings writes the next generation of the content table (programs, links, the
+Every command that changes a root's workspace (`install`, `use`, `remove`) is
+presented once, at its end, whatever the number of packages: a rollback goes back
+to before the command. xlings writes the next generation of the content table (programs, links, the
 view of this home the root sees, the workspace) and the root's presenter makes
 it the root. The presenter commits a new generation of `/usr`
 (`<subos>/root` points at `root.gen/<k>`; a switch is one rename; a placed
 generation is never edited), lays the tree out and fills `/etc`. A presentation
-that fails leaves the root at the generation it had; the change is reported
-and the workspace is restored.
+that fails leaves the root at the generation it had; then the packages of the
+command are presented one by one: the one the root refuses, and those that need
+it, are reported and put back as they were, and the others stay.
 
 A root is presented in process: no program of another product is started. An
 owner file that names a presenter (`presenter` in `instance.json`) is the

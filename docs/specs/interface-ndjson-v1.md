@@ -36,7 +36,8 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.22 | (next) | added: each operation libxlings offers is a capability with the same record (design 2026-12-18 X9): `adopt_index` (`index_adopted`), `index_mirror` and `set_index_mirror` (`index_mirror`), `index_status` (`index_status`) (features `index_adopt`, `index_mirror`, `index_status`); `collect_store` (`store_collected`), `store_upstreams` and `set_store_upstreams` (`store_upstreams`), `store_duplicates`, `link_to_upstream` (`store_linked`), `download_packages` (`bundle_written`) and `install_packages`' `bundle` (features `store_collect`, `store_upstreams`, `store_bundle`); `environment_info`, `pin_runtime` (`runtime_pinned`; features `environment_info`, `runtime_pin`); `init_home` (`home_created`; feature `home_create`); `add_repo` and `remove_repo` report `repo_added` and `repo_removed` (feature `repo_records`; §7.8) |
 | 1.23 | (next) | added: `install_packages` takes `keepSelection`: the payload, its version record and its configuration, and no version selected in the scope, not even the first of a program, for a client that uses payloads by path (feature `install_keep_selection`; mcpp design 2026-12-18 §5.13) |
 | 1.24 | (next) | added: `install_declared` makes the project's SubOS (`XLINGS_PROJECT_DIR`, `XLINGS_PROJECT_SUBOS`) what its `xlings.toml` and the files it is built on declare, with the versions their locks keep, and writes neither file; a lock that does not satisfy the declaration is `scope.lock_stale` (feature `install_declared`; [xlings-lock](xlings-lock.md) XL-9); `init_home` takes `bundle`, whose index snapshots answer what the creation asks of an index (feature `home_create_bundle`; mcpp design 2026-12-18 §5.7) |
-| 1.25 | (next) | added: `download_progress`'s `files[].cached`: the file was in the download cache or in an archive directory and nothing was fetched, so a share of bytes counts without it (§6.3.2) |
+| 1.25 | 2026.12.25.1 | added: `download_progress`'s `files[].cached`: the file was in the download cache or in an archive directory and nothing was fetched, so a share of bytes counts without it (§6.3.2) |
+| 1.26 | 2026.12.29.2 | added: `register` progress events, and `extract` events of archives extracted before the home is locked (§6.1.2); `install_summary.timing`; `install_plan.kept` (feature `install_stages`) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -238,7 +239,8 @@ unpacking an archive adds `extract` events:
 | phase | When | message |
 |---|---|---|
 | `hook` | once the hook has run 10 s, then every 30 s until it ends (15 s and 60 s in 1.5 and 1.6) | `<ns:name@version> <hook> hook running <elapsed>[: <last log line>]` |
-| `extract` | every further 1% of the archive read (compressed bytes) | `<ns:name@version> extracting <percent>%` |
+| `extract` | every further 1% of the archive read (compressed bytes); since 1.26 also while other archives are still fetched, before the home is locked | `<ns:name@version> extracting <percent>%` |
+| `register` | (1.26) registering the package has taken a second, then every second: how many of its files are placed | `<ns:name@version> registering <done>/<all>` |
 
 The CLI prints `extract` as `  … <ns:name@version> extracting <percent>% (<s>s)`,
 with the hook heartbeat's rhythm: first after 10 s of unpacking, then every 30 s;
@@ -340,6 +342,9 @@ Each `packages` entry is an array `[coordinate, note, revision]`:
 | 1 | string | the note: the reinstall reason when that version is on disk at another revision, otherwise empty |
 | 2 | integer | the packaging revision the recipe declares for that version (1.1+; [the xpkg format](xpkg.md), §4.3) |
 
+`kept` (1.26) lists the dependencies that stay at an earlier revision, their recipe's `floor` allowing it
+([release records](release-records.md) §5): `{package, revision, available}`. Absent when there is none.
+
 **`install_summary`**: this run's counts. Not emitted when every target is
 installed.
 
@@ -355,6 +360,7 @@ installed.
 | findings | integer | (1.20) what the checks found about the installed payloads (the closure rules, `arch-unstated`, `hook-call-failed`); each is in `<home>/logs/findings.ndjson` |
 | scope_phrase | string | (1.21) where the packages landed, in words (`in project app`, `in subos work`); since xlings 2026.12.25.1 the home's default SubOS too (`in subos default`) |
 | declaration_follows | boolean | (1.21) the command also declares them: a `declaration` data event follows |
+| timing | object | (1.26) milliseconds spent on each part, added up over the packages: `fetch_ms`, `unpack_ms`, `hooks_ms`, `register_ms`. Fetching and extracting overlap, so the sum may be more than the time that passed |
 
 **`declaration`** (1.21): what `install`, `remove` and `update` did to the SubOS's `xlings.toml`
 and `xlings.lock`, once at the end of the command; absent with `--no-declare` (`declared` and `lock` are

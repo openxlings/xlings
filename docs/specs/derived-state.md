@@ -116,6 +116,17 @@ files and nothing else; no recipe is loaded and no recipe code runs.
 | entering a SubOS: `subos use`, `subos exec`, `subos start` | `config()` of each such package runs again in that SubOS's scope, before the entry |
 | `xlings self doctor` | reported as `host facts changed`, with the file and the command; `--fix` runs the command and checks the record again |
 
+A user's home over a [system layer](../12-roots-and-generations.md#the-system-layer)
+takes registrations over from the system's records. Each carries, in its
+`layer` object, the system's home and scope, `record` -- a mark of the system's
+record of that release as it was -- and `configured: true` where the package's
+`config()` ran in the user's scope. A record there with another mark is a fact
+that changed, and the table above holds for it: the system updated or
+configured the release again, and what the user's scope has of it is taken over
+anew. `use` replaces what was taken over as it was and keeps what `config()`
+registered in the user's scope. A registration without a mark was made by a
+client before 2026.12.29.2 and is not compared.
+
 When configuring again fails, or leaves the record different from the host, the
 client says so, names the file that changed and the command that configures the
 package (`xlings install <coordinate> --reconfig`), and goes on: the entry is

@@ -78,7 +78,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`), `Home::status` (the binding state `self doctor` inspects; feature `home_status`) -- 2026.12.19.1; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
 | `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status`, `repos`, `add_repo`, `remove_repo` (features `index_adopt`, `index_mirror`, `index_status`, `index_repos`; 2026.12.19.1) | `sync`, `stage`, `adopt`, `set_mirror`, `add_repo`, `remove_repo` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
-| `libxlings.install` | `plan`, `apply` | `apply` |
+| `libxlings.install` | `plan`, `apply`; since 2026.12.29.2 `apply` extracts before the home is locked, and its events tell `register` (feature `install_stages`) | `apply` |
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
