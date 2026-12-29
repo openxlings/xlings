@@ -146,6 +146,7 @@ export.
 | `modules/subos/src/` | `model/` (user data), `sandbox/` (graphics, gpu) -- the rest of an instance is base's `luban.subos` (spec, caps, the tool table, network, the kit with its intent, backends and platform matrix, a root's generations and library cache, sessions) |
 | `libxlings/src/core/subos/` | the `subos` commands: lifecycle, carrier routing, exec, config, audit, `root/` (projection, rollback, boot, export, pack) |
 | `libxlings/src/core/xim/` | resolver, downloader, installer, catalog, indexes |
+| `libxlings/src/core/state/` | what a home has installed: the records of releases, the selections of SubOSes, the form earlier clients read ([release records](specs/release-records.md)) |
 | `libxlings/src/core/xvm/` | version database, workspace, shims |
 | `libxlings/src/core/xself/` | self install, update, doctor |
 | `tests/ledgers/` | every behaviour's requirement, one a line (mtest's ledgers); a case meets one with `clause{"ID"}` |
