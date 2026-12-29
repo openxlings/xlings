@@ -35,7 +35,7 @@ HAN = re.compile(r"[一-鿿]")
 
 def run(args, lang):
     with tempfile.TemporaryDirectory() as home:
-        env = dict(os.environ)
+        env = {name: value for name, value in os.environ.items() if not name.startswith("XLINGS_")}
         for k in ("LC_ALL", "LC_MESSAGES", "LANGUAGE"):
             env.pop(k, None)
         env["LANG"] = lang
