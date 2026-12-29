@@ -79,7 +79,7 @@ assert_contains "already exists" "$OUT" "S4"
 log "Scenario 5: switch to non-existent"
 OUT="$(RUN subos use nope --global 2>&1)" || true
 assert_contains "subos 'nope' not found" "$OUT" "S5"
-assert_contains "did you mean" "$OUT" "S5 hint"
+assert_contains "there are: " "$OUT" "S5: the names there are"
 
 # ── 6. switch to existing ─────────────────────────────────────────
 log "Scenario 6: switch to existing"
