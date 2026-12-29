@@ -17,6 +17,20 @@ using json = nlohmann::json;
 
 constexpr int kFormat = 1;
 
+// A member that is an object, or an empty one.
+json object_in(const json& doc, const char* key) {
+    const auto it = doc.find(key);
+    return it != doc.end() && it->is_object() ? *it : json::object();
+}
+
+// The names a member lists.
+std::set<std::string> names_in(const json& doc, const char* key) {
+    std::set<std::string> names;
+    if (const auto it = doc.find(key); it != doc.end() && it->is_array())
+        for (const auto& name : *it) if (name.is_string()) names.insert(name.get<std::string>());
+    return names;
+}
+
 fs::path earlier_file(const fs::path& subos) { return subos / ".xlings.json"; }
 
 std::expected<std::optional<json>, std::string> document(const fs::path& file) {
@@ -119,8 +133,7 @@ json changed_since(const json& before, const json& after) {
     auto out = json::object();
     for (const char* part : { "packages", "targets" }) {
         std::set<std::string> names;
-        const auto of = [&](const json& doc) { return doc.value(part, json::object()); };
-        const auto was = of(before), now = of(after);
+        const auto was = object_in(before, part), now = object_in(after, part);
         for (auto it = now.begin(); it != now.end(); ++it)
             if (const auto old = was.find(it.key()); old == was.end() || *old != *it) names.insert(it.key());
         for (auto it = was.begin(); it != was.end(); ++it)
@@ -132,17 +145,16 @@ json changed_since(const json& before, const json& after) {
 
 void unite(json& into, const json& from) {
     for (auto it = from.begin(); it != from.end(); ++it) {
-        std::set<std::string> names = it->get<std::set<std::string>>();
-        if (into.contains(it.key())) names.merge(into[it.key()].get<std::set<std::string>>());
+        auto names = names_in(from, it.key().c_str());
+        names.merge(names_in(into, it.key().c_str()));
         into[it.key()] = names;
     }
 }
 
 // An earlier client's selection, with what this one changed since the file was written for it.
 xvm::SubosWorkspace merged(xvm::SubosWorkspace theirs, const xvm::SubosWorkspace& ours, const json& since, const Members& members) {
-    std::set<std::string> targets, packages;
-    if (since.contains("targets")) targets = since["targets"].get<std::set<std::string>>();
-    if (since.contains("packages")) packages = since["packages"].get<std::set<std::string>>();
+    auto targets = names_in(since, "targets");
+    const auto packages = names_in(since, "packages");
     for (const auto* installed : { &ours.installed, &std::as_const(theirs).installed })
         for (const auto& [target, keys] : *installed)
             if (std::ranges::any_of(keys, [&](const std::string& key) {
@@ -170,9 +182,9 @@ xvm::SubosWorkspace merged(xvm::SubosWorkspace theirs, const xvm::SubosWorkspace
 
 // A release whose record cannot be read is not in what xlings has read, and is still the SubOS's.
 void keep_unreadable(json& doc, const json& before, const Members& members) {
-    const auto packages = before.value("packages", json::object());
+    const auto packages = object_in(before, "packages");
     for (auto it = packages.begin(); it != packages.end(); ++it)
-        for (const auto& version : it->value("installed", std::vector<std::string>{})) {
+        for (const auto& version : names_in(*it, "installed")) {
             if (!members.unreadable({ it.key(), version })) continue;
             auto& package = doc["packages"][it.key()];
             package["installed"].push_back(version);
@@ -292,8 +304,12 @@ json encode(const xvm::SubosWorkspace& selection, const Members& members) {
 
 std::expected<xvm::SubosWorkspace, std::string> decode(const json& doc, const Members& members) {
     if (!doc.is_object()) return std::unexpected("not a selection");
-    if (const auto format = doc.value("format", 0); format != kFormat)
+    if (const auto format = format_of(doc); format != kFormat)
         return std::unexpected(std::format("of a format this xlings does not know ({})", format));
+    for (const char* part : { "packages", "served_by", "targets", "configured", "host_facts", "aliases" })
+        if (const auto it = doc.find(part); it != doc.end() && !it->is_object())
+            return std::unexpected(std::format("its `{}` is not an object", part));
+    if (!std::ranges::all_of(object_in(doc, "packages"), &json::is_object)) return std::unexpected("a package in it is not an object");
     auto out = select(doc, members);
     if (const auto targets = doc.find("targets"); targets != doc.end() && targets->is_object()) {
         auto stated = xvm::subos_workspace_from_json(*targets);
@@ -321,11 +337,18 @@ std::expected<std::optional<xvm::SubosWorkspace>, std::string> read_selection(co
     const auto& doc = **own;
     auto ours = decode(doc, members());
     if (!ours) return std::unexpected(selection_file(subos).string() + ": " + ours.error());
-    const auto exported = doc.value("exported", json::object());
+    const auto exported = object_in(doc, "exported");
     if (text_of(exported, "file") == stat_of(earlier_file(subos))) return std::move(*ours);
     const auto earlier = document(earlier_file(subos));
     if (!earlier || !*earlier || text_of(exported, "digest") == digest(parts_of(**earlier))) return std::move(*ours);
-    return merged(earlier_selection(**earlier), *ours, doc.value("since", json::object()), members());
+    return merged(earlier_selection(**earlier), *ours, object_in(doc, "since"), members());
+}
+
+std::optional<fs::path> unreadable_file(const fs::path& subos) {
+    const auto own = document(selection_file(subos));
+    if (!own || (*own && !decode(**own, Members{}))) return selection_file(subos);
+    if (!document(earlier_file(subos))) return earlier_file(subos);
+    return std::nullopt;
 }
 
 void write_selection(const fs::path& subos, const xvm::SubosWorkspace& selection, const Members& members) {
@@ -334,17 +357,20 @@ void write_selection(const fs::path& subos, const xvm::SubosWorkspace& selection
     // What cannot be read was not loaded either: writing would leave the SubOS with what this command added alone.
     const auto refuse = [](const std::string& why) { throw std::runtime_error(why + "; the SubOS's selection is left as it is"); };
     if (!held) refuse(held.error());
-    if (!*held)
-        if (const auto earlier = document(earlier_file(subos)); !earlier) refuse(earlier.error());
+    if (*held) {
+        if (const auto ours = decode(**held, members); !ours) refuse(selection_file(subos).string() + ": " + ours.error());
+    } else if (const auto earlier = document(earlier_file(subos)); !earlier) {
+        refuse(earlier.error());
+    }
     const auto before = *held ? std::move(**held) : json::object();
     // What an earlier client changed was taken over when this was read: the earlier file says nothing this one does not.
-    auto exported = before.value("exported", json::object());
+    auto exported = object_in(before, "exported");
     if (const auto now = stat_of(earlier_file(subos)); text_of(exported, "file") != now) {
         const auto earlier = document(earlier_file(subos));
         exported = { {"file", now}, {"digest", earlier && *earlier ? digest(parts_of(**earlier)) : std::string{}} };
     }
     keep_unreadable(doc, before, members);
-    auto since = before.value("since", json::object());
+    auto since = object_in(before, "since");
     unite(since, changed_since(before, doc));
     doc["exported"] = std::move(exported);
     if (!since.empty()) doc["since"] = std::move(since);
@@ -357,7 +383,7 @@ void write_facts(const fs::path& subos, const xvm::SubosWorkspace& selection, co
     if (!own || !*own) return;
     auto& doc = **own;
     put_facts(doc, selection);
-    auto since = doc.value("since", json::object());
+    auto since = object_in(doc, "since");
     unite(since, {{"packages", std::set<std::string>{package}}});
     doc["since"] = std::move(since);
     luban::platform::write_file_atomic(selection_file(subos).string(), doc.dump(1) + "\n");

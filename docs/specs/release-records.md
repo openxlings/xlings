@@ -49,6 +49,19 @@ the directory. It is a cache: a reader that finds another time, or no file, read
 removes it before it changes a record and writes it at the end of its command. A record edited in its
 place does not change the directory; `xlings self doctor` compares each, and `--fix` removes the index.
 
+**A record that cannot be read** -- it is not JSON, is of another format, or holds a value that a record does not have
+there -- costs the release it is of and nothing else. The other releases are read, the file stays as it is, and a command
+that read the records says one line when it ends:
+
+```text
+the record of xim:fx@40.0.2 cannot be read: `commands` does not hold an object for each name; fix: xlings install xim:fx@40.0.2 --reconfig
+```
+
+`xlings self doctor` lists each of them. No payload is removed as unused while one is there. A selection
+(§2) that cannot be read is left as it is: a command that would write it stops, and the line at the end of a command names
+the file. `xlings self doctor --fix` keeps it as `packages.json.corrupt-<time>` and makes the selection again of the one
+written for earlier clients (§6).
+
 ## 2. The selection of a SubOS
 
 ```json

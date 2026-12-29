@@ -27,13 +27,20 @@ std::optional<json> document(const fs::path& file) {
     return doc;
 }
 
+bool says(const json& doc, std::string_view key, const json& value) {
+    const auto it = doc.find(key);
+    return it != doc.end() && *it == value;
+}
+
+// The copy, where it is one of what the directory holds now and every record in it is of the format read here.
 std::optional<std::map<std::string, json>> indexed(const Place& place) {
     auto doc = document(place.index);
-    if (!doc || doc->value("format", 0) != kFormat) return std::nullopt;
+    if (!doc || !says(*doc, "format", kFormat)) return std::nullopt;
     const auto time = time_of(place.records);
-    if (time.empty() || doc->value("records_time", std::string{}) != time) return std::nullopt;
+    if (time.empty() || !says(*doc, "records_time", time)) return std::nullopt;
     const auto records = doc->find("records");
     if (records == doc->end() || !records->is_object()) return std::nullopt;
+    if (!std::ranges::all_of(*records, [](const json& record) { return says(record, "format", kFormat); })) return std::nullopt;
     std::map<std::string, json> files;
     for (auto it = records->begin(); it != records->end(); ++it) files.emplace(it.key(), std::move(*it));
     return files;
@@ -45,8 +52,11 @@ Records listed(const Place& place) {
     for (fs::directory_iterator it(place.records, ec), end; !ec && it != end; it.increment(ec)) {
         const auto name = it->path().filename().string();
         if (!name.ends_with(".json") || name.starts_with('.')) continue;
-        if (auto doc = document(it->path())) out.files.emplace(name, std::move(*doc));
-        else out.unreadable.emplace(name, "it cannot be read as a record");
+        auto doc = document(it->path());
+        if (const auto release = doc ? decode(*doc, place.home) : std::unexpected("it is not a JSON object"); release)
+            out.files.emplace(name, std::move(*doc));
+        else
+            out.unreadable.emplace(name, release.error());
     }
     if (ec) out.unreadable.emplace(place.records.string(), ec.message());
     return out;
@@ -125,19 +135,16 @@ std::optional<Records> read(const Place& place, const Configured& configured) {
     Records out;
     if (auto files = indexed(place)) out.files = std::move(*files);
     else out = listed(place);
-    for (auto it = out.files.begin(); it != out.files.end();) {
-        const auto release = it->second.contains("format") ? it->second.value("format", 0) : 0;
-        if (release == kFormat) { ++it; continue; }
-        out.unreadable.emplace(it->first, std::format("of a format this xlings does not know ({})", release));
-        it = out.files.erase(it);
-    }
     const auto said = document(place.exported);
-    if (said && said->value("configuration", std::string{}) == stat_of(place.configuration)) return out;
+    if (said && says(*said, "configuration", stat_of(place.configuration))) return out;
     out.restated = true;
     // Without what was written, which of the two is newer cannot be told, and the records are the authority.
     if (!said || !said->contains("releases") || !(*said)["releases"].is_object()) return out;
-    if (const auto versions = configured())
-        adopt(out, (*said)["releases"].get<std::map<std::string, std::string>>(), records_of(*versions, place.home));
+    std::map<std::string, std::string> marks;
+    const auto& written = (*said)["releases"];
+    for (auto it = written.begin(); it != written.end(); ++it)
+        if (it->is_string()) marks.emplace(it.key(), it->get<std::string>());
+    if (const auto versions = configured()) adopt(out, marks, records_of(*versions, place.home));
     return out;
 }
 
@@ -196,7 +203,7 @@ void exported(const Place& place, const json& versions, By by) {
 
 void restated(const Place& place, const json& versions) {
     auto said = document(place.exported);
-    if (!said || said->value("versions", std::string{}) != digest(versions)) return;
+    if (!said || !says(*said, "versions", digest(versions))) return;
     (*said)["configuration"] = stat_of(place.configuration);
     (*said)["as_written"] = true;
     luban::platform::write_file_atomic(place.exported.string(), said->dump() + "\n");

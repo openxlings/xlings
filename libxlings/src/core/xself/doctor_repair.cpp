@@ -573,10 +573,8 @@ void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out) {
         } else if (f.kind == FindingKind::SubosUnreadable) {
             const auto subos = luban::subos::HomeView{p.homeDir}.instance(f.target);
             // The selection is its own file; without it, the one written for earlier clients says what it was.
-            const auto own = state::selection_file(subos);
-            std::error_code there;
-            const bool ownBroken = fs::exists(own, there) && !home::read_json_for_update(own);
-            const auto config = ownBroken ? own : subos / ".xlings.json";
+            const auto config = state::unreadable_file(subos).value_or(subos / ".xlings.json");
+            const bool ownBroken = config == state::selection_file(subos);
             if (dryRun) {
                 out.planned.push_back(std::format(
                     "keep {} as {}.corrupt-<time> and write a fresh one",

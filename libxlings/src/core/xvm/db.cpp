@@ -1510,7 +1510,7 @@ nlohmann::json versions_to_record(const VersionDB& db, const std::string& home) 
             if (auto issues = entry.find("bindingIntegrityIssues"); issues != entry.end() && issues->is_array()) {
                 auto kept = nlohmann::json::array();
                 for (const auto& issue : *issues)
-                    if (!issue.is_object() || issue.value("code", std::string()) != "payload-identity-unreadable")
+                    if (!issue.is_object() || !issue.contains("code") || issue["code"] != "payload-identity-unreadable")
                         kept.push_back(issue);
                 if (kept.empty()) entry.erase("bindingIntegrityIssues");
                 else entry["bindingIntegrityIssues"] = std::move(kept);
@@ -1532,7 +1532,7 @@ VersionDB versions_from_record(const nlohmann::json& j, const std::string& home)
             const bool borrowed = !data.sourceHome.empty();
             if (entry && entry->is_object() && entry->contains("payload") && !borrowed) {
                 const auto& payload = (*entry)["payload"];
-                const bool readable = payload.is_object() && payload.value("store", std::string()) == "home"
+                const bool readable = payload.is_object() && payload.contains("store") && payload["store"] == "home"
                     && payload.contains("package") && payload["package"].is_string()
                     && !payload["package"].get_ref<const std::string&>().empty()
                     && payload.contains("version") && payload["version"].is_string()

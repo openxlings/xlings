@@ -220,3 +220,43 @@ UTest ThatCannotBeRead_case{"SubosSelection.OneThatCannotBeReadIsNotWrittenOver"
         if (std::string_view(name) != "packages.json") expect(!fs::exists(it.subos / "packages.json"));
     }
 }};
+
+// The same of one that is JSON and says something else, or is of a later xlings.
+UTest OfAnotherShape_case{"SubosSelection.OneOfAnotherShapeIsNotWrittenOver", [] {
+    for (const std::string_view text : {R"({"format": 2, "packages": {}})", R"({"format": "one", "packages": {}})", R"({"format": 1, "packages": [1]})",
+                                        R"({"format": 1, "packages": {"xim:zlib": 3}})", R"({"format": 1, "packages": {}, "targets": 3})"}) {
+        SubosSelection it;
+        xvm::SubosWorkspace added;
+        take(added, it.db, "zlib", "1.3.2");
+        std::ofstream(it.subos / "packages.json") << text;
+        const auto read = state::read_selection(it.subos, it.ask);
+        expect(!read.has_value() && read.error().contains("packages.json")) << text;
+        bool refused = false;
+        try {
+            state::write_selection(it.subos, added, it.members);
+        } catch (const std::exception&) {
+            refused = true;
+        }
+        expect(refused) << text;
+        std::string held;
+        std::getline(std::ifstream(it.subos / "packages.json"), held);
+        expect(eq(held, std::string(text)));
+    }
+}};
+
+// What only an exported file needs is not worth a refusal: of another shape, it is as if it said nothing.
+UTest NotesOfAnotherShape_case{"SubosSelection.NotesOfAnotherShapeSayNothing", [] {
+    SubosSelection it;
+    xvm::SubosWorkspace selection;
+    take(selection, it.db, "zlib", "1.3.2");
+    state::write_selection(it.subos, selection, it.members);
+    auto doc = json::parse(std::ifstream(it.subos / "packages.json"));
+    doc["since"] = {{"packages", 3}, {"targets", "x"}};
+    doc["exported"] = "x";
+    std::ofstream(it.subos / "packages.json") << doc.dump();
+    const auto read = state::read_selection(it.subos, it.ask);
+    expect(fatal(read.has_value() && read->has_value()));
+    expect((*read)->active == selection.active);
+    state::write_selection(it.subos, selection, it.members);
+    state::export_selections(it.ask);
+}};

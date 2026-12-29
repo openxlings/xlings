@@ -43,6 +43,7 @@ import xlings.core.subos.root;
 import xlings.core.utils;
 import xlings.core.version_order;
 import xlings.core.xim.extract;
+import xlings.core.state.selection;
 import xlings.entry.resolve;
 import luban.subos.home_view;
 
@@ -1542,7 +1543,7 @@ ShimSyncSummary sync_shim_tables() {
         if (!observed) {
             log::warn("shim table for {} not rebuilt: its workspace could not "
                       "be read ({})", label,
-                      Config::display_path(subosDir / ".xlings.json"));
+                      Config::display_path(state::unreadable_file(subosDir).value_or(subosDir / ".xlings.json")));
             ++summary.refused;
             return;
         }

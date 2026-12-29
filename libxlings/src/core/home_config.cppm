@@ -171,6 +171,8 @@ std::string release_mark(const std::filesystem::path& home, const std::string& p
 // The releases whose record cannot be read, each with why. What decides that a payload is unused must not go on
 // without them (docs/specs/store-roots.md §1).
 std::map<std::string, std::string> unreadable_releases(const std::filesystem::path& home);
+// What a command says, when it ends, of a record and of a selection that it met and could not read: a line for each.
+std::vector<std::string> unreadable_notices(const std::filesystem::path& home);
 
 // The configuration, whole and replaced at once. Every writer of it goes through here.
 void write_home_config(const std::filesystem::path& home, nlohmann::json doc);

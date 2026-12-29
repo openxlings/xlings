@@ -302,14 +302,16 @@ struct Written {
 
 std::expected<std::vector<Written>, std::string> written_entries(const ReleaseId& id, const json& record) {
     std::vector<Written> written;
+    std::string wrong;
     const auto section = [&](std::string_view name, std::string_view kind) {
         const auto it = record.find(name);
-        if (it == record.end() || !it->is_object()) return;
-        for (auto one = it->begin(); one != it->end(); ++one)
-            if (one->is_object()) written.push_back({one.key(), kind, *one});
+        if (it == record.end()) return;
+        if (!it->is_object() || !std::ranges::all_of(*it, &json::is_object)) wrong = name;
+        else for (auto one = it->begin(); one != it->end(); ++one) written.push_back({one.key(), kind, *one});
     };
     for (const auto& [name, kind] : kSections) section(name, kind);
     section(kOther, {});
+    if (!wrong.empty()) return std::unexpected(std::format("`{}` does not hold an object for each name", wrong));
     const auto files = record.find(kFiles);
     if (files == record.end()) return written;
     if (!files->is_array()) return std::unexpected("`files` is not a list");
@@ -331,7 +333,44 @@ std::expected<std::vector<Written>, std::string> written_entries(const ReleaseId
     return written;
 }
 
+// The record as it says; throws where a value is of another type than a record has.
+std::expected<Release, std::string> decoded(const json& record, std::string_view home) {
+    if (const auto format = format_of(record); format != 1)
+        return std::unexpected(std::format("of a format this xlings does not know ({})", format));
+    Release release{.id = {text_of(record, "package"), text_of(record, "version")}};
+    if (release.id.package.empty() || release.id.version.empty()) return std::unexpected("it names no release");
+    if (const auto entries = record.find("entries"); entries != record.end()) return read_whole(std::move(release), *entries);
+
+    auto written = written_entries(release.id, record);
+    if (!written) return std::unexpected(written.error());
+    Shared shared{.id = release.id, .root = payload_root(release.id, home)};
+    shared.key = record.contains("key") ? text_of(record, "key") : release.id.version;
+    if (const auto groups = record.find("groups"); groups != record.end() && groups->is_object())
+        for (auto one = groups->begin(); one != groups->end(); ++one)
+            shared.groups[one.key()] = {.root = text_of(*one, "root"), .key = text_of(*one, "key")};
+    // A group's members are the entries that name it, which is each one where there is one group.
+    for (const auto& one : *written) {
+        const auto group = one.entry.find("group");
+        if (group != one.entry.end() && group->is_null()) continue;
+        auto name = group != one.entry.end() ? group->get<std::string>()
+                  : one.entry.contains("bindingGroup") ? text_of(one.entry["bindingGroup"], "group")
+                  : shared.groups.size() == 1 ? shared.groups.begin()->first : std::string{};
+        const auto key = text_of(one.entry, "key");
+        if (shared.groups.contains(name)) shared.members[name][one.target] = key.empty() ? shared.key : key;
+    }
+    for (const auto& [name, group] : shared.groups) shared.members.try_emplace(name);
+    for (auto& one : *written)
+        release.entries.push_back(expanded(std::move(one.entry), std::move(one.target), shared, one.kind));
+    std::ranges::sort(release.entries, {}, [](const Entry& entry) { return std::tie(entry.target, entry.key); });
+    return release;
+}
+
 }  // namespace
+
+int format_of(const json& document) {
+    const auto it = document.find("format");
+    return it != document.end() && it->is_number_integer() ? it->get<int>() : 0;
+}
 
 std::string file_name(const ReleaseId& id) {
     constexpr std::string_view kPlain = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-~=";
@@ -387,34 +426,13 @@ json encode(const Release& release, std::string_view home) {
 
 std::expected<Release, std::string> decode(const json& record, std::string_view home) {
     if (!record.is_object()) return std::unexpected("not a record");
-    if (const auto format = record.value("format", 0); format != 1)
-        return std::unexpected(std::format("of a format this xlings does not know ({})", format));
-    Release release{.id = {text_of(record, "package"), text_of(record, "version")}};
-    if (release.id.package.empty() || release.id.version.empty()) return std::unexpected("it names no release");
-    if (const auto entries = record.find("entries"); entries != record.end()) return read_whole(std::move(release), *entries);
-
-    auto written = written_entries(release.id, record);
-    if (!written) return std::unexpected(written.error());
-    Shared shared{.id = release.id, .root = payload_root(release.id, home)};
-    shared.key = record.contains("key") ? text_of(record, "key") : release.id.version;
-    if (const auto groups = record.find("groups"); groups != record.end() && groups->is_object())
-        for (auto one = groups->begin(); one != groups->end(); ++one)
-            shared.groups[one.key()] = {.root = text_of(*one, "root"), .key = text_of(*one, "key")};
-    // A group's members are the entries that name it, which is each one where there is one group.
-    for (const auto& one : *written) {
-        const auto group = one.entry.find("group");
-        if (group != one.entry.end() && group->is_null()) continue;
-        auto name = group != one.entry.end() ? group->get<std::string>()
-                  : one.entry.contains("bindingGroup") ? text_of(one.entry["bindingGroup"], "group")
-                  : shared.groups.size() == 1 ? shared.groups.begin()->first : std::string{};
-        const auto key = text_of(one.entry, "key");
-        if (shared.groups.contains(name)) shared.members[name][one.target] = key.empty() ? shared.key : key;
+    try {
+        return decoded(record, home);
+    } catch (const json::exception& error) {
+        const std::string_view said = error.what();   // `[json.exception.<kind>.<number>] <why>`
+        const auto why = said.find("] ");
+        return std::unexpected(std::string(why == std::string_view::npos ? said : said.substr(why + 2)));
     }
-    for (const auto& [name, group] : shared.groups) shared.members.try_emplace(name);
-    for (auto& one : *written)
-        release.entries.push_back(expanded(std::move(one.entry), std::move(one.target), shared, one.kind));
-    std::ranges::sort(release.entries, {}, [](const Entry& entry) { return std::tie(entry.target, entry.key); });
-    return release;
 }
 
 std::map<ReleaseId, Release> split(const json& versions) {

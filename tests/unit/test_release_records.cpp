@@ -4,6 +4,7 @@
 import std;
 import nlohmann.json;
 import xlings.core.state.release;
+import xlings.core.xvm.db;
 
 import mcpplibs.mtest;
 import luban.testkit;
@@ -141,6 +142,59 @@ UTest release_records_names_are_file_names{"ReleaseRecords.NamesAreFileNames", t
     for (const state::ReleaseId id : {state::ReleaseId{"xim:gcc", "16.1.0"}, {"unowned:[", "local:1.0"}, {"a:b@c", "1%2@3"}, {"plain", "1"}})
         expect(state::release_named(state::file_name(id)) == id) << state::file_name(id);
     expect(!state::decode(json{{"format", 2}, {"package", "xim:x"}, {"version", "1"}}, kHome).has_value());
+}};
+
+// A record a hand has changed says why it is none; it stopped every command, the one that repairs it too.
+UTest release_records_say_why_they_are_none{"ReleaseRecords.SayWhyTheyAreNone", tag{"area:xvm"}, [] {
+    const auto versions = glib();
+    const auto sound = state::encode(state::split(versions).begin()->second, kHome);
+    expect(fatal(state::decode(sound, kHome).has_value()));
+    const std::vector<std::pair<std::string, json>> changes{
+        {"/format", "one"}, {"/version", 1}, {"/commands", json::array({1})}, {"/commands/glib-compile-schemas", "bin"},
+        {"/commands/glib-compile-schemas/group", 5}, {"/files", 1}, {"/files/0", "include"},
+        {"/files/0", {{"from", "a"}, {"to", "b"}, {"number", "x"}}}, {"/entries", json::array({1})}};
+    for (const auto& [place, value] : changes) {
+        auto record = sound;
+        record[json::json_pointer(place)] = value;
+        const auto read = state::decode(record, kHome);
+        expect(!read.has_value() && !read.error().empty()) << place << " = " << value.dump();
+    }
+}};
+
+// Every place of a document, as a pointer to it.
+std::vector<json::json_pointer> places(const json& document) {
+    std::vector<json::json_pointer> out;
+    const auto flat = document.flatten();
+    for (auto it = flat.begin(); it != flat.end(); ++it)
+        for (json::json_pointer at(it.key()); !at.empty(); at = at.parent_pointer())
+            if (!std::ranges::contains(out, at)) out.push_back(at);
+    return out;
+}
+
+// Whatever stands at a place of a record, it is read or refused, and no command ends by it.
+UTest release_records_of_any_text_are_read_or_refused{"ReleaseRecords.OfAnyTextAreReadOrRefused", tag{"area:xvm"}, [] {
+    const auto release = state::split(glib()).begin()->second;
+    auto whole = json{{"format", 1}, {"package", "xim:glib"}, {"version", "2.88.3"}, {"entries", json::array()}};
+    for (const auto& one : release.entries)
+        whole["entries"].push_back({{"target", one.target}, {"key", one.key}, {"type", one.type}, {"filename", one.filename},
+                                    {"edges", one.edges}, {"data", one.data}});
+    int read = 0, refused = 0;
+    for (const auto& sound : {state::encode(release, kHome), whole})
+        for (const auto& at : places(sound))
+            for (const json& value : {json(5), json("x"), json(nullptr), json::array({5}), json{{"x", 5}}}) {
+                auto record = sound;
+                record[at] = value;
+                try {
+                    const auto got = state::decode(record, kHome);
+                    ++(got ? read : refused);
+                    if (!got) continue;
+                    const state::Release* const all[]{&*got};
+                    (void)xlings::xvm::versions_from_record(state::join(all), std::string(kHome));
+                } catch (const std::exception& error) {
+                    expect(false) << at.to_string() << " = " << value.dump() << ": " << error.what();
+                }
+            }
+    expect(read > 0 && refused > 0) << read << " read, " << refused << " refused";
 }};
 
 }  // namespace

@@ -46,3 +46,43 @@ E2E CurrentSubosUnreadable__CommandsSurviveItAndNothingOverwritesIt{"CurrentSubo
     run("self doctor --fix --dry-run", {"self", "doctor", "--fix", "--dry-run", "-y"});
     expect(eq(tk::read_file(default_ws), "{garbage")) << "the unreadable file was written over";
 }};
+
+// The same of the files the state is kept in since 2026.12.29.2, where they are JSON and say something else: each
+// command goes on and names the file when it ends, and the repair loses nothing.
+E2E CurrentSubosUnreadable__StateOfAnotherShape{"CurrentSubosUnreadable.StateOfAnotherShapeIsNamedAndRepaired", tag{"area:subos"}, cap::xlings_bin, [] {
+    auto home = hc::seeded("state-of-another-shape", {{"csugood", hc::recipe({ .name = "csugood" })}});
+    expect(fatal(eq(hc::in(home, "default", {"install", "csugood@1.0.0", "-y"}).exit_code, 0)));
+    const auto subos = home.dir() / "subos" / "default";
+    const auto in_use = [&](std::string_view label) {
+        const auto r = hc::in(home, "default", {"use", "csugood"});
+        expect(eq(r.exit_code, 0) && r.transcript().contains("1.0.0") && !r.transcript().contains("cannot be read")) << label << "\n" << r.transcript();
+    };
+
+    auto selection = Json::parse(tk::read_file(subos / "packages.json"));
+    selection["format"] = 2;
+    tk::write_file(subos / "packages.json", selection.dump());
+    const auto earlier = tk::read_file(subos / ".xlings.json");
+    auto r = hc::in(home, "default", {"list"});
+    hc::expect_survives("list", r);
+    expect(r.transcript().contains("packages.json: of a format this xlings does not know (2)")) << r.transcript();
+    hc::expect_survives("self doctor --fix", hc::in(home, "default", {"self", "doctor", "--fix", "-y"}));
+    expect(eq(tk::read_file(subos / ".xlings.json"), earlier)) << "the file that was sound was replaced";
+    std::vector<std::string> kept;
+    for (const auto& entry : fs::directory_iterator(subos)) kept.push_back(entry.path().filename().string());
+    expect(std::ranges::any_of(kept, [](const std::string& name) { return name.starts_with("packages.json.corrupt-"); })) << kept;
+    in_use("the selection is not the one it was");
+
+    fs::path record;
+    for (const auto& entry : fs::directory_iterator(home.dir() / "data" / "releases"))
+        if (entry.path().filename().string().contains("csugood@")) record = entry.path();
+    expect(fatal(!record.empty())) << "csugood has no record";
+    auto release = Json::parse(tk::read_file(record));
+    release["commands"] = Json::array({1});
+    tk::write_file(record, release.dump());
+    fs::remove(home.dir() / "data" / "releases.index");
+    r = hc::in(home, "default", {"use", "csugood"});
+    hc::expect_survives("use", r);
+    expect(r.transcript().contains("csugood@1.0.0 cannot be read") && r.transcript().contains("--reconfig")) << r.transcript();
+    hc::expect_survives("install --reconfig", hc::in(home, "default", {"install", "csugood@1.0.0", "--reconfig", "-y"}));
+    in_use("the record is not made again");
+}};

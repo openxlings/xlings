@@ -1366,15 +1366,18 @@ int dispatch_(int argc, char* argv[]) {
     // as its own finding.
     struct AtEnd {
         bool due { false };
+        bool state { false };   // likewise the records and the selections, where the command read them
         ~AtEnd() {
             try {
                 if (const auto line = due ? home_health::notice(Config::paths().homeDir) : std::nullopt) log::warn("{}", *line);
+                if (state) for (const auto& line : unreadable_notices(Config::paths().homeDir)) log::warn("{}", line);
             } catch (...) {   // a line of advice never decides how a command ends
             }
         }
     } home_config;
     if (!(cmd == "self" && fargc > 2 && std::string_view(fargv[2]) == "doctor") && cmd != "interface") {
         home_config.due = !home_health::healthy(Config::paths().homeDir);
+        home_config.state = true;
         // The home's xlings.toml likewise (XT-3, XT-24): its settings are not applied, and why.
         if (auto broken = Config::home_declaration_error())
             log::warn("{}; the home's settings come from its .xlings.json until that line is fixed", broken->why);

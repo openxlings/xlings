@@ -583,14 +583,23 @@ std::string mark_of_(const std::filesystem::path& home) {
     const auto records = std::filesystem::last_write_time(state::place_of_home(home).records, ec);
     return std::format("{} {}", ec ? 0 : records.time_since_epoch().count(), state::stat_of(home_config_path(home)));
 }
-KnownRecords& known_records_(const std::filesystem::path& home) {
+std::map<std::filesystem::path, KnownRecords>& known_homes_() {
     static std::map<std::filesystem::path, KnownRecords> known;   // this home's, and the system's a user's view reads
-    auto& kept = known[home];
+    return known;
+}
+KnownRecords& known_records_(const std::filesystem::path& home) {
+    auto& kept = known_homes_()[home];
     if (auto mark = mark_of_(home); kept.mark != mark)
         kept = { std::move(mark), state::read(state::place_of_home(home), [&] { return configured_versions(home); }), {}, nullptr, {} };
     return kept;
 }
 const std::optional<state::Records>& records_of(const std::filesystem::path& home) { return known_records_(home).records; }
+
+// The SubOSes whose selection this command could not read when it last asked, each with why.
+std::map<std::filesystem::path, std::string>& selections_unread_() {
+    static std::map<std::filesystem::path, std::string> unread;
+    return unread;
+}
 
 }  // namespace
 
@@ -623,6 +632,19 @@ std::string release_mark(const std::filesystem::path& home, const std::string& p
 std::map<std::string, std::string> unreadable_releases(const std::filesystem::path& home) {
     const auto& records = records_of(home);
     return records ? records->unreadable : std::map<std::string, std::string>{};
+}
+
+std::vector<std::string> unreadable_notices(const std::filesystem::path& home) {
+    std::vector<std::string> lines;
+    for (const auto& [subos, why] : selections_unread_())
+        lines.push_back(std::format("{}; what the SubOS has is not known; fix: xlings self doctor --fix", why));
+    const auto lost = known_homes_().contains(home) ? unreadable_releases(home) : std::map<std::string, std::string>{};
+    if (lost.empty()) return lines;
+    const auto release = state::release_named(lost.begin()->first);
+    const auto coordinate = std::format("{}@{}", release.package, release.version);
+    lines.push_back(std::format("the record of {} cannot be read: {}; {}fix: xlings install {} --reconfig", coordinate, lost.begin()->second,
+                                lost.size() == 1 ? "" : std::format("{} more are listed by xlings self doctor; ", lost.size() - 1), coordinate));
+    return lines;
 }
 
 void write_home_config(const std::filesystem::path& home, nlohmann::json doc) {
@@ -731,7 +753,10 @@ void members_changed(const std::filesystem::path& home, const std::set<std::stri
 
 std::expected<std::optional<xvm::SubosWorkspace>, std::string>
 subos_selection(const std::filesystem::path& home, const std::filesystem::path& subos) {
-    return state::read_selection(subos, [&]() -> const state::Members& { return home_members(home); });
+    auto read = state::read_selection(subos, [&]() -> const state::Members& { return home_members(home); });
+    if (read) selections_unread_().erase(subos);
+    else selections_unread_().insert_or_assign(subos, read.error());
+    return read;
 }
 
 void write_subos_selection(const std::filesystem::path& home, const std::filesystem::path& subos, const xvm::SubosWorkspace& selection) {

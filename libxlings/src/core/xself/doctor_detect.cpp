@@ -49,6 +49,7 @@ import xlings.core.home_identity;
 import xlings.core.admin_steps;
 import xlings.core.abi;
 import xlings.core.semver;
+import xlings.core.state.selection;
 import luban.subos.home_view;
 
 namespace xlings::xself {
@@ -1917,19 +1918,21 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         // The remedy used to offer `xlings subos remove <name>` -- which
         // deletes the subos's home to cure one bad file. What --fix does
         // instead keeps both: the bad file under another name, the home as is.
+        const auto subos = luban::subos::HomeView{p.homeDir}.instance(name);
+        const auto file = state::unreadable_file(subos).value_or(subos / ".xlings.json");
+        const bool own = file == state::selection_file(subos);
         add({
             .kind       = FindingKind::SubosUnreadable,
             .level      = FindingLevel::Warning,
             .target     = name,
-            .detail     = std::format("subos '{}' has an unreadable {}",
-                                       name,
-                                       Config::display_path(
-                                           luban::subos::HomeView{p.homeDir}.instance(name) / ".xlings.json")),
+            .detail     = std::format("subos '{}' has an unreadable {}", name, Config::display_path(file)),
             .remedy     = "xlings self doctor --fix",
-            .remedyNote = "--fix keeps the unreadable file as "
-                          ".xlings.json.corrupt-<time> and writes a fresh one; "
-                          "the subos's home is not touched, and its packages "
-                          "need `xlings use` again",
+            .remedyNote = own ? "--fix keeps the unreadable file as packages.json.corrupt-<time> and makes "
+                                "the selection again of the subos's .xlings.json"
+                              : "--fix keeps the unreadable file as "
+                                ".xlings.json.corrupt-<time> and writes a fresh one; "
+                                "the subos's home is not touched, and its packages "
+                                "need `xlings use` again",
         });
     }
 

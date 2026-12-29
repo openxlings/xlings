@@ -64,10 +64,14 @@ fs::path Unpacking::place_(const fs::path& incoming) {
     fs::create_directories(incoming, ec);
     sweep_(incoming);
     auto& place = places_[incoming];
-    place.directory = incoming / own_name_();
-    auto lock = place.directory;
-    std::string why;
-    (void)place.lock.try_acquire(lock += kLock, why);
+    // Another command that sweeps may take the lock between its making and its being held here, and then the directory
+    // of that name with it: another name is taken.
+    for (int tries = 0; tries < 8; ++tries) {
+        place.directory = incoming / own_name_();
+        auto lock = place.directory;
+        std::string why;
+        if (place.lock.try_acquire(lock += kLock, why)) break;
+    }
     fs::create_directories(place.directory, ec);
     return place.directory;
 }

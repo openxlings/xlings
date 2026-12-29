@@ -64,6 +64,8 @@ fs::path selection_file(const fs::path& subos);
 // for only when it takes them.
 using AskMembers = std::function<const Members&()>;
 std::expected<std::optional<xvm::SubosWorkspace>, std::string> read_selection(const fs::path& subos, const AskMembers& members);
+// Which of the two files is the one that cannot be read; nothing where each can, or is not there.
+std::optional<fs::path> unreadable_file(const fs::path& subos);
 // Written whole, in one replacement of the file. Throws where what the SubOS has cannot be read.
 void write_selection(const fs::path& subos, const xvm::SubosWorkspace& selection, const Members& members);
 

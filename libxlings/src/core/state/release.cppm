@@ -46,8 +46,12 @@ struct Release {
 // Whose record an entry is: its payload's package and version, else the release its group names.
 ReleaseId release_of(std::string_view target, std::string_view key, const nlohmann::json& data);
 
+// The format a document of the state says it is of; 0 where it says none.
+int format_of(const nlohmann::json& document);
+
 // The record's text form. `home` is the home whose store the payloads lie in: a path beneath it is not written.
 nlohmann::json encode(const Release& release, std::string_view home);
+// Says why where the document is no record of this format, whatever it holds instead.
 std::expected<Release, std::string> decode(const nlohmann::json& record, std::string_view home);
 
 // The releases of a map of version records (`versions` of a home's or a project's configuration), and that map again.
