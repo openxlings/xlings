@@ -4,6 +4,7 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.home_config;
 import mcpplibs.os;
 import xlings.core.utils;
 import xlings.core.owner_commands;
@@ -530,9 +531,10 @@ int restore_scope(const std::string& name, std::optional<int> content, std::opti
         error_(stream, std::format("{}: content generation {} records no packages", file.string(), *content));
         return 1;
     }
-    auto state = read_json_(dir / ".xlings.json");
-    state["workspace"] = table["workspace"];
-    if (auto written = write_json_(dir / ".xlings.json", state); !written) { error_(stream, written.error()); return 1; }
+    if (auto written = subos_root::restore_selection(home_dir_(), dir, table["workspace"]); !written) {
+        error_(stream, written.error());
+        return 1;
+    }
     try {
         luban::platform::write_file_atomic((dir / "content" / "current").string(), std::format("{}\n", *content));
     } catch (const std::exception& e) {

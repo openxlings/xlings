@@ -211,7 +211,7 @@ int cmd_fetch(std::span<const std::string> targets, const System& system, const 
         node.rebindReason.clear();
         const auto payload = node_payload_path(node, store);
         node.alreadyInstalled = fs::is_directory(payload, ec) && payload_has_content(payload)
-            && !stamped_incomplete(payload) && !payload_revision_verdict(payload, node.revision).stale;
+            && !stamped_incomplete(payload) && payload_revision_verdict(payload, node.revision, node.floor).usable;
     }
 
     DownloaderConfig dlConfig;

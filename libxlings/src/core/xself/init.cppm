@@ -201,6 +201,13 @@ export struct ShimSyncSummary {
 
 export ShimSyncSummary sync_shim_tables();
 
+// Several changes of one scope whose table of commands, and a root's generation, are made once, at their end
+// (xself::RoutesTogether). Told to the xlings a hook starts as well.
+export void defer_routes(const fs::path& scope, bool on);
+export bool routes_deferred();   // those of the scope this process acts in now
+// The commands of these targets where they are deferred, which a hook after them may run by name; the whole otherwise.
+export ShimSyncSummary sync_routes_of(const std::set<std::string>& targets);
+
 // The routes of every overlay instance of the home: each one's shim table and records, as a
 // command acting on it would leave them (design 2026-12-17 D145). An instance a presenter or a root
 // owns is left to its own flow. The instances that could not be rebuilt, each with why.

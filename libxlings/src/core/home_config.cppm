@@ -1,6 +1,8 @@
 export module xlings.core.home_config;
 
 import std;
+import xlings.core.state.selection;
+import xlings.core.xvm.types;
 
 import nlohmann.json;
 import xlings.core.xvm.lock;
@@ -161,6 +163,35 @@ std::filesystem::path versions_db_path(const std::filesystem::path& home);
 // Config's version load share one parse.
 [[nodiscard]] std::optional<nlohmann::json>
 load_versions_json(const std::filesystem::path& home);
+// The same, read; nothing where it cannot be. Kept while no file says otherwise.
+std::shared_ptr<const xvm::VersionDB> home_versions(const std::filesystem::path& home);
+// A mark of what `home` has registered of a release (`xim:glib`, `2.80`), another one once that changed; empty where it
+// has registered nothing of it. What another home takes over carries it (VData::sourceRecord).
+std::string release_mark(const std::filesystem::path& home, const std::string& package, const std::string& version);
+// The releases whose record cannot be read, each with why. What decides that a payload is unused must not go on
+// without them (docs/specs/store-roots.md §1).
+std::map<std::string, std::string> unreadable_releases(const std::filesystem::path& home);
+
+// The configuration, whole and replaced at once. Every writer of it goes through here.
+void write_home_config(const std::filesystem::path& home, nlohmann::json doc);
+
+// Under the state lock, before a command changes the version records: they are kept release by release from here on
+// (design 2026-12-29 D277), and what an earlier client changed since is taken in.
+void begin_versions(const std::filesystem::path& home);
+// Under the state lock, when it is let go: the records' index, and the `versions` and selections earlier clients read.
+// Nothing where none of them changed.
+void settle_state(const std::filesystem::path& home);
+
+// Which targets each release registered in the home has. Kept between two questions, and with it what
+// `members_changed` says of a change this process made.
+const state::Members& home_members(const std::filesystem::path& home);
+void members_changed(const std::filesystem::path& home, const std::set<std::string>& targets, const xvm::VersionDB& versions);
+// What a SubOS of the home has, and which version of each it uses (state::read_selection, state::write_selection).
+[[nodiscard]] std::expected<std::optional<xvm::SubosWorkspace>, std::string>
+subos_selection(const std::filesystem::path& home, const std::filesystem::path& subos);
+void write_subos_selection(const std::filesystem::path& home, const std::filesystem::path& subos, const xvm::SubosWorkspace& selection);
+// The version of each package and command in use there; nothing where that cannot be read.
+[[nodiscard]] xvm::Workspace active_in(const std::filesystem::path& home, const std::filesystem::path& subos);
 
 // A project the home's config names (`knownProjects`): one that installed through this home.
 struct KnownProject {

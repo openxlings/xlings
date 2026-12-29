@@ -403,6 +403,10 @@ UTest XimXvmMetadataBatchTest__EmptyMetadataOperationsDoNotPurgeDiscoveredProvid
         provider.canonicalName, provider.version);
     expect(fatal(static_cast<bool>(context.has_value()))) << context.error().message;
     expect(fatal(static_cast<bool>(context->hasSelection)));
+    // On the disk, as a command finds it: another xlings can change it while a hook runs.
+    xlings::Config::save_versions();
+    xlings::Config::save_workspace();
+    xlings::Config::reload_state();
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;
@@ -633,6 +637,10 @@ UTest XimXvmMetadataBatchTest__SameProviderDifferentReleaseCollisionPreservesSta
     auto newPlan = xlings::xim::normalize_xpkg_registration_plan(
         newProvider, newOperations, "repo", "/data", false);
     expect(fatal(static_cast<bool>(newPlan.has_value()))) << newPlan.error().message;
+    // On the disk, as a command finds it: another xlings can change it while a hook runs.
+    xlings::Config::save_versions();
+    xlings::Config::save_workspace();
+    xlings::Config::reload_state();
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;
@@ -1059,6 +1067,10 @@ int run_xvm_registration_production_child_(
     installed[std::string(conflictTarget)] = {
         std::string(conflictVersion),
     };
+    // On the disk, as a command finds it: another xlings can change it while a hook runs.
+    xlings::Config::save_versions();
+    xlings::Config::save_workspace();
+    xlings::Config::reload_state();
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;

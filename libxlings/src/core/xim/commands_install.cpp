@@ -13,6 +13,7 @@ module xlings.core.xim.commands;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.xim.stages;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
@@ -45,6 +46,9 @@ import xlings.core.update_notice;
 import xlings.core.diag;
 import xlings.core.xvm.errors;
 import xlings.core.config;
+import xlings.core.xim.unpack;
+import xlings.core.xim.extract;
+import xlings.core.xself.scope_change;
 import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
@@ -415,6 +419,14 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         nlohmann::json planPayload;
         planPayload["packages"] = std::move(planPackages);
+        // What others need and stays as it is, though the index has it packaged again since.
+        for (const auto& node : shown.nodes) {
+            if (!node.newerRevision) continue;
+            const auto name = detail_::plan_key_(node);
+            planPayload["kept"].push_back({ {"package", name}, {"revision", node.revision}, {"available", *node.newerRevision} });
+            log::debug("{} is kept at revision {}; the index has revision {}, which `xlings install {}` brings", name, node.revision,
+                       *node.newerRevision, node.canonicalName);
+        }
         if (!install_context().scope.empty()) planPayload["scope"] = install_context().scope;
         if (Nesting_::nested()) planPayload["nested"] = true;
         stream.emit(DataEvent{"install_plan", planPayload.dump()});
@@ -467,7 +479,23 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // to ask before fetching it; the one under the lock resolves again and is what is installed. An archive
     // only that one needs is fetched there.
     std::set<std::string> agreed;   // the packages shown here, and agreed to
+    // An extraction's progress reaches the interface at every percent; the terminal gets a line on the hook heartbeat's
+    // cadence (after 10 s, then every 30 s), so a short extraction prints nothing.
+    struct ExtractClock { std::chrono::steady_clock::time_point start, next; };
+    std::map<std::string, ExtractClock> extractClocks;
+    std::mutex extractMutex;   // several at once, before the home is locked
+    const auto said_extracting = [&](const std::string& what, const std::string& message, std::size_t done, std::size_t total) {
+        std::lock_guard guard(extractMutex);
+        stream.emit(ProgressEvent{ .phase = "extract", .percent = static_cast<float>(done) / static_cast<float>(std::max<std::size_t>(total, 1)),
+                                   .message = std::format("{} {}", what, message) });
+        const auto now = std::chrono::steady_clock::now();
+        auto& clock = extractClocks.try_emplace(what, ExtractClock{ now, now + std::chrono::seconds(10) }).first->second;
+        if (now < clock.next) return;
+        log::pulse("{} {} ({}s)", what, message, std::chrono::duration_cast<std::chrono::seconds>(now - clock.start).count());
+        clock.next = now + std::chrono::seconds(30);
+    };
     Fetched fetched;
+    Unpacking unpacking;   // what it extracted is moved from it, and what is left goes with it
     // A view inside a Luban system installs nothing of its own; a home that cannot be read is the lock's to say.
     if (!dryRun && !Nesting_::nested() && Config::paths().systemLayer.empty()
             && home_health::healthy(Config::paths().homeDir)) {
@@ -491,10 +519,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             return !match.installed || match.payloadForeign;
         });
         if (missing && pinned.size() == targetVec.size()) {
-            auto first = resolve(catalog, pinned, platform, subos_version_of_);
+            auto first = resolve(catalog, pinned, platform, subos_version_of_, host_architecture(), reconfig);
             if (first && left_to_project_(*first)) {
                 resolve_targets_();
-                first = resolve(catalog, pinned, platform, subos_version_of_);
+                first = resolve(catalog, pinned, platform, subos_version_of_, host_architecture(), reconfig);
             }
             const auto tasks = first && !first->has_errors()
                 ? Installer(catalog).archives_to_fetch(*first, dlConfig) : std::vector<DownloadTask>{};
@@ -510,9 +538,26 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
                 agreed = pending_keys_(*first);
                 luban::journal::Timed fetchTimed("fetch (before the state lock)");
-                const auto results = download_all(tasks, dlConfig, progress_sink_(), nullptr, cancel);
-                for (std::size_t i = 0; i < tasks.size() && i < results.size(); ++i)
-                    fetched.emplace(tasks[i].name, std::pair{tasks[i], results[i]});
+                std::mutex unpackedMutex;
+                std::map<std::string, Unpacked> unpacked;
+                const auto extracting = [&](const InstallStatus& status) { said_extracting(status.name, status.message, 0, tasks.size()); };
+                const std::function<void(const InstallStatus&)> onExtract = extracting;
+                stages::Timed fetching(stages::Stage::Fetch);
+                const auto results = download_all(tasks, dlConfig, progress_sink_(), nullptr, cancel,
+                                                  [&](std::size_t i, const DownloadResult& got) {
+                    if (!detail_::is_archive_(got.localFile)) return;
+                    auto options = detail_::extract_options_(onExtract, tasks[i].name);
+                    options.strip = tasks[i].strip.value_or(0);
+                    auto one = unpacking.unpack(tasks[i].incoming, tasks[i].name, got.localFile, options);
+                    if (one.root) said_extracting(tasks[i].name, "extracted", 0, tasks.size());
+                    std::lock_guard guard(unpackedMutex);
+                    unpacked.emplace(tasks[i].name, std::move(one));
+                });
+                for (std::size_t i = 0; i < tasks.size() && i < results.size(); ++i) {
+                    auto one = unpacked.extract(tasks[i].name);
+                    fetched.emplace(tasks[i].name, FetchedArchive{ tasks[i], results[i],
+                                                                   one ? std::optional(std::move(one.mapped())) : std::nullopt });
+                }
                 if (Config::home_context().user_owned())
                     luban::subos::door::give_to_invoker(Config::paths().homeDir);
                 if (luban::runtime::stop_requested() || (cancel && cancel->is_cancelled())) {
@@ -530,6 +575,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         log::error("{}", stateLock.error());
         return 1;
     }
+    xself::finish_pending();
     // M83: a home with no xlings program can hold no command. It is placed before anything is installed, and an
     // install that cannot have its commands does nothing.
     if (!dryRun && !Nesting_::nested()) {
@@ -827,7 +873,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
 
     // Resolve dependencies
     std::optional<luban::journal::Timed> planTimed(std::in_place, "plan");
-    auto planResult = resolve(catalog, targetVec, platform, subos_version_of_);
+    auto planResult = resolve(catalog, targetVec, platform, subos_version_of_, host_architecture(), reconfig);
     if (planResult && left_to_project_(*planResult)) {
         // The packages are the ones found above; their versions are asked of the project's scope.
         for (std::size_t i = 0; i < requestedMatches.size(); ++i) {
@@ -837,7 +883,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             targetVec[i] = coordinate_(requestedMatches[i]);
             if (report && i < report->size()) (*report)[i].version = requestedMatches[i].version;
         }
-        planResult = resolve(catalog, targetVec, platform, subos_version_of_);
+        planResult = resolve(catalog, targetVec, platform, subos_version_of_, host_architecture(), reconfig);
     }
     planTimed.reset();
     if (!planResult) {
@@ -1163,12 +1209,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         std::ranges::count_if(plan.nodes, node_has_work));
     // Atomic: a hook's heartbeat reads it from its own thread.
     std::atomic<std::size_t> nodesDone = 0;
-    // An extraction's progress reaches the interface at every percent; the
-    // terminal gets a line on the hook heartbeat's cadence (after 10 s, then
-    // every 30 s), so a short extraction prints nothing.
-    struct ExtractClock { std::chrono::steady_clock::time_point start, next; };
-    std::map<std::string, ExtractClock> extractClocks;
-
     // Confirm via EventStream prompt
     if (!allAlreadyInstalled && !yes && !shown) {
         if (int rc = 0; !proceeds_(rc)) return rc;
@@ -1182,149 +1222,158 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // Steps its recipes declared only an administrator may take: settled
     // once, after the install, never by a recipe's own sudo (part 3 §8.2).
     std::vector<admin_steps::Step> adminSteps;
-    auto result = installer.execute(plan, dlConfig,
-        [&, cancel](const InstallStatus& status) {
-            switch (status.phase) {
-                case InstallPhase::Downloading:
-                    break;  // TUI progress bar handles this
-                case InstallPhase::Extracting: {
-                    if (status.message.empty()) break;  // the phase's start
-                    const auto& what = status.planKey.empty()
-                        ? status.name : status.planKey;
-                    const auto done = nodesDone.load();
-                    const auto total = std::max<std::size_t>(
-                        std::max(nodesWithWork, done), 1);
-                    stream.emit(ProgressEvent{
-                        .phase = "extract",
-                        .percent = static_cast<float>(done)
-                                 / static_cast<float>(total),
-                        .message = std::format("{} {}", what, status.message),
-                    });
-                    const auto now = std::chrono::steady_clock::now();
-                    auto it = extractClocks.try_emplace(
-                        what, ExtractClock{ now, now + std::chrono::seconds(10) }).first;
-                    if (now >= it->second.next) {
-                        const auto secs = std::chrono::duration_cast<std::chrono::seconds>(
-                            now - it->second.start).count();
-                        log::pulse("{} {} ({}s)", what, status.message, secs);
-                        it->second.next = now + std::chrono::seconds(30);
-                    }
+    // The scope's whole table of commands, and a root's generation, are one each for the command.
+    xself::RoutesTogether together;
+    const auto on_status = [&, cancel](const InstallStatus& status) {
+        switch (status.phase) {
+            case InstallPhase::Downloading:
+                break;  // TUI progress bar handles this
+            case InstallPhase::Extracting: {
+                if (status.message.empty()) break;  // the phase's start
+                const auto done = nodesDone.load();
+                said_extracting(status.planKey.empty() ? status.name : status.planKey, status.message, done,
+                                std::max(nodesWithWork, done));
+                break;
+            }
+            case InstallPhase::Installing: {
+                if (status.message.empty()) {
+                    log::debug("[{}] installing...", status.name);
                     break;
                 }
-                case InstallPhase::Installing: {
-                    if (status.message.empty()) {
-                        log::debug("[{}] installing...", status.name);
-                        break;
-                    }
-                    // A hook still running (the installer's heartbeat: after
-                    // 10 s, then every 30 s). Its commands' own output is in
-                    // the hook's log, not on this terminal.
+                // A hook still running (the installer's heartbeat: after
+                // 10 s, then every 30 s). Its commands' own output is in
+                // the hook's log, not on this terminal.
+                const auto& what = status.planKey.empty()
+                    ? status.name : status.planKey;
+                const auto done = nodesDone.load();
+                const auto total = std::max<std::size_t>(
+                    std::max(nodesWithWork, done), 1);
+                stream.emit(ProgressEvent{
+                    .phase = "hook",
+                    .percent = static_cast<float>(done)
+                             / static_cast<float>(total),
+                    .message = std::format("{} {}", what, status.message),
+                });
+                log::pulse("{} {}", what, status.message);
+                break;
+            }
+            case InstallPhase::Registering: {
+                const auto done = nodesDone.load();
+                const auto& what = status.planKey.empty() ? status.name : status.planKey;
+                stream.emit(ProgressEvent{ .phase = "register",
+                    .percent = static_cast<float>(done) / static_cast<float>(std::max<std::size_t>(std::max(nodesWithWork, done), 1)),
+                    .message = std::format("{} {}", what, status.message) });
+                log::pulse("{} {}", what, status.message);
+                break;
+            }
+            case InstallPhase::Configuring:
+                log::debug("[{}] configuring...", status.name);
+                break;
+            case InstallPhase::Done:
+                log::debug("[{}] done", status.name);
+                if (!status.payloadReused || status.configured) {
+                    const std::size_t doneNow = ++nodesDone;
+                    const auto total = std::max(nodesWithWork, doneNow);
                     const auto& what = status.planKey.empty()
                         ? status.name : status.planKey;
-                    const auto done = nodesDone.load();
-                    const auto total = std::max<std::size_t>(
-                        std::max(nodesWithWork, done), 1);
+                    const std::string verb =
+                        status.payloadReused ? "configured" : "installed";
                     stream.emit(ProgressEvent{
-                        .phase = "hook",
-                        .percent = static_cast<float>(done)
+                        .phase = "configure",
+                        .percent = static_cast<float>(doneNow)
                                  / static_cast<float>(total),
-                        .message = std::format("{} {}", what, status.message),
+                        .message = std::format("{} {}", verb, what),
                     });
-                    log::pulse("{} {}", what, status.message);
-                    break;
+                    if (!gNodeLinesQuiet)
+                        log::step(doneNow, total, verb, what);
                 }
-                case InstallPhase::Configuring:
-                    log::debug("[{}] configuring...", status.name);
-                    break;
-                case InstallPhase::Done:
-                    log::debug("[{}] done", status.name);
-                    if (!status.payloadReused || status.configured) {
-                        const std::size_t doneNow = ++nodesDone;
-                        const auto total = std::max(nodesWithWork, doneNow);
-                        const auto& what = status.planKey.empty()
-                            ? status.name : status.planKey;
-                        const std::string verb =
-                            status.payloadReused ? "configured" : "installed";
-                        stream.emit(ProgressEvent{
-                            .phase = "configure",
-                            .percent = static_cast<float>(doneNow)
-                                     / static_cast<float>(total),
-                            .message = std::format("{} {}", verb, what),
-                        });
-                        if (!gNodeLinesQuiet)
-                            log::step(doneNow, total, verb, what);
-                    }
-                    // A node whose payload was present and current also ends
-                    // in Done (its config hook runs again); it is recorded as
-                    // present, not as installed by this run.
-                    if (!status.planKey.empty()) {
-                        outcomes[status.planKey] = {
-                            status.payloadReused ? NodeStatus::AlreadyPresent
-                                                 : NodeStatus::Installed,
-                            {}, {}, {} };
-                    }
-                    findings += status.findings;
-                    keep_notices(status);
-                    break;
-                case InstallPhase::Failed:
-                    // #374: structured per-package failure on the wire so
-                    // interface consumers see WHICH package failed (was a
-                    // swallowed log::error).
-                    //
-                    // #376: the CODE is whatever the failure site knew, not a
-                    // blanket E_INTERNAL. An extraction failure carries
-                    // E_INVALID_INPUT or E_DISK_FULL plus a hint, so a client
-                    // can tell "retry" from "free some space".
-                    // A dependent of a failed package is one line at the
-                    // end, not one error each: the cause was said once.
-                    if (constexpr std::string_view because = "not installed: its dependency ";
-                        status.message.starts_with(because)) {
-                        auto cause = status.message.substr(because.size());
-                        if (auto sp = cause.rfind(" failed"); sp != std::string::npos) cause.resize(sp);
-                        cascades[cause].push_back(status.planKey.empty() ? status.name : status.planKey);
-                        stream.emit(DataEvent{"install_skipped", nlohmann::json{
-                            {"name", status.planKey.empty() ? status.name : status.planKey},
-                            {"because", cause}}.dump()});
-                    } else {
-                        stream.emit(ErrorEvent{
-                            .code = error_code_from_wire(status.errorCode),
-                            .message = "[" + status.name + "] failed: " + status.message,
-                            .recoverable = true,
-                            .hint = status.hint,
-                            .summary = std::format("{} not installed: {}", status.name, status.message),
-                        });
-                    }
-                    // The record, not a counter: the exit code, the summary and
-                    // the activation notice all read this one entry.
-                    if (!status.planKey.empty()) {
-                        outcomes[status.planKey] = { NodeStatus::Failed,
-                                                     status.message,
-                                                     status.errorCode,
-                                                     status.hint };
-                    }
-                    keep_notices(status);
-                    break;
-                case InstallPhase::Refused:
-                    // Nothing was changed for it (C1): said as a refusal, with
-                    // what would let it through.
+                // A node whose payload was present and current also ends
+                // in Done (its config hook runs again); it is recorded as
+                // present, not as installed by this run.
+                if (!status.planKey.empty()) {
+                    outcomes[status.planKey] = {
+                        status.payloadReused ? NodeStatus::AlreadyPresent
+                                             : NodeStatus::Installed,
+                        {}, {}, {} };
+                }
+                findings += status.findings;
+                keep_notices(status);
+                break;
+            case InstallPhase::Failed:
+                // #374: structured per-package failure on the wire so
+                // interface consumers see WHICH package failed (was a
+                // swallowed log::error).
+                //
+                // #376: the CODE is whatever the failure site knew, not a
+                // blanket E_INTERNAL. An extraction failure carries
+                // E_INVALID_INPUT or E_DISK_FULL plus a hint, so a client
+                // can tell "retry" from "free some space".
+                // A dependent of a failed package is one line at the
+                // end, not one error each: the cause was said once.
+                if (constexpr std::string_view because = "not installed: its dependency ";
+                    status.message.starts_with(because)) {
+                    auto cause = status.message.substr(because.size());
+                    if (auto sp = cause.rfind(" failed"); sp != std::string::npos) cause.resize(sp);
+                    cascades[cause].push_back(status.planKey.empty() ? status.name : status.planKey);
+                    stream.emit(DataEvent{"install_skipped", nlohmann::json{
+                        {"name", status.planKey.empty() ? status.name : status.planKey},
+                        {"because", cause}}.dump()});
+                } else {
                     stream.emit(ErrorEvent{
                         .code = error_code_from_wire(status.errorCode),
-                        .message = "[" + status.name + "] refused: " + status.message,
+                        .message = "[" + status.name + "] failed: " + status.message,
                         .recoverable = true,
                         .hint = status.hint,
-                        .summary = std::format("{} refused: {}", status.name, status.message),
+                        .summary = std::format("{} not installed: {}", status.name, status.message),
                     });
-                    if (!status.planKey.empty()) {
-                        outcomes[status.planKey] = { NodeStatus::Refused,
-                                                     status.message,
-                                                     status.errorCode,
-                                                     status.hint };
-                    }
-                    break;
-                default:
-                    break;
-            }
-        },
+                }
+                // The record, not a counter: the exit code, the summary and
+                // the activation notice all read this one entry.
+                if (!status.planKey.empty()) {
+                    outcomes[status.planKey] = { NodeStatus::Failed,
+                                                 status.message,
+                                                 status.errorCode,
+                                                 status.hint };
+                }
+                keep_notices(status);
+                break;
+            case InstallPhase::Refused:
+                // Nothing was changed for it (C1): said as a refusal, with
+                // what would let it through.
+                stream.emit(ErrorEvent{
+                    .code = error_code_from_wire(status.errorCode),
+                    .message = "[" + status.name + "] refused: " + status.message,
+                    .recoverable = true,
+                    .hint = status.hint,
+                    .summary = std::format("{} refused: {}", status.name, status.message),
+                });
+                if (!status.planKey.empty()) {
+                    outcomes[status.planKey] = { NodeStatus::Refused,
+                                                 status.message,
+                                                 status.errorCode,
+                                                 status.hint };
+                }
+                break;
+            default:
+                break;
+        }
+    };
+    // The routes and the root's generation; what the root refuses is not installed, and what needs it is not either.
+    const auto together_ended = [&] {
+        const auto needs = [&](const std::string& name, const std::string& on) { return detail_::relies_on_(plan, name, on); };
+        bool whole = true;
+        for (auto& refused : together.finish(needs)) {
+            if (!detail_::planned_(plan, refused.name)) { whole = false; continue; }   // the scope itself, said already
+            InstallStatus status{ .name = refused.name, .phase = InstallPhase::Failed };
+            status.planKey = refused.name;
+            status.message = refused.because.empty() ? refused.why
+                                                     : std::format("not installed: its dependency {} failed", refused.because);
+            on_status(status);
+        }
+        record_report();
+        return whole;
+    };
+    auto result = installer.execute(plan, dlConfig, on_status,
         // Process deferred pkgmanager.install()/remove() requests synchronously
         // between install and config hooks so config can access sub-dependencies
         [forceGlobal, useAfterInstall, reconfig, &stream, &adminSteps](const std::vector<mcpplibs::xpkg::InstallRequest>& reqs) {
@@ -1351,8 +1400,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
             }
         },
-        dlSink, cancel, useAfterInstall, reconfig, fetched);
-    record_report();
+        dlSink, cancel, useAfterInstall, reconfig, std::move(fetched));
     if (!adminSteps.empty()) (void)admin_steps::settle(Config::paths().homeDir, std::move(adminSteps), yes, stream);
     for (const auto& [cause, names] : cascades) {
         std::string list;
@@ -1369,6 +1417,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     if (!result) {
         // #374: structured error on the wire (was a swallowed log::error)
         const bool cancelled = result.error() == "cancelled";
+        (void)together_ended();   // what was installed so far is kept, and presented
         stream.emit(ErrorEvent{
             .code = cancelled ? ErrorCode::Cancelled : ErrorCode::Internal,
             .message = cancelled ? std::string("cancelled; the packages installed so far are kept") : "install failed: " + result.error(),
@@ -1379,6 +1428,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     }
 
     activate_requested_targets();
+    if (!together_ended()) return 1;
     if (!allAlreadyInstalled) {
         nlohmann::json summaryPayload;
         // `Installed` only -- deliberately NOT `outcomes.size() - failed`.
@@ -1396,6 +1446,11 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         if (!install_context().scope.empty()) summaryPayload["scope_phrase"] = install_context().scope;
         if (install_context().declaration_follows) summaryPayload["declaration_follows"] = true;
         if (Nesting_::nested()) summaryPayload["nested"] = true;
+        else {
+            const auto spent = stages::take();
+            summaryPayload["timing"] = { {"fetch_ms", spent.fetch.count()}, {"unpack_ms", spent.unpack.count()},
+                                         {"hooks_ms", spent.hooks.count()}, {"register_ms", spent.registration.count()} };   // 1.26
+        }
         stream.emit(DataEvent{"install_summary", summaryPayload.dump()});
         // One line, after the summary: the details are -v and the log.
         if (findings > 0)

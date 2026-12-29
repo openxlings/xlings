@@ -44,6 +44,8 @@ import luban.subos.manifest;
 import xlings.core.xim.repo;
 import xlings.core.destructive_log;
 import xlings.core.home_config;
+import xlings.core.state.release;
+import xlings.core.state.store;
 import xlings.core.home_health;
 import luban.platform.target;
 import xlings.core.home_identity;
@@ -426,7 +428,7 @@ std::vector<Finding> detect_subos_manifest_(const xvm::VersionDB& db,
     // reporting that it "would export an unexpanded path" describes an export
     // that will not happen. D2 above deliberately stays over the FULL set --
     // "recorded here but not installed here" is true of a dormant section too.
-    const auto effective = mf::select_effective(info, mf::active_versions(*doc));
+    const auto effective = mf::select_effective(info, active_in(Config::paths().homeDir, subosDir));
     const auto resolved = mf::resolve(effective, mf::Placeholders{
         .subosdir    = subosDir,
         .home        = luban::platform::get_home_dir(),
@@ -509,7 +511,7 @@ std::vector<Finding> detect_subos_manifest_(const xvm::VersionDB& db,
     // function rather than an equivalent one written here. Three report/repair
     // pairs in this repo have drifted, each showing up as a finding that
     // repairing does not clear.
-    const auto activeInSubos = mf::active_versions(*doc);
+    const auto activeInSubos = active_in(Config::paths().homeDir, subosDir);
     for (const auto& dup : mf::contested_bindings(info, activeInSubos)) {
         std::string names;
         for (const auto& b : dup.bindings) {
@@ -785,6 +787,32 @@ std::string dangling_payload_key_(const fs::path& target,
 std::vector<Finding> detect_versions_sources_() {
     std::vector<Finding> out;
     auto& p = Config::paths();
+    // A home that keeps a record per release (design 2026-12-29): one that cannot be read, and one edited by hand.
+    const auto place = state::place_of_home(p.homeDir);
+    const auto unreadable = unreadable_releases(p.homeDir);
+    for (const auto& [file, why] : unreadable) {
+        const auto release = state::release_named(file);
+        const auto coordinate = std::format("{}@{}", release.package, release.version);
+        out.push_back({
+            .kind    = FindingKind::VersionsDbDivergence,
+            .level   = FindingLevel::Error,
+            .target  = coordinate,
+            .detail  = std::format("{}: its record {} cannot be read: {}", coordinate, Config::display_path(place.records / file), why),
+            .remedy  = std::format("xlings install {} --reconfig -y", coordinate),
+        });
+    }
+    for (const auto& file : state::edited(place)) {
+        if (unreadable.contains(file)) continue;
+        out.push_back({
+            .kind    = FindingKind::VersionsDbDivergence,
+            .level   = FindingLevel::Warning,
+            .target  = "versions",
+            .detail  = std::format("{} was edited, and {} has it as it was", Config::display_path(place.records / file),
+                                   Config::display_path(place.index)),
+            .remedy  = "xlings self doctor --fix",
+            .remedyNote = "removes the index, which is made again of the records",
+        });
+    }
     const auto dbPath = versions_db_path(p.homeDir);
     std::error_code ec;
     if (!fs::is_regular_file(dbPath, ec) || ec) return out;
@@ -824,8 +852,7 @@ std::vector<Finding> detect_versions_sources_() {
             Config::display_path(dbPath),
             Config::display_path(p.homeDir / ".xlings.json")),
         .remedy  = "xlings self doctor --fix",
-        .remedyNote = "removes the derived file; the home config stays "
-                      "authoritative and the next install/use rewrites it",
+        .remedyNote = "removes the derived file; the home config stays authoritative",
     });
     return out;
 }

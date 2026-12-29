@@ -1,0 +1,78 @@
+// What a SubOS has of packages, and which version of each it uses (design 2026-12-29 §4): `<subos>/packages.json`.
+//
+//   packages     by package: the versions the SubOS has, and the one it uses
+//   served_by    whose is a command, or a place below the SubOS, that several of the used packages have
+//   targets      what the two do not say: a release of which a part is used, in the form of an earlier `workspace`
+//   configured, host_facts, aliases   by package (docs/specs/derived-state.md)
+//
+// A release's commands and files are in its record, so the selection names releases, and reading it takes the records of
+// the home (Members). The rest of xlings asks by target (xvm::SubosWorkspace), which is what is read and written here.
+//
+// COMPAT(2026.12.29.2 -> drop in 2027.7): `<subos>/.xlings.json` has the selection by target for earlier clients. It is
+// written once per command (`export_selection`), and what an earlier client changed in it is taken over when it is read.
+export module xlings.core.state.selection;
+
+import std;
+import nlohmann.json;
+import xlings.core.xvm.types;
+
+export namespace xlings::state {
+
+namespace fs = std::filesystem;
+
+// Which targets a release has, and what each of them occupies.
+class Members {
+public:
+    struct Release {
+        std::string package;
+        std::string version;
+        auto operator<=>(const Release&) const = default;
+    };
+    struct Member {
+        std::string target;
+        std::string key;     // the version key of the target
+        std::string slot;    // `c:<command>`, or `p:<place>` below the SubOS: one of the used releases has it
+        auto operator<=>(const Member&) const = default;
+    };
+
+    Members() = default;
+    Members(Members&&) = default;   // its parts name each other: moved, never copied
+    Members& operator=(Members&&) = default;
+    explicit Members(const xvm::VersionDB& versions);
+    // What is registered of a target from now on; nothing where it is gone.
+    void put(const std::string& target, const xvm::VInfo* info);
+    // The releases whose record is there and cannot be read, by the name of its file: what a selection says of them stays.
+    void unreadable(std::set<std::string> files) { unreadable_ = std::move(files); }
+    [[nodiscard]] bool unreadable(const Release& release) const;
+
+    [[nodiscard]] const std::set<Member>* of(const Release& release) const;
+    [[nodiscard]] const Release* release(const std::string& target, const std::string& key) const;
+
+private:
+    std::map<Release, std::set<Member>> releases_;
+    std::map<std::string, std::map<std::string, std::pair<const Release*, std::string>>> targets_;   // of `releases_`
+    std::set<std::string> unreadable_;
+};
+
+nlohmann::json encode(const xvm::SubosWorkspace& selection, const Members& members);
+std::expected<xvm::SubosWorkspace, std::string> decode(const nlohmann::json& document, const Members& members);
+
+// Where a SubOS's selection is, and the file earlier clients have it in.
+fs::path selection_file(const fs::path& subos);
+
+// The selection of a SubOS; nothing where the SubOS has none, an error where it cannot be read. The records are asked
+// for only when it takes them.
+using AskMembers = std::function<const Members&()>;
+std::expected<std::optional<xvm::SubosWorkspace>, std::string> read_selection(const fs::path& subos, const AskMembers& members);
+// Written whole, in one replacement of the file. Throws where what the SubOS has cannot be read.
+void write_selection(const fs::path& subos, const xvm::SubosWorkspace& selection, const Members& members);
+
+// What the configuration of `package` left (`configured`, `host_facts`), where the rest is as it was written.
+void write_facts(const fs::path& subos, const xvm::SubosWorkspace& selection, const std::string& package);
+
+// Every SubOS of which this process wrote a selection since, and those named: written for the clients that read the
+// other file.
+void export_later(const fs::path& subos);
+void export_selections(const AskMembers& members);
+
+}  // namespace xlings::state

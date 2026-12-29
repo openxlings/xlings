@@ -7,6 +7,7 @@ import luban.http;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
+import xlings.core.xvm.slice;
 import xlings.core.home;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
@@ -43,7 +44,6 @@ inline bool ambientHomeCaptured_ { false };
 // Shared by the module's two units (config.cpp, config_scope.cpp), never exported.
 std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>
 file_stat_(const std::filesystem::path& p);
-std::map<std::string, std::string> aliases_from_json_(const nlohmann::json& doc);
 }  // namespace detail_
 
 export void capture_ambient_home_env();
@@ -583,6 +583,19 @@ private:
     bool globalWorkspaceLoaded_ { false };
     bool indexConfigLoaded_ { false };
     void write_versions_(bool home);   // the writer of the two above
+    void write_home_versions_(const xvm::VersionDB& versions);
+    // What the files of the state were when this process last read or wrote them.
+    std::array<std::optional<std::filesystem::file_time_type>, 5> stateTimes_;
+    [[nodiscard]] std::array<std::optional<std::filesystem::file_time_type>, 5> state_times_() const;
+    // What the acting scope sees (`versions()`), kept while nothing changes it, and which of it belongs together.
+    struct Seen {
+        xvm::VersionDB merged;   // of a project; the home's own are globalVersions_
+        std::optional<xvm::Neighbours> neighbours;
+        bool ready { false };
+    };
+    Seen seen_;
+    const xvm::VersionDB& seen_versions_();
+    [[nodiscard]] xvm::VersionDB own_versions_(xvm::VersionDB merged) const;
     void ensure_global_versions_();
     void ensure_global_workspace_();
     void ensure_index_config_();
@@ -645,6 +658,10 @@ public:
     // the state lock so a command operates on what is actually stored rather
     // than on the snapshot taken at process start.
     static void reload_state();
+    // The same where another xlings, started by a hook of this command, changed it since.
+    static void reload_changed_state();
+    // Under the state lock: what is written once of the state as it is now (home_config, settle_state).
+    static void settle();
 
     // WHERE A COMMAND THAT CHANGES WHAT THE HOME HOLDS BEGINS: the home's state lock, against any
     // other xlings changing it; a whole home config, mended when there is a slip in it
@@ -818,6 +835,17 @@ public:
     // The database the scope writes (`save_versions`): the home's, or the
     // project's own entries when the command acts on the project.
     [[nodiscard]] static const xvm::VersionDB& scope_versions();
+
+    // The same records without a copy, until the next change of them.
+    [[nodiscard]] static const xvm::VersionDB& versions_view();
+    // The targets a change has to do with, closed over releases (xvm::Neighbours): what is done on this part of the
+    // records is what would be done on all of them.
+    [[nodiscard]] static std::set<std::string> versions_around(const xvm::Neighbours::Change& change);
+    // The records of one package's releases, and of what shares a name with them.
+    [[nodiscard]] static xvm::VersionDB versions_of_package(const std::string& package);
+    // `targets`' records in the acting scope are `part` from now on, here and on the disk; one that `part` does not have
+    // is gone. `targets` are closed (versions_around): a release they belong to is in them whole.
+    static void put_versions_of(const std::set<std::string>& targets, const xvm::VersionDB& part);
     // A transaction's result, read from the merged view `versions()` gives,
     // assigned to the scope: in a project only the entries that differ from
     // the home's are the project's. Assigning the merged view whole copied
@@ -1200,6 +1228,8 @@ public:
 
     // Save current subos workspace (project-local if project config exists)
     static void save_workspace();
+    // The same, of what the configuration of one package (`xim:glib`) left alone.
+    static void save_configured(const std::string& package);
 
 };
 

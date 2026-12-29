@@ -3,6 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.xim.stages;
 import luban.journal;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
@@ -26,6 +27,7 @@ import xlings.core.log;
 import luban.platform;
 import luban.platform.target;
 import xlings.core.config;
+import xlings.core.home_config;
 import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home;
@@ -39,7 +41,9 @@ import xlings.core.closure_check;
 import xlings.core.abi;
 import nlohmann.json;
 import xlings.core.xself;
+import xlings.core.xself.scope_change;
 import xlings.core.xvm.types;
+import xlings.core.xvm.slice;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.bindings;
@@ -231,74 +235,32 @@ publish_removal_state_(xvm::VersionDB candidateDb, xvm::Workspace candidateWorks
                        const std::vector<mcpplibs::xpkg::XvmOp>& operations) {
     normalize_scope_metadata(candidateWorkspace, candidateInstalled);
     auto repaired = drop_dangling_references_(candidateDb, candidateWorkspace, candidateInstalled);
-    namespace mat = xvm::materialize;
-    const auto beforeDb = Config::versions();
-    const auto beforeWorkspace = Config::workspace();
-    const auto beforeInstalled = Config::workspace_installed();
-    const auto root = Config::xvm_artifact_subos_dir();
+    const auto& before = Config::versions_view();
     const auto homeDir = Config::paths().homeDir.string();
+    auto moved = xself::altered(before, candidateDb);
+    const auto differs = [&](const auto& was, const auto& next) {
+        for (const auto& [target, value] : was)
+            if (const auto it = next.find(target); it == next.end() || it->second != value) moved.insert(target);
+        for (const auto& [target, value] : next)
+            if (!was.contains(target)) moved.insert(target);
+    };
+    differs(Config::workspace(), candidateWorkspace);
+    differs(Config::workspace_installed(), candidateInstalled);
     std::vector<std::filesystem::path> released;
     for (const auto& op : operations)
         if (op.op == "remove_headers")
             released.push_back(xvm::expand_path(op.includedir, homeDir));
-    auto prepared = mat::prepare_projection_change(beforeDb, beforeInstalled, beforeWorkspace, candidateDb,
-                                                   candidateInstalled, candidateWorkspace, {}, root, root / "lib",
-                                                   homeDir, released);
-    if (!prepared)
-        return std::unexpected(prepared.error());
-    const auto removals = prepared->removals();
-    const auto versionPath = &Config::versions_mut() == &Config::global_versions()
-                                 ? Config::paths().homeDir / ".xlings.json"
-                                 : Config::project_state_path();
-    const auto workspacePath = Config::workspace_config_path(false);
-    auto oldVersions = detail_::read_versions_for_update_(versionPath);
-    auto oldWorkspace = home::read_json_for_update(workspacePath);
-    if (!oldVersions || !oldWorkspace)
-        return std::unexpected(std::format("cannot observe metadata before removal: {}",
-                                           !oldVersions ? oldVersions.error() : oldWorkspace.error()));
-    auto applied = prepared->execute();
-    if (!applied)
-        return std::unexpected(applied.error());
-    Config::assign_scope_versions(std::move(candidateDb));
-    Config::workspace_mut() = std::move(candidateWorkspace);
-    Config::workspace_installed_mut() = std::move(candidateInstalled);
-    try {
-        Config::save_versions();
-        Config::save_workspace();
-        auto versions = home::read_json_for_update(versionPath);
-        auto workspace = home::read_json_for_update(workspacePath);
-        if (!versions || !workspace ||
-            versions->value("versions", nlohmann::json::object()) !=
-                xvm::versions_to_record(Config::scope_versions(), Config::paths().homeDir.string()))
-            throw std::runtime_error("version metadata was not saved");
-        const auto persisted = xvm::subos_workspace_from_json(workspace->at("workspace"));
-        if (persisted.active != Config::workspace() ||
-            persisted.installed != Config::workspace_installed())
-            throw std::runtime_error("scope metadata was not saved");
-        if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty())
-            throw std::runtime_error(sync.root_error);
-    } catch (const std::exception& error) {
-        std::string failure = error.what();
-        Config::assign_scope_versions(beforeDb);
-        Config::workspace_mut() = beforeWorkspace;
-        Config::workspace_installed_mut() = beforeInstalled;
-        try {
-            luban::platform::write_file_atomic(versionPath.string(), oldVersions->dump(2));
-            if (workspacePath != versionPath)
-                luban::platform::write_file_atomic(workspacePath.string(), oldWorkspace->dump(2));
-        } catch (const std::exception& rollback) {
-            failure += "; metadata rollback failed: " + std::string(rollback.what());
-        }
-        if (const auto rollback = applied->rollback(); !rollback)
-            failure += "; asset rollback failed: " + rollback.error();
-        if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty())
-            failure += "; root rollback failed: " + sync.root_error;
-        return std::unexpected(std::move(failure));
-    }
-    auto committed = applied->commit();
-    if (!committed) return committed;
-    for (const auto& removed : removals)
-        xvm::prune_empty_asset_dirs(removed, root);
+    if (&Config::scope_versions() != &Config::global_versions())
+        if (const auto readable = detail_::read_versions_for_update_(Config::project_state_path()); !readable)
+            return std::unexpected(std::format("cannot observe metadata before removal: {}", readable.error()));
+    auto transaction = xself::ScopeTransaction::prepare({
+        .targets = Config::versions_around({ .targets = std::move(moved) }), .versions = std::move(candidateDb),
+        .active = std::move(candidateWorkspace), .installed = std::move(candidateInstalled),
+        .released = std::move(released), .removes = true });
+    if (!transaction) return std::unexpected(transaction.error());
+    if (const auto published = transaction->publish(); !published)
+        return std::unexpected(transaction->undo(published.error()));
+    if (const auto committed = transaction->commit(); !committed) return committed;
     publish_scope_repairs_(std::move(repaired));
     return {};
 }
@@ -418,7 +380,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
     // neither version.
     std::vector<std::string> superseded;
     {
-        const auto active = mf::active_versions(*doc);
+        const auto& active = Config::workspace();
         std::set<std::string> ownNames;
         for (const auto* op : declarations) {
             if (!mf::is_binding(op->binding)) continue;
@@ -578,24 +540,48 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
 // Every refusal carries its reason to the caller, which reports it as the
 // package's failure (InstallStatus.message): a reason only in the log is a
 // failure an interface client cannot show (#652).
+namespace {
+
+std::string registering_package_(const PlanNode& node) {
+    return node.canonicalName.empty() ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName;
+}
+
+// The records of a package's own releases.
+xvm::VersionDB package_records_(const PlanNode& node) {
+    return xvm::part_of(Config::versions_view(), Config::versions_around({.packages = {registering_package_(node)}}));
+}
+
+// What a package's registration names: its own releases, the targets of its operations and of what it borrows, and the
+// places of its files and libraries.
+xvm::Neighbours::Change change_of_(const PlanNode& node, const std::vector<mcpplibs::xpkg::XvmOp>& operations,
+                                   const xvm::RegistrationBatch& batch, const home::layers::BorrowPlan* borrowed) {
+    xvm::Neighbours::Change change{.packages = {registering_package_(node), batch.provider}};
+    for (const auto& operation : operations) change.targets.insert(operation.name);
+    for (const auto& one : batch.nodes) {
+        change.targets.insert(one.target);
+        if (one.binding) change.targets.insert(one.binding->rootTarget);
+        if (!one.fileDst.empty()) change.places.insert(one.fileDst);
+        if (one.kind == "lib") change.places.insert("lib/" + (one.destinationName.empty() ? one.sourceName : one.destinationName));
+    }
+    if (borrowed) {
+        for (const auto& [target, info] : borrowed->registrations) change.targets.insert(target);
+        for (const auto& [target, key] : borrowed->members) change.targets.insert(target);
+        for (const auto& [target, key] : borrowed->requestedMembers) change.targets.insert(target);
+    }
+    return change;
+}
+
+}  // namespace
+
 std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, const std::filesystem::path& dataDir,
                                                          mcpplibs::xpkg::PackageExecutor& executor, bool useAfterInstall,
-                                                         const home::layers::BorrowPlan* borrowed) {
-    namespace mat = xvm::materialize;
+                                                         const home::layers::BorrowPlan* borrowed,
+                                                         const std::function<void(const InstallStatus&)>& onStatus) {
+    stages::Timed timed(stages::Stage::Register);
     const auto xvmOps = executor.xvm_operations();
-    const auto dbBefore = Config::versions();
-    const auto workspaceBefore = Config::workspace();
-    const auto installedBefore = Config::workspace_installed();
-    auto candidateDb = dbBefore;
-    auto candidateWorkspace = workspaceBefore;
-    auto candidateInstalled = installedBefore;
-    // First, before this package's registration reads the scope: the
-    // transaction starts from a scope whose every reference resolves, so the
-    // only thing that can refuse it is this package's own change (P4).
-    auto repaired = drop_dangling_references_(dbBefore, candidateWorkspace, candidateInstalled);
     const auto scope = Config::xvm_artifact_subos_dir();
     const auto homeDir = Config::paths().homeDir.string();
-    const auto versionNamespace = effective_version_namespace_(candidateDb, node, dataDir);
+    const auto versionNamespace = effective_version_namespace_(package_records_(node), node, dataDir);
     auto registration =
         normalize_xpkg_registration_plan(node, xvmOps, versionNamespace, dataDir, useAfterInstall);
     if (!registration) {
@@ -603,6 +589,26 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                    registration.error().message));
     }
     registration->batch.servedBefore = ServedBefore::commands();
+    // The records this registration has to do with. The home has thousands of them, and what follows reads all it is
+    // given several times over (design 2026-12-29 §6).
+    auto concerned = Config::versions_around(change_of_(node, xvmOps, registration->batch, borrowed));
+    // First, before this package's registration reads the scope: the
+    // transaction starts from a scope whose every reference resolves, so the
+    // only thing that can refuse it is this package's own change (P4).
+    std::vector<ScopeRepair> repaired;
+    if (static std::set<std::filesystem::path> whole; whole.insert(scope).second) {   // a command leaves none behind it
+        auto active = Config::workspace();
+        auto installed = Config::workspace_installed();
+        repaired = drop_dangling_references_(Config::versions_view(), active, installed);
+        for (const auto& one : repaired) concerned.insert(one.target);
+    }
+    const auto dbBefore = xvm::part_of(Config::versions_view(), concerned);
+    const auto workspaceBefore = xvm::part_of(Config::workspace(), concerned);
+    const auto installedBefore = xvm::part_of(Config::workspace_installed(), concerned);
+    auto candidateWorkspace = workspaceBefore;
+    auto candidateInstalled = installedBefore;
+    (void)drop_dangling_references_(dbBefore, candidateWorkspace, candidateInstalled);
+    auto candidateDb = dbBefore;
     // A program that answers the cmdline completion protocol gets its
     // adapters in its payload before they are placed (design 2026-11-27
     // §22.3 item 8). One that cannot be written is said, never a failure.
@@ -611,6 +617,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         log::info("{}: its shell completion could not be written ({})", node.name, file.string());
     const bool declarativeBorrow =
         borrowed && xvmOps.empty() && (node.pkgType == 1 || node.pkgType == 4);
+    std::string systemRecord;   // the system's, as it was when this was configured from it
     if (borrowed) {
         auto source = home::layers::read_source_snapshot(node.sourceHome, node.sourceScope);
         if (!source) {
@@ -621,6 +628,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         if (!checked || !*checked || (**checked).requestedPayload != node.borrowedPayload) {
             return std::unexpected(std::format("{}: the checked system release changed before configuration", node.name));
         }
+        systemRecord = release_mark(source->home, registration->batch.provider, node.version);
         for (const auto& [target, imported] : borrowed->registrations) {
             const bool requested = borrowed->requestedMembers.contains(target);
             if (requested && !declarativeBorrow)
@@ -688,6 +696,8 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                                                    node.name, member.target, member.version));
             version->second.sourceHome = node.sourceHome.string();
             version->second.sourceScope = node.sourceScope;
+            version->second.sourceRecord = systemRecord;
+            version->second.sourceConfigured = true;
         }
     }
     attach_legacy_header_dir(candidateDb, node.name,
@@ -726,118 +736,49 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
     // registration moved); every other active package stays as it is.
     std::set<std::string> reconfigured;
     for (const auto& member : metadata->registered) reconfigured.insert(member.target);
-    auto changes_for = [&](const std::filesystem::path& root,
-                           const xvm::Workspace& activeBefore, const xvm::WorkspaceInstalled& installedOld,
-                           const xvm::Workspace& activeAfter, const xvm::WorkspaceInstalled& installedNew)
-        -> std::expected<mat::Prepared, std::string> {
-        return mat::prepare_projection_change(dbBefore, installedOld, activeBefore, candidateDb, installedNew,
-                                              activeAfter, reconfigured, root, root / "lib", homeDir);
+    auto touched = concerned;
+    for (const auto& [target, info] : candidateDb) touched.insert(target);
+    // Milliseconds where the disk is quick; where it is not, what is waited for is said.
+    const auto placing = [&, since = std::chrono::steady_clock::now()](std::size_t done, std::size_t of) mutable {
+        if (const auto now = std::chrono::steady_clock::now(); onStatus && now - since > std::chrono::seconds(1)) {
+            since = now;
+            onStatus({ node.name, InstallPhase::Registering, 0.9f, std::format("registering {}/{}", done, of) });
+        }
     };
-    auto prepared = changes_for(scope, workspaceBefore, installedBefore, candidateWorkspace, candidateInstalled);
-    if (!prepared) {
-        return std::unexpected(std::format("{}: sysroot update refused before metadata changed: {}", node.name,
-                   prepared.error()));
-    }
-    std::vector<mat::Applied> applied;
-    auto current = prepared->execute();
-    if (!current) {
-        return std::unexpected(std::format("{}", current.error()));
-    }
-    applied.push_back(std::move(*current));
+    xself::ScopeChange change{ .name = plan_key_(node), .targets = touched, .versions = candidateDb, .active = candidateWorkspace,
+                               .installed = candidateInstalled, .placed = std::move(reconfigured), .placing = placing };
 
     std::vector<std::string> unreadable;
-    const auto pinning = profile::find_subos_pinning_version(Config::paths().homeDir, node.name,
-                                                             node.version, &unreadable);
+    auto pinning = profile::find_subos_pinning_version(Config::paths().homeDir, node.name,
+                                                             node.version, &unreadable, Config::paths().activeSubos);
     for (const auto& name : unreadable)
         log::warn("{}: unreadable workspace; its sysroot was not refreshed; run xlings self doctor --subos {}", name, name);
-    for (const auto& name : pinning) {
-        if (name == Config::paths().activeSubos)
-            continue;
-        const auto root = ::luban::subos::HomeView{Config::paths().homeDir}.instance(name);
-        if (root == scope)
-            continue;
-        auto workspace = load_workspace_file_checked_(root / ".xlings.json");
-        if (!workspace) {
-            return std::unexpected(std::format("{}: unreadable workspace", name));
-        }
+    for (auto& subos : pinning) {
+        if (subos.dir == scope) continue;
         // That subos's own dangling references are its own problem, reported
         // by doctor there; they do not refuse this package's projection.
-        auto otherActive = workspace->active;
-        auto otherInstalled = workspace->installed;
+        auto otherActive = xvm::part_of(subos.workspace.active, touched);
+        auto otherInstalled = xvm::part_of(subos.workspace.installed, touched);
         (void)drop_dangling_references_(dbBefore, otherActive, otherInstalled);
-        auto other = changes_for(root, otherActive, otherInstalled, otherActive, otherInstalled);
-        if (!other) {
-            return std::unexpected(std::format("{}: {}", name, other.error()));
-        }
-        auto changed = other->execute();
-        if (!changed) {
-            return std::unexpected(std::format("{}: {}", name, changed.error()));
-        }
-        applied.push_back(std::move(*changed));
+        change.others.push_back({ std::move(subos.dir), std::move(otherActive), std::move(otherInstalled) });
     }
+    // A project's state that cannot be read is put aside and made again, and said (docs/specs/derived-state.md §8).
+    if (&Config::scope_versions() != &Config::global_versions())
+        if (const auto readable = read_versions_for_update_(Config::project_state_path()); !readable)
+            return std::unexpected(std::format("cannot observe metadata before publishing {}: {}", node.name, readable.error()));
+    auto transaction = xself::ScopeTransaction::prepare(std::move(change));
+    if (!transaction)
+        return std::unexpected(std::format("{}: sysroot update refused before metadata changed: {}", node.name, transaction.error()));
     if (auto declared = apply_subos_env_ops_(xvmOps, node); !declared)
         return std::unexpected(declared.error());
 
-    const auto versionPath = &Config::versions_mut() == &Config::global_versions()
-                                 ? Config::paths().homeDir / ".xlings.json"
-                                 : Config::project_state_path();
-    const auto workspacePath = Config::workspace_config_path(false);
-    luban::journal::Timed publishTimed(node.name + " metadata (read, save, verify)");
-    auto oldVersionDocument = detail_::read_versions_for_update_(versionPath);
-    auto oldWorkspaceDocument = home::read_json_for_update(workspacePath);
-    if (!oldVersionDocument || !oldWorkspaceDocument) {
-        return std::unexpected(std::format("cannot observe metadata before publishing {}: {}", node.name,
-            !oldVersionDocument ? oldVersionDocument.error() : oldWorkspaceDocument.error()));
-    }
-    // Rolling back is not succeeding: after the rollback the publish still
-    // fails with its own failure, the rollback's failures appended (the shape
-    // of the removal's publish above). Returning nothing here let an install
-    // whose root refused the new generation say "installed" (design
-    // 2026-11-21 #724 §4.5).
-    auto roll_back = [&](std::string failure) {
-        Config::assign_scope_versions(dbBefore);
-        Config::workspace_mut() = workspaceBefore;
-        Config::workspace_installed_mut() = installedBefore;
-        try {
-            luban::platform::write_file_atomic(versionPath.string(), oldVersionDocument->dump(2));
-            if (workspacePath != versionPath)
-                luban::platform::write_file_atomic(workspacePath.string(), oldWorkspaceDocument->dump(2));
-        } catch (const std::exception& error) {
-            failure += "; metadata rollback failed: " + std::string(error.what());
-        }
-        for (auto& changed : applied)
-            if (const auto rollback = changed.rollback(); !rollback)
-                failure += "; derived rollback failed: " + rollback.error();
-        if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty())
-            failure += "; root rollback refresh failed: " + sync.root_error;
-        return failure;
-    };
-    Config::assign_scope_versions(std::move(candidateDb));
-    Config::workspace_mut() = std::move(candidateWorkspace);
-    Config::workspace_installed_mut() = std::move(candidateInstalled);
-    try {
-        Config::save_versions();
-        Config::save_workspace();
-        auto versions = home::read_json_for_update(versionPath);
-        auto workspace = home::read_json_for_update(workspacePath);
-        if (!versions || !workspace ||
-            versions->value("versions", nlohmann::json::object()) !=
-                xvm::versions_to_record(Config::scope_versions(), Config::paths().homeDir.string()))
-            throw std::runtime_error("version metadata was not saved");
-        const auto persisted = xvm::subos_workspace_from_json(workspace->at("workspace"));
-        if (persisted.active != Config::workspace() ||
-            persisted.installed != Config::workspace_installed())
-            throw std::runtime_error("scope metadata was not saved");
-        if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty())
-            throw std::runtime_error(sync.root_error);
-    } catch (const std::exception& error) {
-        return std::unexpected(roll_back(std::format("{}: not published: {}", node.name, error.what())));
-    }
-    // One copy of the database and workspace for every effect: both are
-    // returned by value, and per effect that was a copy of the whole home's
-    // registrations for each program a package registers.
-    const auto effectDb = Config::versions();
-    const auto effectWorkspace = Config::workspace();
+    luban::journal::Timed publishTimed(node.name + " metadata");
+    // Rolling back is not succeeding: after it the publish still fails with its own failure, the rollback's appended.
+    const auto roll_back = [&](std::string failure) { return transaction->undo(std::move(failure)); };
+    if (const auto published = transaction->publish(); !published)
+        return std::unexpected(roll_back(std::format("{}: not published: {}", node.name, published.error())));
+    const auto& effectDb = Config::versions_view();
+    const auto& effectWorkspace = Config::workspace();
     for (const auto& effect : metadata->effects) {
         if (effect.kind != XpkgFilesystemEffectKind::ProgramShim)
             continue;
@@ -873,11 +814,8 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                 return std::unexpected(roll_back(std::format("{}: {}", node.name, sync.root_error)));
         }
     }
-    for (auto& changed : applied) {
-        if (const auto committed = changed.commit(); !committed) {
-            return std::unexpected(std::format("{}: derived backup cleanup failed: {}", node.name, committed.error()));
-        }
-    }
+    if (const auto committed = transaction->commit(); !committed)
+        return std::unexpected(std::format("{}: derived backup cleanup failed: {}", node.name, committed.error()));
     publish_scope_repairs_(std::move(repaired));
     for (const auto& member : metadata->registered)
         if (member.adoptedLegacy)
@@ -897,7 +835,7 @@ std::optional<std::string> foreign_machine_(const PlanNode& node, const std::fil
     const auto payload = node_payload_path(node, dataDir);
     auto registration = normalize_xpkg_registration_plan(
         node, executor.xvm_operations(),
-        effective_version_namespace_(Config::versions(), node, dataDir), dataDir, useAfterInstall);
+        effective_version_namespace_(package_records_(node), node, dataDir), dataDir, useAfterInstall);
     // A registration that cannot be normalized is refused by the publish
     // that follows, with its own reason.
     if (!registration) return std::nullopt;
@@ -921,7 +859,7 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
     };
     if (!executor.has_hook(mcpplibs::xpkg::HookType::Config)) {
         if (refuse_foreign()) return false;
-        auto processed = process_xvm_operations_(node, dataDir, executor, useAfterInstall, borrowed);
+        auto processed = process_xvm_operations_(node, dataDir, executor, useAfterInstall, borrowed, onStatus);
         if (!processed && failureMessage) *failureMessage = processed.error();
         return processed.has_value();
     }
@@ -938,8 +876,10 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
                                  "config", ctx.hook_log);
         luban::journal::Timed timed(plan_key_(node) + " config hook");
         (void)lua_boundary::take_refused_command();
+        stages::Timed inHook(stages::Stage::Hooks);
         hookResult = executor.run_hook(mcpplibs::xpkg::HookType::Config, ctx);
     }
+    Config::reload_changed_state();   // a recipe may ask xlings itself for another package
     // As for install(): a refused program fails the hook, whatever the recipe made of the answer.
     if (auto refused = lua_boundary::take_refused_command()) {
         hookResult.success = false;
@@ -960,7 +900,7 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
         return false;
     }
     if (refuse_foreign()) return false;
-    if (auto processed = process_xvm_operations_(node, dataDir, executor, useAfterInstall, borrowed); !processed) {
+    if (auto processed = process_xvm_operations_(node, dataDir, executor, useAfterInstall, borrowed, onStatus); !processed) {
         if (failureMessage) *failureMessage = processed.error();
         return false;
     }

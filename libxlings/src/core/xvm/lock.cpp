@@ -77,6 +77,11 @@ std::string lock_holder_hint(const std::filesystem::path& home) {
     return std::format("pid {}, `{}`", pid, command);
 }
 
+bool holds_state_lock(const std::filesystem::path& home) {
+    const auto marker = utils::get_env_or_default(std::string(reentry_env()));
+    return !marker.empty() && marker == lock_scope_key(home);
+}
+
 std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::path& home, std::chrono::milliseconds timeout) {
     StateLock lock;
 
@@ -188,6 +193,7 @@ std::expected<StateLock, std::string> acquire_state_lock(const std::filesystem::
     xlings::utils::set_env(std::string(reentry_env()), scope);
     lock.ownsMarker_ = true;
     lock.held_ = true;
+    lock.home_ = home;
     return lock;
 }
 
@@ -204,12 +210,14 @@ StateLock::StateLock(StateLock&& other) noexcept : lock_(std::move(other.lock_))
       inherited_(std::exchange(other.inherited_, false)),
       ownsMarker_(std::exchange(other.ownsMarker_, false)),
       previousMarker_(std::move(other.previousMarker_)),
+      home_(std::exchange(other.home_, {})),
       // Moved, not copied: two StateLocks naming one sidecar would have the
       // first destructor delete the live holder's own record.
       ownerFile_(std::exchange(other.ownerFile_, {})) {}
 
 StateLock& StateLock::operator=(StateLock&& other) noexcept {
     if (this != &other) {
+        settle_();
         clear_marker_();
         clear_owner_();
         lock_ = std::move(other.lock_);
@@ -218,12 +226,34 @@ StateLock& StateLock::operator=(StateLock&& other) noexcept {
         inherited_ = std::exchange(other.inherited_, false);
         ownsMarker_ = std::exchange(other.ownsMarker_, false);
         previousMarker_ = std::move(other.previousMarker_);
+        home_ = std::exchange(other.home_, {});
         ownerFile_ = std::exchange(other.ownerFile_, {});
     }
     return *this;
 }
 
-StateLock::~StateLock() { clear_marker_(); clear_owner_(); }
+StateLock::~StateLock() { settle_(); clear_marker_(); clear_owner_(); }
+
+namespace {
+std::function<void(const std::filesystem::path&)>& before_release_() {
+    static std::function<void(const std::filesystem::path&)> last;
+    return last;
+}
+}  // namespace
+
+void set_before_release(std::function<void(const std::filesystem::path& home)> last) {
+    before_release_() = std::move(last);
+}
+
+void StateLock::settle_() noexcept {
+    if (home_.empty()) return;
+    const auto home = std::exchange(home_, {});
+    try {
+        if (const auto& last = before_release_()) last(home);
+    } catch (const std::exception& e) {
+        log::debug("{}: left for the next change: {}", home.string(), e.what());
+    }
+}
 
 void StateLock::clear_owner_() {
     if (ownerFile_.empty()) return;

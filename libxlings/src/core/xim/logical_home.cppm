@@ -283,7 +283,8 @@ std::expected<std::size_t, std::string> relocate_home(const std::filesystem::pat
     // restated from where it lies.
     const std::array roots{view.subos_root(), view.config_root(), physical / "abi.gen", physical / "abi",
                            physical / "bin", physical / ".xlings.json", physical / ".xlings-home",
-                           physical / "abi.json", physical / "data" / "versions.json"};
+                           physical / "abi.json", physical / "data" / "versions.json",
+                           physical / "data" / "releases", physical / "data" / "releases.index"};
     return relocate_to_logical(roots, physical, logical);
 }
 

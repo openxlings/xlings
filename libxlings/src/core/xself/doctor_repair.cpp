@@ -6,6 +6,8 @@ import xlings.home.format;
 import xlings.store;
 import xlings.core.xself.upgrade;
 import std;
+import xlings.core.state.selection;
+import xlings.core.state.store;
 import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
@@ -567,20 +569,25 @@ void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out) {
                    : std::format("deleted {} ({})", Config::display_path(legacy),
                                  destructive_log::human_bytes(size.bytes)));
         } else if (f.kind == FindingKind::SubosUnreadable) {
-            const auto config = luban::subos::HomeView{p.homeDir}.instance(f.target) / ".xlings.json";
+            const auto subos = luban::subos::HomeView{p.homeDir}.instance(f.target);
+            // The selection is its own file; without it, the one written for earlier clients says what it was.
+            const auto own = state::selection_file(subos);
+            std::error_code there;
+            const bool ownBroken = fs::exists(own, there) && !home::read_json_for_update(own);
+            const auto config = ownBroken ? own : subos / ".xlings.json";
             if (dryRun) {
                 out.planned.push_back(std::format(
-                    "keep {} as .xlings.json.corrupt-<time> and write a fresh one",
-                    Config::display_path(config)));
+                    "keep {} as {}.corrupt-<time> and write a fresh one",
+                    Config::display_path(config), config.filename().string()));
                 continue;
             }
             // ':' is not a filename character on Windows.
             auto stamp = luban::subos::manifest::utc_now_iso();
             std::ranges::replace(stamp, ':', '-');
-            const auto kept = config.parent_path() / (".xlings.json.corrupt-" + stamp);
+            const auto kept = config.parent_path() / (config.filename().string() + ".corrupt-" + stamp);
             std::error_code ec;
             fs::rename(config, kept, ec);
-            if (!ec) {
+            if (!ec && !ownBroken) {
                 std::ofstream fresh(config);
                 fresh << nlohmann::json{{"workspace", nlohmann::json::object()}}.dump(2)
                       << '\n';
@@ -590,6 +597,8 @@ void repair_home_layout_(const Scan& scan, bool dryRun, RepairReport& out) {
                 glyph::mark(ec ? glyph::failed : glyph::done, "subos config"),
                 ec ? std::format("could not replace {}: {}",
                                  Config::display_path(config), ec.message())
+                   : ownBroken ? std::format("subos '{}': the unreadable selection is kept as {}; it is made again of "
+                                             "the subos's .xlings.json", f.target, Config::display_path(kept))
                    : std::format("subos '{}': the unreadable config is kept as {}; "
                                  "a fresh one was written (its home was not "
                                  "touched; run `xlings use` for its packages again)",
@@ -659,6 +668,11 @@ void repair_state_(RepairReport& out) {
     // and the next save_versions regenerates the file from the merged
     // truth. Deleting what this home provably derives is not a user-data
     // deletion.
+    if (const auto place = state::place_of_home(Config::paths().homeDir); !state::edited(place).empty()) {
+        if (std::error_code ec; fs::remove(place.index, ec) && !ec)
+            note(glyph::mark(glyph::bullet, "release records"), "read again as they were edited");
+        Config::reload_state();
+    }
     {
         const auto dbPath = versions_db_path(Config::paths().homeDir);
         std::error_code ec;
@@ -753,7 +767,7 @@ void repair_state_(RepairReport& out) {
                             workspace.active, workspace.installed, merge);
                     }
                     if (changed == 0) continue;
-                    if (!profile::save_subos_workspace(snapshot.dir, workspace)) {
+                    if (!profile::save_subos_workspace(Config::paths().homeDir, snapshot.dir, workspace)) {
                         note(glyph::mark(glyph::failed, "duplicate version key"),
                              std::format(
                                  "could not rewrite the state file of subos "
@@ -954,7 +968,7 @@ void repair_other_subos_(const DoctorState& st, RepairReport& out) {
         const auto dropped =
             xvm::apply_subos_metadata_repair(workspace, live);
         if (dropped == 0) continue;
-        if (!profile::save_subos_workspace(snapshotIt->dir, workspace)) {
+        if (!profile::save_subos_workspace(Config::paths().homeDir, snapshotIt->dir, workspace)) {
             out.notes.emplace_back(glyph::mark(glyph::failed, "other subos"), std::format(
                 "could not write the state file of subos '{}'", live.subos));
             continue;

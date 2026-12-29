@@ -79,7 +79,7 @@ public:
     Prepared& operator=(Prepared&&);
     Prepared(const Prepared&) = delete;
     Prepared& operator=(const Prepared&) = delete;
-    std::expected<Applied, std::string> execute();
+    std::expected<Applied, std::string> execute(const std::function<void(std::size_t done, std::size_t of)>& placing = {});
     // The destinations this plan removes (for pruning emptied directories).
     std::vector<fs::path> removals() const;
 private:

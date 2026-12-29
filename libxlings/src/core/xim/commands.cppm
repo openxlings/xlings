@@ -310,7 +310,8 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
 int reconcile_host_facts(std::string_view subos, std::string_view target, EventStream& stream);
 
 // The packages of a scope whose recorded host facts changed, with why
-// (xim::host_facts::drifted). The question `reconcile_host_facts` and
+// (xim::host_facts::drifted), and those taken over from a system that registered
+// them again since (home::layers::outdated). The question `reconcile_host_facts` and
 // `self doctor` ask.
 std::vector<std::pair<std::string, std::string>> drifted_host_facts(std::string_view subos);
 

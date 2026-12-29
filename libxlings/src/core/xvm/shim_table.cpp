@@ -3,6 +3,9 @@ module;
 module xlings.core.xvm.shim_table;
 
 import std;
+import xlings.core.state.release;
+import xlings.core.state.store;
+import xlings.core.xvm.slice;
 import luban.subos.home_view;
 
 import xlings.core.log;
@@ -263,11 +266,29 @@ std::string launch_record_text(const xlings::entry::record::Record& record) {
 }
 }  // namespace
 
+namespace {
+
+// Whether the scope whose state this is states a policy, read again when the file changed. One that cannot be read does.
+bool isolated_(const std::filesystem::path& manifest) {
+    static struct { std::filesystem::path file; std::string stat; bool isolated; } kept;
+    const auto stat = state::stat_of(manifest);
+    if (stat.empty()) return false;
+    if (kept.file == manifest && kept.stat == stat) return kept.isolated;
+    std::ifstream in(manifest, std::ios::binary);
+    const auto doc = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+    const auto policy = doc.is_object() ? doc.find("policy") : doc.end();
+    kept = { manifest, stat, !doc.is_object() || (policy != doc.end() && !policy->is_null()) };
+    return kept.isolated;
+}
+
+}  // namespace
+
 void write_shim_records(const std::filesystem::path& subos_dir,
                         const Workspace& active,
                         const VersionDB& db,
                         const std::vector<ProjectContribution>& projects,
-                        const ShimRecordContext& ctx) {
+                        const ShimRecordContext& ctx,
+                        bool part) {
     namespace fs = std::filesystem;
     namespace rec = xlings::entry::record;
     if (subos_dir.empty() || ctx.home_dir.empty()) return;
@@ -277,35 +298,22 @@ void write_shim_records(const std::filesystem::path& subos_dir,
 
     // The files a record's answer depends on: changed (size or mtime) -> the entry hands the call
     // to the full xlings image, which resolves again and rewrites the records.
+    // The settings of the home and of the scope, and, for what a release starts, that release's record (added below): a
+    // release that is registered again, or gone, takes its routes with it, and no other's (design 2026-12-29 D272).
     std::vector<rec::Basis> basis;
-    for (const auto& file : {ctx.home_dir / ".xlings.json",
-                             ctx.home_dir / "data" / "versions.json",
-                             subos_dir / ".xlings.json"})
+    for (const auto& file : {ctx.home_dir / ".xlings.json", subos_dir / ".xlings.json"})
         basis.push_back(rec::basis_of(file));
+    const auto releases = state::place_of_home(ctx.home_dir).records;
 
     // A scope whose state carries an isolation policy runs its programs through the image's
     // confinement, which a native record cannot express: every record of that scope falls back.
-    bool scope_isolated = false;
-    {
-        const auto manifest = subos_dir / ".xlings.json";
-        std::error_code sec;
-        if (fs::exists(manifest, sec)) {
-            std::ifstream in(manifest, std::ios::binary);
-            const auto j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
-            if (!j.is_object()) {
-                scope_isolated = true;
-            } else {
-                const auto it = j.find("policy");
-                scope_isolated = it != j.end() && !it->is_null();
-            }
-        }
-    }
+    const bool scope_isolated = isolated_(subos_dir / ".xlings.json");
 
     // The home's xlings selection serves a scope without its own (design 2026-12-17 D143, D145):
     // every scope gets an `xlings` record, and the home's selection is in its basis.
     Workspace effective = active;
     if (const auto homeScope = luban::subos::HomeView{ctx.home_dir}.instance("default");
-        !effective.contains("xlings") && subos_dir.lexically_normal() != homeScope.lexically_normal()) {
+        !part && !effective.contains("xlings") && subos_dir.lexically_normal() != homeScope.lexically_normal()) {
         if (auto selected = xlings::entry::resolve::home_selection(ctx.home_dir); !selected.empty()) {
             effective["xlings"] = std::move(selected);
             basis.push_back(rec::basis_of(homeScope / ".xlings.json"));
@@ -350,6 +358,10 @@ void write_shim_records(const std::filesystem::path& subos_dir,
                 }
             }
         }
+        if (data)
+            if (const auto of = releases_of(*data); !of.empty())
+                if (const auto record = releases / state::file_name({of.front().package, of.front().version}); fs::exists(record, ec))
+                    r.basis.push_back(rec::basis_of(record));
         if (!data || !data->alias.empty()) {
             write_record(r);
             continue;
@@ -465,7 +477,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
             luban::platform::write_file_atomic(launch.string(), text);
             launched.insert(launch.filename().string());
         }
-        for (fs::directory_iterator it(bin, ec), end; !ec && it != end; it.increment(ec)) {
+        for (fs::directory_iterator it(bin, ec), end; !part && !ec && it != end; it.increment(ec)) {
             const auto file = it->path().filename().string();
             if (file.ends_with(".okrun") && !launched.contains(file)) fs::remove(it->path(), ec);
         }
@@ -478,7 +490,7 @@ void write_shim_records(const std::filesystem::path& subos_dir,
     }
 
     // Records of names no longer in the table are derived state: the table's writer removes them.
-    if (fs::is_directory(dir, ec)) {
+    if (!part && fs::is_directory(dir, ec)) {
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto file = it->path().filename().string();
             if (!file.ends_with(".json") || written.contains(file)) continue;

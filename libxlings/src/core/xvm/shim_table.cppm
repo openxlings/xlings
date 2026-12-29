@@ -220,6 +220,8 @@ void write_shim_records(const fs::path& subos_dir,
                         const Workspace& active,
                         const VersionDB& db,
                         const std::vector<ProjectContribution>& projects,
-                        const ShimRecordContext& ctx);
+                        const ShimRecordContext& ctx,
+                        // `active` and `db` are a part of the scope's: the records of its other names stay.
+                        bool part = false);
 
 } // namespace xlings::xvm

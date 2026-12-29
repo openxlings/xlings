@@ -3,6 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.xim.stages;
 import mcpplibs.os;
 import xlings.core.utils;
 import luban.journal;
@@ -705,12 +706,12 @@ apply_xpkg_xvm_metadata_batch(xvm::VersionDB& db, xvm::Workspace& workspace, xvm
 
 
 void normalize_scope_metadata(xvm::Workspace& active, xvm::WorkspaceInstalled& installed) {
-    xvm::SubosWorkspace scope;
-    scope.active = active;
-    scope.installed = installed;
-    const auto saved = xvm::subos_workspace_from_json(xvm::subos_workspace_to_json(scope));
-    active = saved.active;
-    installed = saved.installed;
+    // As a SubOS's file states them: a version in use is one it has, each list sorted, nothing empty.
+    std::erase_if(active, [](const auto& one) { return one.second.empty(); });
+    for (const auto& [target, version] : active)
+        if (auto& has = installed[target]; !std::ranges::contains(has, version)) has.push_back(version);
+    for (auto& [target, versions] : installed) std::ranges::sort(versions);
+    std::erase_if(installed, [](const auto& one) { return one.second.empty(); });
 }
 
 
@@ -1230,6 +1231,25 @@ std::string effective_version_namespace_(
         payloadDir);
 }
 
+bool planned_(const InstallPlan& plan, const std::string& key) {
+    return std::ranges::any_of(plan.nodes, [&](const PlanNode& node) { return plan_key_(node) == key; });
+}
+
+bool relies_on_(const InstallPlan& plan, const std::string& key, const std::string& on) {
+    std::set<std::string> seen;
+    std::vector<std::string> next{key};
+    while (!next.empty()) {
+        const auto one = std::move(next.back());
+        next.pop_back();
+        if (!seen.insert(one).second) continue;
+        const auto node = std::ranges::find_if(plan.nodes, [&](const PlanNode& n) { return plan_key_(n) == one; });
+        if (node == plan.nodes.end()) continue;
+        for (const auto& spec : node->deps)
+            if (const auto* dep = dep_node_for_(plan, *node, spec)) next.push_back(plan_key_(*dep));
+    }
+    return key != on && seen.contains(on);
+}
+
 std::string plan_key_(const PlanNode& node) {
     auto name = node.canonicalName.empty()
         ? canonical_package_name(node.namespaceName, node.name)
@@ -1521,6 +1541,7 @@ std::expected<DownloadResource_, std::string> resolve_download_resource_(
         .mirrors = resolved->mirrors,
         .useResFallbacks = resolved->kind
             == mcpplibs::xpkg::SourceKind::XlingsRes,
+        .strip = resolved->strip,
     };
     if (result.useResFallbacks) {
         result.url = build_xlings_res_url_(name, result.version, platform);
@@ -1620,11 +1641,18 @@ std::filesystem::path private_stage_dir_(const std::filesystem::path& runtimeDir
 // copied in under its own name. What `installDir` held is the leftovers of an
 // attempt that did not finish (a payload being replaced was set aside before
 // this) and goes first.
+std::expected<std::filesystem::path, ExtractError> extract_timed_(const std::filesystem::path& archive,
+                                                                  const std::filesystem::path& into,
+                                                                  const ExtractOptions& options) {
+    stages::Timed timed(stages::Stage::Unpack);
+    return extract_archive_detailed(archive, into, options);
+}
+
 std::expected<void, ExtractError> land_download_(const std::filesystem::path& download,
                                                  const std::filesystem::path& installDir,
                                                  const std::filesystem::path& runtimeDir,
                                                  std::string_view planKey, int strip,
-                                                 ExtractOptions options) {
+                                                 ExtractOptions options, std::optional<Unpacked> unpacked) {
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto failed = [&](std::string what) {
@@ -1659,10 +1687,10 @@ std::expected<void, ExtractError> land_download_(const std::filesystem::path& do
                                       copied.error().message()));
         return {};
     }
-    const auto stageDir = private_stage_dir_(runtimeDir, planKey);
+    const auto stageDir = unpacked ? unpacked->directory : private_stage_dir_(runtimeDir, planKey);
     ScopedStageDir_ stageGuard(stageDir);
     options.strip = strip;
-    auto extracted = extract_archive_detailed(download, stageDir, options);
+    auto extracted = unpacked ? std::move(unpacked->root) : extract_timed_(download, stageDir, options);
     if (!extracted) return std::unexpected(std::move(extracted).error());
     if (auto cleared = clear(); !cleared) return cleared;
     // Each top-level entry of the extraction is moved in (a rename on the
@@ -1747,34 +1775,6 @@ bool normalize_file_install_(const std::filesystem::path& installPath) {
     return !ec;
 }
 
-// Distinguishes "read fine, and the workspace is genuinely empty" from
-// "could not be read". A caller that has other evidence this file OUGHT to
-// contain something (its own scan found this exact subos pinning a version)
-// needs that distinction: nullopt says "do not trust the empty result you
-// would otherwise get".
-//
-// The same rule now applies to the two other places that read a workspace --
-// `Config::read_workspace_file_` and `xvm::ProjectContribution::readable`.
-// Three independent rediscoveries of one rule is what a missing rule looks
-// like; see .agents/docs/2026-09-20-scope-truth-ldd-analysis-and-plan.md §3.2.
-//
-// The lossy sibling that used to live here (`load_workspace_file_`, returning
-// an empty workspace for an unreadable file) had no callers left and is gone.
-std::optional<xvm::SubosWorkspace>
-load_workspace_file_checked_(const std::filesystem::path& path) {
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) return std::nullopt;
-    try {
-        auto content = luban::platform::read_file_to_string(path.string());
-        auto json = nlohmann::json::parse(content, nullptr, false);
-        if (json.is_discarded() || !json.is_object()) return std::nullopt;
-        if (!json.contains("workspace") || !json["workspace"].is_object())
-            return std::nullopt;
-        return xvm::subos_workspace_from_json(json["workspace"]);
-    } catch (...) {
-        return std::nullopt;
-    }
-}
 
 }  // namespace detail_
 
@@ -1903,6 +1903,8 @@ archive_task_for(const PlanNode& node, const mcpplibs::xpkg::Package& pkg, std::
         node.name, resource->version, platform, arch,
         resource->useResFallbacks ? "xlings-res" : resource->url);
     task.destDir = detail_::runtime_dir_(node, dataDir);
+    task.incoming = detail_::data_root_for_(node.storeRoot.empty() ? dataDir / "xpkgs" : node.storeRoot) / "incoming";
+    if (const auto spec = mcpplibs::xpkg::spec_number(pkg.spec); spec && *spec >= 3) task.strip = resource->strip;
     task.package = node.canonicalName.empty()
         ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName;
     task.version = node.version;

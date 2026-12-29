@@ -108,13 +108,11 @@ std::expected<void, std::string> regular_(const fs::path& path) {
         return std::unexpected(path.string() + ": domain state must be a regular file");
     return {};
 }
-std::expected<void, std::string> committed_(const fs::path& instance) {
-    const auto file = instance / ".xlings.json";
-    if (auto regular = regular_(file); !regular) return regular;
-    auto workspace = read_json_for_update(file);
-    if (!workspace) return std::unexpected(workspace.error());
-    if (!workspace->contains("workspace") || !(*workspace)["workspace"].is_object())
-        return std::unexpected(file.string() + ": producer workspace is missing or invalid");
+std::expected<void, std::string> committed_(const fs::path& home, const fs::path& instance) {
+    if (auto regular = regular_(instance / ".xlings.json"); !regular) return regular;
+    const auto selection = subos_selection(home, instance);
+    if (!selection) return std::unexpected(selection.error());
+    if (!*selection) return std::unexpected(instance.string() + ": producer workspace is missing or invalid");
     auto generation = luban::subos::rootfs::current(instance);
     if (!generation) return std::unexpected(instance.string() + ": producer has no committed root generation");
     return luban::subos::rootfs::validate_generation(instance, *generation);
@@ -143,7 +141,7 @@ std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& owne
     if (!actual) return std::unexpected(actual.error());
     if (!actual->contains("kind") || (*actual)["kind"] != "rootfs")
         return std::unexpected(producerFile.string() + ": prefix-domain producer is not a rootfs instance");
-    if (auto committed = committed_(producer); !committed) return std::unexpected(committed.error());
+    if (auto committed = committed_(selected->physicalHome, producer); !committed) return std::unexpected(committed.error());
     return std::optional<Scope>{Scope{*selected, control, producer, luban::subos::HomeView{selected->logicalHome}.instance(name)}};
 }
 
@@ -611,7 +609,7 @@ std::expected<void, std::string> publish_scope(const Domain& domain, std::string
     if (!actualMetadata) return std::unexpected(actualMetadata.error());
     if (!actualMetadata->contains("kind") || (*actualMetadata)["kind"] != "rootfs")
         return std::unexpected("namespace producer did not publish a rootfs instance");
-    if (auto committed = committed_(actual); !committed) return committed;
+    if (auto committed = committed_(domain.physicalHome, actual); !committed) return committed;
     auto registry = home_health::known(domain.ownerHome);
     if (!registry) return std::unexpected(registry.error());
     if (registry->contains("subos") && (*registry)["subos"].contains(std::string(name)))

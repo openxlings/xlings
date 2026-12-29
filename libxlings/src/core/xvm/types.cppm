@@ -10,16 +10,19 @@ struct BindingGroupRef {
     std::string group;
     std::string rootTarget;
     std::string rootVersion;
+    bool operator==(const BindingGroupRef&) const = default;
 };
 
 struct HeaderAsset {
     std::string sourceDir;
     std::string destinationPrefix;
+    bool operator==(const HeaderAsset&) const = default;
 };
 
 struct BindingIntegrityIssue {
     std::string code;
     std::string path;
+    bool operator==(const BindingIntegrityIssue&) const = default;
 };
 
 // A command a runner package declares for a format (`runs`, libxpkg 0.0.70; design 2026-12-11 §7.2):
@@ -37,6 +40,10 @@ struct VData {
     std::string sourceHome;  // borrowed registration provenance; empty means this home
     std::string sourceScope;
     std::string layerMetadata;  // retain unknown provenance keys on load/save
+    // The mark of the system's record this was made from (home_config's `release_mark`): another mark there now, and
+    // what is registered here is out of date (docs/specs/derived-state.md). Empty where an earlier client borrowed it.
+    std::string sourceRecord;
+    bool sourceConfigured { false };  // registered by its recipe here, not taken over from the system's
     std::string kind;
     std::string sourceName;
     std::string destinationName;
@@ -97,6 +104,7 @@ struct VData {
     VData& operator=(const VData&);
     VData(VData&&);
     VData& operator=(VData&&);
+    bool operator==(const VData&) const = default;
 };
 
 struct VInfo {
@@ -111,6 +119,7 @@ struct VInfo {
     VInfo& operator=(const VInfo&);
     VInfo(VInfo&&);
     VInfo& operator=(VInfo&&);
+    bool operator==(const VInfo&) const = default;
 };
 
 using VersionDB = std::map<std::string, VInfo>;

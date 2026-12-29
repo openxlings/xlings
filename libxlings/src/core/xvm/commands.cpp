@@ -20,6 +20,7 @@ import nlohmann.json;
 import xlings.core.semver;
 import xlings.core.entry_binary;
 import xlings.core.xself;
+import xlings.core.xself.scope_change;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
@@ -405,6 +406,7 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         log::error("{}", stateLock.error());
         return 1;
     }
+    xself::finish_pending();
 
     if (runtime_activation_refused_(Config::versions(), target, version)) {
         return 1;
@@ -504,9 +506,14 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
                     auto& info = db[name];
                     info.type = imported.type;
                     info.filename = imported.filename;
-                    for (const auto& [key, data] : imported.versions) info.versions[key] = data;
+                    // What a recipe registered here is this home's; the system's stands for the rest.
+                    std::set<std::string> kept;
+                    for (const auto& [key, data] : imported.versions)
+                        if (const auto it = info.versions.find(key); it != info.versions.end() && it->second.sourceConfigured) kept.insert(key);
+                        else info.versions[key] = data;
                     for (const auto& [peer, edges] : imported.bindings)
-                        for (const auto& [key, linked] : edges) info.bindings[peer][key] = linked;
+                        for (const auto& [key, linked] : edges)
+                            if (!kept.contains(key)) info.bindings[peer][key] = linked;
                 }
             } else if (existing) {
                 log::error("{}: borrowed release is no longer registered by its source layer", target);
@@ -676,29 +683,9 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     // another version is told once.
     if (!force && !use_keeps_dependents_(db, workspace, *plan, stream)) return 1;
 
-    // Prepare the entire new projection before changing either authority.
-    const auto previousDb = Config::versions_mut();
     const auto previousActive = Config::workspace();
-    const auto previousInstalled = Config::workspace_installed();
-    auto versionDocument = home::read_json_for_update(versionStatePath);
-    auto workspaceDocument = home::read_json_for_update(workspaceStatePath);
-    if (!versionDocument || !workspaceDocument) {
-        log::error("{}", !versionDocument ? versionDocument.error() : workspaceDocument.error());
-        return 1;
-    }
-    auto candidateDb = previousDb;
-    if (borrowed) {
-        for (const auto& [name, imported] : borrowed->registrations) {
-            auto& info = candidateDb[name];
-            info.type = imported.type;
-            info.filename = imported.filename;
-            for (const auto& [key, data] : imported.versions) info.versions[key] = data;
-            for (const auto& [peer, edges] : imported.bindings)
-                for (const auto& [key, linked] : edges) info.bindings[peer][key] = linked;
-        }
-    }
     auto candidateActive = previousActive;
-    auto candidateInstalled = previousInstalled;
+    auto candidateInstalled = Config::workspace_installed();
     for (const auto& [name, key] : to_switch) {
         candidateActive[name] = key;
         auto& installed = candidateInstalled[name];
@@ -712,9 +699,9 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         const auto found = candidateActive.find(name);
         if (found != candidateActive.end() && found->second == key) candidateActive.erase(found);
     }
-    reclaim_conflicting_file_bindings(candidateDb, candidateActive, to_switch, p.homeDir.string());
+    reclaim_conflicting_file_bindings(db, candidateActive, to_switch, p.homeDir.string());
     if (const auto next = candidateActive.find("xlings"); next != candidateActive.end())
-        if (const auto* vd = get_vdata(candidateDb, "xlings", next->second))
+        if (const auto* vd = get_vdata(db, "xlings", next->second))
             if (auto ready = xself::ready_to_activate(p.homeDir, *vd, strip_namespace(next->second)); !ready) {
                 log::error("{}", ready.error());
                 return 1;
@@ -722,62 +709,18 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     // Only what this switch moves: the release being used (its own links are
     // placed again, so `use` repairs them) and every name whose activation
     // changes (members, a reclaimed file binding) -- materialize's one rule.
-    std::set<std::string> used;
+    std::set<std::string> used, moved;
     for (const auto& [name, key] : to_switch) used.insert(name);
-    auto prepared = materialize::prepare_projection_change(Config::versions(), previousInstalled, previousActive,
-        db, candidateInstalled, candidateActive, used, p.subosDir, p.libDir, p.homeDir.string());
-    if (!prepared) { log::error("{}", prepared.error()); return 1; }
-    auto applied = prepared->execute();
-    if (!applied) { log::error("{}", applied.error()); return 1; }
-    bool metadataTouched = false;
-    const auto restore = [&](const std::string& reason) {
-        log::error("{}", reason);
-        auto restored = applied->rollback();
-        if (!restored) log::error("materializer recovery: {}", restored.error());
-        Config::versions_mut() = previousDb;
-        Config::workspace_mut() = previousActive;
-        Config::workspace_installed_mut() = previousInstalled;
-        if (metadataTouched) {
-            try {
-                if (borrowed) luban::platform::write_file_atomic(versionStatePath.string(), versionDocument->dump(2));
-                luban::platform::write_file_atomic(workspaceStatePath.string(), workspaceDocument->dump(2));
-            } catch (const std::exception& error) {
-                log::error("activation metadata recovery failed: {}", error.what());
-                return;
-            }
-            const auto sync = xself::sync_shim_tables();
-            if (!sync.root_error.empty()) log::error("previous root projection recovery failed: {}", sync.root_error);
-        }
-    };
-    Config::versions_mut() = candidateDb;
-    Config::workspace_mut() = candidateActive;
-    Config::workspace_installed_mut() = candidateInstalled;
-    metadataTouched = true;
-    try {
-        if (borrowed) Config::save_versions();
-        Config::save_workspace();
-        auto recorded = home::read_json_for_update(workspaceStatePath);
-        if (!recorded || !recorded->contains("workspace")) {
-            restore("activation workspace could not be persisted");
-            return 1;
-        }
-        const auto actual = subos_workspace_from_json((*recorded)["workspace"]);
-        if (actual.active != candidateActive || actual.installed != candidateInstalled) {
-            restore("activation workspace write did not record the planned state");
-            return 1;
-        }
-        if (borrowed) {
-            auto recordedDb = home::read_json_for_update(versionStatePath);
-            if (!recordedDb || !recordedDb->contains("versions") ||
-                (*recordedDb)["versions"] != versions_to_record(candidateDb, Config::paths().homeDir.string())) {
-                restore("borrowed layer metadata could not be persisted");
-                return 1;
-            }
-        }
-    } catch (const std::exception& error) {
-        restore(std::string("activation metadata write failed: ") + error.what());
-        return 1;
-    }
+    moved = used;
+    for (const auto& [name, key] : previousActive)
+        if (const auto next = candidateActive.find(name); next == candidateActive.end() || next->second != key) moved.insert(name);
+    if (borrowed)
+        for (const auto& [name, imported] : borrowed->registrations) moved.insert(name);
+    auto transaction = xself::ScopeTransaction::prepare({
+        .targets = Config::versions_around({ .targets = std::move(moved) }), .versions = db, .active = std::move(candidateActive),
+        .installed = std::move(candidateInstalled), .placed = std::move(used) });
+    if (!transaction) { log::error("{}", transaction.error()); return 1; }
+    const auto restore = [&](std::string reason) { log::error("{}", transaction->undo(std::move(reason))); };
 
     // The routing table follows the workspace that was just written.
     //
@@ -799,8 +742,8 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         xlings_bin = p.homeDir / "xlings";
     }
 
-    if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty()) {
-        restore(sync.root_error);
+    if (const auto published = transaction->publish(); !published) {
+        restore(published.error());
         return 1;
     }
 
@@ -853,8 +796,7 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         compat::xself::v0_4_8::cleanup_legacy_alias_shims(p.binDir, xlings_bin);
     }
 
-    auto committed = applied->commit();
-    if (!committed) { log::error("{}", committed.error()); return 1; }
+    if (const auto committed = transaction->commit(); !committed) { log::error("{}", committed.error()); return 1; }
 
     // Switching the client to an older one: say what it will not see of this
     // home's format, and the way back (design §4.3). Said after the switch:

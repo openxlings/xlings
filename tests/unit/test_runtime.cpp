@@ -317,7 +317,7 @@ void ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion::body_() {
         testDir_, "glibc", "2.39");
 
     expect(fatal(eq(refs.size(), 1u)));
-    expect(eq(refs[0], "dev"));
+    expect(eq(refs[0].name, "dev"));
 }
 
 // A subos that merely has the version in installed[] (opted in, not active)
@@ -338,7 +338,7 @@ void ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive::body_() {
         testDir_, "glibc", "2.39");
 
     expect(fatal(eq(refs.size(), 1u)));
-    expect(eq(refs[0], "dev"));
+    expect(eq(refs[0].name, "dev"));
 }
 
 // Stored values are namespaced for non-primary index repos; the removal path
@@ -362,7 +362,7 @@ void ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues::body_() 
         testDir_, "mcpp", "0.0.1");
 
     expect(fatal(eq(refs.size(), 1u)));
-    expect(eq(refs[0], "dev"));
+    expect(eq(refs[0].name, "dev"));
 }
 
 struct ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt : ProfileTest { void body_(); };

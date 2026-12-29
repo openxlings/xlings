@@ -145,7 +145,10 @@ void show_downloads_(const json& j) {
     for (const auto& d : items) {
         using enum Work::State;
         auto& item = item_(run.work, d.name);
-        if (item.state == Done || item.state == Busy) continue;
+        if (item.state == Done || item.state == Busy) {
+            if (d.total > 0) item.total = item.have = d.total;
+            continue;
+        }
         item.total = d.total;
         item.have = d.finished && d.success ? d.total : d.have;
         item.state = d.finished ? (d.success ? Fetched : Failed) : d.started ? Fetching : Waiting;
@@ -179,6 +182,12 @@ void show_progress(const ProgressEvent& event) {
     }
     it->state = Work::State::Busy;
     it->doing = event.message.substr(space + 1);
+    // Extracted while others are fetched: it waits as they do, until the installs begin.
+    if (it->doing == "extracted") {
+        it->state = Work::State::Fetched;
+        it->doing.clear();
+        advance_(run.work);
+    }
     auto work = run.work;
     lock.unlock();
     show_work_(std::move(work));

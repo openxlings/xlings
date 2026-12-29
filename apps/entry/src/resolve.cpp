@@ -67,6 +67,23 @@ std::string marker_of(const fs::path& file, std::string_view name) {
     return {};
 }
 
+// The registration of a version in the record of its release (design 2026-12-29 §3), as the home's configuration has it.
+nlohmann::json recorded(const fs::path& home, std::string_view selection) {
+    const auto version = strip_namespace(selection);
+    const auto record = read_json(home / "data" / "releases" / ("xim-x-xlings@" + version + ".json"));
+    if (!record.is_object() || record.value("format", 0) != 1) return {};
+    for (const char* section : {"commands", "other"}) {
+        const auto entries = record.find(section);
+        if (entries == record.end() || !entries->is_object() || !entries->contains("xlings")) continue;
+        auto data = (*entries)["xlings"];
+        if (!data.is_object() || data.contains("path")) return data;
+        const auto dir = fs::path(data.value("at", std::string{})).parent_path();
+        data["path"] = (home / "data" / "xpkgs" / "xim-x-xlings" / version / dir).string();
+        return data;
+    }
+    return {};
+}
+
 }  // namespace
 
 std::string door_build_of(const fs::path& file) { return marker_of(file, "BUILD"); }
@@ -74,18 +91,21 @@ std::string door_build_of(const fs::path& file) { return marker_of(file, "BUILD"
 std::string door_okrun_of(const fs::path& file) { return marker_of(file, "OKRUN"); }
 
 std::string selection_of(const fs::path& scope_dir, std::string_view target) {
+    const auto active_in = [](const nlohmann::json& map, const std::string& name) -> std::string {
+        const auto it = map.is_object() ? map.find(name) : map.end();
+        if (!map.is_object() || it == map.end()) return {};
+        if (it->is_string()) return it->get<std::string>();
+        return it->is_object() && it->contains("active") && (*it)["active"].is_string() ? (*it)["active"].get<std::string>()
+                                                                                        : std::string{};
+    };
     const auto doc = read_json(scope_dir / ".xlings.json");
-    if (!doc.is_object()) return {};
-    const auto ws = doc.find("workspace");
-    if (ws == doc.end() || !ws->is_object()) return {};
-    const auto it = ws->find(std::string(target));
-    if (it == ws->end()) return {};
-    if (it->is_string()) return it->get<std::string>();
-    if (it->is_object()) {
-        const auto active = it->find("active");
-        if (active != it->end() && active->is_string()) return active->get<std::string>();
-    }
-    return {};
+    if (doc.is_object() && doc.contains("workspace")) return active_in(doc["workspace"], std::string(target));
+    // The selection itself, by package (design 2026-12-29 §4): what the file above is written of while clients read it.
+    const auto own = read_json(scope_dir / "packages.json");
+    if (!own.is_object() || own.value("format", 0) != 1) return {};
+    if (const auto stated = own.find("targets"); stated != own.end() && stated->is_object() && stated->contains(std::string(target)))
+        return active_in(*stated, std::string(target));
+    return own.contains("packages") ? active_in(own["packages"], "xim:" + std::string(target)) : std::string{};
 }
 
 std::string home_selection(const fs::path& home) {
@@ -110,6 +130,9 @@ Target from_registration(const fs::path& home, std::string_view selection, std::
         for (auto it = entries->begin(); it != entries->end() && !data; ++it)
             if (strip_namespace(it.key()) == strip_namespace(selection)) data = &it.value();
     }
+    nlohmann::json own;
+    if (!data) own = recorded(home, selection);
+    if (own.is_object()) data = &own;
     if (!data || !data->is_object()) {
         // The selected version where its install places it in the store (a home config reset or
         // edited by hand drops the registration, not the payload): the same version, never another.

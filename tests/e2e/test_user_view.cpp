@@ -210,6 +210,33 @@ E2E UserView__AUsersViewReadsTheSystemsStoreAndAsksOnceForWhatItLacks{"UserView.
     // the `current` their PATH names (a version of their own gets a shim
     // there; the system's own, chosen, runs from the system's /usr/bin).
     expect(static_cast<bool>(fs::is_symlink(home.dir() / "subos/current"))) << "no subos/current in the view";
+    // Root configures it again with another recipe: what the view took over is out of date, reported, and `use` brings
+    // it current (docs/specs/derived-state.md §3.2).
+    const auto taken = [&] {
+        return Json::parse(tk::read_file(home.dir() / ".xlings.json"))["versions"]["fixture-tool"]["versions"].dump();
+    };
+    r = home.xlings({"self", "doctor"}, inSystem);
+    expect(eq(r.transcript().find("registered it again"), std::string::npos)) << r.transcript();
+    const auto as_first = taken();
+    guard.set(true);
+    {
+        const auto recipe = system / "data/xim-pkgindex/pkgs/f/fixture-tool.lua";
+        auto text = tk::read_file(recipe);
+        const auto at = text.find("xvm.add(");
+        expect(fatal(ne(at, std::string::npos))) << text;
+        text.insert(at, "xvm.add(\"fixture-tool-more\", { alias = \"fixture-tool\" })\n    ");
+        tk::write_file(recipe, text);
+        r = home.xlings({"install", "fixture-tool", "--reconfig", "-y"}, asSystem);
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    }
+    guard.set(false);
+    r = home.xlings({"self", "doctor"}, inSystem);
+    expect(ne(r.transcript().find("registered it again"), std::string::npos)) << r.transcript();
+    r = home.xlings({"use", "fixture-tool", "1.0.0"}, inSystem);
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(ne(taken(), as_first)) << taken();
+    r = home.xlings({"self", "doctor"}, inSystem);
+    expect(eq(r.transcript().find("registered it again"), std::string::npos)) << r.transcript();
     const auto passwd = home.root() / "passwd";
     tk::write_file(passwd, std::format("root:x:0:0::/root:/bin/sh\nalice:x:1000:1000::{}:/bin/sh\n", home.root().string()));
     guard.set(true);

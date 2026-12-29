@@ -166,6 +166,42 @@ UTest HomeLayers__BorrowIncludesRuntimeDependenciesAndPinsForeignHome{"HomeLayer
     expect(!static_cast<bool>(fs::exists(isolated.dir() / "data/xpkgs")));
 }};
 
+UTest HomeLayers__WhatWasTakenOverIsOutOfDateOnceTheSystemRegisteredItAgain{"HomeLayers.WhatWasTakenOverIsOutOfDateOnceTheSystemRegisteredItAgain", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
+    auto isolated = tk::Home::isolated("outdated-layer");
+    Layer layer(isolated.root() / "system");
+    const auto taken = [&] {
+        auto snapshot = layers::read_snapshot(layer.home);
+        expect(fatal(static_cast<bool>(snapshot))) << snapshot.error();
+        auto plan = layers::plan_borrow(*snapshot, {}, "layer-tool", "fixture:1.0.0");
+        expect(fatal(static_cast<bool>(plan))) << plan.error();
+        return plan->registrations;
+    };
+    const auto before = taken();
+    const auto& tool = before.at("layer-tool").versions.at("fixture:1.0.0");
+    const auto& dependency = before.at("layer-dep").versions.at("fixture:2.0.0");
+    expect(!tool.sourceRecord.empty());
+    expect(!layers::outdated(tool).has_value());
+    const auto roundtrip = xvm::vdata_from_json(xvm::vdata_to_json(tool));
+    expect(eq(roundtrip.sourceRecord, tool.sourceRecord));
+    expect(!roundtrip.sourceConfigured);
+    // What the system says of other packages, and of itself, is no change of this release.
+    auto system = Json::parse(tk::read_file(layer.home / ".xlings.json"));
+    system["mirror"] = "auto";
+    system["versions"]["layer-dep"]["versions"]["fixture:2.0.0"]["envs"] = {{"LAYER_DEP", "1"}};
+    tk::write_file(layer.home / ".xlings.json", system.dump());
+    expect(!layers::outdated(tool).has_value());
+    expect(fatal(layers::outdated(dependency).has_value()));
+    expect(layers::outdated(dependency)->contains(fs::canonical(layer.home).string())) << *layers::outdated(dependency);
+    expect(!layers::outdated(taken().at("layer-dep").versions.at("fixture:2.0.0")).has_value());
+    // One that an earlier client took over has no mark to compare, and one the system has no more is not a change.
+    auto unmarked = dependency;
+    unmarked.sourceRecord.clear();
+    expect(!layers::outdated(unmarked).has_value());
+    system["versions"].erase("layer-dep");
+    tk::write_file(layer.home / ".xlings.json", system.dump());
+    expect(!layers::outdated(dependency).has_value());
+}};
+
 UTest HomeLayers__KnownIncompleteAndForeignPayloadsCannotBeBorrowed{"HomeLayers.KnownIncompleteAndForeignPayloadsCannotBeBorrowed", tag{"area:home"}, clause{"HOME-LAYER-RESOLVE"}, [] {
     auto isolated = tk::Home::isolated("failed-layer");
     Layer layer(isolated.root() / "system");

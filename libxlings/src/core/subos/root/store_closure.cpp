@@ -1,6 +1,7 @@
 module xlings.core.subos.store_closure;
 
 import std;
+import xlings.core.home_config;
 import xlings.core.home;
 import xlings.core.home_health;
 import xlings.core.home.evidence;
@@ -487,7 +488,7 @@ std::expected<json, std::string> view_plan(const Inputs& inputs) {
         for (const auto& [sourceHome, selected] : sourceInstalled) {
             auto primary = home_health::known(sourceHome);
             if (!primary) return std::unexpected(primary.error());
-            auto versions = primary->value("versions", json::object());
+            auto versions = load_versions_json(sourceHome).value_or(json::object());
             filter_versions_(versions, selected);
             (*primary)["versions"] = std::move(versions);
             primary->erase("dbIndex");
@@ -500,7 +501,10 @@ std::expected<json, std::string> view_plan(const Inputs& inputs) {
             const auto path = luban::subos::HomeView{source.executionHome}.instance(source.scope) / ".xlings.json";
             auto document = home::read_json_for_update(path);
             if (!document) return std::unexpected(document.error());
-            auto& workspace = (*document)["workspace"];
+            auto held = subos_selection(source.executionHome, luban::subos::HomeView{source.executionHome}.instance(source.scope));
+            if (!held) return std::unexpected(held.error());
+            // The root's own xlings makes its records of what it is given here.
+            auto& workspace = (*document)["workspace"] = xvm::subos_workspace_to_json(std::move(*held).value_or(xvm::SubosWorkspace{}));
             for (auto target = workspace.begin(); target != workspace.end();) {
                 const auto selected = source.installed.find(target.key());
                 if (selected == source.installed.end()) {

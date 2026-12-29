@@ -493,6 +493,8 @@ VersionDB versions_from_record(const nlohmann::json& j, const std::string& home)
 // Whether a `versions` document still names a payload of `home`'s store by its path: what the
 // home's migration step brings forward once.
 bool record_names_paths(const nlohmann::json& versions, const std::string& home);
+// The same document with each of those payloads named by its identity as well, and nothing else changed.
+nlohmann::json name_payloads(nlohmann::json versions, const std::string& home);
 
 // The home config's cheap index of the DB's keys: {program: filename-stem}.
 // Written beside `versions` (as `dbIndex`) in the same dump, so the writer
@@ -500,6 +502,8 @@ bool record_names_paths(const nlohmann::json& versions, const std::string& home)
 // answer "does this home know this program" without lexing `versions`.
 // A fast path, never an authority: a miss falls through to the real DB.
 nlohmann::json program_index_to_json(const VersionDB& db);
+// The same of the records as they are written.
+nlohmann::json program_index_of(const nlohmann::json& versions);
 
 // Resolve a project-style workspace value (string | platform-conditional
 // object) to a single version string. Lifted out of workspace_from_json
@@ -564,6 +568,8 @@ subos_host_facts_from_json(const nlohmann::json& doc);
 // The `configured` record of a scope's document (#632). Anything that is not a non-negative integer is dropped: a
 // record that cannot be read proves nothing, and a missing entry only means "configure it", the safe direction.
 std::map<std::string, int> configured_from_json(const nlohmann::json& doc);
+// The alias a package was asked for by, which `update` follows: `aliases` of a SubOS's state.
+std::map<std::string, std::string> subos_aliases_from_json(const nlohmann::json& doc);
 
 // Subos workspace serializer. Always emits the C2 object form with
 // `active` and `installed` keys. The `installed` set is normalized to

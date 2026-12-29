@@ -25,6 +25,7 @@ enum class InstallPhase {
     Building,
     Installing,
     Configuring,
+    Registering,   // told only where placing its files takes longer than a second
     Done,
     Failed,
     // A gate refused the node and nothing was changed: a recipe of a spec
@@ -183,10 +184,13 @@ struct PlanNode {
     // version entry, 0 when it states none). Recorded in the payload stamp.
     int revision { 0 };
     // The oldest installed revision the recipe still calls usable (`floor`
-    // on the version entry, 0 when it states none). Reported to clients; the
-    // plan itself replaces any payload that is not current (an install is a
-    // provisioning act, and its closure follows the index).
+    // on the version entry, 0 when it states none).
     int floor { 0 };
+    // Set where the payload is usable and not current, and the package was not
+    // asked for by name: it stays (design 2026-12-29 D275). `pkgFile`,
+    // `revision` and what the package exports are then the payload's own, by
+    // the recipe kept with it; this is the index's revision.
+    std::optional<int> newerRevision;
     // Non-empty when a payload of this version is on disk but stale: the
     // resolver's `payload_revision_verdict`, phrased for the plan.
     std::string staleReason;
@@ -272,6 +276,10 @@ struct DownloadTask {
     std::string package;
     std::string version;
     std::string host;
+    // Where its archive is extracted before the home is locked, on the file system of its store (xim::Unpacking), and
+    // the components the host drops from its members when it lays the archive out itself (spec "3").
+    std::filesystem::path incoming;
+    std::optional<int> strip;
 };
 
 // Result of a download

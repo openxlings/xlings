@@ -870,9 +870,10 @@ HookRuntime_ hook_runtime_() {
 
 std::string hook_runtime_note_(const HookRuntime_& r, std::string unavailable) {
     if (!r.standard) return {};
+    static const auto hostGlibc = luban::platform::host_glibc_version();   // a program is started to ask
     return luban::subos::std_loader::note(*r.standard, {.need = r.need,
                                                  .unavailable = std::move(unavailable),
-                                                 .rootGlibc = luban::platform::host_glibc_version(),
+                                                 .rootGlibc = hostGlibc,
                                                  .envGlibc = r.envGlibc});
 }
 

@@ -88,14 +88,13 @@ SubosCounts count_subos_(const fs::path& dir, bool withPackages) {
 
     // Per release, not per name. A release is identified by its binding group
     // root; a target with no group is its own release.
-    auto json = read_config_json_(dir / ".xlings.json");
-    auto wsIt = json.find("workspace");
-    if (wsIt == json.end() || !wsIt->is_object()) {
+    auto selection = subos_selection(Config::paths().homeDir, dir);
+    if (!selection || !*selection) {
         counts.packages = 0;
         return counts;
     }
-    auto active = xvm::subos_workspace_from_json(*wsIt).active;
-    auto db = Config::versions();
+    const auto& active = (*selection)->active;
+    const auto& db = Config::versions_view();
 
     std::set<std::string> releases;
     for (const auto& [target, version] : active) {

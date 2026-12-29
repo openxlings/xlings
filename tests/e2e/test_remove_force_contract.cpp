@@ -148,8 +148,10 @@ E2E RemoveForce__AnUnreadableSiblingKeepsThePayloadAndForceDoesNotOverrideIt{"Re
     expect(fatal(eq(home.xlings({"subos", "new", "other3"}).exit_code, 0)));
     for (const auto* subos : {"default", "other2", "other3"})
         expect(fatal(eq(hc::in(home, subos, {"install", "plain@1.0.0", "-y"}).exit_code, 0))) << subos;
-    const auto ws2 = home.dir() / "subos" / "other2" / ".xlings.json";
+    // One as this client keeps a selection, one as only an earlier client wrote it.
+    const auto ws2 = home.dir() / "subos" / "other2" / "packages.json";
     const auto ws3 = home.dir() / "subos" / "other3" / ".xlings.json";
+    fs::remove(home.dir() / "subos" / "other3" / "packages.json");
     const auto saved2 = tk::read_file(ws2), saved3 = tk::read_file(ws3);
     tk::write_file(ws2, "{garbage");
     tk::write_file(ws3, "{garbage");

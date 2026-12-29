@@ -235,7 +235,9 @@ download_all(std::span<const DownloadTask> tasks,
              const DownloaderConfig& config,
              DownloadProgressSink onProgressState,
              std::function<void(std::string_view name, float progress)> onProgress,
-             luban::runtime::CancellationToken* cancel = nullptr);
+             luban::runtime::CancellationToken* cancel = nullptr,
+             // Of each file as it comes, on the thread that fetched it: no other download waits for it.
+             std::function<void(std::size_t task, const DownloadResult&)> onFetched = {});
 
 // extract_archive lives in xlings.core.xim.extract (libarchive-backed).
 // Re-exported above so existing importers keep working without changes.

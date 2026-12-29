@@ -82,6 +82,12 @@ std::vector<Field> here_(const json& facts, bool all, Next& next) {
         out.push_back({.label = "active", .value = {{active, Role::Plain, true, true}}});
         if (const auto place = facts.value("place", ""); !place.empty()) out.back().remark = {{"in " + place, Role::Muted}};
     }
+    if (const auto packaged = facts.find("packaged"); packaged != facts.end()) {
+        const auto available = packaged->value("available", 0);
+        out.push_back({.label = "revision", .value = {{std::to_string(packaged->value("installed", 0))}},
+                       .mark = packaged->value("usable", true) ? Mark::None : Mark::Warn, .remark = {{std::format("the index has {}", available), Role::Muted}}});
+        next.emplace_back(std::format("xlings install {}@{}", coordinate, packaged->value("version", "")), std::format("its files as packaged in revision {}", available));
+    }
     if (auto installed = list_(facts, "installed"); !installed.empty()) out.push_back({.label = "installed", .list = std::move(installed), .folded = !all});
     // The SubOSes that have it, the shell's first; with `--all`, each with the version it uses.
     if (auto names = list_(facts, "used_by"); !names.empty()) {
@@ -126,8 +132,8 @@ void show_package_(const json& j) {
     if (all) many(what, "to build", "build_deps", true);
     if (all) {
         // The rows without a place of their own above.
-        constexpr std::array<std::string_view, 17> placed{"description", "homepage", "repo", "licenses", "available", "aliases", "deps", "runtime deps", "build deps",
-                                                          "selected version", "selected installed", "repair", "active", "from", "installed", "subos", "extensions"};
+        constexpr std::array<std::string_view, 18> placed{"description", "homepage", "repo", "licenses", "available", "aliases", "deps", "runtime deps", "build deps",
+                                                          "selected version", "selected installed", "repair", "active", "from", "revision", "installed", "subos", "extensions"};
         for (const char* part : {"fields", "extra_fields"})
             for (auto& f : fields_(j.value(part, json::array()), true))
                 if (!std::ranges::contains(placed, f.label)) more.push_back(std::move(f));

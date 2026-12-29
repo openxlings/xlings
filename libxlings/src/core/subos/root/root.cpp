@@ -1,6 +1,7 @@
 module xlings.core.subos.root;
 
 import std;
+import xlings.core.home_config;
 import xlings.core.abi;
 import xlings.core.version_order;
 import luban.subos.root_etc;
@@ -207,6 +208,22 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
     return in;
 }
 
+std::expected<void, std::string> restore_selection(const fs::path& home, const fs::path& dir, const nlohmann::json& workspace) {
+    auto held = subos_selection(home, dir);
+    if (!held) return std::unexpected(held.error());
+    auto saved = xvm::subos_workspace_from_json(workspace);
+    auto selection = std::move(*held).value_or(xvm::SubosWorkspace{});
+    selection.active = std::move(saved.active);
+    selection.installed = std::move(saved.installed);
+    try {
+        write_subos_selection(home, dir, selection);
+        settle_state(home);
+    } catch (const std::exception& e) {
+        return std::unexpected(std::string(e.what()));
+    }
+    return {};
+}
+
 std::expected<bool, std::string> restore_packages(const fs::path& home, std::string_view name, int generation) {
     const auto dir = luban::subos::HomeView{home}.instance(name);
     const auto record = dir / "generations" / std::format("{}.workspace.json", generation);
@@ -215,15 +232,7 @@ std::expected<bool, std::string> restore_packages(const fs::path& home, std::str
     const auto saved = read_json(record);
     if (!saved || !saved->contains("workspace"))
         return std::unexpected("cannot read " + record.string() + (saved ? std::string{} : ": " + saved.error()));
-    const auto file = dir / ".xlings.json";
-    auto doc = read_json(file);
-    if (!doc) return std::unexpected(doc.error());
-    (*doc)["workspace"] = (*saved)["workspace"];
-    try {
-        luban::platform::write_file_atomic(file.string(), doc->dump(2) + "\n");
-    } catch (const std::exception& e) {
-        return std::unexpected(e.what());
-    }
+    if (auto done = restore_selection(home, dir, (*saved)["workspace"]); !done) return std::unexpected(done.error());
     return true;
 }
 

@@ -1,6 +1,7 @@
 module xlings.core.config;
 
 import std;
+import xlings.core.state.selection;
 import mcpplibs.mwrap.libc.macros;
 import nlohmann.json;
 import xlings.core.log;
@@ -12,6 +13,7 @@ import luban.http;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
+import xlings.core.state.store;
 import xlings.core.home_config;
 import xlings.core.home_health;
 import luban.subos.situation;
@@ -53,19 +55,10 @@ file_stat_(const std::filesystem::path& p) {
 
 // The top-level `aliases` of a subos file: package -> alias (§7.3). A value
 // that is not a string is not an alias, and is dropped.
-std::map<std::string, std::string> aliases_from_json_(const nlohmann::json& doc) {
-    std::map<std::string, std::string> out;
-    auto it = doc.find("aliases");
-    if (it == doc.end() || !it->is_object()) return out;
-    for (auto entry = it->begin(); entry != it->end(); ++entry)
-        if (entry->is_string() && !entry->get<std::string>().empty()) out[entry.key()] = entry->get<std::string>();
-    return out;
-}
 
 } // namespace detail_
 
 using detail_::file_stat_;
-using detail_::aliases_from_json_;
 
 void capture_ambient_home_env() {
     if (detail_::ambientHomeCaptured_) return;   // first call wins
@@ -564,7 +557,7 @@ Config::read_workspace_file_(const std::filesystem::path& path) {
         }
         sws.configured = xvm::configured_from_json(json);
         sws.hostFacts = xvm::subos_host_facts_from_json(json);
-        sws.aliases = aliases_from_json_(json);
+        sws.aliases = xvm::subos_aliases_from_json(json);
         return sws;
     } catch (...) {}
     return std::nullopt;
@@ -792,6 +785,10 @@ void Config::update_effective_paths_() {
 
 Config::Config() {
     namespace fs = std::filesystem;
+    xvm::set_before_release([](const fs::path& home) {
+        if (home == paths().homeDir) settle();
+        else settle_state(home);
+    });
 
     auto envHome = utils::get_env_or_default("XLINGS_HOME");
     if (auto& anchored = home_override_(); anchored && !anchored->empty()) {
@@ -1000,8 +997,8 @@ void Config::ensure_global_versions_() {
     // ONE source decision, owned by load_versions_json: the versions DB
     // file when the home has one, else the home config's `versions` field,
     // and never "unreadable" mistaken for "empty".
-    if (auto root = load_versions_json(paths_.homeDir)) {
-        globalVersions_ = xvm::versions_from_record(*root, paths_.homeDir.string());
+    if (const auto known = home_versions(paths_.homeDir)) {
+        globalVersions_ = *known;
     } else {
         log::debug("config: versions unreadable in {}; treating as empty",
                    paths_.homeDir.string());
@@ -1123,7 +1120,11 @@ void Config::load_global_workspace_() {
     // -> empty) or `<home>/subos/<projectSubos>/.xlings.json` (a different
     // subos's state).
     auto subosConfigPath = global_subos_dir_() / ".xlings.json";
-    auto sws = read_workspace_file_(subosConfigPath);
+    auto read = subos_selection(paths_.homeDir, subosConfigPath.parent_path());
+    std::optional<xvm::SubosWorkspace> sws;
+    if (read && *read) sws = std::move(**read);
+    // A SubOS that is there and never had anything in it is observed, and has nothing.
+    else if (std::error_code ec; read && std::filesystem::is_directory(subosConfigPath.parent_path(), ec)) sws.emplace();
     globalWorkspaceObserved_ = sws.has_value();
     if (!sws) {
         log::debug("config: global workspace at {} is unreadable; "
@@ -1150,11 +1151,13 @@ void Config::reload_state_() {
 }
 
 void Config::drop_state_() {
+    stateTimes_ = state_times_();
     // Drop the lazily-loaded layers; the next accessor re-reads them from
     // disk. The capture memo self-invalidates against the file's stat, so
     // a capture taken after the write this reload follows reflects it.
     globalVersionsLoaded_ = false;
     globalWorkspaceLoaded_ = false;
+    seen_ = {};
     environmentDeclarations_.clear();
     indexConfigLoaded_ = false;
     if (auto cap = home_config_capture(paths_.homeDir / ".xlings.json",
@@ -1217,6 +1220,11 @@ std::expected<xvm::StateLock, std::string> Config::begin_change() {
     auto lock = xvm::acquire_state_lock(home);
     if (!lock) return lock;
     if (auto whole = home_health::make_whole(home); !whole) return std::unexpected(whole.error());
+    try {
+        begin_versions(home);
+    } catch (const std::exception& e) {
+        return std::unexpected(std::format("the version records of {} cannot be written: {}", display_path(home), e.what()));
+    }
     reload_state();
     return lock;
 }
@@ -1403,16 +1411,81 @@ std::filesystem::path Config::notices_path() { return instance_().paths_.homeDir
     return instance_().find_vinfo_(target);
 }
 
-[[nodiscard]] const xvm::VersionDB& Config::scope_versions() { return versions_mut(); }
+[[nodiscard]] const xvm::VersionDB& Config::scope_versions() {
+    auto& self = instance_();
+    if (self.acts_on_project_()) return self.projectVersions_;
+    self.ensure_global_versions_();
+    return self.globalVersions_;
+}
 
 void Config::assign_scope_versions(xvm::VersionDB merged) {
     auto& self = instance_();
+    self.seen_ = {};
     if (!self.acts_on_project_()) {
         self.ensure_global_versions_();
         self.globalVersions_ = std::move(merged);
         return;
     }
     self.ensure_global_versions_();
+    self.projectVersions_ = self.own_versions_(std::move(merged));
+}
+
+const xvm::VersionDB& Config::seen_versions_() {
+    ensure_global_versions_();
+    if (!acts_on_project_()) return globalVersions_;
+    if (!seen_.ready) seen_ = {.merged = merged_versions(globalVersions_, projectVersions_), .ready = true};
+    return seen_.merged;
+}
+
+const xvm::VersionDB& Config::versions_view() { return instance_().seen_versions_(); }
+
+xvm::VersionDB Config::versions_of_package(const std::string& package) {
+    return xvm::part_of(versions_view(), versions_around({.packages = {package}}));
+}
+
+std::set<std::string> Config::versions_around(const xvm::Neighbours::Change& change) {
+    auto& self = instance_();
+    const auto& all = self.seen_versions_();
+    if (!self.seen_.neighbours) self.seen_.neighbours.emplace(all);
+    return self.seen_.neighbours->around(all, change);
+}
+
+void Config::put_versions_of(const std::set<std::string>& targets, const xvm::VersionDB& part) {
+    auto& self = instance_();
+    (void)self.seen_versions_();
+    const auto put = [&](xvm::VersionDB& into, const xvm::VersionDB& from) {
+        for (const auto& target : targets)
+            if (const auto it = from.find(target); it != from.end()) into.insert_or_assign(target, it->second);
+            else into.erase(target);
+    };
+    if (self.acts_on_project_()) {
+        put(self.projectVersions_, self.own_versions_(part));
+        put(self.seen_.merged, part);
+        if (!self.projectDir_.empty()) self.write_versions_(/*home=*/false);
+    } else {
+        const auto home = self.paths_.homeDir;
+        const auto place = state::place_of_home(home);
+        if (std::error_code ec; !std::filesystem::is_directory(place.records, ec)) begin_versions(home);
+        const auto records = [&](const xvm::VersionDB& versions) {
+            return state::records_of(xvm::versions_to_record(versions, home.string()), home.string());
+        };
+        const auto before = records(xvm::part_of(self.globalVersions_, targets));
+        put(self.globalVersions_, part);
+        const auto after = records(xvm::part_of(self.globalVersions_, targets));
+        for (const auto& [file, record] : after)
+            if (state::record(place, file) != record) state::put(place, file, record);
+        for (const auto& [file, record] : before)
+            if (!after.contains(file)) state::drop(place, file);
+        members_changed(home, targets, self.globalVersions_);
+        self.stateTimes_ = self.state_times_();
+    }
+    if (self.seen_.neighbours)
+        for (const auto& [target, info] : part) self.seen_.neighbours->add(target, info);
+}
+
+// What of the scope's records is the project's own: the rest is the home's, seen through it.
+xvm::VersionDB Config::own_versions_(xvm::VersionDB merged) const {
+    const auto& self = *this;
     xvm::VersionDB own;
     for (auto& [target, info] : merged) {
         const auto global = self.globalVersions_.find(target);
@@ -1437,11 +1510,12 @@ void Config::assign_scope_versions(xvm::VersionDB merged) {
         kept.filename = info.filename;
         own[target] = std::move(kept);
     }
-    self.projectVersions_ = std::move(own);
+    return own;
 }
 
 [[nodiscard]] xvm::VersionDB& Config::versions_mut() {
     auto& self = instance_();
+    self.seen_ = {};   // the caller may change them
     if (!self.acts_on_project_()) {
         self.ensure_global_versions_();
         return self.globalVersions_;
@@ -1705,24 +1779,57 @@ void Config::save_home_versions(xvm::VersionDB versions) {
     self.write_versions_(/*home=*/true);
 }
 
+// The records of the home, release by release: what differs from the directory is written, and nothing else is.
+void Config::write_home_versions_(const xvm::VersionDB& versions) {
+    const auto home = paths_.homeDir;
+    const auto place = state::place_of_home(home);
+    if (std::error_code ec; !std::filesystem::is_directory(place.records, ec)) begin_versions(home);
+    const auto wanted = state::records_of(xvm::versions_to_record(versions, home.string()), home.string());
+    for (const auto& [file, record] : state::records(place)) if (!wanted.contains(file)) state::drop(place, file);
+    for (const auto& [file, record] : wanted)
+        if (state::record(place, file) != record) state::put(place, file, record);
+    stateTimes_ = state_times_();
+}
+
+std::array<std::optional<std::filesystem::file_time_type>, 5> Config::state_times_() const {
+    const auto of = [](const std::filesystem::path& file) -> std::optional<std::filesystem::file_time_type> {
+        std::error_code ec;
+        const auto time = std::filesystem::last_write_time(file, ec);
+        return ec ? std::nullopt : std::optional(time);
+    };
+    // Of both scopes, whichever the command acts in now.
+    return { of(state::place_of_home(paths_.homeDir).records), of(state::selection_file(global_subos_dir_())),
+             of(global_subos_dir_() / ".xlings.json"),
+             hasProjectConfig_ ? of(project_subos_dir_() / ".xlings.json") : std::nullopt,
+             hasProjectConfig_ ? of(project_state_path_()) : std::nullopt };
+}
+
+void Config::settle() {
+    auto& self = instance_();
+    if (!xvm::holds_state_lock(self.paths_.homeDir)) return;
+    // What another changed is not taken for what this process wrote.
+    const bool seen = self.state_times_() == self.stateTimes_;
+    settle_state(self.paths_.homeDir);
+    if (seen) self.stateTimes_ = self.state_times_();
+}
+
+void Config::reload_changed_state() {
+    auto& self = instance_();
+    if (self.state_times_() != self.stateTimes_) self.reload_state_();
+}
+
 void Config::write_versions_(bool useGlobal) {
     namespace fs = std::filesystem;
     auto& self = *this;
-    auto configPath = useGlobal
-        ? self.paths_.homeDir / ".xlings.json"
-        : self.project_state_path_();
-
-    if (!useGlobal) {
-        auto projectHomeDir = self.project_home_dir_();
-        if (!projectHomeDir.empty()) fs::create_directories(projectHomeDir);
+    if (useGlobal) {
+        self.write_home_versions_(self.globalVersions_);
+        return;
     }
-
-    // Never replace what could not be read: this file also holds the mirror,
-    // the subos registry and known projects, and writing `versions` into a
-    // blank object over it would erase all of them. The home's is mended
-    // first (home_health::for_change), a project's is refused, as the
-    // workspace writer below does.
-    auto read = useGlobal ? home_health::for_change(self.paths_.homeDir) : home::read_json_for_update(configPath);
+    const auto configPath = self.project_state_path_();
+    const auto projectHomeDir = self.project_home_dir_();
+    if (!projectHomeDir.empty()) fs::create_directories(projectHomeDir);
+    // Never replace what could not be read: this file also holds what the project has installed and selected.
+    auto read = home::read_json_for_update(configPath);
     if (!read) {
         log::warn("{} -- leaving it untouched rather than overwriting it; the "
                   "version change is not recorded. Run `xlings self doctor`.",
@@ -1730,66 +1837,9 @@ void Config::write_versions_(bool useGlobal) {
         return;
     }
     nlohmann::json json = std::move(*read);
-
-    auto& versions = useGlobal ? self.globalVersions_ : self.projectVersions_;
-    json["versions"] = xvm::versions_to_record(versions, self.paths_.homeDir.string());
-
-    if (useGlobal) {
-        // The program-name index the cheap home-config capture answers
-        // "does this home know this program" from, without lexing
-        // `versions`. Written in the same dump as `versions`, so this
-        // writer cannot make the two diverge. (A hand-edited config can;
-        // the index is a fast path whose miss falls through to the real
-        // database, never an authority.)
-        json["dbIndex"] = xvm::program_index_to_json(versions);
-    }
+    json["versions"] = xvm::versions_to_record(self.projectVersions_, self.paths_.homeDir.string());
     luban::platform::write_file_atomic(configPath.string(), json.dump(2));
-
-    if (useGlobal) {
-        // The DB file gets its own copy of the versions map, wrapped with a
-        // STAMP of the home config's size+mtime taken AFTER the config was
-        // written. load_versions_json trusts the file only while the
-        // config's current stat still matches the stamp: a client that has
-        // never heard of this file (every client ≤2026.9.30.1) updates the
-        // config's `versions` field and leaves both file and stamp behind,
-        // and the reader falls back to the config -- the copy every writer
-        // updates is the fresher one by construction, whichever client wrote
-        // last. (A crash between the two writes leaves the previous stamp on
-        // the previous file, which the new config's stat no longer matches:
-        // the same fallback, in the crash direction too.)
-        //
-        // If the file cannot be written (read-only home, full disk), any
-        // stale copy is removed so the home config remains the authority
-        // readers fall back to; a DB file shadowing newer config content
-        // would be exactly the divergence the fallback exists to avoid.
-        auto dbPath = xlings::versions_db_path(self.paths_.homeDir);
-        std::error_code ec;
-        fs::create_directories(dbPath.parent_path(), ec);
-        if (const auto stamp = file_stat_(configPath)) {
-            nlohmann::json wrapper = nlohmann::json::object();
-            wrapper["format"] = 1;
-            wrapper["stamp"] =
-                xlings::versions_db_stamp(stamp->first, stamp->second);
-            wrapper["versions"] = xvm::versions_to_record(versions, self.paths_.homeDir.string());
-            try {
-                luban::platform::write_file_atomic(dbPath.string(), wrapper.dump(2));
-            } catch (const std::exception& e) {
-                log::warn("could not write {} ({}); the home config's versions "
-                          "field stays the authoritative copy",
-                          dbPath.string(), e.what());
-                std::error_code rmEc;
-                fs::remove(dbPath, rmEc);
-            }
-        }
-    }
-    // The home config was just parsed and written whole; what it now says
-    // about known projects is `json`. Taken after the write, under the state
-    // lock every caller holds, so the next rebuild's stat matches it.
-    if (useGlobal) {
-        if (const auto after = file_stat_(configPath)) {
-            self.remember_known_projects_(json, after->first, after->second);
-        }
-    }
+    self.stateTimes_ = self.state_times_();
 }
 
 namespace {

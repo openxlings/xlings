@@ -121,29 +121,14 @@ std::expected<void, std::string> validate_versions_(const nlohmann::json& json) 
     return {};
 }
 
-std::expected<void, std::string> validate_workspace_(const nlohmann::json& json) {
-    if (!json.is_object()) return std::unexpected("workspace must be an object");
-    for (auto item = json.begin(); item != json.end(); ++item) {
-        const auto& target = item.key();
-        const auto& value = item.value();
-        if (value.is_string()) continue;
-        if (!value.is_object() || (!value.contains("active") && !value.contains("installed")))
-            return std::unexpected(target + ": invalid system layer opt-in state");
-        if (value.contains("active") && !value["active"].is_string())
-            return std::unexpected(target + ": invalid active version");
-        if (value.contains("installed")) {
-            if (!value["installed"].is_array()) return std::unexpected(target + ": invalid installed versions");
-            for (const auto& version : value["installed"])
-                if (!version.is_string()) return std::unexpected(target + ": invalid installed version");
-        }
-    }
-    return {};
-}
-
 bool opted_in_(const Snapshot& source, const std::string& target, const std::string& version) {
     auto it = source.workspace.installed.find(target);
     return it != source.workspace.installed.end() &&
         std::ranges::find(it->second, version) != it->second.end();
+}
+
+std::string mark_of_(const fs::path& home, const xvm::InstallCoordinate& release) {
+    return release_mark(home, release.ns.empty() ? release.package : release.ns + ":" + release.package, release.version);
 }
 
 xvm::VData borrowed_(const xvm::VData& input, const Snapshot& source) {
@@ -159,8 +144,24 @@ xvm::VData borrowed_(const xvm::VData& input, const Snapshot& source) {
     for (auto& [name, env] : value.envs) env = xvm::pin_subos_paths(xvm::expand_path(env, logical), logical);
     value.sourceHome = source.sourceHome.empty() ? source.home.string() : source.sourceHome.string();
     value.sourceScope = source.scope;
+    // Of the release its payload lies in, which is whose record holds it.
+    if (const auto of = xvm::coordinate_from_payload_path(value.path)) value.sourceRecord = mark_of_(source.home, *of);
+    value.sourceConfigured = false;
     return value;
 }
+}
+
+std::optional<std::string> outdated(const xvm::VData& data) {
+    if (data.sourceHome.empty() || data.sourceRecord.empty()) return std::nullopt;
+    const auto of = xvm::coordinate_from_payload_path(data.path);
+    const auto view = domain_producer_source::execution_home(data.sourceHome);
+    if (!of || !view) return std::nullopt;   // what cannot be asked is not a change
+    std::error_code ec;
+    const auto source = fs::canonical(*view, ec);
+    if (ec) return std::nullopt;
+    const auto now = mark_of_(source, *of);
+    if (now.empty() || now == data.sourceRecord) return std::nullopt;
+    return std::format("{} registered it again since it was configured from there", data.sourceHome);
 }
 
 bool owns_payload(const fs::path& home, const fs::path& payload) {
@@ -199,12 +200,8 @@ std::expected<Snapshot, std::string> read_snapshot(const fs::path& home, std::st
     if (!json) return std::unexpected(canonical.string() + ": versions could not be observed");
     auto valid = validate_versions_(*json);
     if (!valid) return std::unexpected(canonical.string() + ": " + valid.error());
-    const auto scopePath = luban::subos::HomeView{canonical}.instance(scope) / ".xlings.json";
-    auto document = read_json_for_update(scopePath);
-    if (!document) return std::unexpected(document.error());
-    const auto workspace = document->value("workspace", nlohmann::json::object());
-    valid = validate_workspace_(workspace);
-    if (!valid) return std::unexpected(scopePath.string() + ": " + valid.error());
+    auto selection = subos_selection(canonical, luban::subos::HomeView{canonical}.instance(scope));
+    if (!selection) return std::unexpected(selection.error());
     Snapshot result;
     result.home = canonical;
     auto context = domain_producer_source::read();
@@ -214,7 +211,7 @@ std::expected<Snapshot, std::string> read_snapshot(const fs::path& home, std::st
     result.logicalHome = mapped ? (**context).logicalHome : canonical;
     result.scope = scope;
     result.versions = xvm::versions_from_record(*json, result.logicalHome.string());
-    result.workspace = xvm::subos_workspace_from_json(workspace);
+    if (*selection) result.workspace = std::move(**selection);
     for (const auto& [target, info] : result.versions)
         for (const auto& [version, data] : info.versions)
             if (!data.bindingIntegrityIssues.empty() || !data.bindingUnreadable.empty())

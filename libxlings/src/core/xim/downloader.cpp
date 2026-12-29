@@ -895,7 +895,8 @@ void take_loopback(luban::http::DownloadOptions& opts) {
 }
 
 std::vector<DownloadResult>
-download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config, DownloadProgressSink onProgressState, std::function<void(std::string_view name, float progress)> onProgress, luban::runtime::CancellationToken* cancel) {
+download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config, DownloadProgressSink onProgressState, std::function<void(std::string_view name, float progress)> onProgress, luban::runtime::CancellationToken* cancel,
+             std::function<void(std::size_t task, const DownloadResult&)> onFetched) {
 
     if (tasks.empty()) return {};
 
@@ -1050,6 +1051,7 @@ download_all(std::span<const DownloadTask> tasks, const DownloaderConfig& config
             }
 
             cv.notify_one();
+            if (onFetched && results[i].success && !ended_(cancel)) onFetched(i, results[i]);
         });
     }
 

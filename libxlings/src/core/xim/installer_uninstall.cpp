@@ -3,6 +3,7 @@ module xlings.core.xim.installer;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.hook_context;
 import std;
+import xlings.core.xim.stages;
 import luban.journal;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
@@ -475,6 +476,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
             (void)lua_boundary::take_refused_command();
             auto result = executor.run_hook(
                 mcpplibs::xpkg::HookType::Uninstall, ctx);
+            Config::reload_changed_state();
             if (auto refused = lua_boundary::take_refused_command()) {
                 result.success = false;
                 result.error = std::move(*refused);

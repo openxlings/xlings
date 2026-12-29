@@ -647,18 +647,34 @@ std::vector<std::pair<std::string, std::string>> drifted_host_facts(std::string_
     // The current scope's records as Config holds them; a named SubOS's as its
     // file has them (the scope is not switched for a read).
     std::map<std::string, std::map<std::string, std::string>> records;
+    xvm::WorkspaceInstalled installed;
     if (subos.empty()) {
         records = Config::host_facts_records();
+        installed = Config::workspace_installed();
     } else {
         for (auto& snapshot : profile::load_subos_snapshots(Config::paths().homeDir)) {
-            if (snapshot.name == subos) records = std::move(snapshot.workspace.hostFacts);
+            if (snapshot.name != subos) continue;
+            records = std::move(snapshot.workspace.hostFacts);
+            installed = std::move(snapshot.workspace.installed);
         }
     }
-    std::vector<std::pair<std::string, std::string>> drifted;
+    std::map<std::string, std::string> drifted;
     for (const auto& [identity, facts] : records) {
-        if (auto why = host_facts::drifted(facts)) drifted.emplace_back(identity, std::move(*why));
+        if (auto why = host_facts::drifted(facts)) drifted.emplace(identity, std::move(*why));
     }
-    return drifted;
+    // What was taken over from the system's records is a fact of the host as well (design 2026-12-29, D279).
+    const auto& versions = subos.empty() ? Config::scope_versions() : Config::global_versions();
+    std::set<std::string> asked;
+    for (const auto& [target, keys] : installed) {
+        for (const auto& key : keys) {
+            const auto* data = xvm::get_vdata(versions, target, key);
+            if (!data || data->sourceHome.empty()) continue;
+            const auto of = xvm::coordinate_from_payload_path(data->path);
+            if (!of || !asked.insert(of->canonical() + ' ' + data->sourceRecord).second) continue;
+            if (auto why = home::layers::outdated(*data)) drifted.emplace(of->canonical(), std::move(*why));
+        }
+    }
+    return {drifted.begin(), drifted.end()};
 }
 
 int reconcile_host_facts(std::string_view subos, std::string_view target, EventStream& stream) {
@@ -685,7 +701,7 @@ int reconcile_host_facts(std::string_view subos, std::string_view target, EventS
         if (std::ranges::find(identities, identity) == identities.end()) continue;
         ++stale;
         // warn-ok: counted in the return value, which the caller's outcome is
-        log::warn("{}: its configuration depends on host files that changed ({}), and configuring "
+        log::warn("{}: its configuration depends on what changed ({}), and configuring "
                   "it again {}; run `{}xlings install {} --reconfig`",
                   identity, why, rc == 0 ? "did not bring it current" : "failed",
                   subos.empty() ? std::string{} : std::format("XLINGS_ACTIVE_SUBOS={} ", subos), identity);

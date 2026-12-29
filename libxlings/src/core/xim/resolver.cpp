@@ -1,6 +1,7 @@
 module xlings.core.xim.resolver;
 
 import std;
+import xlings.core.xim.payload;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.compat;
 import xlings.core.xim.libxpkg.types.type;
@@ -256,6 +257,46 @@ void scope_evidence_(InstallPlan& plan) {
     }
 }
 
+// The package's own exports for this platform (xpm.<platform>.exports.runtime). An empty `loader` means "this package
+// doesn't provide a dynamic linker"; predicate-driven elfpatch reads this.
+static void read_exports_(PlanNode& node, const mcpplibs::xpkg::Package& pkg, const std::string& platform) {
+    auto exIt = pkg.xpm.exports.find(platform);
+    if (exIt != pkg.xpm.exports.end()) {
+        node.exports.loader  = exIt->second.runtime.loader;
+        node.exports.libdirs = exIt->second.runtime.libdirs;
+        node.exports.libdirs_declared = exIt->second.runtime.libdirs_declared;
+        node.exports.abi     = exIt->second.runtime.abi;
+        node.exports.host_libdirs = exIt->second.runtime.host_libdirs;
+        // `${arch}` in an export is the home's architecture by the name images and their run-time families
+        // have for it on every system, as in `xvm.add`'s `file` (one archive serves several).
+        const auto placed = [arch = image_arch(Config::system())](std::string& word) {
+            constexpr std::string_view kArch = "${arch}";
+            for (auto at = word.find(kArch); at != std::string::npos; at = word.find(kArch, at + arch.size()))
+                word.replace(at, kArch.size(), arch);
+        };
+        placed(node.exports.loader);
+        placed(node.exports.abi);
+        for (auto& dir : node.exports.libdirs) placed(dir);
+        for (auto& dir : node.exports.host_libdirs) placed(dir);
+    }
+}
+
+void describe_by_payload(PlanNode& node, const std::filesystem::path& payload, std::string_view platform) {
+    const int recorded = stamped_revision(payload);
+    if (recorded == kRevisionUnrecorded || recorded == node.revision) return;
+    node.newerRevision = std::exchange(node.revision, recorded);
+    const auto kept = kept_recipe(payload);
+    if (!kept || !*kept) return;
+    const auto pkg = load_native_recipe(**kept, node.canonicalName);
+    if (!pkg || !find_entry(*pkg, platform, node.version)) return;
+    node.pkgFile = **kept;
+    node.exports = {};
+    read_exports_(node, *pkg, std::string(platform));
+    node.programs = pkg->programs;
+    node.runs.clear();
+    for (const auto& [format, command] : pkg->runs) node.runs[format] = {command.program, command.command};
+}
+
 // Whether an installed node is configured in the scope this process writes (`PlanNode::configuredHere`).
 static void judge_configured_(PlanNode& node) {
     if (!node.alreadyInstalled) return;
@@ -263,7 +304,7 @@ static void judge_configured_(PlanNode& node) {
         configured_identity(node.namespaceName, node.name, node.version);
     node.configuredHere = configured_verdict(
         Config::configured_revision(identity),
-        node.revision, Config::versions_mut(),
+        node.revision, Config::scope_versions(),
         Config::workspace_installed(),
         Config::paths().homeDir.string(),
         node.namespaceName, node.name, node.version,
@@ -271,7 +312,7 @@ static void judge_configured_(PlanNode& node) {
 }
 
 std::expected<InstallPlan, std::string>
-resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std::string& platform, const SubosVersionFn& subosVersionOf, const std::string& hostArch) {
+resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std::string& platform, const SubosVersionFn& subosVersionOf, const std::string& hostArch, bool renew) {
 
     InstallPlan plan;
 
@@ -279,6 +320,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
     // being computed, so one snapshot is correct for every node in it -- and
     // the question it answers is about what a PREVIOUS run left behind.
     const auto ledgerIndex = home_ledger(Config::versions());
+
+    // What was asked for by name. One that others need as well can be met there first: the walk is then made again.
+    std::set<std::string> requested;
+    bool again = false;
 
     std::unordered_map<std::string, Color_> color;
     std::unordered_map<std::string, PlanNode> nodeMap;
@@ -385,13 +430,13 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             // Runtime walk this time but it was first seen as Build,
             // upgrade its kind so the installer activates it. Build does
             // NOT downgrade Runtime — Runtime always wins.
-            if (kind == DepKind::Runtime) {
-                auto nit = nodeMap.find(key);
-                if (nit != nodeMap.end() && nit->second.kind == DepKind::Build)
-                    nit->second.kind = DepKind::Runtime;
-            }
+            const auto nit = nodeMap.find(key);
+            if (kind == DepKind::Runtime && nit != nodeMap.end() && nit->second.kind == DepKind::Build)
+                nit->second.kind = DepKind::Runtime;
+            if (path.empty() && nit != nodeMap.end() && nit->second.newerRevision) again = requested.insert(key).second;
             return true;
         }
+        if (path.empty()) requested.insert(key);
 
         color[key] = Color_::Gray;
         path.push_back(key);
@@ -444,10 +489,16 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             }
             if (node.alreadyInstalled) {
                 const auto verdict =
-                    payload_revision_verdict(payloadDir, node.revision);
-                if (verdict.stale) {
+                    payload_revision_verdict(payloadDir, node.revision, node.floor);
+                if (verdict.stale && (renew || !verdict.usable || requested.contains(key))) {
                     node.alreadyInstalled = false;
                     node.staleReason = verdict.reason();
+                } else if (verdict.stale) {
+                    describe_by_payload(node, payloadDir, platform);
+                    if (auto own = load_native_recipe(node.pkgFile, node.canonicalName); own && find_entry(*own, platform, node.version)) {
+                        pkg = std::move(own);
+                        entry = find_entry(*pkg, platform, node.version);
+                    }
                 }
             }
             // Asked here as well as by the installer, with the same function,
@@ -486,29 +537,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             for (const auto& dep : declared.build)
                 if (std::ranges::find(node.deps, dep) == node.deps.end()) node.deps.push_back(dep);
 
-            // Pull the package's own exports for this platform (parsed from
-            // xpm.<platform>.exports.runtime by the libxpkg loader). An empty
-            // `loader` means "this package doesn't provide a dynamic linker";
-            // predicate-driven elfpatch reads this.
-            auto exIt = pkg->xpm.exports.find(platform);
-            if (exIt != pkg->xpm.exports.end()) {
-                node.exports.loader  = exIt->second.runtime.loader;
-                node.exports.libdirs = exIt->second.runtime.libdirs;
-                node.exports.libdirs_declared = exIt->second.runtime.libdirs_declared;
-                node.exports.abi     = exIt->second.runtime.abi;
-                node.exports.host_libdirs = exIt->second.runtime.host_libdirs;
-                // `${arch}` in an export is the home's architecture by the name images and their run-time families
-                // have for it on every system, as in `xvm.add`'s `file` (one archive serves several).
-                const auto placed = [arch = image_arch(Config::system())](std::string& word) {
-                    constexpr std::string_view kArch = "${arch}";
-                    for (auto at = word.find(kArch); at != std::string::npos; at = word.find(kArch, at + arch.size()))
-                        word.replace(at, kArch.size(), arch);
-                };
-                placed(node.exports.loader);
-                placed(node.exports.abi);
-                for (auto& dir : node.exports.libdirs) placed(dir);
-                for (auto& dir : node.exports.host_libdirs) placed(dir);
-            }
+            read_exports_(node, *pkg, platform);
 
             // What the recipe promises this package provides. Verified after
             // the whole install completes -- not here -- because a package may
@@ -548,10 +577,17 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
         return true;
     };
 
-    for (auto& target : targets) {
-        std::vector<std::string> path;
-        expand(target, path, DepKind::Runtime, nullptr, nullptr);
-    }
+    do {
+        again = false;
+        plan = {};
+        color.clear();
+        nodeMap.clear();
+        reached.clear();
+        for (auto& target : targets) {
+            std::vector<std::string> path;
+            expand(target, path, DepKind::Runtime, nullptr, nullptr);
+        }
+    } while (again && !plan.has_errors());
 
     if (plan.has_errors()) {
         return plan;

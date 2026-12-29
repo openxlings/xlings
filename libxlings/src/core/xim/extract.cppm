@@ -5,6 +5,12 @@ export import luban.archive;
 
 export namespace xlings::xim {
 
+// Held while an entry of an archive is opened, and by whoever makes a file or a directory beside an extraction. The
+// mask of the files a process makes, and the directory it is in, are the process's and not a thread's, and libarchive's
+// writer sets both for a moment at each entry: two extractions at once would leave the mask at nothing, and look for
+// their files in each other's directories.
+[[nodiscard]] std::unique_lock<std::mutex> opening();
+
 // Why an extraction failed. A local write failure is classified by its
 // errno: "the disk is full" and "this directory is not writable" ask the
 // user for different things, and every other write failure (an I/O error,
