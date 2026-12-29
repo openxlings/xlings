@@ -543,7 +543,7 @@ running.
 | code | Meaning |
 |---|---|
 | `E_INVALID_INPUT` | invalid arguments |
-| `E_NOT_FOUND` | the target does not exist |
+| `E_NOT_FOUND` | the target does not exist, or no version of it meets what was asked: the index may predate it |
 | `E_NETWORK` | a network error |
 | `E_DISK_FULL` | not enough disk space |
 | `E_PERMISSION` | not permitted |
@@ -820,7 +820,8 @@ homes migrate on their own. A recipe that changes what its config does raises
   run continues; `recoverable=false` is usually followed by the `result` line.
 - **A refusal said as a `diagnostic`** (§6.3.3) that ends the call is also its `error`: `E_UNSUPPORTED`, the message
   the refusal's code and summary, the `hint` its first action's command (*2026.12.29.1*). Before, a call that emitted
-  no `error` of its own ended in `E_INTERNAL`, "no error detail on the stream".
+  no `error` of its own ended in `E_INTERNAL`, "no error detail on the stream". A version that no entry has
+  (`xvm.constraint_unsatisfied`) is `E_NOT_FOUND` (*2026.12.29.2*): the index may predate it.
 - **Arguments missing `inputSchema.required`**: `E_INVALID_INPUT`, exitCode 1, the
   capability not run (§3.3.1).
 - **A confirmation needed and not given** (2026.9.26.1+): `E_INVALID_INPUT`,

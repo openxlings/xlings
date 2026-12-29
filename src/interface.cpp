@@ -388,9 +388,11 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
     // exactly the issue #374 silent failure. A refusal it said as a
     // `diagnostic` is that reason (#820: a client that reads errors alone was
     // told there was none); without one, a generic error is the backstop.
+    // A version that no entry has is not there: a client refreshes its index for
+    // `E_NOT_FOUND`, as mcpp does, and takes any other refusal for the end.
     if (exit_code != 0 && !session.saw_error() && refusal) {
         session.emit_event(Event{ErrorEvent{
-            .code = ErrorCode::Unsupported,
+            .code = refusal->code == "xvm.constraint_unsatisfied" ? ErrorCode::NotFound : ErrorCode::Unsupported,
             .message = refusal->code.empty() ? refusal->summary : refusal->code + ": " + refusal->summary,
             .recoverable = false,
             .hint = refusal->actions.empty() ? std::string{} : refusal->actions.front().command,
