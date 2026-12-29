@@ -130,8 +130,8 @@ command = ["bash", "-c", "python3 tests/unit/scripts/test_version_consistency.py
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
-[programs."contract-scripts/test_selector_contrast"]
-command = ["bash", "-c", "python3 tests/unit/scripts/test_selector_contrast.py"]
+[programs."contract-scripts/test_shipped_themes"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_shipped_themes.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 

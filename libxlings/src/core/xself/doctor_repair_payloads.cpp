@@ -9,7 +9,7 @@ import std;
 import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
-import xlings.terminal.glyph;
+import mcpplibs.cliui.glyph;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -49,6 +49,8 @@ import xlings.core.abi;
 import luban.subos.home_view;
 
 namespace xlings::xself {
+
+namespace glyph = mcpplibs::cliui::glyph;
 
 // Drop one (target, version) registration: erase the versions-DB entry,
 // clear it out of the workspace and installed[] if it was named there, and

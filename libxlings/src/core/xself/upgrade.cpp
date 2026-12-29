@@ -3,7 +3,6 @@ module xlings.core.xself.upgrade;
 import std;
 import xlings.core.log;
 import xlings.core.utils;
-import xlings.terminal.glyph;
 import nlohmann.json;
 import xlings.core.config;
 import xlings.core.semver;

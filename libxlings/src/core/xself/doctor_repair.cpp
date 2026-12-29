@@ -11,7 +11,7 @@ import xlings.core.state.store;
 import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
-import xlings.terminal.glyph;
+import mcpplibs.cliui.glyph;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -53,6 +53,8 @@ import xlings.core.abi;
 import luban.subos.home_view;
 
 namespace xlings::xself {
+
+namespace glyph = mcpplibs::cliui::glyph;
 
 // Everything below the payload layer: shims and pure state-file edits. All of
 // it is local, none of it can fail halfway in a way the user has to unpick.

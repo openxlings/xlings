@@ -4,7 +4,6 @@ import std;
 import mcpplibs.os;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.log;
-import xlings.terminal.palette;
 import xlings.core.xim.git_source;
 import luban.platform;
 import luban.subos.door;

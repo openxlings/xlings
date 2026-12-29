@@ -1,7 +1,6 @@
 export module xlings.cli;
 
 import std;
-import ftxui;
 
 import nlohmann.json;
 import mcpplibs.cmdline;

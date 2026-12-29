@@ -7,7 +7,6 @@ import std;
 import xlings.core.owner_commands;
 import xlings.core.view.envs;
 import xlings.core.view.isolation;
-import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
 import mcpplibs.mwrap.lua;
@@ -26,8 +25,7 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.terminal.uimode;
-import xlings.terminal.theme;
+import xlings.terminal;
 import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
@@ -68,8 +66,6 @@ import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
-import xlings.terminal.palette;
-import xlings.terminal.glyph;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -857,7 +853,7 @@ int self_update_check_(EventStream& stream) {
     else if (rc == 0)
         log::done("xlings  {} is the latest", Info::VERSION);
     for (const auto& a : advisories)
-        log::println("{}", glyph::mark(glyph::warn, std::format("advisory {}{}", a.summary,
+        log::println("{}", ui::glyph::mark(ui::glyph::warn, std::format("advisory {}{}", a.summary,
                                                                a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));
     if (newer || !advisories.empty()) log::next("xlings self update");
     return rc;
@@ -1148,8 +1144,8 @@ int dispatch_(int argc, char* argv[]) {
     // the version of this that tested `!agent_mode && stdout_is_terminal()`
     // locally was a second opinion, and second opinions are what this whole
     // change is about.
-    stream.set_can_confirm(ui::current_capabilities().canConfirm);
-    stream.set_can_select(ui::current_capabilities().canSelect);
+    stream.set_can_confirm(ui::frontend().readers.ask);
+    stream.set_can_select(ui::frontend().select);
 
     // --agent: replace TUI listener with plain-text renderer, disable colors.
     // Unlike interface mode, we do NOT set tui_mode(true) — log output should
@@ -1161,8 +1157,6 @@ int dispatch_(int argc, char* argv[]) {
         diag::show_codes(true);
         stream.set_enabled(tui_listener, false);
         log::enable_color(false);
-        // One switch for every writer, not just log's own prefixes.
-        palette::set_plain(true);
         renderer = stream.on_event([&stream](const Event& e) {
             if (auto* d = std::get_if<DataEvent>(&e)) {
                 agent::render_data_event(*d);

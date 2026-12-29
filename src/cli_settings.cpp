@@ -7,7 +7,6 @@ import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
 import std;
 import xlings.core.view.envs;
-import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
 import mcpplibs.xpkg.executor;
@@ -25,12 +24,10 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.terminal.uimode;
-import xlings.terminal.theme;
-import xlings.terminal.glyph;
-import xlings.terminal.screen;
+import xlings.terminal;
 import xlings.runtime;
 import xlings.ui;
+import mcpplibs.cliui.theme.json;
 import xlings.i18n;
 import luban.platform;
 import luban.subos.door;
@@ -68,12 +65,14 @@ import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
-import xlings.terminal.palette;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
 
 namespace xlings::cli {
+
+namespace glyph = mcpplibs::cliui::glyph;
+namespace theme = mcpplibs::cliui::theme;
 
 void apply_global_opts_(const mcpplibs::cmdline::ParsedArgs& args) {
     if (args.is_flag_set("verbose")) log::set_level(log::Level::Debug);
@@ -110,7 +109,7 @@ std::optional<std::string> choose_setting_value_(EventStream& stream,
     if (stream.interactive()) {
         PromptEvent pick;
         pick.id = std::string("select_") + std::string(setting.key);
-        pick.question = std::format("Which {} ?", setting.label);
+        pick.question = std::format("Which {}?", setting.label);
         pick.options = setting.values;
         pick.defaultValue = setting.current;
         pick.kind = PromptEvent::Kind::Select;
@@ -293,7 +292,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
             auto picked = choose_setting_value_(stream, {
                 .key = "ui-mode", .label = "UI mode",
                 .values = { "auto", "cli", "tui" },
-                .current = std::string(ui::to_string(ui::current_mode())),
+                .current = std::string(ui::to_string(ui::frontend().mode())),
             }, &rc);
             if (!picked) return rc;
             value = *picked;

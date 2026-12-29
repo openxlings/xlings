@@ -9,7 +9,6 @@ import std;
 import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
-import xlings.terminal.glyph;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Lint: what a person sees is written in one place (docs/specs/terminal-output.md §2, §5, §6).
 #
-#   write    a stream written outside modules/terminal and modules/ui: `log::` or a data event says it
-#   escape   a terminal sequence written outside modules/terminal
+#   write    a stream written: `log::` or a data event says it, and mcpplibs.cliui writes it
+#   escape   a terminal sequence
 #   icon     a symbol of the glyph table spelled out
 #   layout   the text of a status call that brings its own indentation or line break
 #
@@ -19,6 +19,7 @@ write	src/interface.cpp	the NDJSON interface: events on stdout, whose own output
 write	src/main.cpp	before any front exists, or while it is being taken down
 write	src/cli.cpp	completion candidates, generated pages and the version line, each read by a program
 write	libxlings/src/core/log.cpp	the plain text's writer
+write	modules/ui/src/agent/text_renderer.cpp	what a program that declared itself reads (`--agent`)
 write	libxlings/src/core/subos/cmd.cpp	shell code, evaluated by the shell that asked for it
 write	libxlings/src/core/subos/configure.cpp	JSON reports
 write	libxlings/src/core/subos/audit.cpp	the broker's lines, in the session's own transcript
@@ -32,7 +33,7 @@ write	libxlings/src/core/xself/doctor.cpp	flushed before another program takes t
 write	libxlings/src/core/xim/index.cpp	a recipe's stray output, kept out of the protocol
 write	libxlings/src/compat/companions.cpp	stage 0, before a home exists
 escape	libxlings/src/core/clipboard.cpp	OSC 52 is the copy itself
-escape	modules/dots/src/screen.cpp	the sixteen colours a terminal has of its own, for a program without a theme (mcpp)
+icon	modules/ui/src/view.cppm	the signs of xlings' own plain text: a package, a SubOS inside another
 icon	libxlings/src/core/subos/configure.cpp	the laid out report of `subos check`, read by scripts
 icon	libxlings/src/core/xself/oplog.cpp	the laid out trace of `self log`, read by scripts
 TABLE
@@ -45,9 +46,9 @@ found() {
   local code='^[^:]+:[0-9]+:[[:space:]]*//'
   emit() { grep -vE "$code" | grep -vE '^(modules/[^:]*/tests/)' | sed -E "s/^([^:]+):([0-9]+):[[:space:]]*(.*)/$1\t\1\t\2\t\3/"; }
   { "${scan[@]}" 'std::(print|println|fputs|fwrite|fputc|puts|fprintf|printf)\(|std::(cout|cerr|clog)\b' "${at[@]}" || true; } \
-    | { grep -vE '^modules/(terminal|ui)/|\.dump\(' || true; } | { emit write || true; }
-  { "${scan[@]}" '"[^"]*(\\033|\\x1b|\\e)[][]' "${at[@]}" || true; } | { grep -vE '^modules/terminal/' || true; } | { emit escape || true; }
-  { "${scan[@]}" '"[^"]*(✓|✗|⚠|▸|▾|◆|⊕|○|›|⠢|⠕|⠼|⠶|⠿)' "${at[@]}" || true; } | { grep -vE '^modules/terminal/' || true; } | { emit icon || true; }
+    | { grep -vE '\.dump\(' || true; } | { emit write || true; }
+  { "${scan[@]}" '"[^"]*(\\033|\\x1b|\\e)[][]' "${at[@]}" || true; } | { emit escape || true; }
+  { "${scan[@]}" '"[^"]*(✓|✗|⚠|▸|▾|◆|⊕|○|›|⠢|⠕|⠼|⠶|⠿)' "${at[@]}" || true; } | { emit icon || true; }
   { "${scan[@]}" 'log::(println|detail|result|done|failed|caution|total|pulse|next|step)\((std::format\()?"( |\\n|\\t)|log::(info|warn|error)\("\\n' "${at[@]}" || true; } | { emit layout || true; }
 }
 

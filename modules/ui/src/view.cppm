@@ -4,11 +4,19 @@
 export module xlings.ui:view;
 
 import std;
-import :block;
-import xlings.dots;
+export import mcpplibs.cliui;
 import xlings.runtime.event;
 
 export namespace xlings::ui {
+
+namespace cliui = mcpplibs::cliui;
+using Stream = cliui::screen::Stream;
+
+// The signs of xlings' own plain text, beside those the library has for a verdict.
+namespace sign {
+inline constexpr auto package = "\xe2\x97\x86";   // ◆ U+25C6
+inline constexpr auto inside  = "\xe2\x96\xbe";   // ▾ U+25BE, one environment entered from another
+}  // namespace sign
 
 // ─── Events ────────────────────────────────────────────────
 
@@ -29,12 +37,12 @@ void after_question();
 // ─── Lines the program and the library say ─────────────────
 
 // `remark` is quiet, on the same row where it fits.
-void show_result(screen::Stream stream, Mark mark, std::string_view text, std::string_view remark = {});
-void show_detail(screen::Stream stream, std::string_view text);
-void show_line(screen::Stream stream, std::string_view text);
-void show_total(screen::Stream stream, std::string_view text);
-void show_next(screen::Stream stream, std::string_view command, std::string_view why);
-void show_message(screen::Stream stream, const Message& message);
+void show_result(Stream stream, cliui::Mark mark, std::string_view text, std::string_view remark = {});
+void show_detail(Stream stream, std::string_view text);
+void show_line(Stream stream, std::string_view text);
+void show_total(Stream stream, std::string_view text);
+void show_next(Stream stream, std::string_view command, std::string_view why);
+void show_message(Stream stream, const cliui::Message& message);
 // One of several alike is done: a line of its own, or, among many, a count that is drawn again.
 void show_step(std::string_view what, std::string_view verb, std::size_t n, std::size_t of);
 
@@ -55,60 +63,7 @@ void print_subcommand_help(std::string_view name, std::string_view description, 
 // The root's: its commands and options as the declared tree has them, `more` the commands left for `--all`.
 void print_help(std::string_view version, std::span<const HelpOpt> commands, std::span<const HelpOpt> options, std::size_t more = 0);
 
-// ─── Drawn without a terminal, for the tests ───────────────
-
-// What a command works on, as the region at the bottom of the terminal shows it.
-struct Work {
-    enum class State { Waiting, Fetching, Fetched, Busy, Done, Failed };
-    struct Item {
-        std::string name;
-        State state { State::Waiting };
-        double total { 0 }, have { 0 };   // bytes; a total of 0 is not known
-        std::string doing;                // of a busy one: "extracting 40%"; of one that is fetched: from where
-        bool cached { false };            // its file was here already: it is no part of what is fetched
-    };
-    std::vector<Item> items;
-    double seconds { 0 };                 // the downloads have taken
-    double said { 0 };                    // the share last shown: one that is shown never goes back
-    bool failed { false };
-
-    // Of the bytes to be fetched, once every size is known, until then of the items to be fetched alike;
-    // where nothing is fetched, of the items done.
-    [[nodiscard]] double fetched() const;
-    [[nodiscard]] double done() const;
-};
-
-// The rows of the items, and under them one row for all of them: the picture and the numbers. `picture` is one
-// row of text of 20 columns, or empty where a window has no room for one.
-[[nodiscard]] std::string draw_work(const Work& work, const Room& room, std::span<const std::string> picture, std::uint64_t tick);
-
-// The picture of a run: the bar of finished, current and waiting cells, or the animation (xlings.dots) that
-// `XLINGS_PROGRESS` names: `chomp`, `stack`, `ions`; `plain` for none.
-class Picture {
-public:
-    explicit Picture(std::string_view name, std::uint64_t seed);
-    [[nodiscard]] std::vector<std::string> next(const Work& work, const Room& room, std::uint64_t tick);
-    // The work its numbers are read from: taken at most twice a second, and at once where an item comes,
-    // goes or changes its state. A count that changes ten times a second tells a person nothing, and each
-    // change writes its row again.
-    [[nodiscard]] const Work& paced(const Work& work, std::uint64_t tick);
-
-private:
-    std::string name_;
-    std::unique_ptr<dots::Animation> animation_;
-    std::vector<double> have_;            // of each item, when the last frame was drawn
-    std::uint64_t tick_ { 0 };
-    std::optional<Work> read_;            // what `paced` gave last, and when it was taken
-    std::uint64_t read_at_ { 0 };
-};
-[[nodiscard]] std::string help_text(std::string_view title, std::string_view version, std::string_view description, std::string_view usage,
-                                    std::span<const std::pair<std::string, std::vector<HelpOpt>>> sections, std::string_view closing,
-                                    const Room& room);
-
-// "512 B", "12.3 KB"; "3.7 / 66.5 MB", both in the unit of the whole; "6 s", "1 m 05 s".
-[[nodiscard]] std::string size_text(double bytes);
-[[nodiscard]] std::string size_text(double have, double total);
-[[nodiscard]] std::string size_column(std::string_view size);   // behind a name, in the rows of a run and in its results
-[[nodiscard]] std::string time_text(std::chrono::seconds t);
+// The words of a run's progress.
+[[nodiscard]] cliui::progress::Words progress_words();
 
 }  // namespace xlings::ui

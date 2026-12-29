@@ -3,9 +3,10 @@ module xlings.ui;
 
 import std;
 import nlohmann.json;
-import xlings.terminal.uimode;
 
 namespace xlings::ui {
+
+using namespace mcpplibs::cliui;
 
 using nlohmann::json;
 

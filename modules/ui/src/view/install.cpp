@@ -4,17 +4,19 @@ module xlings.ui;
 import std;
 import nlohmann.json;
 import xlings.i18n;
-import xlings.terminal.glyph;
-import xlings.terminal.prose;
-import xlings.terminal.uimode;
 
 namespace xlings::ui {
+
+using namespace mcpplibs::cliui;
 
 namespace {
 
 using nlohmann::json;
 using screen::Kind;
-using screen::Stream;
+using progress::Picture;
+using progress::Work;
+using progress::size_text;
+using progress::time_text;
 using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t kNamed = 8;   // more packages than this end as a count, not as a line each
@@ -26,12 +28,12 @@ struct Run {
     std::size_t planned { 0 };                     // packages between a plan and its conclusion; 0: none
     std::string scope;                             // where they go, when that tells the person something
     Clock::time_point since { Clock::now() };
-    Work work;
+    Work work { .words = progress_words() };
     std::shared_ptr<Picture> picture;              // of this work; read and drawn by the screen alone
     struct Stream_ { std::set<std::string> started, finished; };
     std::map<std::string, Stream_> streams;        // open downloads, by their stream
 
-    void clear() { work = {}; picture = {}; }
+    void clear() { work = {.words = progress_words()}; picture = {}; }
 };
 
 Run& run_() {
@@ -56,11 +58,7 @@ void show_work_(Work work) {
         }
         picture = run.picture;
     }
-    // Between a plan and its conclusion one package after the other is installed: the first that is not.
-    screen::live([work = std::move(work), picture = std::move(picture)](const Room& room, std::uint64_t tick) {
-        const auto lines = picture->next(work, room, tick);
-        return draw_work(picture->paced(work, tick), room, lines, tick);
-    });
+    progress::show(std::move(work), std::move(picture));
 }
 
 // Once nothing is fetched any more, the first package that is not installed is being installed.
@@ -102,9 +100,9 @@ void fit_(const Text& words, std::string& place, std::string& size, std::string&
 void forget_place() { gPlaceSaid = false; }
 bool place_said() { return gPlaceSaid; }
 
-std::string time_text(std::chrono::seconds t) {
-    const auto s = t.count();
-    return s < 60 ? std::format("{} s", s) : s < 3600 ? std::format("{} m {:02} s", s / 60, s % 60) : std::format("{} h {:02} m", s / 3600, s / 60 % 60);
+progress::Words progress_words() {
+    return {.count = "{} of {}", .done = "{} of {} installed", .left = "{} left", .busy = "installing", .failed = "failed",
+            .connecting = "connecting", .connecting_to = "connecting to {}"};
 }
 
 void show_downloads_(const json& j) {
@@ -124,7 +122,7 @@ void show_downloads_(const json& j) {
         std::string text;
         for (const auto& d : items) {
             const auto size = d.total > 0 ? "  " + size_text(d.total) : "";
-            if ((d.started || d.finished) && seen.started.insert(d.name).second) text += std::format("    {} {}{}\n", glyph::downloading, d.name, size);
+            if ((d.started || d.finished) && seen.started.insert(d.name).second) text += std::format("    {} {}{}\n", glyph::incoming, d.name, size);
             if (d.finished && seen.finished.insert(d.name).second)
                 text += d.success ? std::format("    {} {}{}  {:.1f}s\n", glyph::done, d.name, size, seconds)
                                   : std::format("    {} {}  failed\n", glyph::failed, d.name);
@@ -215,7 +213,7 @@ void show_step(std::string_view what, std::string_view verb, std::size_t n, std:
     else if (!named) screen::status(std::format("{} of {} packages  {}", n, of, what));
     if (!named) return;
     // One package is a sentence of its own. Of several, each is a row, and the last line says the verb.
-    auto text = prose::coordinate(what);
+    auto text = prose::qualified_name(what);
     if (of == 1) {
         text.push_back({std::format(" {}", verb)});
         std::string place = scope.empty() ? "" : " " + scope, size = bytes > 0 ? "   " + size_text(bytes) : "",
@@ -226,7 +224,7 @@ void show_step(std::string_view what, std::string_view verb, std::size_t n, std:
         text.push_back({std::move(size), Role::Muted});
         text.push_back({std::move(time), Role::Muted});
     } else {
-        text.push_back({std::string(static_cast<std::size_t>(std::max(names - prose::columns(text), 0)), ' ') + size_column(bytes > 0 ? size_text(bytes) : ""), Role::Muted});
+        text.push_back({std::string(static_cast<std::size_t>(std::max(names - prose::columns(text), 0)), ' ') + progress::size_column(bytes > 0 ? size_text(bytes) : ""), Role::Muted});
         if (verb != "installed") text.push_back({std::format("   {}", verb), Role::Muted});
     }
     show(Result{.mark = Mark::Done, .text = std::move(text)}, of == 1 ? Kind::Result : Kind::Step);
@@ -253,10 +251,10 @@ void after_question() {
 void show_install_plan_(const json& j) {
     const auto room = screen::room();
     // A description gives way; a package's row stays one row at any width.
-    Rows plan{.columns = {{Overflow::Keep}, {Overflow::Cut}}, .symbols = true};
+    Rows plan{.columns = {{Overflow::Keep}, {Overflow::Cut}}, .sign = sign::package};
     const auto packages = j.value("packages", json::array());
     for (const auto& p : packages)
-        if (p.is_array() && p.size() >= 2) plan.rows.push_back({.cells = {prose::coordinate(p[0].get<std::string>()), {{p[1].get<std::string>(), Role::Muted}}}});
+        if (p.is_array() && p.size() >= 2) plan.rows.push_back({.cells = {prose::qualified_name(p[0].get<std::string>()), {{p[1].get<std::string>(), Role::Muted}}}});
     const auto title = std::string(i18n::tr("Packages to install"));
     std::string text = room.terminal ? line(lead(Mark::None, room), {{title, Role::Plain, true}, {std::format("   {}", plan.rows.size()), Role::Muted}}, room) + "\n"
                                      : std::format("  {} ({}):\n\n", title, plan.rows.size());
@@ -327,7 +325,7 @@ std::string target_(const json& j) {
 void show_remove_plan_(const json& j) {
     const auto room = screen::room();
     if (!room.terminal) {
-        screen::write(Stream::Out, Kind::Rows, std::format("\n  {}\n\n    {} {}  (subos: {})\n\n", i18n::tr("Package to remove:"), glyph::package,
+        screen::write(Stream::Out, Kind::Rows, std::format("\n  {}\n\n    {} {}  (subos: {})\n\n", i18n::tr("Package to remove:"), sign::package,
                                                            target_(j), j.value("subos", "")));
         return;
     }
@@ -355,7 +353,7 @@ void show_remove_summary_(const json& j) {
         return;
     }
     gPlaceSaid = gPlaceSaid || !place.empty();
-    Result shown{.mark = Mark::Done, .text = prose::coordinate(label)};
+    Result shown{.mark = Mark::Done, .text = prose::qualified_name(label)};
     shown.text.push_back({place.empty() ? " removed" : " removed from " + place});
     if (detached) {
         std::string who;   // a project is named as one; any other name is a SubOS's

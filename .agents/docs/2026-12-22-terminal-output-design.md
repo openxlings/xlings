@@ -386,3 +386,23 @@ $ xlings subos list
 | 发布形态中 Ctrl-C 之后，运行器在终端上写出每个任务所在的调用，进度区因此不能去除。静态构建不经运行器，本地没有发现，由 CI 中发布包的 P5 发现 | openkal-run 0.8.6：接管了结束请求的程序一秒后仍在运行才写出，终端上不写（openkal-image#10）；以 ok 镜像对照，0.8.5 失败，0.8.6 通过 |
 
 `--agent` 与 `XLINGS_AGENT_MODE=1` 保留原有的编号形式；识别出的 agent 得到管道的内容。V130 的截图没有取得，Windows 上的输出由 CI 的测试覆盖。
+
+## 12. 显示模块成为一个库
+
+2026.12.29.2 起，本设计的模块是独立的库 [mcpplibs/cliui](https://github.com/mcpplibs/cliui)，xlings 与 mcpp 引用同一修订。库中没有包管理器的内容：图标的含义、
+文字与名字由程序给出。
+
+| 原处 | 现处 |
+|---|---|
+| `modules/dots` | `mcpplibs.cliui.dots` |
+| `modules/terminal` 的 glyph、palette、theme、prose、console、screen、uimode | `mcpplibs.cliui` 的 glyph、theme、prose、mode、screen；`modules/terminal` 只留下前端的选择（`Frontend`、`parse_mode`、`resolve`） |
+| `modules/ui` 的 block、prompt、progress、help | `mcpplibs.cliui` 的 block、choice、progress、help；`modules/ui` 只留下 xlings 自己的画面与文字 |
+| `compat.ftxui` | 不再使用：选择列表由 `choice` 绘制，它只重绘改变的行，与进度区使用同一个写入者 |
+
+- **D284（一个写入者）**：选择列表此前由 ftxui 绘制，它有自己的事件循环与光标处理，与 §5.3 的实时区各写各的。两者合为 `screen` 之后，窗口改变大小、
+  日志在选择期间写出，处理方式相同。
+- **D285（主题的 `selector` 键）**：选择列表使用主题的强调色，`selector` 键不再起作用；写有它的主题文件仍然有效，读取时忽略。随附的两个主题删去该键。
+- **D286（测试的归属）**：块、图标、点阵、分词的单元测试在 cliui 中；这里保留 xlings 画面的测试（`Screens.*`、`Frontend.*`）与四种宽度下的录制画面。
+
+验证：移动前后以 60、100 列与管道运行 19 条只读命令，除帮助页末尾的命令改为与正文同一种写法外，画面逐字节相同；录制画面（`Screens.*`）覆盖四种宽度下的安装与查询；真实伪终端中以方向键、回车与 Esc 操作选择列表；
+单元测试 1825 例、端到端 442 例。

@@ -343,18 +343,25 @@ std::string without_paths_(const std::string& screen) {
     return out;
 }
 
+// An answer of one row stands alone, and after a region it stands under a blank line: whether there was one is
+// a matter of how long the command took, which is not what is recorded here.
+std::string alone_(std::string screen) {
+    if (screen.starts_with('\n') && std::ranges::count(screen, '\n') == 2) screen.erase(0, 1);
+    return screen;
+}
+
 Screens screens_(int width) {
     const auto home = home_(std::format("screens-{}", width));
     Screens s;
-    s.one = screen_(home, width, {"install", "demo", "-y"});
+    s.one = alone_(screen_(home, width, {"install", "demo", "-y"}));
     s.several = screen_(home, width, {"install", "alpha", "tool", "-y"});
     s.failing = without_paths_(screen_(home, width, {"install", "beta", "broken", "-y"}, 1));
     expect(fatal(eq(home.xlings({"subos", "new", "work"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"install", "demo@1.0.0", "--subos", "work", "-y"}).exit_code, 0)));
     s.info = screen_(home, width, {"info", "demo"});
     s.all = screen_(home, width, {"info", "demo", "--all"});
-    s.update = screen_(home, width, {"update"});
-    s.empty = screen_(home, width, {"search", "zzzz"});
+    s.update = alone_(screen_(home, width, {"update"}));
+    s.empty = alone_(screen_(home, width, {"search", "zzzz"}));
     return s;
 }
 

@@ -17,7 +17,6 @@ import mcpplibs.os;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
-import xlings.terminal.glyph;
 import xlings.core.owner_commands;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;

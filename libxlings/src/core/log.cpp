@@ -3,14 +3,19 @@ module xlings.core.log;
 import std;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
-import xlings.terminal.console;
-import xlings.terminal.glyph;
-import xlings.terminal.palette;
+import mcpplibs.cliui.glyph;
+import mcpplibs.cliui.prose;
+import mcpplibs.cliui.screen;
+import mcpplibs.cliui.theme;
 
 using mcpplibs::mwrap::libc::macros::stderr;
 using mcpplibs::mwrap::libc::macros::stdout;
 
 namespace xlings::log {
+
+namespace glyph = mcpplibs::cliui::glyph;
+namespace screen = mcpplibs::cliui::screen;
+using mcpplibs::cliui::prose::Role;
 
 Level gLevel_{ Level::Info };
 
@@ -108,24 +113,24 @@ void write_to_file_(std::string_view prefix, std::string_view msg) {
 }
 
 void emit_raw_(std::FILE* stream, std::string_view text, bool newline) {
-    std::lock_guard guard(console::output_mutex());
+    std::lock_guard guard(screen::output_mutex());
     std::fwrite(text.data(), 1, text.size(), stream);
     if (newline) std::fputc('\n', stream);
     std::fflush(stream);
     // Whoever draws a region again learns that its lines moved.
-    console::note_foreign_output();
+    screen::wrote_elsewhere();
 }
 
 // One line is composed in memory and written with a single call, under the terminal's lock: download
 // workers, a region drawn again and the main thread share one terminal, and a line written in parts
 // was cut in the middle by the others. The width of the tag is that of its text, not of its colours.
-void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color, bool bold, std::string_view msg) {
-    const bool colored = gColor_ && (stream == stderr() ? palette::colors_enabled_err() : palette::colors_enabled());
+void emit_line_(std::FILE* stream, std::string_view tag, Role role, bool bold, std::string_view msg) {
+    const auto palette = gColor_ ? screen::room(stream == stderr() ? screen::Stream::Err : screen::Stream::Out).palette
+                                 : mcpplibs::cliui::theme::Palette{};
     std::string line;
     std::size_t width = 0;
     const auto tagged = [&](std::string_view text) {
-        line += colored ? std::format("{}{}{}{} ", bold ? palette::bold : "", palette::sgr_fg(color), text, palette::reset)
-                        : std::format("{} ", text);
+        line += mcpplibs::cliui::theme::paint({std::string(text), role, bold}, palette) + " ";
         width += text.size() + 1;
     };
     tagged(tag);
@@ -159,10 +164,10 @@ std::string plain_(const Line& line) {
 void write_plain_(const Line& line, std::string_view plain) {
     if (line.form != Form::Log) { emit_raw_(line.err ? stderr() : out_(), plain, true); return; }
     switch (line.level) {
-        case Level::Debug: emit_line_(line.err ? stderr() : out_(), "[debug]", palette::dim(), false, plain); break;
-        case Level::Info:  emit_line_(line.err ? stderr() : out_(), "[xlings]", palette::cyan(), false, plain); break;
-        case Level::Warn:  emit_line_(stderr(), "[warn]", palette::amber(), false, plain); break;
-        case Level::Error: emit_line_(stderr(), "[error]", palette::red(), true, plain); break;
+        case Level::Debug: emit_line_(line.err ? stderr() : out_(), "[debug]", Role::Muted, false, plain); break;
+        case Level::Info:  emit_line_(line.err ? stderr() : out_(), "[xlings]", Role::Accent, false, plain); break;
+        case Level::Warn:  emit_line_(stderr(), "[warn]", Role::Warn, false, plain); break;
+        case Level::Error: emit_line_(stderr(), "[error]", Role::Error, true, plain); break;
     }
 }
 

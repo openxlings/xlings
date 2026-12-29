@@ -8,7 +8,7 @@ import xlings.core.xself.init;
 import xlings.compat.xself;
 import xlings.core.config;
 import xlings.core.system;
-import xlings.terminal.glyph;
+import mcpplibs.cliui.glyph;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -54,6 +54,8 @@ import xlings.core.abi;
 import luban.subos.home_view;
 
 namespace xlings::xself {
+
+namespace glyph = mcpplibs::cliui::glyph;
 
 // First `limit` names, comma-joined, with a count for the rest.
 //

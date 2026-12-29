@@ -12,7 +12,6 @@ import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.version_order;
 import xlings.core.abi;
-import xlings.terminal.palette;
 import luban.subos.manifest;
 import luban.platform;
 import xlings.runtime;
@@ -1116,7 +1115,7 @@ int cmd_use_by_name(const std::string& target, EventStream& stream, bool all, bo
     // is this one: `xlings use gcc` knows the answer is one of five and made
     // the user read a panel and retype.
     //
-    // Core does not (and must not) know about ftxui, so the question goes out
+    // Core does not (and must not) know what draws, so the question goes out
     // as a Request and the frontend decides how to render it. Non-interactive
     // frontends never see it -- EventStream refuses rather than guessing --
     // and the panel below stays the answer for them.

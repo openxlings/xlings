@@ -28,8 +28,8 @@ inline constexpr Entry kEntries[] = {
     { "help.args",               "ARGS" },
     { "help.examples",           "EXAMPLES" },
     { "help.agent_hint",
-      "Agents: xlings --agent-skill-doc prints how to use xlings; every command takes the flag." },
-    { "help.more_commands",      "more: xlings --help --all" },
+      "how an agent uses xlings; every command takes the flag" },
+    { "help.more_commands",      "{} more commands" },
     { "help.tagline",
       "A modern package manager and development environment tool" },
 
@@ -37,7 +37,7 @@ inline constexpr Entry kEntries[] = {
     // The keys line and the picker titles. Prompts are user-facing prose and
     // are translated; what the keys DO (arrows, enter, esc) is not text the
     // user types, so the glyphs stay.
-    { "ui.select_subos",       "Which SubOS ?" },
+    { "ui.select_subos",       "Which SubOS?" },
     { "ui.select_keys",        "up/down move   enter select   esc cancel" },
     { "ui.select_package",     "Select a package" },
     // ── `xlings config` field labels ─────────────────────

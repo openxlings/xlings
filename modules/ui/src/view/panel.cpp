@@ -4,10 +4,10 @@ module xlings.ui;
 
 import std;
 import nlohmann.json;
-import xlings.terminal.glyph;
-import xlings.terminal.prose;
 
 namespace xlings::ui {
+
+using namespace mcpplibs::cliui;
 
 namespace {
 
@@ -53,7 +53,7 @@ std::vector<Field> fields_(const json& list, bool terminal) {
 
 // The object a screen is about: its name is what stands out on it.
 Text title_(std::string_view coordinate) {
-    auto text = prose::coordinate(coordinate);
+    auto text = prose::qualified_name(coordinate);
     text[1].role = Role::Accent;
     return text;
 }
@@ -71,7 +71,7 @@ std::string joined_(const json& facts, std::string_view key) {
     return out;
 }
 
-using Next = std::vector<std::pair<std::string, std::string>>;
+using Next = std::vector<Command>;
 
 // What is here of a package: the version in effect and where that is said, the others, who uses them; or what
 // to do about it.
@@ -86,7 +86,7 @@ std::vector<Field> here_(const json& facts, bool all, Next& next) {
         const auto available = packaged->value("available", 0);
         out.push_back({.label = "revision", .value = {{std::to_string(packaged->value("installed", 0))}},
                        .mark = packaged->value("usable", true) ? Mark::None : Mark::Warn, .remark = {{std::format("the index has {}", available), Role::Muted}}});
-        next.emplace_back(std::format("xlings install {}@{}", coordinate, packaged->value("version", "")), std::format("its files as packaged in revision {}", available));
+        next.push_back({std::format("xlings install {}@{}", coordinate, packaged->value("version", "")), std::format("its files as packaged in revision {}", available)});
     }
     if (auto installed = list_(facts, "installed"); !installed.empty()) out.push_back({.label = "installed", .list = std::move(installed), .folded = !all});
     // The SubOSes that have it, the shell's first; with `--all`, each with the version it uses.
@@ -99,13 +99,13 @@ std::vector<Field> here_(const json& facts, bool all, Next& next) {
     }
     if (const auto version = facts.value("incomplete", ""); !version.empty()) {
         out.push_back({.label = "incomplete", .value = {{version + ": its files are here, its registration is not"}}, .mark = Mark::Warn});
-        next.emplace_back(std::format("xlings install {}@{}", coordinate, version), "register it");
+        next.push_back({std::format("xlings install {}@{}", coordinate, version), "register it"});
     }
     if (const auto missing = facts.find("no_runner"); missing != facts.end()) {
         out.push_back({.label = "runner", .value = {{missing->value("message", "")}}, .mark = Mark::Warn});
-        if (const auto install = missing->value("install", ""); !install.empty()) next.emplace_back(install, "the program that starts it");
+        if (const auto install = missing->value("install", ""); !install.empty()) next.push_back({install, "the program that starts it"});
     }
-    if (out.empty()) next.emplace_back("xlings install " + coordinate, "it is not installed");
+    if (out.empty()) next.push_back({"xlings install " + coordinate, "it is not installed"});
     return out;
 }
 
@@ -139,11 +139,11 @@ void show_package_(const json& j) {
                 if (!std::ranges::contains(placed, f.label)) more.push_back(std::move(f));
     }
     auto here = here_(facts, all, next);
-    if (!all) next.emplace_back(std::format("xlings info {} --all", coordinate.substr(coordinate.find(':') + 1)), "all versions, paths and bindings");
+    if (!all) next.push_back({std::format("xlings info {} --all", coordinate.substr(coordinate.find(':') + 1)), "all versions, paths and bindings"});
     const Fields block{.title = title_(coordinate), .about = {{facts.value("description", "")}}, .groups = {std::move(what), std::move(here), std::move(more)}};
     auto text = draw(block, room);
     if (!next.empty()) text += "\n" + draw(Message{.next = std::move(next)}, room);
-    screen::write(screen::Stream::Out, screen::Kind::Fields, text);
+    screen::write(Stream::Out, screen::Kind::Fields, text);
 }
 
 // `use <program>`: its versions here, newest first, the one in effect marked.
@@ -168,7 +168,7 @@ void show_doctor_(const json& j) {
     }
     if (!list.empty()) show(Fields{.groups = {fields_(list, true)}}, screen::Kind::Fields);
     if (verdict.empty()) {
-        if (!notes.empty()) show_detail(screen::Stream::Out, notes);
+        if (!notes.empty()) show_detail(Stream::Out, notes);
         if (!repairs.empty()) show(Message{.next = {{repairs, "repairs what it can"}}}, screen::Kind::Message);
         return;
     }
@@ -191,18 +191,18 @@ void show_panel_(const json& j) {
     const Fields block{.title = std::move(heading),
                        .groups = {fields_(j.value("fields", json::array()), room.terminal),
                                   fields_(j.value("extra_fields", json::array()), room.terminal)}};
-    screen::write(screen::Stream::Out, screen::Kind::Fields, draw(block, room));
+    screen::write(Stream::Out, screen::Kind::Fields, draw(block, room));
 }
 
 // Rows of a package, what qualifies it, its description. No title: the command just typed says it.
 void show_list_(const json& j) {
-    Rows block{.columns = {{Overflow::Keep}, {Overflow::Shorten}, {Overflow::Cut}}, .symbols = j.value("numbered", false)};
+    Rows block{.columns = {{Overflow::Keep}, {Overflow::Shorten}, {Overflow::Cut}}, .sign = j.value("numbered", false) ? sign::package : ""};
     for (const auto& item : j.value("items", json::array())) {
         const auto cell = [&](std::size_t i) { return item.is_array() && item.size() > i ? item[i].get<std::string>() : std::string(); };
         const auto name = item.is_string() ? item.get<std::string>() : cell(0);
         const auto status = cell(2);
         const bool wanting = status.starts_with("degraded") || status.starts_with("not installed");
-        block.rows.push_back({.cells = {prose::coordinate(name), {{status, wanting ? Role::Warn : Role::Muted}}, {{cell(1), Role::Muted}}}});
+        block.rows.push_back({.cells = {prose::qualified_name(name), {{status, wanting ? Role::Warn : Role::Muted}}, {{cell(1), Role::Muted}}}});
     }
     show(block, screen::Kind::Rows);
 }

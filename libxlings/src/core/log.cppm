@@ -3,7 +3,7 @@ export module xlings.core.log;
 import std;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
-import xlings.terminal.palette;
+import mcpplibs.cliui.prose;
 
 using mcpplibs::mwrap::libc::macros::stderr;
 using mcpplibs::mwrap::libc::macros::stdout;
@@ -89,7 +89,7 @@ void write_to_file_(std::string_view prefix, std::string_view msg);
 // The templates below stay templates because `std::format_string` has to see
 // the arguments; everything after the formatting is here, out of line, so
 // there is exactly one implementation of what a log line looks like.
-void emit_line_(std::FILE* stream, std::string_view tag, palette::Rgb color,
+void emit_line_(std::FILE* stream, std::string_view tag, mcpplibs::cliui::prose::Role role,
                 bool bold, std::string_view msg);
 
 // The same line for whom it is for: the sink, the front, or plain text; then the log file.

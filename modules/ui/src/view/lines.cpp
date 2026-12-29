@@ -2,38 +2,17 @@
 module xlings.ui;
 
 import std;
-import xlings.terminal.glyph;
-import xlings.terminal.prose;
 
 namespace xlings::ui {
+
+using namespace mcpplibs::cliui;
 
 namespace {
 
 using screen::Kind;
-using screen::Stream;
-
-// A report's line keeps the columns its call laid out: what does not fit goes on under its last
-// column, when that stands in the first half of the row.
-int hang_(std::string_view text, const Room& room) {
-    std::size_t at = 0;
-    for (auto run = text.find("  "); run != std::string_view::npos; run = text.find("  ", at)) {
-        const auto next = text.find_first_not_of(' ', run);
-        if (next == std::string_view::npos) break;
-        at = next;
-    }
-    const int column = prose::columns(text.substr(0, at));
-    return room.width > 0 && column * 2 <= room.width ? column : 0;
-}
 
 void put_(Stream stream, Kind kind, Mark mark, std::string_view text, Role role) {
-    const auto room = screen::room(stream);
-    std::string out;
-    auto head = lead(mark, room);
-    for (const auto part : std::views::split(text, '\n')) {
-        const std::string_view row(part);
-        out += line(std::exchange(head, lead(Mark::None, room)), prose::read(row, role), room, hang_(row, room));
-    }
-    screen::write(stream, kind, out);
+    screen::write(stream, kind, draw_lines(mark, text, screen::room(stream), role));
 }
 
 }  // namespace

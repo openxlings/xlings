@@ -4,7 +4,6 @@
 # base (luban-os/base, by git) is shared with Luban OS, which xlings never links (tools/lint_layer_deps.sh).
 [workspace]
 members = [
-    "modules/dots",
     "modules/home",
     "modules/i18n",
     "modules/runtime",
@@ -103,6 +102,7 @@ xlings.home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 xlings.runtime  = { path = "modules/runtime" }
 xlings.terminal = { path = "modules/terminal" }
+mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "7ae3215c619e1699769cba844bb018ef9b8255a0", features = ["theme-json"] }
 xlings.ui       = { path = "modules/ui" }
 luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }
 luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }   # asking before what cannot be undone
@@ -111,8 +111,6 @@ luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b
 luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }   # the SubOS subsystem: an instance's model and its start (D68, D69)
 luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }   # one problem, one object: its text and record
 xlings.subos    = { path = "modules/subos" }
-# Upstream's own named modules (`import ftxui;`; D25).
-compat.ftxui = { version = "7.0.3", features = ["modules"] }
 compat.libarchive = "3.8.7"
 # xlings.toml, read and written by toml++ (design 2026-12-11 §5.3).
 marzer.tomlplusplus = "3.4.0"
@@ -128,12 +126,11 @@ mcpplibs.cmdline = { version = "0.8.0", features = ["agent-skills"] }
 mcpplibs.xpkg = "0.0.79"   # versions by architecture; a registration's flavor (xpkg 4.4, 7.2)
 
 [dev-dependencies]
-xlings.dots = { path = "modules/dots" }   # drawn through xlings.ui; its own cases are here
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).
 mcpplibs.mtest = "0.11.6"
 # Tests branch on mcpplibs.os' constants (`if constexpr`, no preprocessor); system calls come from
 # luban.testkit.sys (D25).
-mcpplibs.os = "0.4.26"
+mcpplibs.os = { version = "0.4.26", override = true }
 luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }
 test-support = { path = "tests/support" }
 luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }
