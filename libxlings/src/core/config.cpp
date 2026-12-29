@@ -1121,8 +1121,7 @@ void Config::load_global_workspace_() {
     // project scope that is the project's subos, and reading the GLOBAL
     // workspace out of it meant reading `<home>/subos/_/.xlings.json` (absent
     // -> empty) or `<home>/subos/<projectSubos>/.xlings.json` (a different
-    // subos's state). `reload_state_()` runs this BEFORE it recomputes the
-    // paths, so the constructor's correct ordering did not save it.
+    // subos's state).
     auto subosConfigPath = global_subos_dir_() / ".xlings.json";
     auto sws = read_workspace_file_(subosConfigPath);
     globalWorkspaceObserved_ = sws.has_value();
@@ -1145,7 +1144,12 @@ void Config::load_global_workspace_() {
 }
 
 void Config::reload_state_() {
-    namespace fs = std::filesystem;
+    drop_state_();
+    // Read here, in the state lock a command reloads under, and not at the first question.
+    ensure_global_workspace_();
+}
+
+void Config::drop_state_() {
     // Drop the lazily-loaded layers; the next accessor re-reads them from
     // disk. The capture memo self-invalidates against the file's stat, so
     // a capture taken after the write this reload follows reflects it.
@@ -1159,8 +1163,6 @@ void Config::reload_state_() {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
         read_runner_entry_(cap->json);
     }
-    load_global_workspace_();
-    globalWorkspaceLoaded_ = true;
     if (hasProjectConfig_) load_project_config_();
     update_effective_paths_();
 }
@@ -1627,12 +1629,14 @@ std::string Config::set_active_subos_override(std::string name) {
     auto previous = self.activeSubosOverride_;
     if (previous == name) return previous;
     self.activeSubosOverride_ = std::move(name);
-    // reload_state_, not just update_effective_paths_: the paths are
+    // drop_state_, not just update_effective_paths_: the paths are
     // derived state but so is the WORKSPACE, and that one is read by the
     // activation path. Recomputing only the paths put a package in the
     // right subos and then reported it absent, because the two readers
-    // were looking at different subos.
-    self.reload_state_();
+    // were looking at different subos. The workspace is read when it is asked
+    // for: libxlings states the environment around every call, and most calls
+    // (a payload's state, the upstreams, the mirror) never ask.
+    self.drop_state_();
     return previous;
 }
 

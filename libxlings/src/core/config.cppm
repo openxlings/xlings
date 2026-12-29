@@ -15,7 +15,7 @@ import xlings.core.system;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.29.1";
+    static constexpr std::string_view VERSION = "2026.12.29.2";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -622,6 +622,8 @@ private:
     // at startup -- re-deriving those mid-command would change behavior
     // under the user rather than protect it.
     void reload_state_();
+    // The same with nothing read: every layer comes from disk when it is next asked for.
+    void drop_state_();
 
     static Config& instance_() {
         static Config inst;

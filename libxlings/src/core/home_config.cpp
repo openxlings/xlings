@@ -278,6 +278,15 @@ std::optional<std::string> read_versions_db_stamp_prefix(
     return std::nullopt;
 }
 
+// Whether `versions` is the last key of a file xlings dumped: two spaces of indentation stand before a key of the
+// top level and before nothing else, a newline within a string being written `\n`.
+bool versions_is_last(std::string_view dumped) {
+    constexpr std::string_view kTopLevelKey = "\n  \"";
+    const auto last = dumped.rfind(kTopLevelKey);
+    return last != std::string_view::npos
+        && dumped.substr(last + kTopLevelKey.size()).starts_with(std::format("{}\"", kVersionsKey));
+}
+
 }  // namespace
 
 std::shared_ptr<const HomeConfigCapture>
@@ -329,17 +338,21 @@ home_config_capture(const std::filesystem::path& configPath,
     // stamp, lex the whole file (SkipVersions) -- slower, misses nothing.
     // The proof is about these bytes, so it holds for the memo entry as
     // long as the config's stat does.
-    bool abortAtVersions = false;
-    if (mode == HomeCaptureMode::AbortAtVersions && statBefore && after
-        && statBefore->first == after->first
+    //
+    // Where such a dump has nothing after `versions`, the stop misses nothing
+    // at all: it is the SkipVersions capture too, and a command that asks for
+    // both modes reads the file once.
+    bool dumped = false;
+    if (statBefore && after && statBefore->first == after->first
         && statBefore->second == after->second) {
         const auto stamp = read_versions_db_stamp_prefix(
             versions_db_path(configPath.parent_path()));
-        abortAtVersions =
-            stamp && *stamp == versions_db_stamp(after->first, after->second);
+        dumped = stamp && *stamp == versions_db_stamp(after->first, after->second);
     }
+    const bool nothingAfter = dumped && versions_is_last(content);
 
-    auto capture = capture_from_content(content, abortAtVersions);
+    auto capture = capture_from_content(content, nothingAfter || (dumped && mode == HomeCaptureMode::AbortAtVersions));
+    if (nothingAfter) capture->truncated = false;
     if (!capture->ok) {
         auto seen = entry::loose_json::read(content);
         seen.doc.erase(std::string(kVersionsKey));

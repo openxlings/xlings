@@ -157,6 +157,24 @@ E2E CapabilityRecords__ARefusalIsTheErrorOfItsCall{"CapabilityRecords.ARefusalIs
     expect(eq(errors[0].value("hint", ""), "luban new sbox --xpkg luban:tiny")) << errors[0].dump();
 }};
 
+// A version that no entry has is not there: a client asks its index again for that, and mcpp takes any other code of a
+// refused install for the end (2026.12.29.1 said E_UNSUPPORTED).
+E2E CapabilityRecords__AVersionNoEntryHasIsNotFound{"CapabilityRecords.AVersionNoEntryHasIsNotFound", tag{"area:interface"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("refusal-version");
+    tk::place_entry(home.dir() / "bin" / "xlings");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    const auto ran = home.xlings({"interface", "install_packages", "--args", R"({"targets":["xim:fixture-tool@9.9.9"],"yes":true})"});
+    expect(eq(ran.exit_code, 1)) << ran.transcript();
+    std::vector<nlohmann::json> errors;
+    for (const auto line : std::views::split(ran.out, '\n')) {
+        const auto j = nlohmann::json::parse(std::string_view(line), nullptr, false);
+        if (j.is_object() && j.value("kind", "") == "error") errors.push_back(j);
+    }
+    expect(fatal(eq(errors.size(), 1u))) << ran.transcript();
+    expect(eq(errors[0].value("code", ""), "E_NOT_FOUND")) << errors[0].dump();
+    expect(static_cast<bool>(errors[0].value("message", "").contains("9.9.9"))) << errors[0].dump();
+}};
+
 E2E CapabilityRecords__EveryReadEmitsTheRecordsItDeclares{"CapabilityRecords.EveryReadEmitsTheRecordsItDeclares", tag{"area:interface"}, tag{"medium"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("capability-records");
     tk::place_entry(home.dir() / "bin" / "xlings");
