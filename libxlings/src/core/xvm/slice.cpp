@@ -42,24 +42,37 @@ void Neighbours::add(const std::string& target, const VInfo& info) {
     }
 }
 
-std::set<std::string> Neighbours::around(const VersionDB& db, const Change& change) const {
-    std::set<std::string> found = change.targets;
-    const auto take = [&](const std::map<std::string, std::set<std::string>>& map, const std::string& key) {
-        if (const auto it = map.find(key); it != map.end()) found.insert(it->second.begin(), it->second.end());
-    };
-    for (const auto& package : change.packages) take(packages_, normalized_package(package));
-    for (const auto& place : change.places) {
-        // Who places this, a directory above it, or something below it.
-        for (auto at = std::string_view(place);;) {
-            take(places_, std::string(at));
-            const auto slash = at.rfind('/');
-            if (slash == std::string_view::npos) break;
-            at = at.substr(0, slash);
-        }
-        const auto below = place + "/";
-        for (auto it = places_.lower_bound(below); it != places_.end() && it->first.starts_with(below); ++it)
-            found.insert(it->second.begin(), it->second.end());
+// Who places this, a directory above it, or something below it.
+void Neighbours::at_place_(const std::string& place, std::set<std::string>& found) const {
+    for (auto at = std::string_view(place);;) {
+        if (const auto it = places_.find(std::string(at)); it != places_.end()) found.insert(it->second.begin(), it->second.end());
+        const auto slash = at.rfind('/');
+        if (slash == std::string_view::npos) break;
+        at = at.substr(0, slash);
     }
+    const auto below = place + "/";
+    for (auto it = places_.lower_bound(below); it != places_.end() && it->first.starts_with(below); ++it)
+        found.insert(it->second.begin(), it->second.end());
+}
+
+std::set<std::string> Neighbours::around(const VersionDB& db, const Change& change) const {
+    auto found = change.targets;
+    for (const auto& package : change.packages)
+        if (const auto it = packages_.find(normalized_package(package)); it != packages_.end()) found.insert(it->second.begin(), it->second.end());
+    found = whole_(db, std::move(found));
+    // What the change moves leaves its places, or takes them; who else is at one of them has to do with it, and what
+    // else that one places has not.
+    auto places = change.places;
+    for (const auto& target : found)
+        if (const auto it = db.find(target); it != db.end())
+            for (const auto& [key, data] : it->second.versions)
+                if (auto place = place_of(target, it->second, data); !place.empty()) places.insert(std::move(place));
+    for (const auto& place : places) at_place_(place, found);
+    return whole_(db, std::move(found));
+}
+
+// With each target, the rest of the releases it is in.
+std::set<std::string> Neighbours::whole_(const VersionDB& db, std::set<std::string> found) const {
     std::vector<std::string> next(found.begin(), found.end());
     const auto reach = [&](const std::string& target) {
         if (found.insert(target).second) next.push_back(target);

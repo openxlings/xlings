@@ -241,4 +241,11 @@ E2E RuntimeFamily__APluginIsRegisteredUnderItsInterface{"RuntimeFamily.APluginIs
     const auto removed = xlings({"remove", "acme-blur", "-y"});
     expect(eq(removed.exit_code, 0)) << removed.transcript();
     expect(eq(tk::read_file(registered), std::string("soft")));
+    // The one that has the place leaves it to the other.
+    const auto again = xlings({"install", "acme-blur", "-y"});
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(eq(tk::read_file(registered), std::string("blur"))) << again.transcript();
+    const auto left = xlings({"remove", "acme-blur", "-y"});
+    expect(eq(left.exit_code, 0)) << left.transcript();
+    expect(eq(tk::read_file(registered), std::string("soft"))) << left.transcript();
 }};

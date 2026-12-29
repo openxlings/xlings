@@ -184,26 +184,27 @@ void index(const Place& place, const Records& records) {
     }
 }
 
-void exported(const Place& place, const json& versions) {
+void exported(const Place& place, const json& versions, By by) {
     std::error_code ec;
     fs::create_directories(place.exported.parent_path(), ec);
     std::map<std::string, std::string> marks;
     for (const auto& [file, record] : records_of(versions, place.home)) marks.emplace(file, digest(record));
     luban::platform::write_file_atomic(place.exported.string(),
-        json{{"format", kFormat}, {"configuration", stat_of(place.configuration)}, {"releases", marks},
-             {"versions", digest(versions)}}.dump() + "\n");
+        json{{"as_written", by == By::This}, {"format", kFormat}, {"configuration", stat_of(place.configuration)},
+             {"releases", marks}, {"versions", digest(versions)}}.dump() + "\n");
 }
 
 void restated(const Place& place, const json& versions) {
     auto said = document(place.exported);
     if (!said || said->value("versions", std::string{}) != digest(versions)) return;
     (*said)["configuration"] = stat_of(place.configuration);
+    (*said)["as_written"] = true;
     luban::platform::write_file_atomic(place.exported.string(), said->dump() + "\n");
 }
 
 std::optional<std::string> exported_stat(const Place& place) {
     const auto head = luban::platform::read_file(place.exported, 160);
-    constexpr std::string_view kStart = "{\"configuration\":\"";
+    constexpr std::string_view kStart = "{\"as_written\":true,\"configuration\":\"";
     if (!head || !head->starts_with(kStart)) return std::nullopt;
     const auto end = head->find('"', kStart.size());
     if (end == std::string::npos) return std::nullopt;

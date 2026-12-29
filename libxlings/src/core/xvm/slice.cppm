@@ -1,9 +1,9 @@
 // The part of a home's version records that one change can touch (design 2026-12-29 §6).
 //
 // What registers, removes and places a release reads the whole of the records it is given, and a home has thousands of
-// them. `Neighbours` says which targets a change has to do with: those it names, every target of the package, whoever
-// places the same file, and, for each of these, the rest of the releases it is in. That set is closed -- a release in it
-// is in it whole -- so the change made on the part alone is the change made on the home.
+// them. `Neighbours` says which targets a change has to do with: those it names, every target of the package, the rest of
+// the releases these are in, whoever places a file where one of these does, and the releases those are in. A release in
+// the set is in it whole, so the change made on the part alone is the change made on the home.
 export module xlings.core.xvm.slice;
 
 import std;
@@ -26,6 +26,9 @@ public:
     [[nodiscard]] std::set<std::string> around(const VersionDB& db, const Change& change) const;
 
 private:
+    void at_place_(const std::string& place, std::set<std::string>& found) const;
+    std::set<std::string> whole_(const VersionDB& db, std::set<std::string> found) const;
+
     std::map<std::string, std::set<std::string>> releases_;   // package@version -> targets
     std::map<std::string, std::set<std::string>> packages_;
     std::map<std::string, std::set<std::string>> places_;     // sorted: what lies below a place follows it

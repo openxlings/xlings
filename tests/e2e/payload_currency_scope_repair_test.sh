@@ -185,29 +185,24 @@ expect_fields "$ROW" complete=false current=false usable=false origin=absent \
 log "  ok"
 
 # ── S1: the user's home shape ────────────────────────────────────────
+# As a client before 2026.12.29.2 left it: the damage is in the two files it
+# writes, and the home has none of the records kept since. Those hold a
+# selection by release, so the later clients cannot come by it themselves.
 log "S1: sharedtool active at ownera's 1.0, whose registration is gone"
 write_owner ownerb 2.0 ''
 RUN install ownera@1.0 -y >/dev/null 2>&1 || fail "S1: install ownera failed"
 RUN use sharedtool 1.0 >/dev/null 2>&1 || fail "S1: use sharedtool 1.0 failed"
 python3 - "$HOME_DIR" <<'PY'
-import json, os, sys
+import json, os, shutil, sys
 home = sys.argv[1]
-def drop(path, key):
-    if not os.path.exists(path): return False
-    doc = json.load(open(path))
-    versions = doc.get(key, doc).get("versions") if key else doc.get("versions")
-    if not versions or "sharedtool" not in versions: return False
-    versions["sharedtool"]["versions"].pop("1.0", None)
-    open(path, "w").write(json.dumps(doc, indent=2) + "\n")
-    return True
-changed = drop(os.path.join(home, ".xlings.json"), None)
-vdb = os.path.join(home, "data", "versions.json")
-if os.path.exists(vdb):
-    doc = json.load(open(vdb))
-    if "sharedtool" in doc.get("versions", {}):
-        doc["versions"]["sharedtool"]["versions"].pop("1.0", None)
-        open(vdb, "w").write(json.dumps(doc, indent=2) + "\n")
-        changed = True
+path = os.path.join(home, ".xlings.json")
+doc = json.load(open(path))
+registered = doc["versions"].get("sharedtool", {}).get("versions", {})
+changed = registered.pop("1.0", None) is not None
+open(path, "w").write(json.dumps(doc, indent=2) + "\n")
+shutil.rmtree(os.path.join(home, "data", "releases"))
+for name in ("data/releases.index", "state/releases-exported.json", "subos/default/packages.json"):
+    if os.path.exists(os.path.join(home, name)): os.remove(os.path.join(home, name))
 ws = json.load(open(os.path.join(home, "subos", "default", ".xlings.json")))["workspace"]
 active = ws.get("sharedtool")
 active = active.get("active") if isinstance(active, dict) else active

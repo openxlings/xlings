@@ -96,6 +96,24 @@ end
     int revision(std::string_view name) const { return state(payload(name) / ".xpkg-install.json").value("revision", -1); }
 };
 
+// What a client before 2026.12.29.2 does when it installs one package and removes another: it writes the two files it
+// knows, and leaves the door of the one it removed.
+void earlier_client(const Shop& shop, std::string_view installed, std::string_view removed = {}) {
+    const auto config = shop.home.dir() / ".xlings.json";
+    const auto scope = shop.subos() / ".xlings.json";
+    auto versions = Shop::state(config);
+    auto workspace = Shop::state(scope);
+    if (!removed.empty()) {
+        versions["versions"].erase(std::string(removed));
+        workspace["workspace"].erase(std::string(removed));
+    }
+    versions["versions"][std::string(installed)] = {{"type", "program"}, {"versions", {{"fixture:1.0.0",
+        {{"path", std::format("${{XLINGS_HOME}}/data/xpkgs/fixture-x-{}/1.0.0/bin", installed)}}}}}};
+    workspace["workspace"][std::string(installed)] = {{"active", "fixture:1.0.0"}, {"installed", Json::array({"fixture:1.0.0"})}};
+    Shop::state(config, versions);
+    Shop::state(scope, workspace);
+}
+
 // Every record of the home, by name: its text, and when it was written.
 std::map<std::string, std::pair<std::string, fs::file_time_type>> records_of(const Shop& shop) {
     std::map<std::string, std::pair<std::string, fs::file_time_type>> found;
@@ -141,9 +159,20 @@ E2E InstallPipeline__AHomeOfAnEarlierClientIsTakenOverAndAnInstallWritesItsOwnRe
     std::error_code ec;
     fs::remove_all(shop.data() / "releases", ec);
     fs::remove(shop.data() / "releases.index", ec);
+    fs::remove(shop.home.dir() / "state/releases-exported.json", ec);
     Shop::state(shop.home.dir() / ".xlings.json", config);
+    const auto written = tk::read_file(shop.home.dir() / ".xlings.json");
+    // A command that was ended while it took such a home over left this.
+    tk::write_file(shop.data() / ".releases.new/fixture-x-half@1.0.0.json", "{}");
 
-    auto r = shop.install({"fixture:one"});
+    // Taking it over is no change of it: a command that ends by doing nothing leaves the file as it was.
+    auto r = shop.home.xlings({"use", "one", "9.9.9"});
+    expect(ne(r.exit_code, 0)) << r.transcript();
+    expect(eq(records_of(shop).size(), 300u)) << r.transcript();
+    expect(tk::read_file(shop.home.dir() / ".xlings.json") == written);
+    expect(!fs::exists(shop.data() / ".releases.new"));
+
+    r = shop.install({"fixture:one"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
     const auto before = records_of(shop);
     expect(before.contains("fixture-x-one@1.0.0.json") && before.contains("fixture-x-bulk-299@1.0.0.json"));
@@ -165,19 +194,23 @@ E2E InstallPipeline__WhatAnEarlierClientChangedIsTakenOver{"InstallPipeline.What
     for (const auto* name : {"kept", "gone", "late"}) shop.offer(name);
     auto r = shop.install({"fixture:kept", "fixture:gone"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
-    // It removes one package and adds another, in the two files it knows.
-    const auto config = shop.home.dir() / ".xlings.json";
-    const auto scope = shop.subos() / ".xlings.json";
-    auto versions = Shop::state(config);
-    auto workspace = Shop::state(scope);
-    versions["versions"].erase("gone");
-    workspace["workspace"].erase("gone");
-    versions["versions"]["earlier"] = {{"type", "program"}, {"versions", {{"fixture:1.0.0",
-        {{"path", "${XLINGS_HOME}/data/xpkgs/fixture-x-earlier/1.0.0/bin"}}}}}};
-    workspace["workspace"]["earlier"] = {{"active", "fixture:1.0.0"}, {"installed", Json::array({"fixture:1.0.0"})}};
     tk::write_file(shop.payload("earlier") / "bin/earlier", "#!/bin/sh\necho earlier\n");
-    Shop::state(config, versions);
-    Shop::state(scope, workspace);
+    earlier_client(shop, "earlier", "gone");
+    // Its program starts before a command of this client has read what it wrote, and the one it removed does not.
+    if constexpr (!tk::is_windows) {
+        fs::permissions(shop.payload("earlier") / "bin/earlier", fs::perms::owner_all);
+        const auto doors = shop.subos() / "bin";
+        fs::copy(doors / "kept", doors / "earlier", fs::copy_options::copy_symlinks);
+        const auto start = [&](std::string_view name) {
+            return tk::run(tk::RunOptions{.argv = {(doors / name).string()}, .env = shop.home.env(), .cwd = shop.home.root()});
+        };
+        if (const auto ran = start("earlier"); true) expect(eq(ran.out, "earlier\n")) << ran.transcript();
+        if (const auto ran = start("gone"); true) expect(ne(ran.exit_code, 0)) << ran.transcript();
+    }
+    // Nor is its change taken for known where this client writes the same file for another reason.
+    r = shop.home.xlings({"config", "--mirror", "CN"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(eq(Shop::state(shop.home.dir() / ".xlings.json").value("mirror", std::string{}), "CN"));
 
     r = shop.install({"fixture:late"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
@@ -185,6 +218,29 @@ E2E InstallPipeline__WhatAnEarlierClientChangedIsTakenOver{"InstallPipeline.What
     expect(!shop.selected("gone"));
     expect(fs::exists(shop.record("earlier")) && !fs::exists(shop.record("gone")));
     for (const auto* name : {"kept", "late", "earlier"}) expect(shop.exported(name)) << name;
+}};
+
+E2E InstallPipeline__WhatIsTakenAwayAfterAnEarlierClientStaysAway{"InstallPipeline.WhatIsTakenAwayAfterAnEarlierClientStaysAway", tag{"area:xim"}, clause{"STATE-BY-RELEASE"}, cap::xlings_bin, [] {
+    Shop shop("pipeline-taken-away");
+    shop.offer("kept");
+    auto r = shop.install({"fixture:kept"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    // The first command to read what the earlier client installed is the one that removes it.
+    tk::write_file(shop.payload("earlier") / "bin/earlier", "#!/bin/sh\necho earlier\n");
+    earlier_client(shop, "earlier");
+    r = shop.home.xlings({"remove", "earlier", "-y"});
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    // And the repair that drops a registration without a payload.
+    earlier_client(shop, "dead");
+    r = shop.home.xlings({"self", "doctor", "--fix"});
+    expect(r.transcript().contains("dead")) << r.transcript();
+    for (const auto* name : {"earlier", "dead"}) {
+        expect(!fs::exists(shop.record(name)) && !shop.selected(name) && !shop.exported(name)) << name;
+        expect(eq(Shop::state(shop.home.dir() / ".xlings.json")["versions"].count(name), 0u)) << name;
+    }
+    r = shop.home.xlings({"self", "doctor"});
+    expect(!r.transcript().contains("dead")) << r.transcript();
+    expect(shop.selected("kept") && shop.exported("kept"));
 }};
 
 E2E InstallPipeline__ACommandThatWasKilledIsCompletedByTheNext{"InstallPipeline.ACommandThatWasKilledIsCompletedByTheNext", tag{"area:xim"}, clause{"STATE-PENDING"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {

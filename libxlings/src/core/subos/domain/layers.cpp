@@ -210,7 +210,8 @@ std::expected<Snapshot, std::string> read_snapshot(const fs::path& home, std::st
     result.sourceHome = mapped ? (**context).physicalHome : canonical;
     result.logicalHome = mapped ? (**context).logicalHome : canonical;
     result.scope = scope;
-    result.versions = xvm::versions_from_record(*json, result.logicalHome.string());
+    // A payload lies in the home as this process reads it; what a program is told of it is under the logical one.
+    result.versions = xvm::versions_from_record(*json, canonical.string());
     if (*selection) result.workspace = std::move(**selection);
     for (const auto& [target, info] : result.versions)
         for (const auto& [version, data] : info.versions)

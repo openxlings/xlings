@@ -774,15 +774,17 @@ std::expected<void, std::string> Applied::commit() {
         }
     }
     // The record keeps the copies that are there, as they were placed: a copy
-    // this transaction replaced or removed, or one gone since, leaves it.
+    // this transaction replaced or removed, or one gone since, leaves it. Of
+    // several for one place the last is what is there: the files of two
+    // packages may agree in size and time.
     if (const auto& copies = state_->copies; copies.unreadable.empty()) {
         auto kept = copies;
         for (auto it = kept.at.begin(); it != kept.at.end();) {
             const auto path = kept.root / fs::path(it->first);
             const auto now = stat_(path);
             std::vector<Copy> still;
-            for (auto copy : it->second) {
-                if (!now) break;
+            for (auto copy : it->second | std::views::reverse) {
+                if (!now || !still.empty()) break;
                 if (copy.size != now->first || copy.time != now->second) {
                     // A hard link whose source changed in place is still
                     // that file: its record follows it.
@@ -791,7 +793,7 @@ std::expected<void, std::string> Applied::commit() {
                     copy.size = now->first;
                     copy.time = copy.sourceTime = now->second;
                 }
-                if (std::ranges::find(still, copy) == still.end()) still.push_back(std::move(copy));
+                still.push_back(std::move(copy));
             }
             it->second = std::move(still);
             it = it->second.empty() ? kept.at.erase(it) : std::next(it);
@@ -985,6 +987,18 @@ std::expected<Prepared, std::string> prepare_projection_change(
     if (!obsolete) return std::unexpected(obsolete.error());
     auto changes = std::move(*obsolete);
     for (const auto& claim : *desired) changes.push_back({claim.source, claim.destination, false});
+    // A place that two packages claim is of the one registered last. Where that one leaves, the other has it again.
+    const Places_ taken(*desired), left(*leaving);
+    const auto copies = read_copies_(subosRoot);
+    std::map<fs::path, fs::path> again;
+    for (const auto& claim : *kept) {
+        const auto place = normal_(claim.destination);
+        std::error_code ec;
+        if (claim.descendants || !taken.over(place).empty() || !fs::is_regular_file(claim.source, ec)) continue;
+        if (refers_(place, claim.source, place, copies) || !owner_(place, place, left, copies)) continue;
+        again.insert_or_assign(place, claim.source);
+    }
+    for (const auto& [place, source] : again) changes.push_back({source, place, false});
     return preflight_materialization(changes, *recorded, subosRoot);
 }
 

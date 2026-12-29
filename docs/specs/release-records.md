@@ -122,9 +122,11 @@ COMPAT(2026.12.29.2 -> drop in 2027.7). A client before 2026.12.29.2 reads the r
 `<home>/.xlings.json`, and a SubOS's selection from `workspace` of `<subos>/.xlings.json`.
 
 - **Taking over.** The first command that changes a home without records makes them, and the selections, of those
-  two. It goes by what is there and not by a version, so the order in which clients are used does not matter. A
-  command that only reads converts in memory.
-- **Writing.** Every command that changes a home writes both once, before it releases the lock.
+  two. It goes by what is there and not by a version, so the order in which clients are used does not matter. The
+  directory of the records appears whole, and taking over leaves the two files as they are. A command that only
+  reads converts in memory.
+- **Writing.** A command that changes a registration or a selection writes the file of it once, before it releases
+  the lock.
 - **An earlier client's change.** With each writing, the file's size and time and a mark of each release are kept
   (`<home>/state/releases-exported.json`; `exported` in `packages.json`). Where the file is another one, each
   release is compared with its mark: one that differs is the earlier client's change and is taken over; one that is

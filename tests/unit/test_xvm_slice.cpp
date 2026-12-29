@@ -62,6 +62,8 @@ UTest WholeReleases_case{"VersionSlice.EveryReleaseInItIsInItWhole", tag{"area:x
     // Who has a place below the one that is taken has to do with it as well.
     const auto below = all.around(db, {.places = {"usr/include"}});
     expect(below.contains("zlib.files.0") && below.contains("zlib-ng.files.0") && below.contains("zlib-ng.files.1"));
+    // And who is at a place of what the change names: zlib leaves the header to zlib-ng.
+    expect(all.around(db, {.targets = {"zlib.files.0"}}) == Targets{"zlib-ng.files.0", "zlib-ng.files.1", "zlib.files.0"});
     const auto part = xvm::part_of(db, all.around(db, {.packages = {"xim:zlib"}}));
     expect(part.contains("zlib.files.0"));
     expect(part.at("zlib.files.0") == db.at("zlib.files.0"));

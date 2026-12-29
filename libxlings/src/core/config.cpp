@@ -1465,7 +1465,7 @@ void Config::put_versions_of(const std::set<std::string>& targets, const xvm::Ve
     } else {
         const auto home = self.paths_.homeDir;
         const auto place = state::place_of_home(home);
-        if (std::error_code ec; !std::filesystem::is_directory(place.records, ec)) begin_versions(home);
+        begin_versions(home);   // what is written is a change of what another client left as well
         const auto records = [&](const xvm::VersionDB& versions) {
             return state::records_of(xvm::versions_to_record(versions, home.string()), home.string());
         };
@@ -1783,7 +1783,7 @@ void Config::save_home_versions(xvm::VersionDB versions) {
 void Config::write_home_versions_(const xvm::VersionDB& versions) {
     const auto home = paths_.homeDir;
     const auto place = state::place_of_home(home);
-    if (std::error_code ec; !std::filesystem::is_directory(place.records, ec)) begin_versions(home);
+    begin_versions(home);
     const auto wanted = state::records_of(xvm::versions_to_record(versions, home.string()), home.string());
     for (const auto& [file, record] : state::records(place)) if (!wanted.contains(file)) state::drop(place, file);
     for (const auto& [file, record] : wanted)

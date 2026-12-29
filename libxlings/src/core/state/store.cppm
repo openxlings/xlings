@@ -61,8 +61,10 @@ std::set<std::string> edited(const Place& place);
 // The index of what the directory holds now.
 void index(const Place& place, const Records& records);
 
-// What the configuration's `versions` say, for the next reader to compare: called after the file was written.
-void exported(const Place& place, const nlohmann::json& versions);
+// What the configuration's `versions` say, for the next reader to compare: called after the file was written, or once what
+// another wrote there is in the records. Only a file of this client's own holds its keys in the order one reads it by.
+enum class By { This, Another };
+void exported(const Place& place, const nlohmann::json& versions, By by);
 // The configuration was rewritten: with the same `versions`, it stays the one that was exported.
 void restated(const Place& place, const nlohmann::json& versions);
 // "<size>:<time>" of a file, empty where there is none; and a mark by which one text is told from another, the same in
@@ -70,7 +72,7 @@ void restated(const Place& place, const nlohmann::json& versions);
 std::string stat_of(const fs::path& file);
 std::string digest(const nlohmann::json& record);
 
-// The stat of the configuration at the last export, read from the head of the file.
+// The stat of the configuration this client wrote last, read from the head of the file.
 std::optional<std::string> exported_stat(const Place& place);
 
 }  // namespace xlings::state

@@ -643,20 +643,34 @@ void write_home_config(const std::filesystem::path& home, nlohmann::json doc) {
 
 void begin_versions(const std::filesystem::path& home) {
     const auto place = state::place_of_home(home);
+    std::error_code ec;
     if (const auto& records = records_of(home)) {
+        if (!records->restated) return;
+        // Written by another: compared once. From here the records say what there is, and a release this command takes
+        // away is not taken from the configuration again.
+        const bool settled = std::filesystem::exists(place.index, ec);
         keep_adopted(place, *records);
-        // Written by another, and nothing of it is new: compared once, and not by every command.
-        if (records->restated && records->adopted.empty())
-            if (const auto theirs = configured_versions(home)) state::exported(place, *theirs);
+        if (const auto theirs = configured_versions(home)) state::exported(place, *theirs, state::By::Another);
+        // With nothing else left to write, the configuration says what the records now do.
+        if (settled && !records->adopted.empty()) state::index(place, *records);
         return;
     }
     const auto versions = configured_versions(home);
     if (!versions) return;   // what cannot be read is not brought anywhere (home_health says it)
-    std::error_code ec;
-    std::filesystem::create_directories(place.records, ec);
-    if (ec) throw std::runtime_error(std::format("cannot make {}: {}", place.records.string(), ec.message()));
-    for (const auto& [file, record] : state::records_of(*versions, place.home)) state::put(place, file, record);
-    std::filesystem::remove(versions_db_path(home), ec);
+    // The directory appears whole: of one that a command was ended in, the rest would be taken for removed.
+    auto made = place;
+    made.records = place.records.parent_path() / ".releases.new";
+    std::filesystem::remove_all(made.records, ec);
+    ec.clear();
+    std::filesystem::create_directories(made.records, ec);
+    if (ec) throw std::runtime_error(std::format("cannot make {}: {}", made.records.string(), ec.message()));
+    const state::Records records{ .files = state::records_of(*versions, place.home) };
+    for (const auto& [file, record] : records.files) state::put(made, file, record);
+    if (const auto done = luban::platform::rename_no_replace(made.records, place.records); !done)
+        throw std::runtime_error(std::format("cannot make {}: {}", place.records.string(), done.error()));
+    // Taken over as it is: what earlier clients read is written again when something changes.
+    state::exported(place, *versions, state::By::Another);
+    state::index(place, records);
 }
 
 namespace {
@@ -678,7 +692,7 @@ void settle_versions_(const std::filesystem::path& home) {
     (*read)["dbIndex"] = xvm::program_index_of(versions);
     write_home_config(home, std::move(*read));
     std::filesystem::remove(versions_db_path(home), ec);   // one an earlier client left is older than this
-    state::exported(place, versions);
+    state::exported(place, versions, state::By::This);
     state::index(place, *records);
 }
 
