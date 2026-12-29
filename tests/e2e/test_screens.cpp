@@ -126,18 +126,19 @@ R"(
 
  ⠕⠅ 1 package failed
 
-    1 package installed in subos default
+    1 package installed
 )",
 R"(
     xim:demo
 
     a program that says its name,
-    described at a length that no narrow
-    window holds
+    described at a length that no
+    narrow window holds
 
     available   2.0.0  1.0.0
 
-    active      2.0.0   in subos default
+    active      2.0.0
+                in subos default
     installed   2.0.0  1.0.0
     subos       default  work
 
@@ -148,12 +149,13 @@ R"(
     xim:demo
 
     a program that says its name,
-    described at a length that no narrow
-    window holds
+    described at a length that no
+    narrow window holds
 
     available   2.0.0  1.0.0
 
-    active      2.0.0   in subos default
+    active      2.0.0
+                in subos default
     installed   2.0.0  1.0.0
     subos       default 2.0.0
                 work 1.0.0
