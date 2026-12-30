@@ -413,6 +413,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     note = "reinstall: " + node.staleReason;
                 } else if (!node.rebindReason.empty()) {
                     note = "reinstall: " + node.rebindReason;
+                } else if (node.kind == DepKind::Build && node_key_(node.canonicalName, node.version) == shown.hookTools) {
+                    note = "runs the hooks: this system has no /bin/sh";
                 }
                 planPackages.push_back({nameVer, note, node.revision});
             }

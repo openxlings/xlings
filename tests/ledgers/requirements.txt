@@ -37,9 +37,13 @@ DOCTOR-PLACED-LINK
 # `self update` ends with the entry starting the version it selected, else it fails naming the install
 # script; `self doctor` names that script, not `use`, for an entry behind a selection with a door (xlings#780)
 SELF-UPDATE-ENTRY
-# where the system has no trust roots the home's ca-certificates bundle is taken; with none at all an HTTPS
-# transfer fails at once naming SSL_CERT_FILE and `xlings install ca-certificates` (xlings#780)
+# an HTTPS server is verified by the first of SSL_CERT_FILE, the system's roots, the home's ca-certificates package and
+# the bundle xlings brings, which is then written to data/trust; `self doctor` says which, unless it is the system's
+# (xlings#780, D309)
 TRUST-ROOTS
+# where a Linux has no /bin/sh, the plan brings the index's busybox as a tool before everything else, and the hooks run
+# their lines and find their programs by it; with none in the index only a hook that needs a shell fails (D311)
+HOOK-TOOLS
 # an installed version installed again runs, in both directions; `self doctor` names an environment's
 # declaration its selection does not follow; a prefix of the declared version selects it (xlings#776)
 INSTALL-INSTALLED-RUNS

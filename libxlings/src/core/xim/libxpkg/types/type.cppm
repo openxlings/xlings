@@ -242,6 +242,8 @@ struct InstallPlan {
     std::vector<PlanNode> nodes;
     std::vector<std::string> errors;
     std::vector<UnsupportedNode> unsupported;
+    // The node whose programs the hooks run by, by its key: the system has none of its own (D311).
+    std::string hookTools;
 
     bool has_errors() const;
     // The first problem, as a line: an error, else an unsupported node.

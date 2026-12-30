@@ -82,7 +82,7 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
-| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
+| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `set_trust_roots`: a bundle the program brings, the last that is taken (feature `network_trust_roots`, 2026.12.29.2); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
 | `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; 2026.12.19.1); `fetch` the files of packages for a system (feature `store_fetch`; 2026.12.25.1) | `collect`, `set_upstreams`, `link_to_upstream`, `download`, `fetch` |
 | `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; 2026.12.19.1) | `pin_runtime` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; 2026.12.19.1) | the hook's |

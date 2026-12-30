@@ -33,6 +33,7 @@ system	libxlings/src/core/subos/run.cpp	3	whether a time limit holds a tree of p
 system	libxlings/src/core/subos/sandbox.cpp	19	three ways of entering (EB5, EB6)
 system	libxlings/src/core/subos/shell.cppm	1	the shell a person has
 system	libxlings/src/core/utils.cpp	2	quoting and codes of a Windows console
+system	libxlings/src/core/xim/hook_tools.cppm	1	only a Linux can be without a shell: the others bring theirs with the system (D308, D311)
 system	libxlings/src/core/xim/extract.cpp	2	long paths and executable bits
 system	libxlings/src/core/xim/installer.cpp	1	copies where links need rights
 system	libxlings/src/core/xim/installer_execute.cpp	4	programs that are held open while they run

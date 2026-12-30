@@ -49,6 +49,7 @@ import xlings.core.home_identity;
 import xlings.core.admin_steps;
 import xlings.core.abi;
 import luban.subos.home_view;
+import xlings.core.xim.trust;
 
 namespace xlings::xself {
 
@@ -903,6 +904,17 @@ void render_(const Scan& scan, const RepairReport& repair, bool fix,
                 verified.empty() ? std::string(Info::VERSION) : verified)) {
             add(glyph::mark(glyph::note, "home"), *hint);
         }
+    }
+
+    // Where the certificates an HTTPS server is verified by come from, where it is not the system (D309).
+    if (const auto roots = xim::trust::source(); roots.from != "system") {
+        if (roots.from.empty())
+            add("trust roots", "none here: no HTTPS server can be verified; `xlings install ca-certificates`");
+        else if (roots.from == "SSL_CERT_FILE")
+            add("trust roots", std::format("SSL_CERT_FILE, {}", roots.detail));
+        else
+            add("trust roots", std::format("{}, of {}; this system has none", roots.from == "xlings" ? "those xlings brings" : roots.from,
+                                           roots.detail));
     }
 
     nlohmann::json payload;

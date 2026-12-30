@@ -8,6 +8,7 @@ import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.executor;
 import mcpplibs.xpkg.shell;
 import xlings.core.xim.elf_port;
+import xlings.core.xim.hook_tools;
 import nlohmann.json;
 import mcpplibs.os;
 import luban.platform;
@@ -67,10 +68,20 @@ xpkg::shell::HostSpawn process_layer_spawn_port() {
         Run result;
         Status& status = result.status;
         const bool windows = luban::platform::on_windows();
+        const auto tools = hook_tools::now();
+        const auto stated_too = [&](os::process::spawn_options& options) {
+            for (const auto& [name, value] : command.env)
+                options.env.emplace_back(name, std::optional<std::string>(value));
+            if (tools.programs.empty()) return;
+            // After everything the hook finds by itself: a program it brings is the one it means.
+            const auto stated = std::ranges::find(command.env, "PATH", &std::pair<std::string, std::string>::first);
+            const char* live = std::getenv("PATH");
+            const std::string path = stated != command.env.end() ? stated->second : live ? live : "";
+            options.env.emplace_back("PATH", path + (path.empty() ? "" : ":") + tools.programs.string());
+        };
         os::process::spawn_options lookup;
         luban::platform_impl::with_live_environment(lookup);
-        for (const auto& [name, value] : command.env)
-            lookup.env.emplace_back(name, std::optional<std::string>(value));
+        stated_too(lookup);
 
         std::filesystem::path program_path;
         std::string argv0;
@@ -135,7 +146,13 @@ xpkg::shell::HostSpawn process_layer_spawn_port() {
             one_string = true;
             args = {"/d /s /c \"" + command.line + "\""};
         } else {
-            program_path = std::filesystem::path("/bin/sh");
+            if (tools.shell.empty()) {
+                status.kind = Status::Kind::Failed;
+                status.code = 2;
+                status.message = "this system has no /bin/sh, and the home has no busybox to run the line: xlings install busybox";
+                return result;
+            }
+            program_path = tools.shell;
             argv0 = "sh";
             args = {"-c", command.line};
         }
@@ -165,8 +182,7 @@ xpkg::shell::HostSpawn process_layer_spawn_port() {
 
         os::process::spawn_options options;
         luban::platform_impl::with_live_environment(options);
-        for (const auto& [name, value] : command.env)
-            options.env.emplace_back(name, std::optional<std::string>(value));
+        stated_too(options);
         options.program = program_path;
         options.argv0 = argv0;
         options.args = std::move(args);
@@ -346,7 +362,9 @@ xpkg::HostPorts host_ports(const std::optional<ForeignHome>& foreign) {
         if (!extracted) return extracted.error().message;
         return std::nullopt;
     }, .elf = elf_port()};
-    if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded()) ports.spawn = process_layer_spawn_port();
+    // And where the system has no shell, since that layer knows of none but the system's.
+    if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded() || !hook_tools::wanted().empty())
+        ports.spawn = process_layer_spawn_port();
     if (foreign) ports.spawn = refusing_package_programs_(process_layer_spawn_port(), *foreign);
     if (xlings::utils::environment_embedded())
         ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
@@ -1384,7 +1402,7 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
     const auto recorded = [&](std::string_view backend, luban::subos::boundary::Held held) {
         subos::environment::record({.instance = Config::paths().activeSubos, .kind = "hook", .subject = package.stem().string(),
                                     .backend = std::string(backend), .asked = *p ? std::string(luban::subos::policy::to_string((*p)->preset)) : std::string{},
-                                    .held = std::move(held)});
+                                    .held = std::move(held), .shell = hook_tools::now().from});
     };
     const auto runtime = hook_runtime_();
     if (runtime_note)

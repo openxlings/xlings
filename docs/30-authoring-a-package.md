@@ -188,6 +188,13 @@ xlings config --remove-xpkg hello
 
   Programs find it under `XLINGS_SUBOS_LIB`, in `openkal/plugins/acme.Filter/`.
   The index's `xim.pkgindex.library` does this for a package `mcpp pack` wrote.
+- **What a hook starts.** The interface does the common work itself, and starts
+  nothing for it: `fs.chmod`, `fs.extract`, `fs.copy`, `fs.symlink`, `fs.list`. A
+  program goes as a list (`system.exec({ program, argument })`), without a shell. A
+  line of shell is run by the system's `/bin/sh`; on a Linux that has none (a root
+  just made, a container of one program), the plan brings the index's `busybox`
+  first, and its shell and programs serve the hook (2026.12.29.2). Write for what
+  busybox and GNU both understand, and prefer the interface.
 - **What a hook runs in.** A hook sees the system its package is installed into:
   the machine in xlings' own use, the Luban host machine on Windows and macOS (a
   static xlings, busybox and the environment's runtime -- none of the machine's

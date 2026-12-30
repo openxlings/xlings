@@ -312,7 +312,7 @@ static void judge_configured_(PlanNode& node) {
 }
 
 std::expected<InstallPlan, std::string>
-resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std::string& platform, const SubosVersionFn& subosVersionOf, const std::string& hostArch, bool renew) {
+resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std::string& platform, const SubosVersionFn& subosVersionOf, const std::string& hostArch, bool renew, const std::string& hookTools) {
 
     InstallPlan plan;
 
@@ -324,6 +324,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
     // What was asked for by name. One that others need as well can be met there first: the walk is then made again.
     std::set<std::string> requested;
     bool again = false;
+    std::string toolKey;
 
     std::unordered_map<std::string, Color_> color;
     std::unordered_map<std::string, PlanNode> nodeMap;
@@ -587,6 +588,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             std::vector<std::string> path;
             expand(target, path, DepKind::Runtime, nullptr, nullptr);
         }
+        toolKey.clear();
+        const bool installs = std::ranges::any_of(nodeMap, [](const auto& one) { return !one.second.alreadyInstalled; });
+        if (std::vector<std::string> path; !hookTools.empty() && installs && catalog.resolve_target(hookTools, platform, hostArch))
+            expand(hookTools, path, DepKind::Build, nullptr, &toolKey);
     } while (again && !plan.has_errors());
 
     if (plan.has_errors()) {
@@ -621,6 +626,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             plan.nodes.push_back(std::move(it->second));
         }
     }
+
+    if (!toolKey.empty())
+        if (auto placed = require_install_tool(plan, toolKey); !placed) return std::unexpected(placed.error());
+    plan.hookTools = std::move(toolKey);
 
     scope_evidence_(plan);
     return plan;

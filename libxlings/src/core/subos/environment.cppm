@@ -38,6 +38,7 @@ struct Start {
     std::string backend;           // what holds it, by its name
     std::string asked;             // the preset of its policy
     Held held;
+    std::string shell;             // a hook's command lines: "system", or the package that runs them
 };
 // One `environment` line in this operation's journal: a successful start has one too.
 void record(const Start& start);

@@ -96,6 +96,7 @@ void record(const Start& start) {
     fields["backend"] = start.backend;
     if (!start.subject.empty()) fields["subject"] = start.subject;
     if (!start.asked.empty()) fields["asked"] = start.asked;
+    if (!start.shell.empty()) fields["shell"] = start.shell;
     if (const int content = view::present::current(luban::subos::HomeView{Config::paths().homeDir}.instance(start.instance)); content > 0)
         fields["content"] = content;
     luban::journal::ops::event("environment", std::move(fields));

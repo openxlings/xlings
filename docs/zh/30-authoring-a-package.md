@@ -128,6 +128,10 @@ xlings config --remove-xpkg hello
 
   程序在 `XLINGS_SUBOS_LIB` 下的 `openkal/plugins/acme.Filter/` 中找到它。`mcpp pack` 写出的包由索引的
   `xim.pkgindex.library` 登记。
+- **hook 启动什么。** 常见的工作接口自己完成，不启动程序：`fs.chmod`、`fs.extract`、`fs.copy`、`fs.symlink`、
+  `fs.list`。启动程序用列表（`system.exec({ program, argument })`），不经过 shell。一行 shell 由系统的 `/bin/sh`
+  运行；Linux 上没有它时（刚制作的根、只有一个程序的容器），计划先安装索引的 `busybox`，由它的 shell 与程序为 hook
+  服务（2026.12.29.2）。只写 busybox 与 GNU 都理解的用法，并优先使用接口。
 - **hook 在什么里运行。** hook 看到的是包所安装进的那个系统：xlings 自用时是这台机器，Windows、macOS 上是
   Luban host machine（静态的 xlings、busybox 与环境的运行时，没有这台电脑的任何工具），系统里是那个系统。
   这个根在标准 loader 路径（`/lib64/ld-linux-x86-64.so.2`、`/lib/ld-linux-aarch64.so.1`）上有 glibc 时，

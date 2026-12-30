@@ -33,6 +33,11 @@ files = ["docs/res/xlings.rc"]
 # The .rc scanner misses the numeric resource type (`24`), so the manifest is declared here to relink on edit.
 extra-inputs = ["docs/res/xlings.exe.manifest"]
 
+# The trust roots this program carries for a machine that has none (design 2026-12-30, D309): build.mcpp makes
+# the module xlings.trust_roots of this payload. The package is data alone; the index offers it to Linux.
+[xlings.workspace]
+"xim:ca-certificates" = { linux = "2026.03.19" }
+
 # One program per directory of tests, named by its path from the root; mtest divides its cases among
 # workers (design 2026-12-11 §16.1). Luban's, base's, hal's and xdesk's tests are in their own repositories.
 [test]

@@ -19,6 +19,7 @@ import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
 import libxlings.network;
+import xlings.trust_roots;
 import libxlings.worker;
 import mcpplibs.os;
 import mcpplibs.cliui.screen;
@@ -404,6 +405,8 @@ int main(int argc, char* argv[]) {
             luban::platform::set_env_variable("SSL_CERT_FILE", bundle.string());
             return true;
         });
+        // And its own where the home has none either: a machine without any could not fetch that package (D309).
+        libxlings::network::set_trust_roots({.pem = xlings::trust_roots::pem(), .date = xlings::trust_roots::date()});
 
         const std::vector<std::string_view> commandWords(argv + 1, argv + argc);
         const bool readOnlyInterface = is_cli && !commandWords.empty()
