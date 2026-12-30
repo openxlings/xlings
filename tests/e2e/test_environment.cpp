@@ -202,7 +202,7 @@ E2E Environment__AGenerationIsNeverWrittenOverByTheOneAfterARollback{"Environmen
     expect(has("fixture-tool") && !has("fixture-data")) << tk::read_file(home.dir() / "subos/box/packages.json");
 }};
 
-E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment.TheHomeOfASystemIsPreparedByAVerbThatStartsNothing", tag{"area:interface"}, tag{"medium"}, clause{"DOMAIN-PREPARE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment.TheHomeOfASystemIsPreparedByAVerbThatStartsNothing", tag{"area:interface"}, tag{"medium"}, clause{"DOMAIN-PREPARE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     if (fs::exists("/xlings")) skip("this machine has a home at /xlings");
     auto home = ready("domain-prepare");
     const auto prepare = [&](std::string_view at) { return home.xlings({"interface", "domain_prepare", "--args", Json{{"at", at}}.dump()}, {{"XLINGS_TRACE", "caps"}}); };
@@ -240,9 +240,12 @@ E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment
         expect(ne(refused.exit_code, 0)) << at << "\n" << refused.transcript();
         expect(record(refused).is_null());
     }
+}};
 
-    // A system removed there whose record was left here (a removal cut short, or another program's): the
-    // record goes, and nothing is started for it.
+E2E Environment__TheRecordOfASystemThatIsGoneIsTakenAwayAndNothingIsStarted{"Environment.TheRecordOfASystemThatIsGoneIsTakenAwayAndNothingIsStarted", tag{"area:subos"}, tag{"medium"}, clause{"DOMAIN-PREPARE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    if (fs::exists("/xlings")) skip("this machine has a home at /xlings");
+    auto home = ready("record-left");
+    // A system removed from its own home whose record was left here: a removal cut short, or another program's.
     auto selected = xlings::home::prefix_domain::resolve(home.dir(), "/xlings");
     expect(fatal(selected.has_value()));
     const luban::subos::HomeView view{home.dir()};
