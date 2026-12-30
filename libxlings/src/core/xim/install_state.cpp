@@ -7,6 +7,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.store;
 import xlings.core.xim.host_facts;
+import xlings.core.home.layers;
 import xlings.core.config;
 import xlings.core.profile;
 
@@ -79,12 +80,15 @@ ConfiguredVerdict configured_verdict(std::optional<int> recordedRevision,
             return v == key || xvm::strip_namespace(v) == bare;
         });
     };
+    std::set<std::string> asked;   // the system's records this configuration was made from: one, or two after a `use`
     for (const auto& [target, info] : db) {
         for (const auto& [versionKey, data] : info.versions) {
             if (data.path.empty()) continue;
             const auto expanded = xvm::expand_path(data.path, xlingsHome);
             const auto coord = xvm::coordinate_from_payload_path(expanded);
             if (!coord || !(*coord == wanted)) continue;
+            if (!data.sourceHome.empty() && asked.insert(data.sourceRecord).second)
+                if (auto why = home::layers::outdated(data)) return { false, *why };
             if (!claimed(target, versionKey)) {
                 return { false, std::format("{}@{} is registered but not in this "
                                             "scope's installed[]", target, versionKey) };
@@ -154,7 +158,7 @@ bool unverifiable_stamped_payload(const LedgerIndex& ledger,
 }
 
 RevisionVerdict payload_revision_verdict(const std::filesystem::path& payloadDir,
-                                         int recipeRevision) {
+                                         int recipeRevision, int floor) {
     RevisionVerdict verdict;
     verdict.recipe = std::max(recipeRevision, 0);
     if (!payload_has_content(payloadDir)) return verdict;
@@ -162,6 +166,7 @@ RevisionVerdict payload_revision_verdict(const std::filesystem::path& payloadDir
     verdict.recorded = stamped_revision(payloadDir);
     verdict.stale = verdict.recorded != kRevisionUnrecorded
         && verdict.recorded != verdict.recipe;
+    verdict.usable = !verdict.stale || verdict.recorded >= std::clamp(floor, 0, verdict.recipe);
     return verdict;
 }
 

@@ -8,6 +8,7 @@ import xlings.core.xim.catalog;
 import xlings.core.xim.install_state;
 import xlings.core.config;
 import xlings.core.xim.compatibility;
+import xlings.core.xim.hook_tools;
 import luban.platform;
 
 export namespace xlings::xim {
@@ -90,6 +91,16 @@ resolve(PackageCatalog& catalog,
         std::span<const std::string> targets,
         const std::string& platform,
         const SubosVersionFn& subosVersionOf = {},
-        const std::string& hostArch = host_architecture());
+        const std::string& hostArch = host_architecture(),
+        // Whether a dependency at an earlier revision is replaced too, and not only what `targets` name.
+        bool renew = false,
+        // A package whose programs the hooks run by, put before every other one the plan installs. Where no index
+        // has it the plan is as it is without: a hook that starts nothing needs none.
+        const std::string& hookTools = hook_tools::wanted());
+
+// Where a usable payload is not at the index's revision, the node is described by the recipe the payload keeps: what it
+// exports and configures is what is there, and not what the index's newer recipe would have made (design 2026-12-29
+// D275). The index's recipe describes one that kept none.
+void describe_by_payload(PlanNode& node, const std::filesystem::path& payload, std::string_view platform);
 
 } // namespace xlings::xim

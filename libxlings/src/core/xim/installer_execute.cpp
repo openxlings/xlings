@@ -5,6 +5,7 @@ import xlings.core.xim.logical_home;
 import xlings.core.xim.hook_context;
 import xlings.core.utils;
 import std;
+import xlings.core.xim.stages;
 import mcpplibs.os;
 import luban.journal;
 import mcpplibs.xpkg;
@@ -76,7 +77,7 @@ std::optional<std::pair<std::filesystem::path, const Upstream*>> upstream_payloa
         const auto dir = u.store / package_store_name(node.namespaceName, node.name) / node.version;
         std::error_code ec;
         if (fs::is_directory(dir, ec) && payload_has_content(dir) && !stamped_incomplete(dir)
-            && stamped_revision(dir) != kRevisionUnrecorded && !payload_revision_verdict(dir, node.revision).stale
+            && stamped_revision(dir) != kRevisionUnrecorded && payload_revision_verdict(dir, node.revision, node.floor).usable
             && classify_payload_platform(dir) != PayloadPlatform::Foreign)
             return std::pair{dir, &u};
     }
@@ -128,7 +129,7 @@ std::vector<DownloadTask> Installer::archives_to_fetch(const InstallPlan& plan, 
     return tasks;
 }
 
-std::expected<void, std::string> Installer::execute(const InstallPlan& requestedPlan, const DownloaderConfig& dlConfig, std::function<void(const InstallStatus&)> onStatus, InstallRequestHandler onInstallRequests, DownloadProgressSink onProgressState, luban::runtime::CancellationToken* cancel, bool useAfterInstall, bool reconfig, const Fetched& fetched) {
+std::expected<void, std::string> Installer::execute(const InstallPlan& requestedPlan, const DownloaderConfig& dlConfig, std::function<void(const InstallStatus&)> onStatus, InstallRequestHandler onInstallRequests, DownloadProgressSink onProgressState, luban::runtime::CancellationToken* cancel, bool useAfterInstall, bool reconfig, Fetched fetched) {
 
     auto plan = requestedPlan;
     if (plan.has_errors()) {
@@ -211,8 +212,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 continue;
             }
             auto& selected = **choice;
-            if (const auto revision = payload_revision_verdict(selected.requestedPayload, node.revision);
-                revision.stale) {
+            if (const auto revision = payload_revision_verdict(selected.requestedPayload, node.revision, node.floor);
+                !revision.usable) {
                 return std::unexpected(provider + "@" + node.version + ": system payload " +
                     revision.reason() + "; its owner must reinstall with --reconfig");
             }
@@ -224,6 +225,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             node.sourceHome = systemSnapshot->sourceHome;
             node.sourceScope = systemSnapshot->scope;
             node.storeRoot = selected.requestedPayload.parent_path().parent_path();
+            describe_by_payload(node, selected.requestedPayload, platform);
             borrowedPlans.emplace(detail_::plan_key_(node), std::move(selected));
         }
     }
@@ -267,6 +269,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 continue;
             }
             node.upstreamPayload = candidate;
+            describe_by_payload(node, candidate, platform);
             log::debug("{}@{}: from upstream {}", node.name, node.version, u->home.string());
         }
     }
@@ -390,12 +393,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         }
         plannedDownloads.insert((*archive)->name);
         archiveSha256[(*archive)->name] = (*archive)->sha256;
-        if (const auto spec = mcpplibs::xpkg::spec_number(pkg->spec); spec && *spec >= 3) {
-            const auto resolved = mcpplibs::xpkg::resolve_resource(pkg->xpm, {
-                .name = node.name, .version = node.version,
-                .platform = std::string(platform), .arch = hostArch});
-            landings[(*archive)->name] = resolved ? resolved->strip : 0;
-        }
+        if ((*archive)->strip) landings[(*archive)->name] = *(*archive)->strip;
         dlTasks.push_back(std::move(**archive));
     }
 
@@ -410,6 +408,12 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     };
 
     std::unordered_map<std::string, DownloadResult> downloadResults;
+    // What was extracted before the home was locked, each taken once: a directory to be moved.
+    std::unordered_map<std::string, Unpacked> unpackedBefore;
+    const auto take_unpacked_ = [&](const std::string& key) -> std::optional<Unpacked> {
+        auto one = unpackedBefore.extract(key);
+        return one ? std::optional(std::move(one.mapped())) : std::nullopt;
+    };
     // Plan keys whose download failed and has been reported as such.
     std::unordered_set<std::string> downloadFailed;
 
@@ -428,13 +432,16 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         for (const auto& task : dlTasks) {
             const auto it = fetched.find(task.name);
             std::error_code ec;
-            if (it != fetched.end() && it->second.first.url == task.url && it->second.first.sha256 == task.sha256
-                && it->second.first.destDir == task.destDir
-                && (!it->second.second.success || std::filesystem::exists(it->second.second.localFile, ec)))
-                results.push_back(it->second.second);
-            else
+            if (it != fetched.end() && it->second.task.url == task.url && it->second.task.sha256 == task.sha256
+                && it->second.task.destDir == task.destDir
+                && (!it->second.result.success || std::filesystem::exists(it->second.result.localFile, ec))) {
+                results.push_back(it->second.result);
+                if (it->second.unpacked && it->second.task.strip == task.strip)
+                    unpackedBefore.emplace(task.name, std::move(*it->second.unpacked));
+            } else
                 asked.push_back(task);
         }
+        std::optional<stages::Timed> fetching(stages::Stage::Fetch);
         auto more = download_all(asked, dlConfig, onProgressState,
             [&](std::string_view name, float progress) {
                 if (onStatus && progress >= 0) {
@@ -445,6 +452,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     onStatus(status);
                 }
             }, cancel);
+        fetching.reset();
         std::ranges::move(more, std::back_inserter(results));
         // Said once by the caller, not as a failure of each package.
         if (luban::runtime::stop_requested() || (cancel && cancel->is_cancelled())) return std::unexpected(std::string("cancelled"));
@@ -948,6 +956,13 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     node.name, node.version);
                 std::error_code dirEc;
                 fs::remove_all(runtimeDir, dirEc);
+                // Extracted already, where it can be moved here whole: a hook's own scratch is another file system.
+                auto before = take_unpacked_(planKey);
+                if (before && before->root) {
+                    std::error_code moveEc;
+                    fs::rename(before->directory, runtimeDir, moveEc);
+                    if (moveEc) before.reset();
+                }
                 fs::create_directories(runtimeDir, dirEc);
                 nodeExtract.dir = runtimeDir;
                 const auto own = runtimeDir / archive.filename();
@@ -966,7 +981,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     continue;
                 }
                 ctx.install_file = own;
-                auto extracted = extract_archive_detailed(
+                auto extracted = before ? std::move(before->root) : detail_::extract_timed_(
                     ctx.install_file, runtimeDir,
                     detail_::extract_options_(onStatus, node.name));
                 if (!extracted) {
@@ -1096,7 +1111,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // success without actually doing anything — the user can never recover
         // from a broken payload via the obvious command.
         else if (!payloadInstalled && !filesOnly_) {
-            auto db = Config::versions();
+            const auto& db = Config::versions_view();
             // The node's version is the entry the plan chose: that version,
             // not one it is a prefix of -- a 2.44.3 this command just
             // installed is not the entry 2.44 (#739, design 2026-11-27 §7.1).
@@ -1175,7 +1190,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // installed version returned without looking at the recipe.
         if (const auto revision = foreignPayload || readOnlyPayload
                 ? RevisionVerdict{}
-                : payload_revision_verdict(ctx.install_dir, node.revision);
+                : payload_revision_verdict(ctx.install_dir, node.revision, node.floor);
             revision.stale || (payloadInstalled && !node.rebindReason.empty())) {
             log::info("reinstalling {}@{}: {}", node.name, node.version,
                       revision.stale ? revision.reason() : node.rebindReason);
@@ -1234,7 +1249,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     node.namespaceName, node.name, node.version);
                 const auto verdict = configured_verdict(
                     Config::configured_revision(identity),
-                    node.revision, Config::versions_mut(),
+                    node.revision, Config::scope_versions(),
                     Config::workspace_installed(),
                     Config::paths().homeDir.string(),
                     node.namespaceName, node.name, node.version,
@@ -1270,7 +1285,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             auto landed = detail_::land_download_(dlIt->second.localFile, ctx.install_dir,
                                                   detail_::runtime_dir_(node, dataDir), planKey,
                                                   landing->second,
-                                                  detail_::extract_options_(onStatus, node.name));
+                                                  detail_::extract_options_(onStatus, node.name), take_unpacked_(planKey));
             if (!landed) {
                 if (landed.error().kind == ExtractErrorKind::InvalidInputArchive
                     && evict_invalid_archive_cache_(dlIt->second.localFile, landed.error())) {
@@ -1368,9 +1383,11 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                                                   "install", ctx.hook_log);
                 luban::journal::Timed timed(planKey + " install hook");
                 (void)lua_boundary::take_refused_command();   // what another hook was refused is not this one's
+                stages::Timed inHook(stages::Stage::Hooks);
                 hookResult = executor.run_hook(
                     mcpplibs::xpkg::HookType::Install, ctx);
             }
+            Config::reload_changed_state();   // a recipe may ask xlings itself for another package
             // A program of the package was refused (a home of another system): the hook has not done its work.
             if (auto refused = lua_boundary::take_refused_command()) {
                 hookResult.success = false;
@@ -1451,11 +1468,12 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             if (onStatus) {
                 onStatus({ node.name, InstallPhase::Extracting, 0.35f, "" });
             }
-            const auto stageDir = detail_::private_stage_dir_(
+            auto before = take_unpacked_(planKey);
+            const auto stageDir = before ? before->directory : detail_::private_stage_dir_(
                 detail_::runtime_dir_(node, dataDir), planKey);
             detail_::ScopedStageDir_ stageGuard(stageDir);
 
-            auto extracted = extract_archive_detailed(
+            auto extracted = before ? std::move(before->root) : detail_::extract_timed_(
                 dlIt->second.localFile, stageDir,
                 detail_::extract_options_(onStatus, node.name));
             if (!extracted) {
@@ -1724,7 +1742,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     node,
                     dataDir,
                     detail_::effective_version_namespace_(
-                        Config::versions_mut(), node, dataDir))) {
+                        Config::scope_versions(), node, dataDir))) {
                 if (onStatus) {
                     onStatus({ node.name, InstallPhase::Failed, 0.0f,
                                "default script config failed" });
@@ -1736,7 +1754,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     node,
                     dataDir,
                     detail_::effective_version_namespace_(
-                        Config::versions_mut(), node, dataDir))) {
+                        Config::scope_versions(), node, dataDir))) {
                 if (onStatus) {
                     onStatus({ node.name, InstallPhase::Failed, 0.0f,
                                "default subos config failed" });
@@ -1840,7 +1858,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // and so no verdict, which the recipe's revision now adopts.
         if (node.pkgType != 3 /* Config */) {
             const auto registered = count_ledger_registrations(
-                Config::versions(), Config::paths().homeDir.string(),
+                Config::versions_of_package(node.canonicalName.empty()
+                    ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName),
+                Config::paths().homeDir.string(),
                 node.namespaceName, node.name, node.version);
             if (!readOnlyPayload) {
                 write_payload_stamp(ctx.install_dir, node.version, registered,
@@ -1860,7 +1880,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 // The facts config() just read, as they read now: the record
                 // a use site checks them against (xim::host_facts).
                 Config::mark_host_facts(identity, host_facts::read(node.hostFacts));
-                Config::save_workspace();
+                Config::save_configured(identity.substr(0, identity.rfind('@')));
             }
         }
 

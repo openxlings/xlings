@@ -41,12 +41,8 @@ int cmd_clean(bool dryRun, std::vector<profile::Collected>* collected) {
         }
     }
 
-    // A refused GC is a failed clean. It used to be ignored here, and
-    // `self clean` printed "clean ok" and exited 0 right under the refusal.
-    if (profile::gc(p.homeDir, dryRun, collected) != 0) return 1;
-
-    if (!dryRun) log::info("clean ok");
-    return 0;
+    // A refused GC is a failed clean; what it collected is the result of this command, said by it.
+    return profile::gc(p.homeDir, dryRun, collected) == 0 ? 0 : 1;
 }
 
 }

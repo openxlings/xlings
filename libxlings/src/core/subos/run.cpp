@@ -3,6 +3,8 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.subos.environment;
+import luban.subos.instance;
 import xlings.core.subos.sessions;
 import xlings.core.config;
 import xlings.core.home_config;
@@ -29,6 +31,7 @@ import xlings.core.subos.ports;
 import luban.subos.session;
 import luban.subos.home_view;
 import luban.subos.policy;
+import luban.subos.spec;
 import luban.subos.policy_store;
 import luban.subos.broker;
 import luban.subos.door;
@@ -60,17 +63,17 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
         x.sandbox = true;
         if (i + 1 < argc) {
             std::string_view next = argv[i + 1];
-            if (next == "bwrap" || next == "proot" || next == "landlock") { x.backend = next; ++i; }
+            if (luban::subos::spec::backend_named(next)) { x.backend = next; ++i; }
         }
         return 1;
     }
     if (a.starts_with("--sandbox=")) {
         x.sandbox = true;
         auto v = a.substr(10);
-        if (v == "bwrap" || v == "proot" || v == "landlock") { x.backend = v; return 1; }
+        if (luban::subos::spec::backend_named(v)) { x.backend = v; return 1; }
         auto p = luban::subos::policy::preset_from_string(v);
         if (!p || *p == luban::subos::policy::Preset::Legacy) {
-            err = std::format("--sandbox={}: expected dev, private or locked (or a backend: bwrap, proot, landlock)", v);
+            err = std::format("--sandbox={}: expected dev, private or locked (or a backend: openkal, bwrap, proot, landlock)", v);
             return -1;
         }
         x.preset = *p;
@@ -225,6 +228,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             emit_candidates_(stream, resolved, name);
             return fail("no SubOS named '" + name + "'", "xlings subos list");
         }
+        if (entered_by_owner_(name, stream)) return luban::subos::session::kExitSetup;
     }
 
     if (!temp) {
@@ -270,6 +274,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
         for (auto& [k, v] : env) xlings::utils::set_env(k, v);
+        environment::record({.instance = name, .kind = "command", .backend = "none"});
         luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
             .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec"}, {"instance", name}, {"mode", "shell"},
@@ -340,6 +345,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
     auto resolved = resolve_use_name_(name, stream);
     if (resolved.selected.empty()) return resolved.exitCode;
     name = resolved.selected;
+    if (auto answered = entered_by_owner_(name, stream)) return *answered;
     std::vector<std::string> domainArgs{"subos", "start"};
     domainArgs.insert(domainArgs.end(), argv + 3, argv + argc);
     domainArgs[nameIndex - 1] = name;

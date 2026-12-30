@@ -45,6 +45,7 @@ int idle_bound_ms_() {
 
 luban::git::Options asked_(const Options& options, const Stop& stop) {
     luban::git::Options out{.idle_timeout_ms = idle_bound_ms_(), .stop = stop.token()};
+    if (options.idle) out.idle_timeout_ms = std::min(out.idle_timeout_ms, static_cast<int>(options.idle->count()));
     if (options.progress)
         out.progress = [&options](const luban::git::Progress& p) { options.progress(0, static_cast<double>(p.bytes)); };
     return out;

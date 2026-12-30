@@ -65,9 +65,11 @@ fs::path emulator_() {
 
 // What is left on a terminal of `width` columns once the command ended, without the durations: they are the
 // machine's, not the screen's.
-std::string screen_(const tk::Home& home, int width, std::vector<std::string> args, int exit = 0) {
+std::string screen_(const tk::Home& home, int width, std::vector<std::string> args, int exit = 0, std::string_view typed = {}) {
     tk::RunOptions o;
-    o.argv = {"python3", emulator_().string(), "--size", std::format("{}x50", width), "--screen", "--", tk::xlings_binary().string()};
+    o.argv = {"python3", emulator_().string(), "--size", std::format("{}x50", width), "--screen"};
+    if (!typed.empty()) o.argv.append_range(std::vector<std::string>{"--at", std::format("0.5:type:{}", typed)});
+    o.argv.append_range(std::vector<std::string>{"--", tk::xlings_binary().string()});
     o.argv.append_range(args);
     o.env = home.env();
     o.env["TERM"] = "xterm-256color";
@@ -124,18 +126,19 @@ R"(
 
  ⠕⠅ 1 package failed
 
-    1 package installed in subos default
+    1 package installed
 )",
 R"(
     xim:demo
 
     a program that says its name,
-    described at a length that no narrow
-    window holds
+    described at a length that no
+    narrow window holds
 
     available   2.0.0  1.0.0
 
-    active      2.0.0   in subos default
+    active      2.0.0
+                in subos default
     installed   2.0.0  1.0.0
     subos       default  work
 
@@ -146,22 +149,23 @@ R"(
     xim:demo
 
     a program that says its name,
-    described at a length that no narrow
-    window holds
+    described at a length that no
+    narrow window holds
 
     available   2.0.0  1.0.0
 
-    active      2.0.0   in subos default
+    active      2.0.0
+                in subos default
     installed   2.0.0  1.0.0
     subos       default 2.0.0
                 work 1.0.0
 
     status      dev
     archs       x86_64 aarch64
-    xpkg path   @xlings/data/xpkgs/
-                xim-x-demo
-    shim        @xlings/subos/default/
-                bin/demo
+    xpkg path
+      @xlings/data/xpkgs/xim-x-demo
+    shim
+      @xlings/subos/default/bin/demo
 )",
 R"( ⠢⠊ index   up to date: xim
 )",
@@ -343,18 +347,25 @@ std::string without_paths_(const std::string& screen) {
     return out;
 }
 
+// An answer of one row stands alone, and after a region it stands under a blank line: whether there was one is
+// a matter of how long the command took, which is not what is recorded here.
+std::string alone_(std::string screen) {
+    if (screen.starts_with('\n') && std::ranges::count(screen, '\n') == 2) screen.erase(0, 1);
+    return screen;
+}
+
 Screens screens_(int width) {
     const auto home = home_(std::format("screens-{}", width));
     Screens s;
-    s.one = screen_(home, width, {"install", "demo", "-y"});
+    s.one = alone_(screen_(home, width, {"install", "demo", "-y"}));
     s.several = screen_(home, width, {"install", "alpha", "tool", "-y"});
     s.failing = without_paths_(screen_(home, width, {"install", "beta", "broken", "-y"}, 1));
     expect(fatal(eq(home.xlings({"subos", "new", "work"}).exit_code, 0)));
     expect(fatal(eq(home.xlings({"install", "demo@1.0.0", "--subos", "work", "-y"}).exit_code, 0)));
     s.info = screen_(home, width, {"info", "demo"});
     s.all = screen_(home, width, {"info", "demo", "--all"});
-    s.update = screen_(home, width, {"update"});
-    s.empty = screen_(home, width, {"search", "zzzz"});
+    s.update = alone_(screen_(home, width, {"update"}));
+    s.empty = alone_(screen_(home, width, {"search", "zzzz"}));
     return s;
 }
 
@@ -371,4 +382,24 @@ E2E Screens__TheRecordedScreensAtFourWidths{"Screens.TheRecordedScreensAtFourWid
         expect(eq(s.update, std::string(recorded.update))) << recorded.width;
         expect(eq(s.empty, std::string(recorded.empty))) << recorded.width;
     }
+}};
+
+// What says no: a removal the person declines leaves the package and its declaration, a command that only holds
+// others lists them, a SubOS that is not there names those that are.
+E2E Screens__AnAnswerThatChangesNothing{"Screens.AnAnswerThatChangesNothing", tag{"area:ui"}, except{mcpplibs::mtest::platform::windows}, cap::pty, cap::xlings_bin, [] {
+    const auto home = home_("screens-nothing");
+    expect(fatal(eq(home.xlings({"install", "demo", "-y"}).exit_code, 0)));
+    const auto declared = [&] { return tk::read_file(home.dir() / "subos" / "default" / "xlings.toml"); };
+    const auto before = declared();
+    expect(fatal(before.contains("demo"))) << before;
+    expect(eq(screen_(home, 80, {"remove", "demo"}, 0, "n"),
+              std::string("\n ⠕  Remove xim:demo@2.0.0 from SubOS default? [y/N] n\n\n    cancelled\n")));
+    expect(eq(declared(), before)) << "a removal that was declined took the package out of the declaration";
+    expect(home.xlings({"list"}).out.contains("demo"));
+
+    const auto group = screen_(home, 60, {"self"}, 2);
+    expect(group.starts_with("\n ⠕⠅ xlings self takes a command\n\n    SUBCOMMANDS\n    install    Install xlings\n")) << group;
+    expect(group.ends_with("\n\n ⠕  xlings self <command> --help   what one takes\n")) << group;
+    expect(eq(screen_(home, 60, {"subos", "use", "nosuch"}, 1),
+              std::string("\n ⠕⠅ no SubOS is named nosuch\n    SubOSes   default\n\n ⠕  xlings subos new nosuch   create it\n")));
 }};

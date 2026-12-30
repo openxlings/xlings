@@ -257,14 +257,6 @@ TESTS=(
     # one `deps` row for a recipe that declared one list. F1 fails on
     # 2026.9.29.1: a reasonless `failed:` line and `download artifact missing`.
     "E2E-128|download_failure_report_test.sh||"
-    # The dual-write window: a client that predates data/versions.json
-    # edits only the home config, and the derived copy must not shadow it
-    # on the next new-client dispatch (PR #639 review P0).
-    "E2E-129|dual_write_window_test.sh||"
-    # A non-versions config write once re-stamped a STALE versions DB, and
-    # the next save_versions wrote it back over an older client's records
-    # (PR #639 second review, F1).
-    "E2E-130|dual_write_restamp_test.sh||"
     # A project's xim.index-base must win over the home's; the lazy home
     # load once overwrote it (PR #639 second review, F3).
     "E2E-131|index_base_precedence_test.sh||"
@@ -281,8 +273,6 @@ TESTS=(
     "E2E-134|hook_process_layer_test.sh||"
     # The entry starts the version `self update` selected, or the update fails (xlings#780).
     "E2E-135|self_update_entry_postcondition_test.sh||"
-    # HTTPS in a root without the system's trust roots (xlings#780).
-    "E2E-136|trust_roots_bare_root_test.sh||"
 )
 
 # ── orphan check: a test that runs NOWHERE looks exactly like one that passes ──

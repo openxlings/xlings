@@ -94,6 +94,21 @@ tk::Home probe_home(std::string_view label, const std::string& program, const fs
     return home;
 }
 
+// The entry a home of a release has, a loader itself: Windows' is what is under test, and a package made for Linux or
+// macOS starts by a script and carries the entry beside its image. It takes the script's place, as an install puts it.
+bool loader_entry(const tk::Home& home) {
+    const auto entry = home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings");
+    const auto is_loader = [](const fs::path& file) { return tk::read_file(file).contains("XLINGS_DOOR_LOADER_V1"); };
+    if (is_loader(entry)) return true;
+    std::error_code ec;
+    for (const auto& of : fs::directory_iterator(home.dir() / "libexec" / "xlings", ec))
+        if (const auto door = of.path() / "xlings-door"; fs::exists(door, ec) && is_loader(door)) {
+            fs::copy_file(door, entry, fs::copy_options::overwrite_existing);
+            return true;
+        }
+    return false;
+}
+
 std::optional<fs::path> find_shim(const tk::Home& home, const std::string& program) {
     const auto name = program + (tk::is_windows ? ".exe" : "");
     for (const auto& dir : {home.dir() / "subos" / "default" / "bin", home.dir() / "bin"})
@@ -162,8 +177,7 @@ E2E ShimArgv__TheLoadersCommandIsTheEntrysUnderTheNameOkrun{"ShimArgv.TheLoaders
     fs::create_directories(tools.root() / "bin");
     fs::copy_file(luban::platform::get_executable_path(), tools.root() / "bin" / ("okrun" + exe));
     auto home = probe_home("shim-okrun", "okrun", tools.root() / "bin");
-    if (!tk::read_file(home.dir() / "bin" / ("xlings" + exe)).contains("XLINGS_DOOR_LOADER_V1"))
-        skip("the entry of this form is no loader");
+    if (!loader_entry(home)) skip("the entry of this form is no loader");
     const auto installed = home.xlings({"install", "argvprobe@1.0.0", "-y"});
     expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
     const auto shim = find_shim(home, "okrun");
@@ -182,6 +196,27 @@ E2E ShimArgv__TheLoadersCommandIsTheEntrysUnderTheNameOkrun{"ShimArgv.TheLoaders
     const auto loaded = asked({"--argv0=hello", "--", image, "one"});
     expect(!loaded.first) << "the package's okrun was given an image of the entry's";
     expect(loaded.second.contains("missing.oke")) << loaded.second;
+}};
+
+// What an administrator does once for the starts openkal holds is asked of the loader an image runs on. This entry is
+// that loader, and the program that is installed as the system's helper is the package's.
+E2E ShimArgv__TheEntryHandsTheOneTimeSetupToThePackagesOkrun{"ShimArgv.TheEntryHandsTheOneTimeSetupToThePackagesOkrun", tag{"area:xvm"}, tag{"medium"}, clause{"DOC-ISOLATION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("entry-prepare");
+    const auto entry = home.dir() / "bin" / "xlings";
+    fs::create_directories(entry.parent_path());
+    tk::place_entry(entry);
+    if (!loader_entry(home)) skip("the entry of this form is no loader");
+    const auto none = run_shim(home, entry, {"--prepare"}, {});
+    expect(eq(none.exit_code, 2)) << none.transcript();
+    expect(none.err.contains("xlings install okrun")) << none.transcript();
+    for (const auto* version : {"0.9.1", "0.10.6"}) {
+        const auto okrun = home.dir() / "data/xpkgs/xim-x-okrun" / version / "bin/okrun";
+        tk::write_file(okrun, std::format("#!/bin/sh\necho {} \"$@\"\n", version));
+        fs::permissions(okrun, fs::perms::owner_all);
+    }
+    const auto asked = run_shim(home, entry, {"--unprepare"}, {});
+    expect(eq(asked.exit_code, 0)) << asked.transcript();
+    expect(eq(asked.out, "0.10.6 --unprepare\n")) << asked.transcript();
 }};
 
 // Started where the directory has been removed (a step's scratch directory, gone): xlings read the

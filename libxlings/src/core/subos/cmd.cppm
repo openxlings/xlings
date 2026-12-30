@@ -1,6 +1,7 @@
 export module xlings.core.subos;
 
 import std;
+import luban.subos.instance;
 import xlings.core.view.envs;
 
 import xlings.core.config;
@@ -161,7 +162,8 @@ struct PkgRef {
 export int new_from(const std::string& name, const fs::path& customDir,
                     sandbox::StorageMode storage, const std::string& imageSize,
                     const std::string& fromSpec, const std::string& runtime,
-                    bool yes, EventStream& stream);
+                    bool yes, EventStream& stream,
+                    luban::subos::instance::Enters enters = luban::subos::instance::Enters::Content);
 
 // `xlings subos use` modes:
 //
@@ -385,7 +387,7 @@ std::string pick_subos_or_fail_(std::string_view verb, EventStream& stream,
 std::map<std::string, std::string> declared_env_(const std::string& name);
 
 // The isolation flags every entry shares (design §10): `--sandbox`,
-// `--sandbox=<dev|private|locked>`, `--sandbox[=| ]<bwrap|proot|landlock>`,
+// `--sandbox=<dev|private|locked>`, `--sandbox[=| ]<openkal|bwrap|proot|landlock>`,
 // and the tighten-only overrides `--net`, `--fetch`, `--allow`, `--no-degrade`.
 struct IsolationArgs {
     bool sandbox { false };
@@ -478,12 +480,20 @@ int run_restore_(int argc, char* argv[], EventStream& stream, const std::functio
 // Exactly one of `content` and `record` is given.
 export int restore_scope(const std::string& name, std::optional<int> content, std::optional<int> record,
                          EventStream& stream);
+// The home of the systems whose prefix is `at` (/xlings), made or brought up to date, with what a
+// program started in it is given: the record `domain`. Nothing is started and no system is recorded
+// here: whoever enters it makes systems in it by the client that is in it (interface A,
+// `domain_prepare`; design 2026-12-30 D306).
+export int prepare_domain(const std::string& at, EventStream& stream);
 // `subos __owner-run <name> -- <program> [args...]`: a program of this home's bin/ run where the
 // instance lives (its domain's namespace, when it has one): what its owner does to it there.
 int run_owner_run_(int argc, char* argv[], EventStream& stream, const std::function<void(std::string_view)>& usageError);
 // A root's or a machine's operation, said as its owner's (`subos.luban_tier`): the luban command
 // that does it. Returns the exit code, 1.
 int luban_tier_(EventStream& stream, std::string what, std::string command);
+// The answer of a command that would start a program in an instance its owner enters (D293): the
+// owner's own command, as the exit code; nothing where xlings enters it.
+std::optional<int> entered_by_owner_(const std::string& name, EventStream& stream);
 // The owner file `subos new --owner` handed over, placed where the instance lives.
 std::expected<void, std::string> place_owner_file_(const std::string& name, const nlohmann::json& owner);
 // Whether a root of what `manifest` declares (its `abi`) can be made here;

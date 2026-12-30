@@ -76,9 +76,9 @@ more robust than a Git sync, and Git stays the fallback:
 
 ```console
 $ xlings index list
-  ◆ mcpplibs
-    artifact: https://gitcode.com/xlings-res/mcpp-index  [CN]
-         then: https://github.com/xlings-res/mcpp-index  [GLOBAL]
+mcpplibs
+  artifact: https://gitcode.com/xlings-res/mcpp-index  [CN]
+  then:     https://github.com/xlings-res/mcpp-index  [GLOBAL]
 ```
 
 What a publisher provides is in [31](31-hosting-an-index.md) and
@@ -154,13 +154,14 @@ says whose fault it was: the source (wrong bytes, HTTP error — the next
 candidate is tried), the transfer (timeout, short read — retried), or this
 machine (a full disk — nothing else is tried, and nobody is blamed).
 
-HTTPS verifies a server against the bundle `SSL_CERT_FILE` names, else the
-system's trust roots. Where the system has none (a minimal root without
-`/etc/ssl`), xlings takes the home's `ca-certificates` payload and sets
-`SSL_CERT_FILE` to it for itself and the processes it starts. With no roots at
-all a transfer fails at once, naming `SSL_CERT_FILE` and
-`xlings install ca-certificates`; no mirror or retry is tried, since none can
-change it.
+HTTPS verifies a server against the first of these that is there: the bundle
+`SSL_CERT_FILE` names; the system's trust roots; the home's `ca-certificates`
+package; the bundle xlings brings (2026.12.29.2), written to
+`~/.xlings/data/trust/cacert.pem`. For the last two, xlings sets
+`SSL_CERT_FILE` for itself and the processes it starts. A machine without
+`/etc/ssl` therefore downloads like any other, and `xlings self doctor` says
+which roots it uses and of what date where they are not the system's;
+`xlings install ca-certificates` brings newer ones.
 
 The region selects where xlings' own resources come from. A recipe's GitHub
 URL (a release asset, a raw file, a source archive, a git source) is a

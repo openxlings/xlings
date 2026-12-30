@@ -12,6 +12,7 @@ import xlings.core.config;
 import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home_config;
+import xlings.core.state.store;
 import xlings.core.home_health;
 import nlohmann.json;
 import xlings.core.log;
@@ -20,6 +21,7 @@ import luban.subos.door;
 import xlings.compat.xself;
 import xlings.core.xself.profile_resources;
 import xlings.core.xself.theme_resources;
+import xlings.core.xself.scope_change;
 import luban.subos.manifest;
 import xlings.core.xim.commands;
 import xlings.core.xim.retention;
@@ -29,6 +31,7 @@ import xlings.core.xvm.owner;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.shim_table;
 import xlings.core.xvm.registration;
+import xlings.core.xvm.slice;
 import xlings.entry.record;
 import xlings.core.xvm.runner;
 import xlings.core.xvm.shim_identity;
@@ -40,6 +43,7 @@ import xlings.core.subos.root;
 import xlings.core.utils;
 import xlings.core.version_order;
 import xlings.core.xim.extract;
+import xlings.core.state.selection;
 import xlings.entry.resolve;
 import luban.subos.home_view;
 
@@ -611,7 +615,7 @@ int cmd_init(const InitOptions& opts) {
             log::info("home: {} (selected by {})", home.string(), locator.string());
         }
     }
-    log::info("init ok");
+    log::result("the home is ready: {}", home.string());
     return 0;
 }
 
@@ -816,10 +820,12 @@ std::expected<void, std::string> write_versions_db_(const fs::path& home,
                                                     const xvm::VersionDB& db) {
     const auto cfg = home / ".xlings.json";
     try {
-        luban::platform::write_file_atomic(cfg.string(), doc.dump(2));
+        write_home_config(home, doc);
     } catch (const std::exception& e) {
         return std::unexpected(std::format("{}: {}", cfg.string(), e.what()));
     }
+    // A home that keeps its records release by release takes these in as it takes an earlier client's.
+    if (std::error_code rec; fs::is_directory(state::place_of_home(home).records, rec)) return {};
     std::error_code sec, tec;
     const auto size = fs::file_size(cfg, sec);
     const auto mtime = fs::last_write_time(cfg, tec);
@@ -1148,15 +1154,9 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
         return std::string("default");
     }();
     const auto subos_dir = luban::subos::HomeView{home}.instance(active_name);
-    const auto ws_path = subos_dir / ".xlings.json";
-    nlohmann::json ws_doc = nlohmann::json::object();
-    if (fs::exists(ws_path, ec)) {
-        ws_doc = nlohmann::json::parse(luban::platform::read_file_to_string(ws_path.string()), nullptr, false);
-        if (ws_doc.is_discarded() || !ws_doc.is_object())
-            return set_error(std::format("{}: unreadable subos state; fix or remove it before installing",
-                                         ws_path.string()));
-    }
-    auto sws = xvm::subos_workspace_from_json(ws_doc.value("workspace", nlohmann::json::object()));
+    auto held = subos_selection(home, subos_dir);
+    if (!held) return set_error(std::format("unreadable subos state; fix or remove it before installing: {}", held.error()));
+    auto sws = std::move(*held).value_or(xvm::SubosWorkspace{});
 
     const std::string version_key = "xim:" + version;
     if (auto it = db.find("xlings"); it != db.end()) {
@@ -1197,17 +1197,17 @@ std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
     if (!registered)
         return set_error(std::format("cannot register xim:xlings@{}: {}", version, registered.error().message));
 
-    ws_doc["workspace"] = xvm::subos_workspace_to_json(sws);
-    try {
-        fs::create_directories(ws_path.parent_path(), ec);
-        luban::platform::write_file_atomic(ws_path.string(), ws_doc.dump(2));
-    } catch (const std::exception& e) {
-        return set_error(std::format("{}: {}", ws_path.string(), e.what()));
-    }
     latest["versions"] = xvm::versions_to_record(db, home.string());
     latest["dbIndex"] = xvm::program_index_to_json(db);
     if (auto written = write_versions_db_(home, latest, db); !written)
         return set_error(written.error());
+    try {
+        fs::create_directories(subos_dir, ec);
+        write_subos_selection(home, subos_dir, sws);
+        settle_state(home);   // no command ends here that would do it
+    } catch (const std::exception& e) {
+        return set_error(std::format("{}: {}", subos_dir.string(), e.what()));
+    }
 
     // 6. Routing records and shim tables for the home that was bootstrapped.
     if (same_path_(Config::paths().homeDir, home)) {
@@ -1313,9 +1313,101 @@ std::vector<std::pair<std::string, std::string>> rebuild_routes_all() {
     return failed;
 }
 
+namespace {
+
+// The scopes whose changes under way end together, and the home of which another xlings, whose hook started this one,
+// has such changes under way.
+std::multiset<fs::path>& deferred_() {
+    static std::multiset<fs::path> scopes;
+    return scopes;
+}
+constexpr std::string_view routes_together_env_() { return "XLINGS_ROUTES_TOGETHER"; }
+bool within_another_() {
+    static const auto home = utils::get_env_or_default(std::string(routes_together_env_()));
+    return !home.empty() && home == Config::paths().homeDir.string();
+}
+
+// What the entry in place can do, read from the program itself: once for the installs made together, and again after it
+// was replaced.
+struct EntryFacts {
+    std::optional<fs::file_time_type> time;
+    bool starts_programs { false };
+    std::string okrun;
+};
+const EntryFacts& entry_facts_() {
+    static std::optional<EntryFacts> kept;
+    const auto entry = xlings_binary_in_home(Config::paths().homeDir);
+    std::error_code ec;
+    const auto time = fs::last_write_time(entry, ec);
+    const auto now = ec ? std::nullopt : std::optional(time);
+    if (!kept || !now || kept->time != now) kept = EntryFacts{ now, entry_starts_programs(entry), entry_okrun() };
+    return *kept;
+}
+
+xvm::ShimRecordContext record_context_(const fs::path& subosDir) {
+    xvm::ShimRecordContext context;
+    context.home_dir = Config::paths().homeDir;
+    context.entry_starts_programs = entry_facts_().starts_programs;
+    context.entry_okrun = entry_facts_().okrun;
+    context.runner_entry = Config::runner_entry();
+    context.runners = Config::runners();
+    context.bindings = Config::bindings();
+    const auto table = subosDir == Config::xvm_artifact_subos_dir() && Config::has_project_config()
+        ? xlings::view::envs::table() : xlings::view::envs::table_of_env(subosDir);
+    for (const auto& e : table)
+        if (!e.unresolved) context.envs.push_back({e.name, e.value, e.op, e.source});
+    return context;
+}
+
+}  // namespace
+
+void defer_routes(const fs::path& scope, bool on) {
+    (void)within_another_();   // asked before this process says it of its own
+    auto& scopes = deferred_();
+    if (on) scopes.insert(scope);
+    else if (const auto it = scopes.find(scope); it != scopes.end()) scopes.erase(it);
+    if (!within_another_())
+        utils::set_env(std::string(routes_together_env_()), scopes.empty() ? std::string{} : Config::paths().homeDir.string());
+}
+bool routes_deferred() { return within_another_() || deferred_().contains(Config::xvm_artifact_subos_dir()); }
+
+ShimSyncSummary sync_routes_of(const std::set<std::string>& targets) {
+    const auto subosDir = Config::xvm_artifact_subos_dir();
+    const auto entry = shim_entry_();
+    std::error_code ec;
+    if (!deferred_().contains(subosDir) || subosDir.empty() || entry.empty() || !fs::exists(entry, ec)) return sync_shim_tables();
+    luban::journal::Timed timed("routes");
+    ShimSyncSummary summary;
+    const auto active = xvm::part_of(Config::workspace(), targets);
+    const auto db = xvm::part_of(Config::versions_view(), targets);
+    const auto desired = xvm::compute_desired(db, active, {});
+    if (desired.empty()) return summary;
+    xvm::ShimClassifier classifier(entry);
+    xvm::ActualScan there;
+    for (const auto& name : desired) {
+        const auto file = subosDir / "bin" / name;
+        if (!fs::exists(fs::symlink_status(file, ec))) continue;
+        const auto id = classifier.classify(file);
+        if (id.state == xvm::ShimState::Current) there.ours.insert(name);
+        else if (id.state == xvm::ShimState::Stale) there.stale.emplace(name, id.hands_off());
+        else (id.state == xvm::ShimState::Foreign ? there.foreign : there.unknown).push_back(name);
+    }
+    if (const auto diff = xvm::plan_table(desired, there, reserved_shim_names_()); !diff.empty()) {
+        const auto report = apply_shim_table(subosDir, diff);
+        summary.added = report.added.size();
+        summary.repointed = report.repointed.size();
+        for (const auto& [name, why] : report.failed)
+            log::warn("could not update shim '{}' in {}: {}", name, Config::display_path(subosDir / "bin"), why);
+    }
+    xvm::write_shim_records(subosDir, active, db, {}, record_context_(subosDir), /*part=*/true);
+    return summary;
+}
+
 ShimSyncSummary sync_shim_tables() {
     luban::journal::Timed timed("routes and root");
     ShimSyncSummary summary;
+    // The routes and a root's generation are of the state as it is written, the form earlier clients read included.
+    Config::settle();
     // The first write command of a home whose xlings is a system package's:
     // the package manager installed a binary, not a home, and no `self init`
     // ever ran for it. Lay the home out now (that rebuilds this table too),
@@ -1334,7 +1426,8 @@ ShimSyncSummary sync_shim_tables() {
     // previous generation in effect, and the change fails. A project's scope is always overlay (its
     // directory is not an instance of the home), and so is a view's.
     if (const auto dir = Config::xvm_artifact_subos_dir();
-        (dir != Config::global_subos_dir() || Config::global_workspace_observed())
+        !routes_deferred()   // presented once, when the changes under way are done
+        && (dir != Config::global_subos_dir() || Config::global_workspace_observed())
         && dir.parent_path() == luban::subos::HomeView{Config::paths().homeDir}.subos_root()) {
         const auto home = Config::paths().homeDir;
         const auto name = dir.filename().string();
@@ -1406,6 +1499,7 @@ ShimSyncSummary sync_shim_tables() {
         // Pre-`self init` bootstrap: there is nothing to link to yet, and
         // ensure_home_layout will build the table when it lands.
         log::debug("[shim-table] no entry binary yet; skipping sync");
+        if (!routes_deferred()) nothing_pending(Config::paths().homeDir);
         return summary;
     }
 
@@ -1449,7 +1543,7 @@ ShimSyncSummary sync_shim_tables() {
         if (!observed) {
             log::warn("shim table for {} not rebuilt: its workspace could not "
                       "be read ({})", label,
-                      Config::display_path(subosDir / ".xlings.json"));
+                      Config::display_path(state::unreadable_file(subosDir).value_or(subosDir / ".xlings.json")));
             ++summary.refused;
             return;
         }
@@ -1468,22 +1562,7 @@ ShimSyncSummary sync_shim_tables() {
             }
         }
         // The shim records (N1): derived beside the shim directory, for the native entry.
-        xvm::ShimRecordContext rctx;
-        rctx.home_dir = Config::paths().homeDir;
-        rctx.entry_starts_programs = entry_starts_programs(xlings_binary_in_home(rctx.home_dir));
-        rctx.entry_okrun = entry_okrun();
-        rctx.runner_entry = Config::runner_entry();
-        rctx.runners = Config::runners();
-        rctx.bindings = Config::bindings();
-        std::vector<xlings::view::envs::Env> table;
-        if (subosDir == Config::xvm_artifact_subos_dir() && Config::has_project_config())
-            table = xlings::view::envs::table();
-        else
-            table = xlings::view::envs::table_of_env(subosDir);
-        for (const auto& e : table)
-            if (!e.unresolved)
-                rctx.envs.push_back({e.name, e.value, e.op, e.source});
-        xvm::write_shim_records(subosDir, active, db, projects, rctx);
+        xvm::write_shim_records(subosDir, active, db, projects, record_context_(subosDir));
     };
 
     // The scope that was just written.
@@ -1522,6 +1601,7 @@ ShimSyncSummary sync_shim_tables() {
                      Config::global_workspace_observed());
         }
     }
+    if (!routes_deferred()) nothing_pending(Config::paths().homeDir);
     return summary;
 }
 

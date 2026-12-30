@@ -46,6 +46,7 @@ import xlings.core.update_notice;
 import xlings.core.diag;
 import xlings.core.xvm.errors;
 import xlings.core.config;
+import xlings.core.xself.scope_change;
 import xlings.core.view.scope;
 import xlings.core.home;
 import xlings.core.home.layers;
@@ -1281,16 +1282,33 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
 int apply_removal(const RemovalPlan& plan, bool yes, EventStream& stream) {
     const std::string flag = plan.threshold.empty() ? "--unused" : "--older-than " + plan.threshold;
     int rc = 0;
+    auto lock = Config::begin_change();
+    if (!lock) {
+        log::error("{}", lock.error());
+        return 1;
+    }
+    // Scope by scope, so that each is one change of it, however many versions leave it.
+    std::set<std::string> scopes;
+    std::map<std::string, int> failed;
     for (const auto& g : plan.remove) {
-        auto where = g.where;
-        if (where.empty()) where.push_back(std::string{});
-        int one = 0;
-        for (const auto& subosName : where) {
-            one = cmd_remove(g.target, /*yes=*/true, stream,
-                             /*force=*/false, /*all=*/false, subosName);
-            if (one != 0) break;
+        if (g.where.empty()) scopes.insert(std::string{});
+        scopes.insert(g.where.begin(), g.where.end());
+    }
+    for (const auto& name : scopes) {
+        ScopedSubosOverride scope(name);
+        xself::RoutesTogether together;
+        for (const auto& g : plan.remove) {
+            if (failed.contains(g.target) || (g.where.empty() ? !name.empty() : !std::ranges::contains(g.where, name))) continue;
+            if (const int one = cmd_remove(g.target, /*yes=*/true, stream, /*force=*/false, /*all=*/false, name); one != 0)
+                failed[g.target] = one;
         }
-        if (one != 0) { rc = one; continue; }
+        for (const auto& refused : together.finish()) {
+            log::error("not removed{}: {}", refused.name.empty() ? "" : " (" + refused.name + ")", refused.why);
+            rc = 1;
+        }
+    }
+    for (const auto& g : plan.remove) {
+        if (const auto it = failed.find(g.target); it != failed.end()) { rc = it->second; continue; }
         destructive_log::record({.op = "package-remove", .path = g.dir,
                                  .bytes = g.bytes, .files = g.files,
                                  .confirmedBy = yes ? "-y" : "terminal",
@@ -1400,6 +1418,7 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
         log::error("{}", stateLock.error());
         return 1;
     }
+    xself::finish_pending();
 
     // An emulated build installs emulated packages -- correctly, since they
     // have to match this process's ABI, and slowly, since every one of them
@@ -1468,7 +1487,12 @@ int cmd_remove_impl_(const std::string& target, bool yes, EventStream& stream,
     int rc = 0;
     for (const auto& name : subosNames) {
         ScopedSubosOverride scope(name);
+        xself::RoutesTogether together;
         int one = cmd_remove_in_scope_(target, yes, stream, force, all, catalog);
+        for (const auto& refused : together.finish()) {
+            log::error("not removed{}: {}", refused.name.empty() ? "" : " (" + refused.name + ")", refused.why);
+            one = 1;
+        }
         if (one != 0) rc = one;
     }
     return rc;

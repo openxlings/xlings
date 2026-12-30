@@ -332,10 +332,11 @@ UTest InstallStateRevision__AStampWithoutTheFieldIsRevisionZero{"InstallStateRev
     expect(eq(xim::stamped_revision(dir), 0));
 
     // A recipe that states none leaves every older payload alone ...
-    expect(!static_cast<bool>(xim::payload_revision_verdict(dir, 0).stale));
+    expect(!static_cast<bool>(xim::payload_revision_verdict(dir, 0, 0).stale));
     // ... and one that states 1 reaches every older payload.
-    const auto bumped = xim::payload_revision_verdict(dir, 1);
+    const auto bumped = xim::payload_revision_verdict(dir, 1, 1);
     expect(static_cast<bool>(bumped.stale));
+    expect(!bumped.usable);
     expect(eq(bumped.recorded, 0));
     expect(eq(bumped.recipe, 1));
     expect(eq(bumped.reason(), "recipe revision 1, installed revision 0"));
@@ -348,11 +349,25 @@ UTest InstallStateRevision__CurrentIffTheTwoRevisionsAreEqual{"InstallStateRevis
     write_file(dir / "bin" / "demo", "payload");
     xim::write_payload_stamp(dir, "1.0", /*registered=*/1, /*revision=*/2);
 
-    expect(!static_cast<bool>(xim::payload_revision_verdict(dir, 2).stale));
-    expect(static_cast<bool>(xim::payload_revision_verdict(dir, 3).stale));
+    expect(!static_cast<bool>(xim::payload_revision_verdict(dir, 2, 2).stale));
+    expect(static_cast<bool>(xim::payload_revision_verdict(dir, 3, 3).stale));
     // Equality, not order: a recipe that went back to an earlier packaging
     // is still a different packaging from the one on disk.
-    expect(static_cast<bool>(xim::payload_revision_verdict(dir, 1).stale));
+    expect(static_cast<bool>(xim::payload_revision_verdict(dir, 1, 1).stale));
+    fs::remove_all(home);
+}};
+
+// What a dependency is judged by (design 2026-12-29 D275): packaged again above the floor leaves it usable.
+UTest InstallStateRevision__UsableFromTheFloorOn{"InstallStateRevision.UsableFromTheFloorOn", clause{"REVISION-USABLE"}, [] {
+    const auto home = make_temp_root("rev-floor");
+    const auto dir = payload_dir(home, "xim", "demo", "1.0");
+    write_file(dir / "bin" / "demo", "payload");
+    xim::write_payload_stamp(dir, "1.0", /*registered=*/1, /*revision=*/2);
+    const auto usable = [&](int revision, int floor) { return xim::payload_revision_verdict(dir, revision, floor).usable; };
+    expect(usable(2, 2) && usable(3, 0) && usable(3, 2));
+    expect(!usable(3, 3));
+    // A recipe that went back in its packaging: its floor is not above its own revision.
+    expect(usable(1, 1) && usable(1, 9));
     fs::remove_all(home);
 }};
 
@@ -362,7 +377,7 @@ UTest InstallStateRevision__NoStampGivesNoVerdict{"InstallStateRevision.NoStampG
     const auto dir = payload_dir(home, "xim", "linux-headers", "5.11.1");
     write_file(dir / "include" / "linux" / "types.h", "payload");
 
-    const auto verdict = xim::payload_revision_verdict(dir, 4);
+    const auto verdict = xim::payload_revision_verdict(dir, 4, 4);
     expect(!static_cast<bool>(verdict.stale));
     expect(eq(verdict.recorded, xim::kRevisionUnrecorded));
     expect(eq(xim::stamped_revision(dir), xim::kRevisionUnrecorded));
@@ -376,11 +391,11 @@ UTest InstallStateRevision__IncompleteOrAbsentPayloadIsNotStale{"InstallStateRev
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     write_file(dir / "lib" / "libdemo.so", "partial");
     xim::write_payload_failure_marker(dir, "1.0", "install hook returned false");
-    expect(!static_cast<bool>(xim::payload_revision_verdict(dir, 1).stale));
+    expect(!static_cast<bool>(xim::payload_revision_verdict(dir, 1, 1).stale));
 
     const auto empty = payload_dir(home, "xim", "demo", "2.0");
-    expect(!static_cast<bool>(xim::payload_revision_verdict(empty, 1).stale));
-    expect(!static_cast<bool>(xim::payload_revision_verdict(home / "missing", 1).stale));
+    expect(!static_cast<bool>(xim::payload_revision_verdict(empty, 1, 1).stale));
+    expect(!static_cast<bool>(xim::payload_revision_verdict(home / "missing", 1, 1).stale));
     fs::remove_all(home);
 }};
 

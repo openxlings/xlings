@@ -5,6 +5,7 @@ module xlings.core.config;
 // written, and the projects this home knows. The rest of Config is config.cpp.
 
 import std;
+import xlings.core.state.selection;
 import nlohmann.json;
 import xlings.core.log;
 import luban.platform;
@@ -23,7 +24,6 @@ import luban.subos.home_view;
 namespace xlings {
 
 using detail_::file_stat_;
-using detail_::aliases_from_json_;
 
 [[nodiscard]] bool Config::acts_on_project_() const {
     return hasProjectConfig_ && !forceGlobalScope_ && (activeSubosOverride_.empty() || activeSubosOverride_ == projectVariant_);
@@ -248,7 +248,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
                     projectSubosInstalled_ = std::move(sws.installed);
                     projectSubosConfigured_ = xvm::configured_from_json(projectStateJson);
                     projectSubosHostFacts_ = xvm::subos_host_facts_from_json(projectStateJson);
-                    projectSubosAliases_ = aliases_from_json_(projectStateJson);
+                    projectSubosAliases_ = xvm::subos_aliases_from_json(projectStateJson);
                 } else {
                     auto sws = load_workspace_from_file_(project_subos_dir_() / ".xlings.json");
                     projectSubosWorkspace_ = std::move(sws.active);
@@ -975,6 +975,16 @@ std::filesystem::path Config::workspace_config_path(bool createDirs) {
     return self.global_subos_dir_() / ".xlings.json";
 }
 
+void Config::save_configured(const std::string& package) {
+    auto& self = instance_();
+    const auto subos = workspace_config_path(/*createDirs=*/false).parent_path();
+    std::error_code ec;
+    if (self.acts_on_project_() || !std::filesystem::exists(state::selection_file(subos), ec)) return save_workspace();
+    state::write_facts(subos, { .configured = self.globalConfigured_, .hostFacts = self.globalHostFacts_, .aliases = self.globalAliases_ },
+                       package);
+    self.stateTimes_ = self.state_times_();
+}
+
 void Config::save_workspace() {
     namespace fs = std::filesystem;
     auto& self = instance_();
@@ -987,6 +997,20 @@ void Config::save_workspace() {
     // directory before persisting installed/active ownership so success
     // is never followed by a spurious write failure (issue #471).
     fs::create_directories(subosConfigPath.parent_path());
+
+    if (!useProject) {
+        // Lazily loaded: never write "not loaded yet" back as an empty selection over the SubOS's real one.
+        self.ensure_global_workspace_();
+        write_subos_selection(self.paths_.homeDir, subosConfigPath.parent_path(),
+                              { self.globalWorkspace_, self.globalInstalled_, self.globalConfigured_, self.globalHostFacts_,
+                                self.globalAliases_ });
+        self.stateTimes_ = self.state_times_();
+        // Written is observed (design 2026-11-27 §21.2 item 2): a SubOS the command itself made (a home whose
+        // `subos/default` did not exist when it started, #748) was not observed when it was loaded, and the shim table
+        // is not rebuilt from a workspace nobody observed.
+        self.globalWorkspaceObserved_ = true;
+        return;
+    }
 
     const auto observed = home::read_json_for_update(subosConfigPath);
     if (!observed) throw std::runtime_error(observed.error() + "; workspace left untouched");
@@ -1016,15 +1040,6 @@ void Config::save_workspace() {
         // Anonymous when subos is unset). Write the project manifest
         // workspace through with no installed[] info.
         sws.active = self.projectWorkspace_;
-    } else {
-        // Lazily loaded: never write "not loaded yet" back as an empty
-        // workspace over the subos's real one.
-        self.ensure_global_workspace_();
-        sws.active = self.globalWorkspace_;
-        sws.installed = self.globalInstalled_;
-        sws.configured = self.globalConfigured_;
-        sws.hostFacts = self.globalHostFacts_;
-        sws.aliases = self.globalAliases_;
     }
     json["workspace"] = xvm::subos_workspace_to_json(sws);
     if (sws.configured.empty()) {
@@ -1043,13 +1058,7 @@ void Config::save_workspace() {
         json["aliases"] = sws.aliases;
     }
     luban::platform::write_file_atomic(subosConfigPath.string(), json.dump(2));
-    // Written is observed (design 2026-11-27 §21.2 item 2). The file was read
-    // for this update above -- an unreadable one throws before here -- and now
-    // holds exactly this state. A subos the command itself created (a home
-    // whose `subos/default` did not exist when it started, #748) was "not
-    // observed" at load; leaving it so made the shim table refuse to rebuild
-    // from the workspace this command had just written.
-    if (!useProject) self.globalWorkspaceObserved_ = true;
+    self.stateTimes_ = self.state_times_();
 }
 
 }  // namespace xlings

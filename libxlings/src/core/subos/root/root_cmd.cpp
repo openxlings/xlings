@@ -4,6 +4,8 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.subos.environment;
+import xlings.core.home_config;
 import mcpplibs.os;
 import xlings.core.utils;
 import xlings.core.owner_commands;
@@ -30,7 +32,6 @@ import luban.subos.policy;
 import luban.subos.rootfs;
 import luban.subos.root_etc;
 import luban.subos.root_check;
-import luban.subos.library_cache;
 import luban.subos.roles;
 import luban.subos.boot;
 import luban.journal;
@@ -469,6 +470,13 @@ int luban_tier_(EventStream&, std::string what, std::string command) {
     return 1;
 }
 
+std::optional<int> entered_by_owner_(const std::string& name, EventStream& stream) {
+    const auto left = environment::left_to_owner(home_dir_(), name);
+    if (!left) { error_(stream, left.error()); return 1; }
+    if (!*left) return std::nullopt;
+    return luban_tier_(stream, std::format("'{}' is entered by its owner", name), owner::command("enter", name));
+}
+
 // The owner file its owner handed over (`subos new --owner`): its keys over what the instance
 // file already holds, written with the file's schema.
 std::expected<void, std::string> place_owner_file_(const std::string& name, const nlohmann::json& owner) {
@@ -505,6 +513,27 @@ int run_restore_(int argc, char* argv[], EventStream& stream, const std::functio
     return restore_scope(name, content, record, stream);
 }
 
+int prepare_domain(const std::string& at, EventStream& stream) {
+    namespace dp = xlings::home::domain_producer;
+    auto selected = xlings::home::prefix_domain::resolve(home_dir_(), fs::path(at));
+    if (!selected) { error_(stream, selected.error()); return 1; }
+    if (!selected->privateHome) { error_(stream, at + " is this home itself, not a home of its own"); return 1; }
+    // Its payloads are shown to the domain through a view that lasts as long as the command that made it.
+    if (selected->systemSource) {
+        error_(stream, std::format("this machine has a home at {}, whose packages are shared with a system made here only "
+                                   "while xlings starts it itself", at), "xlings subos new --domain " + at);
+        return 1;
+    }
+    if (auto prepared = dp::prepare(*selected, luban::platform::get_executable_path()); !prepared) { error_(stream, prepared.error()); return 1; }
+    const auto given = dp::surroundings(*selected);
+    nlohmann::json record{{"home", selected->physicalHome.string()}, {"at", selected->logicalHome.string()},
+                          {"sets", nlohmann::json::object()}, {"passes", given.passes}};
+    for (const auto& [name, value] : given.sets) record["sets"][name] = value;
+    if (given.downloads) record["downloads"] = given.downloads->string();
+    stream.emit(DataEvent{"domain", record.dump()});
+    return 0;
+}
+
 int restore_scope(const std::string& name, std::optional<int> content, std::optional<int> record, EventStream& stream) {
     if (content.has_value() == record.has_value()) {
         error_(stream, "restore_scope takes a content generation or a root generation's record, one of them");
@@ -530,9 +559,11 @@ int restore_scope(const std::string& name, std::optional<int> content, std::opti
         error_(stream, std::format("{}: content generation {} records no packages", file.string(), *content));
         return 1;
     }
-    auto state = read_json_(dir / ".xlings.json");
-    state["workspace"] = table["workspace"];
-    if (auto written = write_json_(dir / ".xlings.json", state); !written) { error_(stream, written.error()); return 1; }
+    if (auto written = subos_root::restore_selection(home_dir_(), dir, table["workspace"],
+                                                              table.contains("facts") ? &table["facts"] : nullptr); !written) {
+        error_(stream, written.error());
+        return 1;
+    }
     try {
         luban::platform::write_file_atomic((dir / "content" / "current").string(), std::format("{}\n", *content));
     } catch (const std::exception& e) {

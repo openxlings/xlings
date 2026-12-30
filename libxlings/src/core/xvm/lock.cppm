@@ -96,6 +96,13 @@ std::filesystem::path state_lock_owner_path(const std::filesystem::path& home);
 // diagnostic string.
 void set_lock_command_hint(std::string command);
 
+// What is left to do while a home is still locked, when its outermost lock is let go: told once, by what keeps the
+// home's state (Config). An error of it is not the command's.
+void set_before_release(std::function<void(const std::filesystem::path& home)> last);
+
+// Whether this process, or the xlings that started it, has the home locked.
+bool holds_state_lock(const std::filesystem::path& home);
+
 class StateLock {
 public:
     StateLock() = default;
@@ -117,6 +124,8 @@ private:
     friend std::expected<StateLock, std::string> acquire_state_lock(
         const std::filesystem::path&, std::chrono::milliseconds);
 
+    void settle_() noexcept;
+
     void clear_marker_();
 
     void clear_owner_();
@@ -127,6 +136,7 @@ private:
     bool inherited_ { false };
     bool ownsMarker_ { false };
     std::string previousMarker_;
+    std::filesystem::path home_;   // the home it holds itself, not through an ancestor
     // Removed on release. Best effort: a killed process leaves it behind, and
     // that is why the reader treats it as a hint. The flock is what is
     // authoritative, and the kernel always releases that one.

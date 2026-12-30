@@ -11,8 +11,7 @@ import xlings.i18n;
 import xlings.core.log;
 import xlings.core.utils;
 import xlings.ui;
-import xlings.terminal.glyph;
-import xlings.terminal.screen;
+import mcpplibs.cliui;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.index;
 import xlings.core.xim.catalog;
@@ -317,7 +316,7 @@ void ProfileTest__FindSubosPinningVersionNamesOnlyTheMatchingVersion::body_() {
         testDir_, "glibc", "2.39");
 
     expect(fatal(eq(refs.size(), 1u)));
-    expect(eq(refs[0], "dev"));
+    expect(eq(refs[0].name, "dev"));
 }
 
 // A subos that merely has the version in installed[] (opted in, not active)
@@ -338,7 +337,7 @@ void ProfileTest__FindSubosPinningVersionCountsInstalledNotJustActive::body_() {
         testDir_, "glibc", "2.39");
 
     expect(fatal(eq(refs.size(), 1u)));
-    expect(eq(refs[0], "dev"));
+    expect(eq(refs[0].name, "dev"));
 }
 
 // Stored values are namespaced for non-primary index repos; the removal path
@@ -362,7 +361,7 @@ void ProfileTest__FindSubosPinningVersionMatchesNamespacedStoredValues::body_() 
         testDir_, "mcpp", "0.0.1");
 
     expect(fatal(eq(refs.size(), 1u)));
-    expect(eq(refs[0], "dev"));
+    expect(eq(refs[0].name, "dev"));
 }
 
 struct ProfileTest__FindSubosPinningVersionIsEmptyWhenNobodyPinsIt : ProfileTest { void body_(); };
@@ -1419,20 +1418,20 @@ UTest Extract__ProgressIsMonotonicAndEndsAtTheWholeArchive{"Extract.ProgressIsMo
 // One set, byte for byte, on every platform: this program runs on Linux, macOS and Windows in CI, so a
 // table that says "+" on one of them only is caught there.
 UTest PlainSymbols__AreTheSameBytesOnEveryPlatform{"PlainSymbols.AreTheSameBytesOnEveryPlatform", [] {
-    namespace glyph = xlings::glyph;
+    namespace glyph = mcpplibs::cliui::glyph;
     expect(eq(std::string_view(glyph::pending),     std::string_view("\xe2\x97\x8b")));   // U+25CB
-    expect(eq(std::string_view(glyph::downloading), std::string_view("\xe2\x86\x93")));   // U+2193
+    expect(eq(std::string_view(glyph::incoming), std::string_view("\xe2\x86\x93")));   // U+2193
     expect(eq(std::string_view(glyph::done),        std::string_view("\xe2\x9c\x93")));   // U+2713
     expect(eq(std::string_view(glyph::failed),      std::string_view("\xe2\x9c\x97")));   // U+2717
     expect(eq(std::string_view(glyph::warn),        std::string_view("\xe2\x9a\xa0")));   // U+26A0
     expect(eq(std::string_view(glyph::arrow),       std::string_view("\xe2\x96\xb8")));   // U+25B8
-    expect(eq(std::string_view(glyph::package),     std::string_view("\xe2\x97\x86")));   // U+25C6
+    expect(eq(std::string_view(xlings::ui::sign::package),     std::string_view("\xe2\x97\x86")));   // U+25C6
 }};
 
 // What reaches a redirected stdout is what was written: no code page in between.
 UTest PlainSymbols__ReachARedirectedStdoutUnchanged{"PlainSymbols.ReachARedirectedStdoutUnchanged", [] {
     luban::testkit::capture_stdout();
-    xlings::screen::write(xlings::screen::Stream::Out, xlings::screen::Kind::Result, "\xe2\x9c\x93 \xe5\xb7\xb2\xe5\xae\x8c\xe6\x88\x90");
+    mcpplibs::cliui::screen::write(mcpplibs::cliui::screen::Stream::Out, mcpplibs::cliui::screen::Kind::Result, "\xe2\x9c\x93 \xe5\xb7\xb2\xe5\xae\x8c\xe6\x88\x90");
     expect(eq(luban::testkit::captured_stdout(), std::string("\xe2\x9c\x93 \xe5\xb7\xb2\xe5\xae\x8c\xe6\x88\x90\n")));
 }};
 

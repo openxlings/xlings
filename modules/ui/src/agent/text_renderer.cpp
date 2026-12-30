@@ -26,12 +26,15 @@ void render_data_event(const DataEvent& e) {
                 // TTY panel uses to mark a broken row cannot reach it. The
                 // marker has to be a character, or an agent reading this
                 // stream sees a failing graphics vendor as one more field.
-                std::println("  {}{}: {}", f.value("alert", false) ? "! " : "",
-                             f.value("label", ""), f.value("value", ""));
+                std::println("  {}{}: {}{}", f.value("alert", false) ? "! " : "",
+                             f.value("label", ""), f.value("value", ""),
+                             f.value("remark", "").empty() ? std::string{} : " (" + f.value("remark", "") + ")");
             }
         };
         if (json.contains("fields")) print_fields(json["fields"]);
         if (json.contains("extra_fields")) print_fields(json["extra_fields"]);
+        for (const auto& c : json.value("next", nlohmann::json::array()))
+            std::println("  next: {}{}", c.value("command", ""), c.value("why", "").empty() ? std::string{} : "   " + c.value("why", ""));
     }
     else if (e.kind == "tip") {
         std::println("hint: {}", json.value("message", ""));

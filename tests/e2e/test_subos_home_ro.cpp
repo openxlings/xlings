@@ -100,11 +100,12 @@ E2E SubosHomeReadOnly__WhatOnlyTheOwnerDoesIsRefusedInside{"SubosHomeReadOnly.Wh
 // initialized". The session's home is still the broker's.
 E2E SubosHomeReadOnly__AHomeOfTheSandboxsOwnIsWrittenInside{"SubosHomeReadOnly.AHomeOfTheSandboxsOwnIsWrittenInside", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-OWN-HOME-INSIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
-    auto r = box.in("XLINGS_HOME=$HOME/own xlings self init >/dev/null 2>&1; echo own=$?; "
+    auto r = box.in("mkdir -p $HOME/own/index/pkgs && echo 'xim_indexrepos = {}' > $HOME/own/index/xim-indexrepos.lua; "
+                    "printf '{\"index_repos\":[{\"name\":\"xim\",\"url\":\"%s\"}]}' \"$HOME/own/index\" > $HOME/own/.xlings.json; "
+                    "XLINGS_HOME=$HOME/own xlings self init >/dev/null 2>&1; echo own=$?; "
                     "test -f $HOME/own/subos/default/.xlings.json && echo OWN-INIT; "
                     "xlings self update; echo self=$?");
-    // Not refused (13); whether its index could be fetched from in there is
-    // not this test's business, so only the layout is asserted.
+    // Not refused (13). Its index is a directory: what the network answers is not this test's business.
     expect(ne(r.out.find("own="), std::string::npos)) << r.transcript();
     expect(eq(r.out.find("own=13"), std::string::npos)) << r.transcript();
     expect(ne(r.out.find("OWN-INIT"), std::string::npos)) << r.transcript();

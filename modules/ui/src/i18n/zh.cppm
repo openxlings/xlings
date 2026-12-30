@@ -20,8 +20,8 @@ inline constexpr Entry kEntries[] = {
     { "help.args",               "参数" },
     { "help.examples",           "示例" },
     { "help.agent_hint",
-      "Agents: xlings --agent-skill-doc 输出 xlings 的用法说明;每个命令都接受这个选项。" },
-    { "help.more_commands",      "个命令未列出:xlings --help --all" },
+      "供 agent 阅读的用法说明；每个命令都接受这个选项" },
+    { "help.more_commands",      "另有 {} 个命令" },
     { "help.tagline",
       "现代化的包管理与开发环境工具" },
 

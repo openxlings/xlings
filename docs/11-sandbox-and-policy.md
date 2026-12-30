@@ -4,7 +4,7 @@
 
 How much a SubOS is isolated is its **policy**, declared on the instance; what
 implements it on this machine is the **backend**. On Linux the sandbox is a real
-boundary (bwrap: filesystem, processes, network, identity); on macOS and Windows
+boundary, held by the kernel (filesystem, processes, network); on macOS and Windows
 it redirects the home only and is **not** a security boundary — use an operating
 system sandbox or a virtual machine for code you do not trust there.
 
@@ -12,13 +12,36 @@ system sandbox or a virtual machine for code you do not trust there.
 
 | Preset | Filesystem | Processes | Network | Identity | Installing |
 |---|---|---|---|---|---|
-| `dev` | the xlings home read-only; only this instance's directory writable | own pid / ipc / uts | the host's | the host's | automatic |
+| `dev` | the xlings home read-only; only this instance's directory writable | own pid / ipc | the host's | the host's | automatic |
 | `private` | the same | the same; no nested user namespaces | `nat` | neutral | asks |
 | `locked` | the same; `--mount` read-only by default | the same | `none` (only lo) | neutral | refused |
 
 Neither preset sees the host's home, the other instances, or the audit logs.
 The environment is emptied except a base set and the proxy variables;
 `--env-pass NAME` lets one more through.
+
+## How it is held
+
+What a preset asks for is held in one of three ways, by the same words on every
+system:
+
+| Boundary | A program in it |
+|---|---|
+| `agreed` | is told which files, programs and network are its own; nothing stops it from leaving them |
+| `kernel` | finds no other file, sees and ends no program outside, and has the network that was asked for: the kernel it shares with this machine holds it |
+| `separate` | runs on a kernel of its own ([13](13-subos-on-macos-and-windows.md)) |
+
+The stronger word is said only where all of it holds. What the kernel holds of an
+`agreed` environment -- its writes, under Landlock -- is named beside the word, and so is
+everything that was asked for and is held otherwise, with the way to have it. A policy
+that requires the boundary (`--sandbox=private`, `locked`) is refused where it cannot
+be had, before anything starts.
+
+```bash
+xlings subos status work              # the boundary here, and what was asked and is held otherwise
+xlings subos status work --verbose    # what holds each part
+xlings self log <trace>               # each start: a shell, a command, a package's hooks
+```
 
 ## An agent in a sandbox
 
@@ -200,15 +223,19 @@ others warn.
 
 | Backend | How | Gives | Does not give | Chosen |
 |---|---|---|---|---|
-| **bwrap** | namespaces | every preset | — | by default: a root-owned `/usr/lib/xlings/bwrap`, the distribution's, then the index's |
+| **openkal** | the start itself: the program is given its directories, a process space and a network, and nothing else (Linux ≥ 5.12) | `dev`, a declared environment, a hook held to its files | a neutral host name, `nat`, `proxy`, devices and host sockets, `tmpfs` and `image` storage, a system's own root | by default, where it holds all that is asked. No other program takes part |
+| **bwrap** | namespaces | every preset | — | what openkal does not give: a root-owned `/usr/lib/xlings/bwrap`, the distribution's, then the index's |
 | **landlock** | the Landlock LSM (Linux ≥ 5.13), no namespaces | a write fence: only the instance, `/dev`, `/proc` and writable mounts | hiding files, pid / net / identity; host sockets stay reachable — not a boundary for untrusted code | only with `--sandbox landlock` |
-| **proot** | ptrace | a filesystem view | a security boundary | `--sandbox proot`, or when there is no bwrap |
+| **proot** | ptrace | a filesystem view | a security boundary | `--sandbox proot`, or where neither of the first two can start |
 | **home redirect** | environment variables | the home | the rest (advisory) | macOS, Windows |
 
+The lightest one that holds what is asked is taken, and never a weaker one without a word.
+bwrap is fetched from the index by the first start that needs it, and by nothing else. What was to
+go through a proxy is refused where there is none to go through.
 What a backend cannot give is degraded with a reason under `dev`, and refused
 (125) under `private` and `locked`, item by item with the fix.
 
-A view of the host (bwrap, proot) presents `/usr`, and `/bin`, `/sbin` and
+A view of the host (openkal, bwrap, proot) presents `/usr`, and `/bin`, `/sbin` and
 `/lib*` where the host's resolve: a merged `/usr`'s links into `/usr`, a
 non-merged host's own directories (Alpine's `/lib`, openSUSE Leap 15's `/lib64`).
 
@@ -217,26 +244,29 @@ non-merged host's own directories (Alpine's `/lib`, openSUSE Leap 15's `/lib64`)
 A home that shares the store of the system home below it (`/xlings`, or
 `XLINGS_SYSTEM_LAYER`) evaluates recipes -- its index build, the configuration
 of a payload it borrows -- in a worker that cannot write the layer below.
-bwrap runs that worker where it starts. Inside a Luban system nested user
-namespaces are forbidden and bwrap cannot start; there the worker puts up a
+The worker is held by openkal, or by bwrap where that cannot. Inside a Luban system nested user
+namespaces are forbidden and neither starts; there the worker puts up a
 Landlock write fence before it reads a recipe (its scratch, the devices, its
 hook logs and the payload being installed are writable, nothing else), and
 the system's own pid namespace separates it from the host. A worker that is
 an ok image cannot fence itself: the door that starts it puts the fence up.
-On a host without
-bwrap the boundary is refused, with the fix. A home that declares `upstreams`
+Where none of them
+can hold it the worker is refused, with the fix. A home that declares `upstreams`
 borrows through them -- link entries in its own store -- and has no system
 layer.
 
 ### The one-time setup (Ubuntu 23.10 and later)
 
-Ubuntu restricts unprivileged user namespaces with AppArmor; bwrap then fails with
-`setting up uid map: Permission denied`. No sysctl changes:
+Ubuntu restricts unprivileged user namespaces with AppArmor: a program without a rule of its own
+cannot make a sandbox. An administrator allows it once, for the programs that make sandboxes and
+for no other; no sysctl changes:
 
 ```bash
 xlings self doctor --isolation          # why
-xlings self doctor --isolation --fix    # one sudo: a root-owned bwrap and one AppArmor profile for it
+xlings self doctor --isolation --fix    # one sudo: what makes sandboxes, installed as root, and an AppArmor rule for it
 ```
 
-`subos new` asks for it when a sandbox needs it; in agent mode it exits 2 with
+It installs openkal's helper (`okrun --prepare`, of the package `xim:okrun`:
+`/usr/local/libexec/openkal-start` and its rule; `okrun --unprepare` takes both back) and, in a home
+that has a bwrap, a root-owned copy of it at `/usr/lib/xlings/bwrap`. `subos new` asks for it when a sandbox needs it; in agent mode it exits 2 with
 this command.

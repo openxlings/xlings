@@ -126,7 +126,7 @@ grants  = ["gpu"]                   # within what the preset allows
 
 它的程序看到系统的程序与 xlings home（只读）、自己的 `/home` 与 `/tmp`，以及点名的路径；项目的 `.xlings/` 对它们只读。
 预设不允许的授权会被拒绝（`env.grant_not_allowed`）。与 `[envs]` 相同，它在 `xlings install` 时生效。机器上没有能强制它的后端时
-（没有可用的 bwrap，或在 macOS 与 Windows 上）程序不启动（`env.isolation_unavailable`），从不不隔离地运行。home SubOS 的
+（无法建立沙箱的 Linux，或在 macOS 与 Windows 上）程序不启动（`env.isolation_unavailable`），从不不隔离地运行。home SubOS 的
 `subos/<name>/xlings.toml` 用同样的方式声明它。
 
 ## 有 `.xlings.json` 的项目

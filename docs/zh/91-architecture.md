@@ -129,6 +129,7 @@ sequenceDiagram
 | `modules/subos/src/` | `model/`（用户数据）、`sandbox/`（graphics、gpu）——实例的其余部分是 base 的 `luban.subos`（spec、caps、工具表、network、kit 及其意图、后端与平台矩阵、根的代与库缓存、会话） |
 | `libxlings/src/core/subos/` | `subos` 命令：生命周期、承载路由、exec、config、审计、`root/`（投影、rollback、boot、export、pack） |
 | `libxlings/src/core/xim/` | 解析器、下载器、安装器、目录、索引 |
+| `libxlings/src/core/state/` | 家目录装有什么：发布的记录、SubOS 的选择、较早客户端读取的形式（[release records](../specs/release-records.md)） |
 | `libxlings/src/core/xvm/` | 版本数据库、workspace、shim |
 | `libxlings/src/core/xself/` | 自安装、升级、体检 |
 | `tests/ledgers/` | 每项行为的需求，一行一个（mtest 的 ledger）；用例用 `clause{"ID"}` 满足它 |

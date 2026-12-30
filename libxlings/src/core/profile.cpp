@@ -1,6 +1,7 @@
 module xlings.core.profile;
 
 import std;
+import xlings.core.state.selection;
 import xlings.core.destructive_log;
 import xlings.core.config;
 import xlings.core.home_config;
@@ -158,7 +159,7 @@ rollback(const fs::path& envDir, int targetGen) {
 }
 
 std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
-                                                 std::vector<std::string>* unreadable) {
+                                                 std::vector<std::string>* unreadable, const std::string& except) {
     std::vector<SubosSnapshot> snapshots;
     auto subosDir = luban::subos::HomeView{xlingsHome}.subos_root();
     std::error_code ec;
@@ -168,33 +169,16 @@ std::vector<SubosSnapshot> load_subos_snapshots(const fs::path& xlingsHome,
         std::error_code dec;
         if (!entry.is_directory(dec)) continue;
         auto name = entry.path().filename().string();
-        if (name == "current") continue;
+        if (name == "current" || name == except) continue;
         auto wsPath = entry.path() / ".xlings.json";
         std::error_code fec;
-        if (!fs::exists(wsPath, fec)) continue;
-        auto mark_unreadable = [&] { if (unreadable) unreadable->push_back(name); };
-        try {
-            auto content = luban::platform::read_file_to_string(wsPath.string());
-            auto json = nlohmann::json::parse(content, nullptr, false);
-            if (json.is_discarded() || !json.is_object()) {
-                mark_unreadable();
-                continue;
-            }
-            if (!json.contains("workspace") || !json["workspace"].is_object()) {
-                mark_unreadable();
-                continue;
-            }
-            auto workspace = xvm::subos_workspace_from_json(json["workspace"]);
-            workspace.hostFacts = xvm::subos_host_facts_from_json(json);
-            workspace.configured = xvm::configured_from_json(json);
-            snapshots.push_back({
-                .name = name,
-                .dir = entry.path(),
-                .workspace = std::move(workspace),
-            });
-        } catch (...) {
-            mark_unreadable();
+        if (!fs::exists(wsPath, fec) && !fs::exists(state::selection_file(entry.path()), fec)) continue;
+        auto selection = subos_selection(xlingsHome, entry.path());
+        if (!selection || !*selection) {
+            if (unreadable) unreadable->push_back(name);
+            continue;
         }
+        snapshots.push_back({ .name = name, .dir = entry.path(), .workspace = std::move(**selection) });
     }
     std::ranges::sort(snapshots, [](const auto& a, const auto& b) {
         return a.name < b.name;
@@ -240,31 +224,12 @@ ProjectSnapshots load_project_snapshots(const fs::path& xlingsHome, std::span<co
     return out;
 }
 
-bool save_subos_workspace(const fs::path& subosRoot,
-                                 const xvm::SubosWorkspace& workspace) {
-    const auto wsPath = subosRoot / ".xlings.json";
-    nlohmann::json json = nlohmann::json::object();
-    std::error_code ec;
-    if (fs::exists(wsPath, ec)) {
-        try {
-            auto content = luban::platform::read_file_to_string(wsPath.string());
-            auto parsed = nlohmann::json::parse(content, nullptr, false);
-            if (!parsed.is_discarded() && parsed.is_object()) {
-                json = std::move(parsed);
-            } else {
-                // Refuse rather than replace: an unreadable file is not an
-                // empty one, and overwriting it would turn "we could not read
-                // your subos" into "your subos is now blank".
-                return false;
-            }
-        } catch (...) {
-            return false;
-        }
-    }
-    json["workspace"] = xvm::subos_workspace_to_json(workspace);
+bool save_subos_workspace(const fs::path& home, const fs::path& subosRoot, const xvm::SubosWorkspace& workspace) {
+    // Refuse rather than replace: one that cannot be read is not an empty one.
+    if (const auto held = subos_selection(home, subosRoot); !held) return false;
     try {
-        luban::platform::write_string_to_file(wsPath.string(), json.dump(2));
-    } catch (...) {
+        write_subos_selection(home, subosRoot, workspace);
+    } catch (const std::exception&) {
         return false;
     }
     return true;
@@ -330,6 +295,9 @@ add_registered_(const fs::path& xlingsHome, const std::vector<ProjectSnapshot>& 
     // answer here would list live payloads for removal.
     auto configPath = xlingsHome / ".xlings.json";
     xvm::VersionDB globalDB;
+    if (const auto lost = unreadable_releases(xlingsHome); !lost.empty())
+        return std::unexpected(std::format("the record of {} could not be read ({}), so which packages are in use is unknown",
+                                           lost.begin()->first, lost.begin()->second));
     if (auto versionsRoot = load_versions_json(xlingsHome)) {
         globalDB = xvm::versions_from_record(*versionsRoot, xlingsHome.string());
     } else {
@@ -523,19 +491,19 @@ std::vector<std::string> find_subos_referencing(
     return result;
 }
 
-std::vector<std::string> find_subos_pinning_version(
+std::vector<SubosSnapshot> find_subos_pinning_version(
         const fs::path& xlingsHome,
         const std::string& target,
         const std::string& version,
-        std::vector<std::string>* unreadable) {
+        std::vector<std::string>* unreadable, const std::string& except) {
     // Both spellings of a key name the same record; see
     // xvm::version_key_matches for which spellings those are.
     auto matches = [&](std::string_view stored) {
         return xvm::version_key_matches(version, stored);
     };
 
-    std::vector<std::string> result;
-    for (auto& snapshot : load_subos_snapshots(xlingsHome, unreadable)) {
+    std::vector<SubosSnapshot> result;
+    for (auto& snapshot : load_subos_snapshots(xlingsHome, unreadable, except)) {
         const auto& ws = snapshot.workspace;
         bool pinned = false;
         if (auto it = ws.active.find(target);
@@ -556,7 +524,7 @@ std::vector<std::string> find_subos_pinning_version(
             const auto package = xvm::coordinate_from_identity(record.first);
             return package && package->package == target && package->version == xvm::strip_namespace(version);
         };
-        if (pinned || std::ranges::any_of(ws.configured, configured)) result.push_back(snapshot.name);
+        if (pinned || std::ranges::any_of(ws.configured, configured)) result.push_back(std::move(snapshot));
     }
     return result;
 }
@@ -645,14 +613,10 @@ int gc(const fs::path& xlingsHome, bool dryRun, std::vector<Collected>* collecte
         }
     }
 
-    auto totalMb = static_cast<int>(static_cast<double>(freedBytes) / 1e5) / 10.0;
-    if (dryRun) {
-        log::total("[xlings:store] gc dry-run: {} packages, {} MB would be freed",
-            removedCount, totalMb);
-    } else {
-        log::total("[xlings:store] gc: {} packages removed, {} MB freed",
-            removedCount, totalMb);
-    }
+    const auto totalMb = static_cast<int>(static_cast<double>(freedBytes) / 1e5) / 10.0;
+    const auto packages = std::format("{} package{}", removedCount, removedCount == 1 ? "" : "s");
+    if (dryRun) log::result("[xlings:store] gc dry-run: {} would be removed, {} MB freed", packages, totalMb);
+    else log::result("[xlings:store] gc: {} removed, {} MB freed", packages, totalMb);
     return 0;
 }
 

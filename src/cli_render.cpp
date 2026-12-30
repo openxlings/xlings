@@ -10,12 +10,15 @@ import xlings.core.xself.upgrade;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.owner_commands;
-import xlings.terminal.uimode;
-import xlings.terminal.palette;
+import xlings.terminal;
 import xlings.runtime;
 import xlings.ui;
+import xlings.i18n;
+import mcpplibs.cliui;
 
 namespace xlings::cli {
+
+namespace cliui = mcpplibs::cliui;
 
 // ─── EventStream consumer: a data event to its screen (xlings.ui:view) ───
 // Kinds that reach the wire but deliberately have no terminal renderer.
@@ -125,7 +128,7 @@ void show_interactive_hint_once_() {
 // run, and otherwise at most once in seven days unless the home turned it off (`xlings config
 // --update-notice false`). Remembered in state/notices.json, never in the home config.
 void show_update_notice_once_(bool agent, bool asked) {
-    if (agent || !palette::stdout_is_terminal()) return;
+    if (agent || !ui::frontend().readers.out) return;
     const auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
     const auto day = std::format("{:%F}", today);
     for (const auto& a : update_notice::advisories()) {
@@ -198,7 +201,7 @@ void handle_prompt(EventStream& stream, const PromptEvent& p) {
     if (p.options.size() == 2 && p.options[0] == "y" && p.options[1] == "n") {
         bool defaultYes = (p.defaultValue == "y");
         ui::before_question();
-        auto result = ui::confirm(p.question, defaultYes);
+        auto result = cliui::confirm(p.question, defaultYes);
         ui::after_question();
         // No answer -> respond with "", which EventStream reports as
         // `Cancelled`. Every confirmation's caller already handles that by
@@ -209,21 +212,20 @@ void handle_prompt(EventStream& stream, const PromptEvent& p) {
 
     // Multiple options → inline picker
     if (!p.options.empty()) {
-        std::vector<std::pair<std::string, std::string>> items;
-        int preselect = 0;
+        cliui::Choice choice{.question = p.question, .keys = std::string(i18n::tr("ui.select_keys"))};
         for (auto& opt : p.options) {
             // Mark the current one. Without it the list is a set of equally
             // plausible strings and the user has to remember which they are
             // already on -- which is the question that sent them here.
-            if (opt == p.defaultValue) preselect = static_cast<int>(items.size());
-            items.emplace_back(opt, opt == p.defaultValue ? "(current)" : "");
+            const bool current = opt == p.defaultValue;
+            if (current) choice.at = choice.options.size();
+            choice.options.push_back({opt, current ? "current" : ""});
         }
         show_interactive_hint_once_();
         // The question, not a fixed "Select a package:" -- the caller knows
         // what it is asking and the widget should not overwrite it.
-        auto idx = ui::select_option(p.question, items, "", preselect);
-        stream.respond(p.id, idx ? p.options[static_cast<std::size_t>(*idx)]
-                                 : std::string{});
+        const auto chosen = cliui::choose(std::move(choice));
+        stream.respond(p.id, chosen ? p.options[*chosen] : std::string{});
         return;
     }
 

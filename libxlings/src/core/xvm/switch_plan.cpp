@@ -31,18 +31,23 @@ std::pair<std::string, std::string> provider_of_(const VersionDB& db,
 namespace xlings::xvm {
 void reclaim_conflicting_file_bindings(const VersionDB& db, Workspace& workspace,
                                       const Workspace& selected, const std::string& home) {
+    // Who has each place now. Asked of the records given, which hold whoever could, and not of the whole scope.
+    std::map<std::filesystem::path, std::vector<std::string>> placed;
+    for (const auto& [target, info] : db) {
+        const auto active = workspace.find(target);
+        if (active == workspace.end() || selected.contains(target)) continue;
+        if (const auto old = file_placement(db, target, active->second, home); !old.empty())
+            placed[old.destination].push_back(target);
+    }
+    if (placed.empty()) return;
     for (const auto& [target, version] : selected) {
         const auto* data = get_vdata(db, target, version);
         const auto incoming = file_placement(db, target, version,
             data && !data->sourceHome.empty() ? data->sourceHome : home);
+        const auto held = incoming.empty() ? placed.end() : placed.find(incoming.destination);
         std::error_code ec;
-        if (incoming.empty() || !std::filesystem::is_regular_file(incoming.source, ec) || ec)
-            continue;
-        std::erase_if(workspace, [&](const auto& entry) {
-            if (selected.contains(entry.first)) return false;
-            const auto old = file_placement(db, entry.first, entry.second, home);
-            return !old.empty() && old.destination == incoming.destination;
-        });
+        if (held == placed.end() || !std::filesystem::is_regular_file(incoming.source, ec) || ec) continue;
+        for (const auto& other : held->second) workspace.erase(other);
     }
 }
 

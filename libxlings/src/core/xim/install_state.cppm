@@ -236,8 +236,12 @@ bool unverifiable_stamped_payload(const LedgerIndex& ledger,
 //   * no stamp at all -- nothing was observed about that install;
 //   * a stamp that records a failed install -- that payload is Incomplete
 //     (`installation_state`), and the incomplete path reinstalls it already.
+// Whether one that is not current may be used is the recipe's to say, by `floor`: the oldest installed revision it calls
+// usable. A package asked for by name is brought to the current one; what others need stays while it is usable, wherever
+// it is -- this home, the system's store, an upstream, an offline directory (design 2026-12-29 D275).
 struct RevisionVerdict {
-    bool stale { false };
+    bool stale { false };       // there, and not current
+    bool usable { true };       // current, or at the floor or above it
     int recorded { kRevisionUnrecorded };   // what the stamp records
     int recipe { 0 };                       // what the recipe states
 
@@ -246,6 +250,6 @@ struct RevisionVerdict {
 };
 
 RevisionVerdict payload_revision_verdict(const std::filesystem::path& payloadDir,
-                                         int recipeRevision);
+                                         int recipeRevision, int floor);
 
 }  // namespace xlings::xim

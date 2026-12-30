@@ -43,3 +43,19 @@ E2E ClipboardBridge__InADesktopSessionTheToolsAreTheSystemsOwnAndAFailurePastesN
     expect(static_cast<bool>(r.out.empty())) << r.transcript();
     expect(!static_cast<bool>(r.err.empty()));
 }};
+
+// Granted to a sandbox, the tools' names are the bridge, first on PATH, whoever holds it; not granted, there is none.
+E2E ClipboardBridge__ASandboxFindsItFirstOnPathWhereItIsGranted{"ClipboardBridge.ASandboxFindsItFirstOnPathWhereItIsGranted", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-CLIPBOARD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+    auto home = tk::Home::isolated("clipboard-granted");
+    home.seed_sandbox_backend();
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
+    const auto find = [&] {
+        return home.xlings({"subos", "exec", "box", "--sandbox=dev", "--", "/bin/sh", "-c", "command -v wl-copy; command -v wl-paste; true"});
+    };
+    auto r = find();
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(!r.out.contains("/run/xlings/bin/")) << r.out;
+    expect(fatal(eq(home.xlings({"subos", "config", "box", "--allow", "clipboard"}).exit_code, 0)));
+    r = find();
+    expect(eq(r.out, "/run/xlings/bin/wl-copy\n/run/xlings/bin/wl-paste\n")) << r.transcript();
+}};

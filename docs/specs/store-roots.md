@@ -42,7 +42,7 @@ the payload another one used, and the collection deleted the payloads of
 packages that register nothing.)
 
 **Could not read is not "references nothing".** When any part cannot be read --
-a SubOS's or a project's state file, the versions database, a directory of a view, a root
+a SubOS's or a project's state file, the versions database or one record of it, a directory of a view, a root
 generation's record, a roots directory or a root, a payload's install record --
 the collection is refused, says which part and why, and deletes nothing. A
 payload without an install record (installed before records existed) states no

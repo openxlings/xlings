@@ -363,6 +363,7 @@ int run_ps_(int argc, char* argv[], EventStream& stream) {
     }
     nlohmann::json table;
     table["headers"] = {"SUBOS", "SESSION", "BACKEND", "STARTED", "PID", "MODE"};
+    table["spare"] = {"BACKEND", "PID", "STARTED"};
     table["rows"] = nlohmann::json::array();
     for (auto& i : sessions) {
         table["rows"].push_back({i.instance, i.id, i.backend, i.started,

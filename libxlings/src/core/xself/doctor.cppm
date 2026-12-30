@@ -8,7 +8,6 @@ import xlings.compat.xself;
 
 import xlings.core.config;
 import xlings.core.system;
-import xlings.terminal.glyph;
 import xlings.runtime;
 import xlings.core.elf_same_source;
 import xlings.core.entry_binary;

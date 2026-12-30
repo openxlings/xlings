@@ -1,6 +1,7 @@
 export module xlings.core.xim.installer;
 
 import std;
+import xlings.core.xim.unpack;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.compat;
@@ -293,7 +294,6 @@ std::optional<std::filesystem::path> store_version_dir_from_recorded_path_(const
 ExtractOptions extract_options_(const std::function<void(const InstallStatus&)>& onStatus, const std::string& name);
 const PlanNode* dep_node_for_(const InstallPlan& plan, const PlanNode& consumer, std::string_view spec);
 std::expected<void, std::string> save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& ctx, std::string sha256 = {});
-std::optional<xvm::SubosWorkspace> load_workspace_file_checked_(const std::filesystem::path& path);
 void detach_selection_(const xvm::VersionDB& db, xvm::Workspace& active, xvm::WorkspaceInstalled& installed,
                        const std::string& target, const std::string& version);
 // What the home registers of a payload that a project, its last user, removed. A project's removal writes the
@@ -451,6 +451,9 @@ std::string effective_version_namespace_(
         const std::filesystem::path& dataDir);
 
 std::string plan_key_(const PlanNode& node);
+// Whether the plan has the package, and whether one of its packages needs another, through others too.
+bool planned_(const InstallPlan& plan, const std::string& key);
+bool relies_on_(const InstallPlan& plan, const std::string& key, const std::string& on);
 
 std::filesystem::path data_root_for_(const std::filesystem::path& targetRoot);
 
@@ -503,6 +506,7 @@ struct DownloadResource_ {
     std::string sha256;
     std::unordered_map<std::string, std::string> mirrors;
     bool useResFallbacks { false };
+    int strip { 0 };
 };
 
 std::expected<DownloadResource_, std::string> resolve_download_resource_(
@@ -531,11 +535,15 @@ std::filesystem::path private_stage_dir_(const std::filesystem::path& runtimeDir
 // spec "3": the download placed in `installDir` before install() runs --
 // extracted with `strip` components dropped, or copied in as it is when it
 // is not an archive (design 2026-11-27 §9.7).
+// An extraction in place: one that was not made before the home was locked.
+std::expected<std::filesystem::path, ExtractError> extract_timed_(const std::filesystem::path& archive,
+                                                                  const std::filesystem::path& into,
+                                                                  const ExtractOptions& options);
 std::expected<void, ExtractError> land_download_(const std::filesystem::path& download,
                                                  const std::filesystem::path& installDir,
                                                  const std::filesystem::path& runtimeDir,
                                                  std::string_view planKey, int strip,
-                                                 ExtractOptions options = {});
+                                                 ExtractOptions options = {}, std::optional<Unpacked> unpacked = {});
 
 // What one hook run said (its notices) and where its output is; the output
 // itself is printed when no log file kept it (design 2026-11-27 §9.2, E5).
@@ -630,7 +638,8 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node,
                                                          const std::filesystem::path& dataDir,
                                                          mcpplibs::xpkg::PackageExecutor& executor,
                                                          bool useAfterInstall,
-                                                         const home::layers::BorrowPlan* borrowed = nullptr);
+                                                         const home::layers::BorrowPlan* borrowed = nullptr,
+                                                         const std::function<void(const InstallStatus&)>& onStatus = {});
 
 bool run_config_hook_(const PlanNode& node,
                       const std::filesystem::path& dataDir,
@@ -686,7 +695,13 @@ archive_task_for(const PlanNode& node,
                  const std::filesystem::path& dataDir);
 
 // Downloads a caller made before execute(), by task name (the plan key): what was asked and what came of it.
-using Fetched = std::map<std::string, std::pair<DownloadTask, DownloadResult>>;
+// An archive is extracted already where `unpacked` says so.
+struct FetchedArchive {
+    DownloadTask task;
+    DownloadResult result;
+    std::optional<Unpacked> unpacked;
+};
+using Fetched = std::map<std::string, FetchedArchive>;
 
 class Installer {
     IndexManager* index_ { nullptr };
@@ -734,7 +749,7 @@ public:
             luban::runtime::CancellationToken* cancel = nullptr,
             bool useAfterInstall = false,
             bool reconfig = false,
-            const Fetched& fetched = {});
+            Fetched fetched = {});
 
     // What `uninstall` actually did.
     //

@@ -36,6 +36,7 @@ Every line is a JSON object with `ts` (UTC, second resolution), `trace`, `proc`
 | `lock` | when a command writes a SubOS's `xlings.lock` | `file`, `added`, `removed`, `changed`, `reason` |
 | `resolution` | for each package an install named | `package`, `constraint`, `version`, `index`, `status` |
 | `home.config.repaired`, `home.config.unrepaired` | when a change found a slip in the home's `.xlings.json` ([`.xlings.json`](xlings-json.md)) | `file`, `found` (each `field`, `what`, `consequence`), and `kept`, the copy, or `why` nothing was changed |
+| `environment` | once per start in an environment: a shell, a command, a session, a program that joins one, the hooks of a package | `instance`, `start` (`shell`, `command`, `session`, `joined`, `hook`), `subject` (a hook's package), `shell` (what runs a hook's command lines: `system`, or the package that gives it), `entered_by`, `asked` (the preset of the policy), `backend`, `boundary` (`agreed`, `kernel`, `separate`), `held` (what the kernel holds: `files`, `writes`, `programs`, `network`), `otherwise` (each `dimension`, `reason`, `fix`: asked, and held otherwise), `content` (the generation of the content table) |
 | other | an event a step records | its own fields |
 
 `principal` is who runs it, in openas's form (`openlifa.openas`:

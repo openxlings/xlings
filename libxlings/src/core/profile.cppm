@@ -72,7 +72,8 @@ export struct SubosSnapshot {
 // function's callers that only want the readable set having to change.
 export std::vector<SubosSnapshot> load_subos_snapshots(
         const fs::path& xlingsHome,
-        std::vector<std::string>* unreadable = nullptr);
+        std::vector<std::string>* unreadable = nullptr,
+        const std::string& except = {});   // a SubOS the caller does not ask of
 
 // One workspace a project keeps, as read off disk: its own, or that of an environment a person's `.xlings.json` named.
 // A project's registrations are in its own state and not in the home's database, so they come with it.
@@ -110,8 +111,7 @@ export ProjectSnapshots load_project_snapshots(const fs::path& xlingsHome, std::
 // SubosWorkspace alone would silently drop them. Callers hold the home's state
 // lock; this does not take it, because it has no way to know whether the
 // caller is mid-transaction over several files.
-export bool save_subos_workspace(const fs::path& subosRoot,
-                                 const xvm::SubosWorkspace& workspace);
+export bool save_subos_workspace(const fs::path& home, const fs::path& subosRoot, const xvm::SubosWorkspace& workspace);
 
 // Find which subos environments reference a given package target name: a
 // command of theirs, or a package they recorded (which may have no command of
@@ -145,11 +145,12 @@ export std::vector<std::string> find_subos_referencing(
 // ruled out as pinning the version, and a caller deciding whether it is safe
 // to delete a payload needs to see that gap rather than have it silently
 // read as "does not pin it".
-export std::vector<std::string> find_subos_pinning_version(
+export std::vector<SubosSnapshot> find_subos_pinning_version(
         const fs::path& xlingsHome,
         const std::string& target,
         const std::string& version,
-        std::vector<std::string>* unreadable = nullptr);
+        std::vector<std::string>* unreadable = nullptr,
+        const std::string& except = {});
 
 // One payload a collection removed, or would remove in a dry run.
 export struct Collected {

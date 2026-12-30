@@ -25,9 +25,9 @@ The project has two faces. They do the same things and are designed for differen
 
 What is **not** in libxlings: a command line, a renderer, the framing of the machine interface, any
 prompt. The package `libxlings/` imports none of them, and the build refuses a library that imports its
-consumer (`tools/lint_layer_deps.sh`). Its manifest names the terminal's leaves (`modules/terminal`:
-palette, glyphs, console, theme), which the core's log uses when no observer takes its lines, and no
-renderer: `modules/ui` and ftxui are the binary's (2026.12.19.1). The consumer test captures the
+consumer (`tools/lint_layer_deps.sh`). Its log uses the symbols, the roles and the terminal lock of mcpplibs.cliui, so that a
+line it writes where no observer takes it stands beside what a program draws with the same library; `modules/ui` is the
+binary's (2026.12.19.1). The consumer test captures the
 process's standard output and error across its whole flow and finds them empty.
 
 ## 2. Rules of the interface
@@ -78,11 +78,11 @@ declaration and its first comment sentence; this table says what each is for.
 | `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`), `Home::status` (the binding state `self doctor` inspects; feature `home_status`) -- 2026.12.19.1; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
 | `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status`, `repos`, `add_repo`, `remove_repo` (features `index_adopt`, `index_mirror`, `index_status`, `index_repos`; 2026.12.19.1) | `sync`, `stage`, `adopt`, `set_mirror`, `add_repo`, `remove_repo` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
-| `libxlings.install` | `plan`, `apply` | `apply` |
+| `libxlings.install` | `plan`, `apply`; since 2026.12.29.2 `apply` extracts before the home is locked, and its events tell `register` (feature `install_stages`) | `apply` |
 | `libxlings.installed` | `list`: what a scope has opted into | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
-| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
+| `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `set_trust_roots`: a bundle the program brings, the last that is taken (feature `network_trust_roots`, 2026.12.29.2); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
 | `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; 2026.12.19.1); `fetch` the files of packages for a system (feature `store_fetch`; 2026.12.25.1) | `collect`, `set_upstreams`, `link_to_upstream`, `download`, `fetch` |
 | `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; 2026.12.19.1) | `pin_runtime` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; 2026.12.19.1) | the hook's |

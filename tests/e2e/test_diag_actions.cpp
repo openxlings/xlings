@@ -78,10 +78,11 @@ public:
         return home_->xlings(std::move(o));
     }
 
-    // A program of the home run by its path (a shim), in `dir`.
-    tk::RunResult program(const fs::path& path, const fs::path& dir) const {
+    // A program of the home run by its path (a shim), in `dir`; `words`: what starts it, and itself.
+    tk::RunResult program(const fs::path& path, const fs::path& dir) const { return started({path.string()}, dir); }
+    tk::RunResult started(std::vector<std::string> words, const fs::path& dir) const {
         tk::RunOptions o;
-        o.argv = {path.string()};
+        o.argv = std::move(words);
         o.env = home_->env();
         for (auto& [k, v] : env) o.env[k] = v;
         o.env["XLINGS_TRACE"] = "diag";
@@ -916,14 +917,15 @@ E2E DiagActions__Scope{"DiagActions.Scope", tag{"area:scope"}, clause{"DIAG-ACTI
     expect(ne(conflict.transcript().find("xlings.toml:2"), std::string::npos)) << conflict.transcript();
     s.take(s.raised(conflict, "env.dependency_conflict"));
     fs::remove(project / "xlings.ci.toml");
-    // A declared isolation nothing here can hold (only the home's tools are looked for, and it has
-    // no bwrap): the program does not start; the way says what this machine can enforce.
+    // A declared isolation nothing here can hold (no user namespace can be made where it is started): the
+    // program does not start; the way says what this machine can enforce.
     tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n\n[policy]\nnet = \"none\"\n");
     s.env["XLINGS_TOOLS_SEARCH"] = "home";
     expect(fatal(eq(s.run({"install"}).exit_code, 0)));
-    s.take(s.raised(s.program(home.dir() / "subos" / "default" / "bin" / "demo", project), "env.isolation_unavailable"),
+    const auto unheld = s.started(child_command("nothing-holds", std::vector<std::string>{(home.dir() / "subos" / "default" / "bin" / "demo").string()}), project);
+    s.take(s.raised(unheld, "env.isolation_unavailable"),
            [&](std::string_view label, const tk::RunResult& r) {
-               expect(ne(r.transcript().find("bwrap"), std::string::npos)) << label << "\n" << r.transcript();
+               expect(ne(r.transcript().find("openkal"), std::string::npos)) << label << "\n" << r.transcript();
            });
 
     // What an install writes (design 2026-12-15): the lock made once; a constraint nothing meets; a file that

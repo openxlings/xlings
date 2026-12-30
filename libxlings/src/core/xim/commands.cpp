@@ -17,7 +17,6 @@ import mcpplibs.os;
 import xlings.core.view.transaction;
 import mcpplibs.mwrap.libc.macros;
 import luban.journal;
-import xlings.terminal.glyph;
 import xlings.core.owner_commands;
 import xlings.core.xim.index;
 import xlings.core.xim.libxpkg.types.type;
@@ -122,11 +121,13 @@ bool confirmed_or_refused_(EventStream& stream, std::string id,
     return std::visit(EventStream::on{
         [&](EventStream::Chosen&& c) {
             if (c.value == "y") return true;
+            stream.decline();
             log::println("cancelled");
             *rc = 0;
             return false;
         },
         [&](EventStream::Cancelled&&) {
+            stream.decline();
             log::println("cancelled");
             *rc = 0;
             return false;
@@ -647,18 +648,34 @@ std::vector<std::pair<std::string, std::string>> drifted_host_facts(std::string_
     // The current scope's records as Config holds them; a named SubOS's as its
     // file has them (the scope is not switched for a read).
     std::map<std::string, std::map<std::string, std::string>> records;
+    xvm::WorkspaceInstalled installed;
     if (subos.empty()) {
         records = Config::host_facts_records();
+        installed = Config::workspace_installed();
     } else {
         for (auto& snapshot : profile::load_subos_snapshots(Config::paths().homeDir)) {
-            if (snapshot.name == subos) records = std::move(snapshot.workspace.hostFacts);
+            if (snapshot.name != subos) continue;
+            records = std::move(snapshot.workspace.hostFacts);
+            installed = std::move(snapshot.workspace.installed);
         }
     }
-    std::vector<std::pair<std::string, std::string>> drifted;
+    std::map<std::string, std::string> drifted;
     for (const auto& [identity, facts] : records) {
-        if (auto why = host_facts::drifted(facts)) drifted.emplace_back(identity, std::move(*why));
+        if (auto why = host_facts::drifted(facts)) drifted.emplace(identity, std::move(*why));
     }
-    return drifted;
+    // What was taken over from the system's records is a fact of the host as well (design 2026-12-29, D279).
+    const auto& versions = subos.empty() ? Config::scope_versions() : Config::global_versions();
+    std::set<std::string> asked;
+    for (const auto& [target, keys] : installed) {
+        for (const auto& key : keys) {
+            const auto* data = xvm::get_vdata(versions, target, key);
+            if (!data || data->sourceHome.empty()) continue;
+            const auto of = xvm::coordinate_from_payload_path(data->path);
+            if (!of || !asked.insert(of->canonical() + ' ' + data->sourceRecord).second) continue;
+            if (auto why = home::layers::outdated(*data)) drifted.emplace(of->canonical(), std::move(*why));
+        }
+    }
+    return {drifted.begin(), drifted.end()};
 }
 
 int reconcile_host_facts(std::string_view subos, std::string_view target, EventStream& stream) {
@@ -685,7 +702,7 @@ int reconcile_host_facts(std::string_view subos, std::string_view target, EventS
         if (std::ranges::find(identities, identity) == identities.end()) continue;
         ++stale;
         // warn-ok: counted in the return value, which the caller's outcome is
-        log::warn("{}: its configuration depends on host files that changed ({}), and configuring "
+        log::warn("{}: its configuration depends on what changed ({}), and configuring "
                   "it again {}; run `{}xlings install {} --reconfig`",
                   identity, why, rc == 0 ? "did not bring it current" : "failed",
                   subos.empty() ? std::string{} : std::format("XLINGS_ACTIVE_SUBOS={} ", subos), identity);
@@ -1185,8 +1202,10 @@ std::string index_summary_(const SyncReport& report) {
     for (const auto& r : report.repos) {
         switch (r.state) {
         case RepoOutcome::State::Updated:
-            updated.push_back(r.from.empty() ? std::format("{} {}", r.name, r.to)
-                                             : std::format("{} {} -> {}", r.name, r.from, r.to));
+            // A directory of one's own has no version to name.
+            updated.push_back(r.to.empty()     ? r.name
+                              : r.from.empty() ? std::format("{} {}", r.name, r.to)
+                                               : std::format("{} {} -> {}", r.name, r.from, r.to));
             if (r.bytes > 0)
                 updated.back() += r.bytes >= 1048576.0 ? std::format(" ({:.1f} MB)", r.bytes / 1048576.0)
                                                         : std::format(" ({:.0f} KB)", r.bytes / 1024.0);
@@ -1400,21 +1419,23 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
         return 0;
     }
 
-    if (currentActive == latest) {
+    // The version in use may have been packaged again since: asked for by its name, it is brought as an install brings it.
+    const auto packaged = currentActive == latest ? repackaged(catalog, *match) : std::nullopt;
+    if (currentActive == latest && !packaged) {
         log::result("{}@{} is already the latest{}", match->canonicalName, currentActive,
                      following.empty() ? std::string{} : " " + following);
         return 0;
     }
+    const auto what = packaged ? std::format("{}@{} from revision {} to {}", match->canonicalName, latest, packaged->installed, packaged->available)
+                               : std::format("{} from {} to {}", match->canonicalName, currentActive, latest);
 
     if (!yes) {
         int rc = 0;
         if (!confirmed_or_refused_(
                 stream, "confirm_update",
-                std::format("Upgrade {} from {} to {} ?",
-                            match->canonicalName, currentActive, latest),
+                std::format("Upgrade {} ?", what),
                 "y",
-                std::format("upgrade {} from {} to {}",
-                            match->canonicalName, currentActive, latest),
+                std::format("upgrade {}", what),
                 WhenNobodyCanAnswer::Proceed, &rc)) {
             return rc;
         }
@@ -1443,8 +1464,14 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     summaryPayload["name"] = match->canonicalName;
     summaryPayload["from"] = currentActive;
     summaryPayload["to"]   = latest;
+    if (packaged) summaryPayload["revision"] = {{"from", packaged->installed}, {"to", packaged->available}};   // 1.26
     stream.emit(DataEvent{"update_summary", summaryPayload.dump()});
 
+    if (packaged) {
+        log::changed(std::format("upgraded {}@{}: revision {} -> {}", match->canonicalName, latest, packaged->installed, packaged->available),
+                     std::format("{}@{} in use", match->canonicalName, latest), {});
+        return 0;
+    }
     // A payload that was already in the store was not upgraded by this
     // command; only the active version moved, and the line says exactly that
     // after "is in the store".

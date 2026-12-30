@@ -45,7 +45,7 @@ const std::vector<Row>& rows_() {
               {{"see the project's SubOSes", "xlings subos list"}}, "DiagActions.Scope" },
             { "env.isolation_unavailable", {Error}, "a scope declares a [policy] and nothing on this machine can hold its programs to it; they do not start, never unconfined",
               {{"see what this machine can enforce", "xlings self doctor --isolation"},
-               {"install a sandbox backend", "xlings install bwrap", Elsewhere}}, "DiagActions.Scope" },
+               {"set this machine up for it, once", "xlings self doctor --isolation --fix", Elsewhere}}, "DiagActions.Scope" },
             { "scope.declaration_pending", {Warn}, "a project's [envs] or [policy] changed since its last install; its programs run with what that install took until the next one",
               {{"take the declaration", "xlings install"}}, "DiagActions.Scope" },
             { "scope.declaration_unreadable", {Error}, "a project's or a home SubOS's xlings.toml cannot be used (not TOML, a key it does not have, a section this xlings does not apply); nothing acts on that scope",

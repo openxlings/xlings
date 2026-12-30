@@ -14,7 +14,7 @@ xlings install gcc@15
 xlings install node
 ```
 
-安装完成后，版本信息自动写入 `~/.xlings/.xlings.json` 的 `versions` 段。
+安装完成后，每个发布一份记录写在 `~/.xlings/data/releases/`（[release records](../../../../docs/specs/release-records.md)）。
 
 ### 切换版本
 
@@ -26,14 +26,14 @@ xlings use node 22
 ```
 
 `use` 命令会：
-1. 更新当前 subos 的 workspace（`~/.xlings/subos/<active>/.xlings.json`）
+1. 更新当前 subos 的选择（`~/.xlings/subos/<active>/packages.json`）
 2. 同步该 subos 的**路由表**（`bin/` 目录），见下
 
 ### 路由表：文件表示「路由」，不表示「状态」
 
 `subos/<n>/bin/` 里的一个文件**只表示**「这个名字由 xlings 分发」。它是 entry binary
 的一个 symlink/hardlink，不携带版本、不携带来源 —— 所以它**不能**、也**不应该**被读成
-「这个 subos 激活了某个版本」。状态只在 `subos/<n>/.xlings.json` 的 workspace 里。
+「这个 subos 激活了某个版本」。状态只在 `subos/<n>/packages.json` 里。
 
 2026.9.3.1 之前这两个含义共用一个目录、由两个 scope 写入:project 作用域的
 `mirror_shim_to_global_bin` 往全局 bin 里塞路由条目(项目自己的 bin 从来不在 PATH 上,
@@ -133,8 +133,9 @@ xlings subos use default     # 切回默认，gcc 版本不变
 
 | 文件 | 内容 |
 |------|------|
-| `~/.xlings/.xlings.json` | 全局 versions + lang + mirror + activeSubos |
-| `~/.xlings/subos/<name>/.xlings.json` | workspace（版本视图） |
+| `~/.xlings/.xlings.json` | lang + mirror + activeSubos |
+| `~/.xlings/data/releases/` | 每个发布一份记录（versions） |
+| `~/.xlings/subos/<name>/packages.json` | 各 subos 的选择（版本视图） |
 | `<project>/.xlings.json` | workspace 覆盖 + 本地 versions |
 
 ## 从旧版 xvm 迁移

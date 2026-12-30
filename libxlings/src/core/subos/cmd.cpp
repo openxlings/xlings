@@ -4,6 +4,8 @@ import luban.subos.roles;
 import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
+import xlings.core.subos.environment;
+import luban.subos.instance;
 import xlings.core.subos.sessions;
 import xlings.core.owner_commands;
 import xlings.core.view.envs;
@@ -43,6 +45,7 @@ import luban.subos.model;
 import xlings.core.subos.ports;
 import luban.subos.session;
 import luban.subos.policy;
+import luban.subos.spec;
 import luban.subos.policy_store;
 import luban.subos.broker;
 import luban.journal;
@@ -88,14 +91,13 @@ SubosCounts count_subos_(const fs::path& dir, bool withPackages) {
 
     // Per release, not per name. A release is identified by its binding group
     // root; a target with no group is its own release.
-    auto json = read_config_json_(dir / ".xlings.json");
-    auto wsIt = json.find("workspace");
-    if (wsIt == json.end() || !wsIt->is_object()) {
+    auto selection = subos_selection(Config::paths().homeDir, dir);
+    if (!selection || !*selection) {
         counts.packages = 0;
         return counts;
     }
-    auto active = xvm::subos_workspace_from_json(*wsIt).active;
-    auto db = Config::versions();
+    const auto& active = (*selection)->active;
+    const auto& db = Config::versions_view();
 
     std::set<std::string> releases;
     for (const auto& [target, version] : active) {
@@ -250,20 +252,19 @@ UseNameResolution_ resolve_use_name_(std::string_view query,
         return {.exitCode = 2};
     }
 
-    emit_candidates_(stream, resolution, query);
-    std::string nearest;
-    for (const auto& candidate : resolution.candidates) {
-        if (!nearest.empty()) nearest += ", ";
-        nearest += candidate.name;
-    }
-    stream.emit(ErrorEvent{
+    if (stream.structured()) emit_candidates_(stream, resolution, query);
+    std::string names;
+    for (const auto& candidate : resolution.candidates) names += (names.empty() ? "" : ", ") + candidate.name;
+    ErrorEvent missing{
         .code = ErrorCode::NotFound,
         .message = std::format("subos '{}' not found", query),
         .recoverable = true,
-        .hint = nearest.empty()
-            ? "create it first: xlings subos new " + std::string(query)
-            : "did you mean: " + nearest,
-    });
+        .hint = names.empty() ? std::format("create it first: xlings subos new {}", query) : "there are: " + names,
+        .summary = std::format("no SubOS is named {}", query),
+        .next = {{std::format("xlings subos new {}", query), "create it"}},
+    };
+    if (!names.empty()) missing.facts.emplace_back("SubOSes", names);
+    stream.emit(missing);
     return {.exitCode = 1};
 }
 
@@ -669,6 +670,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // `set` leaves it alone. `prepend` still contributes, since composing is
     // what prepend means.
     use_detail_::apply_subos_env_(name);
+    environment::record({.instance = name, .kind = cmd.empty() ? "shell" : "command", .backend = "none"});
 
     nlohmann::json payload;
     payload["name"] = name;
@@ -791,6 +793,7 @@ int use_enter_project_(const std::string& cmd, EventStream& stream) {
     stream.emit(DataEvent{"subos_entering", payload.dump()});
     std::cout.flush();
     std::cerr.flush();
+    environment::record({.instance = name, .kind = cmd.empty() ? "shell" : "command", .backend = "none"});
     return xlings::subos::shell::run(cmd);
 }
 
@@ -1037,11 +1040,14 @@ int run(int argc, char* argv[], EventStream& stream) {
     if (sub == "i")  sub = "info";
 
     auto usageError = [&](std::string_view detail) {
+        constexpr std::string_view missing = "missing <name> for: ";
         stream.emit(ErrorEvent{
             .code = ErrorCode::InvalidInput,
             .message = std::string(detail),
             .recoverable = false,
-            .hint = "usage: xlings subos <new|use|list|ls|remove|rm|info|i|stop|runtime> [name]",
+            .hint = std::format("xlings subos {} --help", sub),
+            .summary = detail.starts_with(missing) ? std::format("{} takes the name of a SubOS", detail.substr(missing.size())) : std::string(detail),
+            .next = {{std::format("xlings subos {} --help", sub), "how it is used"}},
         });
     };
     // A name already taken is not a usage mistake: it says so, and what to do
@@ -1242,9 +1248,9 @@ int run(int argc, char* argv[], EventStream& stream) {
                 if (a == "--sandbox" && i + 1 < argc) {
                     const std::string_view next = argv[i + 1];
                     if (luban::subos::policy::preset_from_string(next)) v = argv[++i];
-                    else if (next == "bwrap" || next == "proot" || next == "landlock") v = argv[++i];
+                    else if (luban::subos::spec::backend_named(next)) v = argv[++i];
                 }
-                if (v == "bwrap" || v == "proot" || v == "landlock") {
+                if (luban::subos::spec::backend_named(v)) {
                     usageError(std::format("--sandbox {}: a backend is chosen when the instance is "
                                            "entered (`subos use <name> --sandbox {}`); `new` declares "
                                            "dev, private or locked", v, v));
@@ -1305,6 +1311,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         if (rootfs && (!owner.is_object() || owner.value("kind", std::string{}) != "rootfs"))
             return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
                                owner::command("new", name, fromSpec.empty() ? std::string{} : " --xpkg " + fromSpec));
+        const auto enters = luban::subos::instance::entered_by(owner);
+        if (!enters) { usageError("--owner: " + enters.error()); return 1; }
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
         const auto platformName = std::string(luban::subos::caps::platform_name());
         if (abi == "linux" && platformName == "linux") abi = "native";
@@ -1446,7 +1454,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         }
         // A root is checked for before it costs a download (`--rootfs`; a
         // template that declares one is checked once it is read, in new_from).
-        if (rootfs && fromSpec.empty())
+        // One its owner enters is entered by means xlings does not know: nothing is asked of this host.
+        if (rootfs && fromSpec.empty() && *enters == luban::subos::instance::Enters::Content)
             if (auto r = sandbox::prepare_root_host(yesGiven, stream); r != 0) return r;
         // "created" is said once, last: after the root and what it declares
         // are in place. Said first, it was followed by the template chain and
@@ -1464,7 +1473,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             stream.emit(e);
         });
         const int rc = !fromSpec.empty()
-            ? new_from(name, {}, storage, imageSize, fromSpec, runtime, yesGiven, made)
+            ? new_from(name, {}, storage, imageSize, fromSpec, runtime, yesGiven, made, *enters)
             : create(name, {}, storage, imageSize, runtime, yesGiven, "-y", made);
         if (rc != 0) return rc;
         if (owner.is_object() && !owner.empty())
@@ -1507,7 +1516,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         std::string mode = "spawn";        // default
         std::string shell_kind = "sh";
         bool sandbox = false;
-        std::string sandbox_backend;       // "" = auto, "bwrap", "proot"
+        std::string sandbox_backend;       // "" = the lightest that holds what is asked
         IsolationArgs iso;                 // --sandbox=<preset>, --net, --allow, ...
         // M3: --cmd <string> runs a single command non-interactively
         // and exits with the command's exit code. Works in both shell-
@@ -1650,6 +1659,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         auto resolved = resolve_use_name_(name, stream);
         if (resolved.selected.empty()) return resolved.exitCode;
         name = std::move(resolved.selected);
+        if (auto answered = entered_by_owner_(name, stream)) return *answered;
 
         std::vector<std::string> domainArgs{"subos", "use"};
         domainArgs.insert(domainArgs.end(), argv + 3, argv + argc);
@@ -1770,6 +1780,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         } else if (!live) log::info("'{}' has no running session", name);
         else {
             nlohmann::json table{{"headers", {"SUBOS", "SESSION", "BACKEND", "STARTED", "PID", "MODE"}},
+                {"spare", {"BACKEND", "PID", "STARTED"}},
                 {"rows", nlohmann::json::array({{live->instance, live->id, live->backend, live->started,
                     std::to_string(live->supervisor_pid),
                     (live->detached ? std::format("detached, ttl {}s", live->ttl) : std::string("attached"))

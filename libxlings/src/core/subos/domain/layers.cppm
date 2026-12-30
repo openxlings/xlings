@@ -57,6 +57,10 @@ std::expected<std::optional<BorrowPlan>, std::string> plan_borrow_package(
     const Snapshot& source, const xvm::VersionDB& destination,
     const std::string& provider, const std::string& version);
 
+// Why a borrowed registration is out of date: its system registered the release again since. Nothing for one that is
+// current, for one of this home, and where the system cannot be asked or has the release no more.
+std::optional<std::string> outdated(const xvm::VData& data);
+
 // Physical ownership, never inferred from a borrowed registration's path.
 bool owns_payload(const fs::path& home, const fs::path& payload);
 }

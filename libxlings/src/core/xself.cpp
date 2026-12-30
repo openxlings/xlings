@@ -146,7 +146,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         }
         return cmd_migrate(dryRun);
     }
-    if (action == "log") return cmd_log(args);
+    if (action == "log") return cmd_log(args, stream);
     if (action == "doctor") {
         bool fix = false;
         bool resetMetadata = false;

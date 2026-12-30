@@ -2,8 +2,10 @@
 
 > Status: in force since 2026.8.22.1.
 > The `icons` key, `indigo` and three colours of `default` since 2026.12.22.2.
-> Implemented in `modules/terminal/src/theme.cppm`; the shipped samples are `config/themes/*.json`;
-> asserted by `tests/unit/test_theme.cpp`.
+> `selector` has no effect since 2026.12.29.2.
+> Implemented in [mcpplibs.cliui](https://github.com/mcpplibs/cliui) (`mcpplibs.cliui.theme`, `mcpplibs.cliui.theme.json`)
+> and `src/cli_settings.cpp`; the shipped samples are `config/themes/*.json`; asserted by `tests/unit/test_theme.cpp` and
+> `tests/unit/scripts/test_shipped_themes.py`.
 
 xlings's terminal colours are decided by nine **role slots**. A theme is a JSON
 file that gives colours to those slots, and names the icons that go with them.
@@ -61,7 +63,8 @@ already means "inherited".
   opinion, and guessing a palette its author never looked at is worse;
 - `icons` is `line`, `block` or `ascii` ([Terminal output §4](terminal-output.md)); not written, it is
   `line`. Choosing a theme so chooses both, and `xlings config --icons` overrides the theme's.
-- `selector` is `inline`, `plain` or `framed`: how the picker is drawn; not written, it is `inline`.
+- `selector` (`inline`, `plain`, `framed`) said how the picker is drawn. It is read and has no effect since
+  2026.12.29.2: the picker is made of the rows everything else is made of, in the theme's icons and colours.
 
 ## 3. Nine slots, closed
 
@@ -99,7 +102,8 @@ remapping roles could change nothing.
 Grouped by purpose, those 119 matched the palette's nine colours **one to one**:
 the cardinality was right, the vocabulary was wrong.
 
-**Rule**: no colour-named accessor in `ui/`. One appearing is a regression.
+**Rule**: a colour is addressed by its role (`cliui::prose::Role`, `cliui::theme::Slot`). An accessor named by a colour is a
+regression.
 
 ## 5. What is shipped
 
@@ -111,7 +115,7 @@ the cardinality was right, the vocabulary was wrong.
 | `high-contrast` | `block` | `config/themes/` | hard conditions: bright light, projectors, poor terminal palettes |
 
 **Only these four.** Every colour of text in a shipped theme has a contrast of
-4.5:1 or more against `#1E1E1E` and `#FFFFFF`, which the tests measure; `border`
+4.5:1 or more against `#1E1E1E` and `#FFFFFF`, which the tests of mcpplibs.cliui measure; `border`
 and `surface` carry no text.
 
 `default` is not on disk — it is compiled in, which is what makes the others
@@ -177,13 +181,6 @@ One key for both would make "I want mono on a light terminal" impossible to say.
 
 ## 9. Module boundary
 
-The `xlings.terminal.theme` module (the `modules/terminal` package) has **no dependencies**
-beyond `std` and the JSON reader. It owns `Rgb` and `Background` instead of
-borrowing them from `core/palette`:
-
-- `theme` answers "which colour";
-- `palette` answers "can this terminal colour, and is its background dark" —
-  which needs `luban.platform`.
-
-Keeping that line lets every front end (`xlings-gui` included) and `core/log`,
-which still writes SGR during the migration, depend on it without a cycle.
+`mcpplibs.cliui.theme` answers which colour a role has and how a terminal of 24-bit, 256, 16 or no colours is told.
+`modules/terminal` answers whether the background is dark, which needs the terminal (`luban.platform`): it is asked once,
+before the first colour is written, and not at all by a command that writes none.

@@ -110,6 +110,22 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
         return 1;
     }
 
+    // Its system is gone and the record of it is not: nothing of a person's is left to ask about, and
+    // nothing is started for it.
+    auto record = xlings::home::domain_producer::record_without_system(p.homeDir, name);
+    if (!record) {
+        stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = record.error(), .recoverable = false });
+        return 1;
+    }
+    if (*record) {
+        if (!role_allows_at_(p.homeDir, luban::subos::roles::Op::Remove, name, stream)) return 1;
+        if (auto cleaned = xlings::home::domain_producer::remove_control(**record, name); !cleaned) {
+            stream.emit(ErrorEvent{ .code = ErrorCode::Internal, .message = cleaned.error(), .recoverable = true });
+            return 1;
+        }
+        stream.emit(DataEvent{"subos_removed", nlohmann::json{{"name", name}}.dump()});
+        return 0;
+    }
     auto scope = xlings::home::domain_producer::read_scope(p.homeDir, name);
     if (!scope) {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = scope.error(), .recoverable = false });

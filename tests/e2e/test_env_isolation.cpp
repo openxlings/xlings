@@ -6,6 +6,7 @@
 import luban.testkit;
 import std;
 import nlohmann.json;
+import luban.platform;
 
 import mcpplibs.mtest;
 
@@ -89,6 +90,15 @@ tk::RunResult program_(const tk::Home& home, const fs::path& dir, const fs::path
     return tk::run(o);
 }
 
+// A program started where no user namespace can be made: neither openkal nor a bwrap holds anything there.
+child nothing_holds{"nothing-holds", [](std::vector<std::string> words) {
+    if (!luban::platform::seccomp::install(luban::platform::seccomp::forbid_user_namespaces())) return 125;
+    std::vector<char*> argv;
+    for (auto& word : words) argv.push_back(word.data());
+    argv.push_back(nullptr);
+    return luban::platform::handoff_exec(words.front(), static_cast<int>(words.size()), argv.data()).value_or(126);
+}};
+
 std::string line_(const std::string& out, std::string_view key) {
     std::istringstream in(out);
     for (std::string line; std::getline(in, line);)
@@ -163,11 +173,13 @@ E2E EnvIsolation__NothingHereCanHoldItAndTheProgramDoesNotStart{"EnvIsolation.No
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\n\n[policy]\nmounts = ['.:rw']\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
-    // No sandbox backend in reach: the program does not start, and the way out is said.
-    auto refused = program_(home, project, home.dir() / "subos" / "default" / "bin" / "probe", {project.string()});
+    // Where a user namespace cannot be made, neither openkal nor a bwrap holds anything: the program does not
+    // start, and the way out is said.
+    auto words = child_command("nothing-holds", std::vector<std::string>{(home.dir() / "subos" / "default" / "bin" / "probe").string(), project.string()});
+    auto refused = program_(home, project, words.front(), {words.begin() + 1, words.end()});
     expect(eq(refused.exit_code, 1)) << refused.transcript();
     expect(eq(refused.out.find("probe env="), std::string::npos)) << "never unconfined";
     expect(ne(refused.transcript().find("an isolation nothing here can hold"), std::string::npos)) << refused.transcript();
-    expect(ne(refused.transcript().find("xlings install bwrap"), std::string::npos)) << refused.transcript();
+    expect(ne(refused.transcript().find("xlings self doctor --isolation --fix"), std::string::npos)) << refused.transcript();
     expect(!static_cast<bool>(fs::exists(project / "written")));
 }};

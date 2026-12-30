@@ -545,6 +545,10 @@ int run_xvm_registration_production_child_(
     installed[std::string(conflictTarget)] = {
         std::string(conflictVersion),
     };
+    // On the disk, as a command finds it: another xlings can change it while a hook runs.
+    xlings::Config::save_versions();
+    xlings::Config::save_workspace();
+    xlings::Config::reload_state();
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;
@@ -743,6 +747,10 @@ UTest XimXvmRemovalAdapterTest__OperationsOnlyKeepsProviderSnapshotWhenConfigHoo
         {"toolchain", {"repo-a:15.1.0"}},
         {"cc", {"repo-a:gcc-15.1.0"}},
     };
+    // On the disk, as a command finds it: another xlings can change it while a hook runs.
+    xlings::Config::save_versions();
+    xlings::Config::save_workspace();
+    xlings::Config::reload_state();
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;
@@ -851,6 +859,10 @@ UTest XimXvmRemovalAdapterTest__LegacyPreferredSelectionCannotAuthorizeCanonical
             .name = "cc",
         },
     };
+    // On the disk, as a command finds it: another xlings can change it while a hook runs.
+    xlings::Config::save_versions();
+    xlings::Config::save_workspace();
+    xlings::Config::reload_state();
     const auto dbBefore = xlings::xvm::versions_to_json(db);
     const auto workspaceBefore = workspace;
     const auto installedBefore = installed;

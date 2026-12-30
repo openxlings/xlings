@@ -13,6 +13,11 @@ using mcpplibs::mwrap::libc::macros::LC_CTYPE;
 
 namespace xlings::xim {
 
+std::unique_lock<std::mutex> opening() {
+    static std::mutex one;
+    return std::unique_lock(one);
+}
+
 namespace detail_ {
 
 // libarchive's "write to disk" sink takes care of file creation,
@@ -175,7 +180,10 @@ copy_archive_file_(const std::filesystem::path& target,
             std::format("copying linked file {} to {}: {}: {}",
                         target.string(), path.string(), step, ec.message())});
     };
-    fs::create_directories(path.parent_path(), ec);
+    {
+        const auto one = opening();
+        fs::create_directories(path.parent_path(), ec);
+    }
     if (ec) return failed("create_directories");
     // The copy carries whether the member may be started, in both forms.
     if (auto copied = mcpplibs::os::fs::copy_file(target, path, replace); !copied) {
@@ -426,7 +434,10 @@ extract_archive_detailed(const std::filesystem::path& archive,
     detail_::ensure_archive_locale_();
 
     std::error_code ec;
-    fs::create_directories(destDir, ec);
+    {
+        const auto one = opening();
+        fs::create_directories(destDir, ec);
+    }
     if (ec) {
         return std::unexpected(ExtractError{
             write_failure_kind(ec),
@@ -462,7 +473,10 @@ extract_archive_detailed(const std::filesystem::path& archive,
     if (options.faithful) faithful.emplace(options.holds ? *options.holds : detail_::holds_of_(canonicalDest));
 
     struct archive* src = ::archive_read_new();
-    struct archive* dst = ::archive_write_disk_new();
+    struct archive* dst = [] {
+        const auto one = opening();   // it asks for the mask as well
+        return ::archive_write_disk_new();
+    }();
 
     auto cleanup = [&] {
         if (src) {
@@ -690,7 +704,10 @@ extract_archive_detailed(const std::filesystem::path& archive,
             continue;
         }
 
-        r = ::archive_write_header(dst, entry);
+        {
+            const auto one = opening();
+            r = ::archive_write_header(dst, entry);
+        }
         if (r < ARCHIVE_OK) {
             // Write may complain on platform mismatch (e.g., trying to
             // chown on Windows) but still extract the file. Treat

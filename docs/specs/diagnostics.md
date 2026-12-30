@@ -4,7 +4,7 @@
 > §11 added with the code table).
 > Implemented in base's `libs/diag` (`luban.diag`, luban-os/base: the shape, its text, its record, the code table's
 > row and check), `libxlings/src/core/diag.cppm`, `libxlings/src/core/diag_codes.cpp` (xlings' code table),
-> `modules/terminal/src/uimode.cppm`, `modules/terminal/src/theme.cppm`; asserted by `tests/unit/test_diag.cpp` and
+> `src/front.cpp`; asserted by `tests/unit/test_diag.cpp` and
 > `tests/e2e/test_diag_actions.cpp`.
 
 ## 1. One problem, one severity marker
@@ -157,6 +157,9 @@ This came from a real defect: `--agent` answered every prompt with its
 `defaultValue`, and two confirmations had opposite defaults —
 `xlings remove foo --agent` printed `cancelled` and exited 0 with the package
 still there. The agent calling it read that as a successful removal.
+
+A person who answers no has asked for nothing: the command prints `cancelled`, exits 0, and changes nothing. What follows
+a command that did its work, its declaration and its lock, is not done either (since 2026.12.29.2).
 
 ### 6.2 Interactive selection is opt-in
 

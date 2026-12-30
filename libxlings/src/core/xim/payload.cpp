@@ -853,6 +853,17 @@ std::expected<void, std::string> keep_recipe(const std::filesystem::path& payloa
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto kept = payload / fs::path(kKeptIndexDir);
+    // The one that is kept says the same: a package configured again replaces nothing.
+    const auto holds = [](const fs::path& file, std::string_view what) {
+        const auto held = luban::platform::read_file(file);
+        return held && *held == what;
+    };
+    if (holds(kept / "pkgs" / rel, text) && !fs::exists(payload / fs::path(kLegacyKeptRecipe), ec)
+        && std::ranges::all_of(imported_libs(text, indexLibs), [&](const std::string& lib) {
+               const auto now = luban::platform::read_file(indexLibs / (lib + ".lua"));
+               return now && holds(kept / "libs" / (lib + ".lua"), *now);
+           }))
+        return {};
     const auto staging = payload / std::format("{}.new-{}", kKeptIndexDir, luban::platform::get_pid());
     fs::remove_all(staging, ec);
     // What else .xpkg/ holds is not the kept index's (the completion adapters,

@@ -183,7 +183,9 @@ fs::path loader_path(const fs::path& logicalHome, std::string_view tag, const fs
 
 std::map<std::string, std::string> pins(const fs::path& home) {
     std::map<std::string, std::string> out;
-    const auto doc = read_home_config(home);
+    const auto read = home_config_capture(home_config_path(home), HomeCaptureMode::AbortAtVersions);
+    if (!read || !read->ok) return out;
+    const auto& doc = read->json;
     if (auto r = doc.find("runtime"); r != doc.end() && r->is_object())
         for (auto it = r->begin(); it != r->end(); ++it)
             if (it.value().is_string() && it.value().get<std::string>() != "latest") out[it.key()] = it.value().get<std::string>();

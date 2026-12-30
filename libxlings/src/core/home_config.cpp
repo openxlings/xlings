@@ -5,6 +5,9 @@ import nlohmann.json;
 import luban.platform;
 import xlings.core.log;
 import xlings.core.home_health;
+import xlings.core.state.store;
+import xlings.core.state.release;
+import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
 import xlings.entry.loose_json;
 
@@ -345,9 +348,10 @@ home_config_capture(const std::filesystem::path& configPath,
     bool dumped = false;
     if (statBefore && after && statBefore->first == after->first
         && statBefore->second == after->second) {
-        const auto stamp = read_versions_db_stamp_prefix(
-            versions_db_path(configPath.parent_path()));
-        dumped = stamp && *stamp == versions_db_stamp(after->first, after->second);
+        const auto now = versions_db_stamp(after->first, after->second);
+        const auto home = configPath.parent_path();
+        dumped = state::exported_stat(state::place_of_home(home)) == now
+            || read_versions_db_stamp_prefix(versions_db_path(home)) == now;
     }
     const bool nothingAfter = dumped && versions_is_last(content);
 
@@ -446,7 +450,10 @@ std::vector<KnownProject> known_projects_in(const nlohmann::json& homeConfig) {
     return projects;
 }
 
-std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& home) {
+namespace {
+
+// The version records as the configuration keeps them, or the copy earlier clients wrote beside it.
+std::optional<nlohmann::json> written_versions(const std::filesystem::path& home) {
     namespace fs = std::filesystem;
     const auto dbPath = versions_db_path(home);
     const auto configPath = home_config_path(home);
@@ -547,11 +554,232 @@ std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& ho
     return result;
 }
 
+// The same, each registration naming the release its payload is of. A client before 2026.12 wrote the payload's path
+// alone, and takes the name away again where it writes a home a later one wrote.
+std::optional<nlohmann::json> configured_versions(const std::filesystem::path& home) {
+    auto versions = written_versions(home);
+    if (versions && xvm::record_names_paths(*versions, home.string())) return xvm::name_payloads(std::move(*versions), home.string());
+    return versions;
+}
+
+// Records of an earlier client's change, into the directory.
+void keep_adopted(const state::Place& place, const state::Records& records) {
+    for (const auto& file : records.adopted)
+        if (const auto it = records.files.find(file); it != records.files.end()) state::put(place, file, it->second);
+        else state::drop(place, file);
+}
+
+// The records as they were read last, and what was made of them, while neither file says otherwise: one command asks for
+// them in several places.
+struct KnownRecords {
+    std::string mark;
+    std::optional<state::Records> records;
+    std::optional<std::map<std::string, nlohmann::json>> made;   // of a home that keeps none: of its `versions`
+    std::shared_ptr<const xvm::VersionDB> versions;
+    std::map<std::string, std::string> marks;                    // file name: release_mark
+};
+std::string mark_of_(const std::filesystem::path& home) {
+    std::error_code ec;
+    const auto records = std::filesystem::last_write_time(state::place_of_home(home).records, ec);
+    return std::format("{} {}", ec ? 0 : records.time_since_epoch().count(), state::stat_of(home_config_path(home)));
+}
+std::map<std::filesystem::path, KnownRecords>& known_homes_() {
+    static std::map<std::filesystem::path, KnownRecords> known;   // this home's, and the system's a user's view reads
+    return known;
+}
+KnownRecords& known_records_(const std::filesystem::path& home) {
+    auto& kept = known_homes_()[home];
+    if (auto mark = mark_of_(home); kept.mark != mark)
+        kept = { std::move(mark), state::read(state::place_of_home(home), [&] { return configured_versions(home); }), {}, nullptr, {} };
+    return kept;
+}
+const std::optional<state::Records>& records_of(const std::filesystem::path& home) { return known_records_(home).records; }
+
+// The SubOSes whose selection this command could not read when it last asked, each with why.
+std::map<std::filesystem::path, std::string>& selections_unread_() {
+    static std::map<std::filesystem::path, std::string> unread;
+    return unread;
+}
+
+}  // namespace
+
+std::optional<nlohmann::json> load_versions_json(const std::filesystem::path& home) {
+    if (const auto& records = records_of(home)) return state::versions_of(*records, home.string());
+    return configured_versions(home);
+}
+
+std::shared_ptr<const xvm::VersionDB> home_versions(const std::filesystem::path& home) {
+    auto& known = known_records_(home);
+    if (!known.versions)
+        if (const auto json = load_versions_json(home))
+            known.versions = std::make_shared<const xvm::VersionDB>(xvm::versions_from_record(*json, home.string()));
+    return known.versions;
+}
+
+std::string release_mark(const std::filesystem::path& home, const std::string& package, const std::string& version) {
+    auto& known = known_records_(home);
+    if (!known.records && !known.made)
+        if (const auto versions = configured_versions(home)) known.made = state::records_of(*versions, home.string());
+    if (!known.records && !known.made) return {};
+    const auto& files = known.records ? known.records->files : *known.made;
+    const auto it = files.find(state::file_name({ package, version }));
+    if (it == files.end()) return {};
+    const auto [mark, asked] = known.marks.try_emplace(it->first);
+    if (asked) mark->second = state::digest(it->second);
+    return mark->second;
+}
+
+std::map<std::string, std::string> unreadable_releases(const std::filesystem::path& home) {
+    const auto& records = records_of(home);
+    return records ? records->unreadable : std::map<std::string, std::string>{};
+}
+
+std::vector<std::string> unreadable_notices(const std::filesystem::path& home) {
+    std::vector<std::string> lines;
+    for (const auto& [subos, why] : selections_unread_())
+        lines.push_back(std::format("{}; what the SubOS has is not known; fix: xlings self doctor --fix", why));
+    const auto lost = known_homes_().contains(home) ? unreadable_releases(home) : std::map<std::string, std::string>{};
+    if (lost.empty()) return lines;
+    const auto release = state::release_named(lost.begin()->first);
+    const auto coordinate = std::format("{}@{}", release.package, release.version);
+    lines.push_back(std::format("the record of {} cannot be read: {}; {}fix: xlings install {} --reconfig", coordinate, lost.begin()->second,
+                                lost.size() == 1 ? "" : std::format("{} more are listed by xlings self doctor; ", lost.size() - 1), coordinate));
+    return lines;
+}
+
+void write_home_config(const std::filesystem::path& home, nlohmann::json doc) {
+    // `versions` last and on one line: a reader that needs none of it stops there (versions_is_last), and nine tenths of
+    // the file are not indented.
+    std::string text;
+    if (const auto it = doc.find(kVersionsKey); it != doc.end()) {
+        const auto versions = it->dump();
+        doc.erase(it);
+        text = doc.dump(2);
+        text = doc.empty() ? "{" : text.substr(0, text.size() - 2) + ",";
+        text += std::format("\n  \"{}\": {}\n}}", kVersionsKey, versions);
+    } else {
+        text = doc.dump(2);
+    }
+    luban::platform::write_file_atomic(home_config_path(home).string(), text);
+}
+
+void begin_versions(const std::filesystem::path& home) {
+    const auto place = state::place_of_home(home);
+    std::error_code ec;
+    if (const auto& records = records_of(home)) {
+        if (!records->restated) return;
+        // Written by another: compared once. From here the records say what there is, and a release this command takes
+        // away is not taken from the configuration again.
+        const bool settled = std::filesystem::exists(place.index, ec);
+        keep_adopted(place, *records);
+        if (const auto theirs = configured_versions(home)) state::exported(place, *theirs, state::By::Another);
+        // With nothing else left to write, the configuration says what the records now do.
+        if (settled && !records->adopted.empty()) state::index(place, *records);
+        return;
+    }
+    const auto versions = configured_versions(home);
+    if (!versions) return;   // what cannot be read is not brought anywhere (home_health says it)
+    // The directory appears whole: of one that a command was ended in, the rest would be taken for removed.
+    auto made = place;
+    made.records = place.records.parent_path() / ".releases.new";
+    std::filesystem::remove_all(made.records, ec);
+    ec.clear();
+    std::filesystem::create_directories(made.records, ec);
+    if (ec) throw std::runtime_error(std::format("cannot make {}: {}", made.records.string(), ec.message()));
+    const state::Records records{ .files = state::records_of(*versions, place.home) };
+    for (const auto& [file, record] : records.files) state::put(made, file, record);
+    if (const auto done = luban::platform::rename_no_replace(made.records, place.records); !done)
+        throw std::runtime_error(std::format("cannot make {}: {}", place.records.string(), done.error()));
+    // Taken over as it is: what earlier clients read is written again when something changes.
+    state::exported(place, *versions, state::By::Another);
+    state::index(place, records);
+}
+
+namespace {
+
+void settle_versions_(const std::filesystem::path& home) {
+    const auto place = state::place_of_home(home);
+    std::error_code ec;
+    // Every change of a record removes the index, so its absence is what is left to be done, also by a command that
+    // was ended before this.
+    if (!std::filesystem::is_directory(place.records, ec) || std::filesystem::exists(place.index, ec)) return;
+    const auto records = records_of(home);   // a copy: what follows changes the files it is known by
+    if (!records) return;
+    keep_adopted(place, *records);
+    // COMPAT(2026.12.29.2 -> drop in 2027.7): the clients before this one read the configuration.
+    auto read = home_health::for_change(home);
+    if (!read) return;
+    const auto versions = state::versions_of(*records, place.home);
+    (*read)[std::string(kVersionsKey)] = versions;
+    (*read)["dbIndex"] = xvm::program_index_of(versions);
+    write_home_config(home, std::move(*read));
+    std::filesystem::remove(versions_db_path(home), ec);   // one an earlier client left is older than this
+    state::exported(place, versions, state::By::This);
+    state::index(place, *records);
+}
+
+struct KnownMembers {
+    std::string mark;   // what the files said when they were read
+    state::Members members;
+};
+std::map<std::filesystem::path, KnownMembers>& members_memo_() {
+    static std::map<std::filesystem::path, KnownMembers> known;
+    return known;
+}
+
+}  // namespace
+
+const state::Members& home_members(const std::filesystem::path& home) {
+    auto& known = members_memo_();
+    auto mark = mark_of_(home);
+    if (const auto kept = known.find(home); kept != known.end() && kept->second.mark == mark) return kept->second.members;
+    const auto versions = home_versions(home);
+    state::Members members(versions ? *versions : xvm::VersionDB{});
+    std::set<std::string> unreadable;
+    for (const auto& [file, why] : unreadable_releases(home)) unreadable.insert(file);
+    members.unreadable(std::move(unreadable));
+    return known.insert_or_assign(home, KnownMembers{ std::move(mark), std::move(members) }).first->second.members;
+}
+
+void members_changed(const std::filesystem::path& home, const std::set<std::string>& targets, const xvm::VersionDB& versions) {
+    const auto kept = members_memo_().find(home);
+    if (kept == members_memo_().end()) return;
+    for (const auto& target : targets) {
+        const auto it = versions.find(target);
+        kept->second.members.put(target, it == versions.end() ? nullptr : &it->second);
+    }
+    kept->second.mark = mark_of_(home);
+}
+
+std::expected<std::optional<xvm::SubosWorkspace>, std::string>
+subos_selection(const std::filesystem::path& home, const std::filesystem::path& subos) {
+    auto read = state::read_selection(subos, [&]() -> const state::Members& { return home_members(home); });
+    if (read) selections_unread_().erase(subos);
+    else selections_unread_().insert_or_assign(subos, read.error());
+    return read;
+}
+
+void write_subos_selection(const std::filesystem::path& home, const std::filesystem::path& subos, const xvm::SubosWorkspace& selection) {
+    state::write_selection(subos, selection, home_members(home));
+}
+
+xvm::Workspace active_in(const std::filesystem::path& home, const std::filesystem::path& subos) {
+    auto selection = subos_selection(home, subos);
+    return selection && *selection ? std::move((**selection).active) : xvm::Workspace{};
+}
+
+void settle_state(const std::filesystem::path& home) {
+    settle_versions_(home);
+    state::export_selections([&]() -> const state::Members& { return home_members(home); });
+}
+
 nlohmann::json read_home_config(const std::filesystem::path& home) { return home_health::read(home).doc; }
 
 void restamp_versions_db_if_equal(const std::filesystem::path& home,
                                   const nlohmann::json& written) {
     namespace fs = std::filesystem;
+    if (const auto it = written.find(kVersionsKey); it != written.end())
+        state::restated(state::place_of_home(home), *it);
     const auto dbPath = versions_db_path(home);
     std::error_code ec;
     if (!fs::is_regular_file(dbPath, ec) || ec) return;  // nothing to carry
@@ -606,8 +834,7 @@ std::expected<bool, std::string> update_home_config(const std::filesystem::path&
     if (!mutate(json)) return false;
 
     try {
-        luban::platform::write_string_to_file(
-            home_config_path(home).string(), json.dump(2));
+        write_home_config(home, json);
     } catch (const std::exception& e) {
         return std::unexpected(std::format(
             "failed to write {}: {}",

@@ -242,7 +242,9 @@ def isolated_env(home):
         "mirror": "GLOBAL",
         "index_repos": [{"name": "xim", "url": str(index)}],
     }))
-    env = os.environ.copy()
+    # Nothing of the xlings this was started under: XLINGS_PROJECT_DIR alone put the probes into the project of a
+    # developer's shell.
+    env = {name: value for name, value in os.environ.items() if not name.startswith("XLINGS_")}
     env.update({
         "HOME": str(home / "user"),
         "USERPROFILE": str(home / "user"),

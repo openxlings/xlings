@@ -15,8 +15,23 @@ struct Scope {
 // Missing descriptor is a native scope; a present invalid descriptor is an error.
 std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& ownerHome,
                                                           std::string_view name);
+// The domain of a system whose record is here and which is itself gone (its removal was cut short
+// between the two, or another program removed it): what is left is the record, `remove_control`'s.
+std::expected<std::optional<Scope>, std::string> record_without_system(const fs::path& ownerHome, std::string_view name);
 std::expected<void, std::string> refresh_entry(const Domain& domain, const fs::path& entry);
+// The domain's home made what its owner's says -- the client, where packages come from, the index and
+// what was read of it -- made first, or brought up to date. It starts nothing: whoever enters the
+// domain does, here (`run`) or by means of its own (the capability `domain_prepare`).
 std::expected<void, std::string> prepare(const Domain& domain, const fs::path& entry);
+// What a program started in the domain is given besides that home: the variables set and the names
+// passed on where the caller has them, of an environment otherwise cleared, and the owner's downloads
+// where both homes have the directory.
+struct Surroundings {
+    std::vector<std::pair<std::string, std::string>> sets;
+    std::vector<std::string> passes;
+    std::optional<fs::path> downloads;
+};
+Surroundings surroundings(const Domain& domain);
 struct OutputBinding { fs::path source; fs::path guest; };
 // Management maps the owner to a non-root namespace ID, including during
 // construction; the native root provider creates the actual UID-0 root view.

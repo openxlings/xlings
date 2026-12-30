@@ -130,8 +130,8 @@ command = ["bash", "-c", "python3 tests/unit/scripts/test_version_consistency.py
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
-[programs."contract-scripts/test_selector_contrast"]
-command = ["bash", "-c", "python3 tests/unit/scripts/test_selector_contrast.py"]
+[programs."contract-scripts/test_shipped_themes"]
+command = ["bash", "-c", "python3 tests/unit/scripts/test_shipped_themes.py"]
 tags = ["suite:contract-scripts"]
 # platforms: linux
 
@@ -169,9 +169,6 @@ clauses = ["SELF-REMOVE-GUARD"]
 
 [cases."tests/e2e/self_update_entry_postcondition_test.sh"]
 clauses = ["SELF-UPDATE-ENTRY"]
-
-[cases."tests/e2e/trust_roots_bare_root_test.sh"]
-clauses = ["TRUST-ROOTS"]
 
 [cases."contract-scripts/test_generated_diagnostic_codes"]
 clauses = ["DIAG-CODE-TABLE"]

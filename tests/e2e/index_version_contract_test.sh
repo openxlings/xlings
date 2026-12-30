@@ -237,7 +237,7 @@ write_pointer "" ""            # newest reachable again; disk still holds mid000
 [[ "$(marker)" == "mid0002" ]] || fail "J: precondition, disk should hold mid0002"
 out="$(run index list xim)"
 grep -qE '^\s*mid0002 .*on disk$' <<<"$out" || fail "J: did not mark the tree on disk: $out"
-grep -qE '^\s*new0003 .*update. would fetch$' <<<"$out" || fail "J: did not mark what update would fetch: $out"
+grep -qE '^\s*new0003 .*xlings update. fetches it$' <<<"$out" || fail "J: did not mark what update would fetch: $out"
 grep -q 'xlings update' <<<"$out" || fail "J: did not say the two differ: $out"
 python3 - "$(run index list xim --json)" <<'PYJ'
 import json, sys

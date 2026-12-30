@@ -86,7 +86,9 @@ namespace xlings::interface {
 // `home_create_bundle`).
 // 1.25 (additive; design 2026-12-25 §12.1): `download_progress`'s `files[].cached`, a file that was here
 // and was not fetched.
-export constexpr const char* kProtocolVersion = "1.25";
+// 1.26 (additive; design 2026-12-29 §9): the `progress` phase `register`, `extract` before the home is locked,
+// `install_summary`'s `timing`, `install_plan`'s `kept` (feature `install_stages`).
+export constexpr const char* kProtocolVersion = "1.26";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
 // provides, each name at the highest level it has, and what it needs of the program that drives

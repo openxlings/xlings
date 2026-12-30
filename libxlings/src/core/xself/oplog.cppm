@@ -12,10 +12,11 @@
 export module xlings.core.xself.oplog;
 
 import std;
+import xlings.runtime;
 
 export namespace xlings::xself {
 
-int cmd_log(const std::vector<std::string>& args);
+int cmd_log(const std::vector<std::string>& args, EventStream& stream);
 
 // The bundle's text for an operation journal and its side files: every
 // occurrence of `home`, the user's home directory and `user` replaced.

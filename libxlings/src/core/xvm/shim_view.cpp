@@ -71,7 +71,8 @@ std::optional<ShimViewStat> stat_from_json_value(const nlohmann::json& j) {
 
 std::optional<ShimViewStat> shim_view_stat(const std::filesystem::path& p) {
     std::error_code sec, tec;
-    const auto size = std::filesystem::file_size(p, sec);
+    // A directory's is the time its entries changed.
+    const auto size = std::filesystem::is_directory(p, sec) ? 0 : std::filesystem::file_size(p, sec);
     const auto mtime = std::filesystem::last_write_time(p, tec);
     if (sec || tec) return std::nullopt;
     // file_clock's rep is __int128 on libc++; the ticks fit int64 until the

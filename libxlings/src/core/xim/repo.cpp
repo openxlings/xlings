@@ -316,7 +316,10 @@ std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir
                 lastErr = "host unreachable: " + urls[i];
                 continue;
             }
-            const auto cloned = git_source::clone(urls[i], tmpDir);
+            // One of several that carries nothing is not waited for as an only one is: a mirror that took the
+            // connection and stayed silent held a first `self init` for minutes.
+            const auto idle = urls.size() > 1 ? std::optional(std::chrono::milliseconds(20'000)) : std::nullopt;
+            const auto cloned = git_source::clone(urls[i], tmpDir, { .idle = idle });
             if (cloned) {
                 if (i > 0)
                     log::info("[mirror] index repo fallback succeeded via {}", urls[i]);

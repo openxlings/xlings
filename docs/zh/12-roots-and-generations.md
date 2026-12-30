@@ -10,7 +10,8 @@ SubOS 可以**作为 `/`** 呈现：它的 `/usr` 是包 payload 的视图，`/e
 
 根属于它的所有者。xlings 拥有它的内容——有哪些包、什么版本、安装与配置。所有者（Luban）决定根是什么并管理它的生命周期：
 回滚、镜像与启动。根的目录树——`/usr` 的各代、`/etc`——由改动内容的程序在进程内用 base 的 SubOS 服务
-（`luban.subos.service`）的根格式生成。所有者文件（`instance.json`：`kind`、`owner`）在根创建时写入，不指明任何要运行的程序。
+（`luban.subos.service`）的根格式生成。所有者文件（`instance.json`：`kind`、`owner`、`enters`）在根创建时写入，不指明任何要运行的程序。
+呈现不启动任何程序：链接、`/etc` 与加载器的库缓存由内容写出，在不能进入这个根的机器上也是如此。
 
 ```bash
 luban new box --edition core                 # a root; luban hands xlings its owner file
@@ -22,6 +23,9 @@ xlings subos status box                       # the generation, the history, nam
 
 `xlings subos new <name> --rootfs` 需要声明 `"kind":"rootfs"` 的 `--owner <json>`；缺少时命令拒绝执行（`subos.luban_tier`）并给出所有者的命令。
 
+`"enters": "owner"` 说明由所有者以自己的方式在根中启动程序。制作这样的根不向本机询问任何事情，`subos use`、`start`、`exec`
+给出所有者的命令。没有这个键时由 xlings 进入，需要一次性设置的机器在下载任何东西之前被询问。
+
 | 部分 | 内容 |
 |---|---|
 | `/usr` | 一代：指向 payload 的链接树——先是已注册的程序和库，再是各活跃包的 `bin/` 与 `lib/`（busybox 的 applet 就这样进入 `/usr/bin`） |
@@ -30,9 +34,9 @@ xlings subos status box                       # the generation, the history, nam
 
 ## 呈现
 
-根的 workspace 每变动一次（`install`、`use`、`remove`）就呈现一次：xlings 写出内容表的下一代（程序、链接、根看到的本 home 视图、
+每一条改变根的 workspace 的命令（`install`、`use`、`remove`）在结束时呈现一次，与包的数量无关，因此回滚回到这条命令之前。xlings 写出内容表的下一代（程序、链接、根看到的本 home 视图、
 workspace），由根的呈现者把它变成根。呈现者提交 `/usr` 的新一代（`<subos>/root` 指向 `root.gen/<k>`，切换是一次 rename，
-放置好的代从不修改）、布置目录树并填充 `/etc`。呈现失败时根停在原来的代；这次变动被报告，workspace 被恢复。
+放置好的代从不修改）、布置目录树并填充 `/etc`。呈现失败时根停在原来的代，然后逐个呈现这条命令的包：根拒绝的那个包与需要它的包被报告并恢复原状，其余的保留。
 
 根在进程内呈现，不启动任何其他产品的程序。所有者文件指名了呈现者（`instance.json` 的 `presenter`）时，是为子系统不认识的视图
 留下的扩展点：改为对实例目录运行包用 `presents = { <名字> = ... }` 声明的命令；没有已安装的包声明的呈现者被拒绝。旧版 luban 做的根把 `luban` 写作呈现者；这个名字按子系统自己的呈现者读，这样的根照常被呈现。

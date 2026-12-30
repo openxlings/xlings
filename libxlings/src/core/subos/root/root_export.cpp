@@ -11,6 +11,7 @@ import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
 import xlings.core.subos.store_closure;
 import nlohmann.json;
+import xlings.core.state.selection;
 import xlings.core.log;
 import luban.platform;
 import luban.platform.stream;
@@ -25,7 +26,6 @@ import luban.subos.policy;
 import luban.subos.rootfs;
 import luban.subos.root_etc;
 import luban.subos.root_check;
-import luban.subos.library_cache;
 import luban.subos.roles;
 import luban.subos.boot;
 import luban.journal;
@@ -174,7 +174,7 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
             };
             if (!mapField(data.path) || !mapField(data.includedir) || !mapField(data.libdir) || !mapField(data.fileSrc)) return 1;
             for (auto& header : data.bindingHeaders) if (!mapField(header.sourceDir)) return 1;
-            data.sourceHome.clear(); data.sourceScope.clear(); data.layerMetadata.clear();
+            data.sourceHome.clear(); data.sourceScope.clear(); data.layerMetadata.clear(); data.sourceRecord.clear(); data.sourceConfigured = false;
             ++version;
         }
         if (target->second.versions.empty()) target = exportedVersions.erase(target);
@@ -244,7 +244,9 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
          has_data && !ec && it != end; it.increment(ec)) {
         const auto& e = *it;
         const auto n = e.path().filename().string();
-        if (n == "xpkgs" || n == "runtimedir" || n == "stale" || n.starts_with(".")) continue;
+        if (n == "xpkgs" || n == "runtimedir" || n == "stale" || n == "incoming" || n.starts_with(".")) continue;
+        // The records are of the whole home; the image's xlings makes its own of the configuration below.
+        if (n == "releases" || n == "releases.index") continue;
         if (auto c = copy_tree_(e.path(), image_home / "data" / n); !c) {
             error_(stream, c.error(), {}, ErrorCode::Internal);
             return 1;
@@ -257,7 +259,7 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
         const auto& e = *it;
         const auto n = e.path().filename().string();
         if (n == rf::kTree || n == rf::kPointer || n == rf::kGenerations || n == "home" || n == "tmp"
-            || n == "home.img" || n == ".mountpoint")
+            || n == "home.img" || n == ".mountpoint" || n == state::selection_file({}).filename())
             continue;
         if (auto c = copy_tree_(e.path(), image_default / n); !c) {
             error_(stream, c.error(), {}, ErrorCode::Internal);

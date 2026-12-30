@@ -4,7 +4,7 @@ import std;
 import xlings.core.config;
 import xlings.core.view.scope;
 import xlings.core.utils;
-import xlings.terminal.uimode;
+import xlings.terminal;
 import nlohmann.json;
 import xlings.runtime;
 import xlings.i18n;
@@ -71,7 +71,7 @@ int cmd_config(EventStream& stream) {
                                    ? std::format("auto ({})", effectiveLang)
                                    : lang);
 
-    addField(L("config.ui_mode"), std::string(ui::to_string(ui::current_mode())));
+    addField(L("config.ui_mode"), std::string(ui::to_string(ui::frontend().mode())));
     addField(L("config.theme"), shown(Config::theme(), "default"));
     if (!Config::icons().empty()) addField(L("config.icons"), Config::icons());
     addField(L("config.interactive"),
@@ -83,14 +83,14 @@ int cmd_config(EventStream& stream) {
 
     auto& repos = Config::global_index_repos();
     for (auto& repo : repos) {
-        addField(L("config.index_repo"), repo.name + " : " + repo.url);
+        addField(L("config.index_repo"), repo.name + " " + repo.url);
     }
 
     if (Config::has_project_config()) {
         addField(L("config.project_data"), shownPath(Config::project_data_dir()));
         auto& projectRepos = Config::project_index_repos();
         for (auto& repo : projectRepos) {
-            addField(L("config.project_repo"), repo.name + " : " + repo.url);
+            addField(L("config.project_repo"), repo.name + " " + repo.url);
         }
     }
 
@@ -99,7 +99,7 @@ int cmd_config(EventStream& stream) {
                           {"subos_dir", shownPath(p.subosDir)}, {"active_subos", p.activeSubos},
                           {"bin", shownPath(p.binDir)}, {"mirror", mirror}, {"lang", lang},
                           {"effective_lang", std::string(effectiveLang)},
-                          {"ui_mode", std::string(ui::to_string(ui::current_mode()))},
+                          {"ui_mode", std::string(ui::to_string(ui::frontend().mode()))},
                           {"theme", Config::theme()}, {"index_repos", nlohmann::json::array()},
                           {"archives", nlohmann::json::array()}};
     if (!Config::icons().empty()) record["icons"] = Config::icons();

@@ -137,7 +137,7 @@ E2E SysrootRefreshPinning__ARewriteReachesEverySubosThatPinsTheVersionAndNoOther
 
     // S5: other's workspace cannot be read: removal and the next rewrite name
     // it (`doctor --subos other`), and default's own sysroot still follows.
-    tk::write_file(subos / "other" / ".xlings.json", "{garbage");
+    tk::write_file(subos / "other" / "packages.json", "{garbage");
     fs::remove(marker);
     fs::remove_all(payload);
     const auto rm2 = hc::in(home, "default", {"remove", "libfixture", "-y"});

@@ -37,9 +37,13 @@ DOCTOR-PLACED-LINK
 # `self update` ends with the entry starting the version it selected, else it fails naming the install
 # script; `self doctor` names that script, not `use`, for an entry behind a selection with a door (xlings#780)
 SELF-UPDATE-ENTRY
-# where the system has no trust roots the home's ca-certificates bundle is taken; with none at all an HTTPS
-# transfer fails at once naming SSL_CERT_FILE and `xlings install ca-certificates` (xlings#780)
+# an HTTPS server is verified by the first of SSL_CERT_FILE, the system's roots, the home's ca-certificates package and
+# the bundle xlings brings, which is then written to data/trust; `self doctor` says which, unless it is the system's
+# (xlings#780, D309)
 TRUST-ROOTS
+# where a Linux has no /bin/sh, the plan brings the index's busybox as a tool before everything else, and the hooks run
+# their lines and find their programs by it; with none in the index only a hook that needs a shell fails (D311)
+HOOK-TOOLS
 # an installed version installed again runs, in both directions; `self doctor` names an environment's
 # declaration its selection does not follow; a prefix of the declared version selects it (xlings#776)
 INSTALL-INSTALLED-RUNS
@@ -331,7 +335,14 @@ COMPAT-UNDECLARED
 PLAT-HINT
 # subos status prints the probed capability matrix
 PLAT-STATUS-MATRIX
-# self doctor --isolation diagnoses; --fix installs the root-owned backend
+# what is made for one session in the instance's run directory goes with it, however it ends; what a
+# killed one left goes with the next start
+SES-LEAVES-NOTHING
+# where the back end that holds a program does not give what a policy must have (a proxy, storage in memory),
+# the program is not started without it
+SUBOS-PROXY-CLOSED
+# self doctor --isolation diagnoses; --fix installs, as root, what makes sandboxes: openkal's helper, and a
+# copy of a bwrap that is here; the restriction stays on
 DOC-ISOLATION
 # a sandbox presents the host's /bin, /sbin and /lib* where the host's resolve: a merged /usr's
 # links into /usr, a non-merged host's own directories (Alpine, openSUSE Leap 15)
@@ -368,6 +379,17 @@ PERF-ROOT-ENTRY
 # subos new --sandbox declares the isolation once; entries need no flag; a fork inherits its
 # source's
 POL-DECLARE-AT-NEW
+# an instance whose owner file states `"enters": "owner"` is not entered by xlings: making it asks nothing
+# of this host, and each command that would start a program in it names its owner's
+SUBOS-ENTERED-BY
+# every start in an environment -- a shell, a command, a session, a package's hooks -- is one line of the
+# operation's journal: the instance, the boundary in its word, what the kernel holds, what is held otherwise
+SUBOS-START-RECORDED
+# a content table has the fields of opensubos chapter 3 and no other, and base reads what xlings writes
+CONTENT-TABLE-FORMAT
+# domain_prepare makes a system's home and says what a program in it is given; it starts nothing, and a record
+# left of a system that is gone is taken away without starting anything
+DOMAIN-PREPARE
 # subos doctor: per instance, the policy, entry on this host, the policy package, sessions
 SUBOS-DOCTOR
 
@@ -1426,3 +1448,20 @@ ENTRY-REQUEST
 # a home that is only read changes nothing of what a program started by its shim has -- its process, group,
 # descriptors and the terminal's foreground -- and without /proc the program still starts (#817)
 SHIM-READ-ONLY-HOME
+
+# ── the state by release, and an install as one pipeline (design 2026-12-29) ────────────────────
+# a home keeps a record per release, and a SubOS its selection by package: registering a package writes its own record
+# and no other, reads the part of the home it has to do with, and what an earlier client changed in the form it knows is
+# taken over (D265 to D270, D277)
+STATE-BY-RELEASE
+# a command that was ended before its end is completed by the next one: what it registered is served, and earlier
+# clients get it (D271)
+STATE-PENDING
+# a command is one generation of a root, whatever it installs; the package the root refuses stays out with what needs
+# it, and the others are kept (D280)
+ROOT-ONE-GENERATION
+# an archive is extracted before the home is locked: a damaged one changes nothing, and nothing of it is left (D273)
+INSTALL-UNPACK-FIRST
+# a payload whose revision is not below its recipe's floor is usable: as a dependency it is kept, asked for by name it
+# is brought up to date (D275)
+REVISION-USABLE

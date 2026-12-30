@@ -15,6 +15,8 @@ void set_trust_adopter(std::function<bool(const std::filesystem::path& bundle)> 
     xlings::xim::trust::set_adopter(std::move(adopt));
 }
 
+void set_trust_roots(TrustRoots roots) { xlings::xim::trust::set_own({.pem = roots.pem, .date = roots.date}); }
+
 Result<std::vector<Endpoint>> endpoints(const Scope& scope, const Call& call) {
     if (auto problem = xlings::libapi::enter(scope.home, scope.environment)) return std::unexpected(*problem);
     auto out = xlings::libapi::run(scope, call, [](xlings::EventStream& s) {

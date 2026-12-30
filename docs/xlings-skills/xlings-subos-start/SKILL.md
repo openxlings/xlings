@@ -19,7 +19,7 @@ xlings subos start box --mount /data:/data:ro --observe full
 ## Options
 
 - `--ttl <duration>` ends it after that idle time (`90`, `30s`, `10m`, `2h`); the default is until stop.
-- `--sandbox [backend]` is the backend (`bwrap`, `proot` or `landlock`); `--sandbox=dev|private|locked` picks a
+- `--sandbox [backend]` is the backend (`openkal`, `bwrap`, `proot` or `landlock`); `--sandbox=dev|private|locked` picks a
   preset.
 - For this call only, and only tightening the policy: `--net <host|nat|none|proxy>`, `--proxy <url>`,
   `--observe <off|basic|standard|full>`, `--allow <grant>`, `--mount <host[:inside][:ro|rw]>` (repeatable).

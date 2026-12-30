@@ -15,8 +15,10 @@ which versions, installed and configured. Its owner (Luban) decides what the
 root is and runs its life: its rollback, its images and its boot. The tree of the
 root -- its generations of `/usr`, its `/etc` -- is made by the program that
 changes the content, in process, with the root format of base's SubOS service
-(`luban.subos.service`). The owner file (`instance.json`: `kind`, `owner`) is
-written when the root is made; it names no program to run.
+(`luban.subos.service`). The owner file (`instance.json`: `kind`, `owner`, `enters`) is
+written when the root is made; it names no program to run. Presenting starts no
+program: the links, `/etc` and the library cache of the loader are written from
+the content, also on a machine that could not enter the root.
 
 ```bash
 luban new box --edition core                 # a root; luban hands xlings its owner file
@@ -29,6 +31,11 @@ xlings subos status box                       # the generation, the history, nam
 `xlings subos new <name> --rootfs` requires `--owner <json>` declaring `"kind":"rootfs"`;
 without it the command refuses (`subos.luban_tier`) and names the owner's command.
 
+`"enters": "owner"` states that the owner starts programs in the root, by means of
+its own. Making such a root asks nothing of this machine, and `subos use`, `start`
+and `exec` answer with the owner's command. Without the key xlings enters it, and a
+machine that needs a one-time setup for that is asked before anything is fetched.
+
 | Part | What |
 |---|---|
 | `/usr` | a generation: a tree of links into payloads — the registered programs and libraries first, then each active package's `bin/` and `lib/` (busybox's applets land in `/usr/bin` this way) |
@@ -37,14 +44,16 @@ without it the command refuses (`subos.luban_tier`) and names the owner's comman
 
 ## Presenting
 
-Every change to a root's workspace (`install`, `use`, `remove`) is presented:
-xlings writes the next generation of the content table (programs, links, the
+Every command that changes a root's workspace (`install`, `use`, `remove`) is
+presented once, at its end, whatever the number of packages: a rollback goes back
+to before the command. xlings writes the next generation of the content table (programs, links, the
 view of this home the root sees, the workspace) and the root's presenter makes
 it the root. The presenter commits a new generation of `/usr`
 (`<subos>/root` points at `root.gen/<k>`; a switch is one rename; a placed
 generation is never edited), lays the tree out and fills `/etc`. A presentation
-that fails leaves the root at the generation it had; the change is reported
-and the workspace is restored.
+that fails leaves the root at the generation it had; then the packages of the
+command are presented one by one: the one the root refuses, and those that need
+it, are reported and put back as they were, and the others stay.
 
 A root is presented in process: no program of another product is started. An
 owner file that names a presenter (`presenter` in `instance.json`) is the

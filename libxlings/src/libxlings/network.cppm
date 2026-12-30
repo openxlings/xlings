@@ -48,4 +48,16 @@ struct Probe {
 // can verify a server against nothing.
 void set_trust_adopter(std::function<bool(const std::filesystem::path& bundle)> adopt);
 
+// A bundle the program carries: its PEM text and the date it was published. The text outlives the
+// process's last transfer.
+struct TrustRoots {
+    std::string_view pem;
+    std::string_view date;
+};
+
+// The program's own trust roots, the last that are asked: where neither the system nor the home's
+// `ca-certificates` package has any, they are written to `<home>/data/trust/cacert.pem` and given to
+// the adopter as the home's bundle is. Feature `network_trust_roots`.
+void set_trust_roots(TrustRoots roots);
+
 }  // namespace libxlings::network

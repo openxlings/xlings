@@ -217,6 +217,30 @@ E2E SubosSession__TermAndHupEndTheSessionAndCtrlCIsTheCommands{"SubosSession.Ter
     }
 }};
 
+// What openkal is given for a session is made in the instance's run directory: nothing of it is left by a session
+// that ended, by one that could not start, or, once another is started, by one whose supervisor was killed.
+E2E SubosSession__WhatWasMadeForASessionGoesWithIt{"SubosSession.WhatWasMadeForASessionGoesWithIt", tag{"area:subos"}, tag{"medium"}, clause{"SES-LEAVES-NOTHING"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+    Box box;
+    const auto run = box.home.dir() / "run/subos/box";
+    const auto views = [&] {
+        int count = 0;
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(run, ec)) count += entry.path().filename().string().starts_with("view-");
+        return count;
+    };
+    tk::write_file(run / "view-killed/root/etc/passwd", "left");
+    fs::last_write_time(run / "view-killed", fs::file_time_type::clock::now() - std::chrono::minutes(5));
+    tk::write_file(run / "view-other/root/etc/passwd", "another start's");
+    auto ended = box.home.xlings({"subos", "exec", "box", "--sandbox", "--", "/bin/sh", "-c", "exit 7"});
+    expect(eq(ended.exit_code, 7)) << ended.transcript();
+    expect(static_cast<bool>(wait_for([&] { return views() == 1; }))) << views() << " are left";
+    expect(!fs::exists(run / "view-killed") && fs::exists(run / "view-other"));
+    fs::remove_all(run / "view-other");
+    auto missing = box.home.xlings({"subos", "exec", "box", "--sandbox", "--", "/no/such/program"});
+    expect(ne(missing.exit_code, 0)) << missing.transcript();
+    expect(static_cast<bool>(wait_for([&] { return views() == 0; }))) << views() << " are left";
+}};
+
 // Terminals entering one environment are peers (Luban 2026-10-18 design §12,
 // E4): the one that came first leaves at once while another is in, and
 // Ctrl-C on one reaches only its own program.

@@ -3,16 +3,15 @@ module xlings.ui;
 
 import std;
 import nlohmann.json;
-import xlings.terminal.glyph;
-import xlings.terminal.prose;
 
 namespace xlings::ui {
+
+using namespace mcpplibs::cliui;
 
 namespace {
 
 using nlohmann::json;
 using screen::Kind;
-using screen::Stream;
 
 std::string plural_(int n, std::string_view one) { return std::format("{} {}{}", n, one, n == 1 ? "" : "s"); }
 
@@ -39,7 +38,8 @@ Entry entry_(const json& e) {
 // llvm is one package and about forty commands. A count below zero was not made.
 void show_entries_(std::span<const Entry> entries) {
     const auto room = screen::room();
-    Rows block{.columns = {{Overflow::Keep}, {Overflow::Keep, true}, {Overflow::Keep, true}, {Overflow::Wrap}}};
+    // A SubOS is one row at any width: its directory is there whole or not at all, and goes before the count of commands.
+    Rows block{.columns = {{}, {.right = true}, {.right = true, .rank = 1}, {.rank = 2}}};
     for (const auto& e : entries) {
         Row row{.mark = e.active ? Mark::Current : Mark::None};
         row.cells.push_back({{e.name, Role::Plain, e.active}});
@@ -132,7 +132,7 @@ void show_subos_already_in_(const json& j) {
 void show_subos_nesting_(const json& j) {
     const auto from = j.value("from", ""), to = j.value("to", "");
     say_({.text = {{"SubOS "}, {to, Role::Plain, true}, {" inside SubOS "}, {from, Role::Plain, true}, {": `exit` returns to it"}}},
-         std::format("  {} nesting subos {} -> {}  ('exit' returns to {})", glyph::extracting, from, to, from));
+         std::format("  {} nesting subos {} -> {}  ('exit' returns to {})", sign::inside, from, to, from));
 }
 
 void show_subos_removed_(const json& j) {

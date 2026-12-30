@@ -34,6 +34,8 @@ import xlings.core.xvm.bound_view;
 import xlings.entry.exec;
 import xlings.entry.record;
 import xlings.core.home_config;
+import xlings.core.state.store;
+import xlings.core.state.selection;
 import xlings.core.home_identity;
 import luban.subos.rootfs;
 import luban.platform.target;
@@ -799,7 +801,8 @@ std::optional<int> confined_(const std::vector<std::string>& args, std::string_v
     if (!prepared) {
         const auto& unmet = prepared.error().missing.front();
         std::vector<diag::Action> actions{{"see what this machine can enforce", "xlings self doctor --isolation"}};
-        if (unmet.fix == "xlings install bwrap") actions.push_back({"install a sandbox backend", "xlings install bwrap"});
+        constexpr std::string_view repair = "xlings self doctor --isolation --fix";
+        if (unmet.fix.starts_with(repair)) actions.push_back({"set this machine up for it, once", std::string(repair)});
         diag::emit({
             .level   = diag::Level::Error,
             .code    = "env.isolation_unavailable",
@@ -1085,7 +1088,9 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // project half is stamped by the same entry.
     addFingerprint(cfg.homeDir / ".xlings.json");
     addFingerprint(xlings::versions_db_path(cfg.homeDir));
+    addFingerprint(state::place_of_home(cfg.homeDir).records);
     addFingerprint(Config::global_subos_dir() / ".xlings.json");
+    addFingerprint(state::selection_file(Config::global_subos_dir()));
     addFingerprint(Config::workspace_config_path());
     // Every layer of the scope, its declaration too: a base the project names, an environment's
     // xlings.toml (view::chain).

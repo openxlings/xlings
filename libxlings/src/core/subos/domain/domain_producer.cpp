@@ -108,13 +108,11 @@ std::expected<void, std::string> regular_(const fs::path& path) {
         return std::unexpected(path.string() + ": domain state must be a regular file");
     return {};
 }
-std::expected<void, std::string> committed_(const fs::path& instance) {
-    const auto file = instance / ".xlings.json";
-    if (auto regular = regular_(file); !regular) return regular;
-    auto workspace = read_json_for_update(file);
-    if (!workspace) return std::unexpected(workspace.error());
-    if (!workspace->contains("workspace") || !(*workspace)["workspace"].is_object())
-        return std::unexpected(file.string() + ": producer workspace is missing or invalid");
+std::expected<void, std::string> committed_(const fs::path& home, const fs::path& instance) {
+    if (auto regular = regular_(instance / ".xlings.json"); !regular) return regular;
+    const auto selection = subos_selection(home, instance);
+    if (!selection) return std::unexpected(selection.error());
+    if (!*selection) return std::unexpected(instance.string() + ": producer workspace is missing or invalid");
     auto generation = luban::subos::rootfs::current(instance);
     if (!generation) return std::unexpected(instance.string() + ": producer has no committed root generation");
     return luban::subos::rootfs::validate_generation(instance, *generation);
@@ -136,6 +134,8 @@ std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& owne
     if (!selected) return std::unexpected(selected.error());
     if (!selected->privateHome) return std::optional<Scope>{};
     const auto producer = luban::subos::HomeView{selected->physicalHome}.instance(name);
+    if (auto there = present_(producer); there && !*there)
+        return std::unexpected(std::format("'{0}' is recorded here and its system is gone: `xlings subos remove {0}` takes the record away", name));
     if (auto real = directory_(producer); !real) return std::unexpected(real.error());
     const auto producerFile = luban::subos::HomeView{selected->physicalHome}.instance_file(name);
     if (auto regular = regular_(producerFile); !regular) return std::unexpected(regular.error());
@@ -143,8 +143,25 @@ std::expected<std::optional<Scope>, std::string> read_scope(const fs::path& owne
     if (!actual) return std::unexpected(actual.error());
     if (!actual->contains("kind") || (*actual)["kind"] != "rootfs")
         return std::unexpected(producerFile.string() + ": prefix-domain producer is not a rootfs instance");
-    if (auto committed = committed_(producer); !committed) return std::unexpected(committed.error());
+    if (auto committed = committed_(selected->physicalHome, producer); !committed) return std::unexpected(committed.error());
     return std::optional<Scope>{Scope{*selected, control, producer, luban::subos::HomeView{selected->logicalHome}.instance(name)}};
+}
+
+std::expected<std::optional<Scope>, std::string> record_without_system(const fs::path& ownerHome, std::string_view name) {
+    if (auto valid = name_(name); !valid) return std::unexpected(valid.error());
+    const auto control = luban::subos::HomeView{ownerHome}.instance(name);
+    if (auto there = present_(control); !there || !*there) return there ? std::expected<std::optional<Scope>, std::string>{std::nullopt} : std::unexpected(there.error());
+    auto metadata = read_json_for_update(luban::subos::HomeView{ownerHome}.instance_file(name));
+    if (!metadata) return std::unexpected(metadata.error());
+    if (!metadata->contains("prefix_domain")) return std::optional<Scope>{};
+    auto domain = prefix_domain::parse((*metadata)["prefix_domain"].dump(), ownerHome);
+    if (!domain) return std::unexpected(domain.error());
+    if (!domain->privateHome) return std::optional<Scope>{};
+    const auto producer = luban::subos::HomeView{domain->physicalHome}.instance(name);
+    auto there = present_(producer);
+    if (!there) return std::unexpected(there.error());
+    if (*there) return std::optional<Scope>{};
+    return Scope{*domain, control, producer, luban::subos::HomeView{domain->logicalHome}.instance(name)};
 }
 
 std::expected<void, std::string> refresh_entry(const Domain& domain, const fs::path& entry) {
@@ -370,6 +387,32 @@ std::expected<void, std::string> prepare(const Domain& domain, const fs::path& e
     return refresh_entry(domain, entry);
 }
 
+Surroundings surroundings(const Domain& domain) {
+    Surroundings out;
+    out.sets = {{"XLINGS_HOME", domain.logicalHome.string()},
+                {"HOME", domain.logicalHome.string()},
+                {"TMPDIR", (domain.logicalHome / "tmp").string()},
+                {"PATH", (luban::subos::HomeView{domain.logicalHome}.instance("default") / "bin").string() + ":"
+                             + (domain.logicalHome / "bin").string() + ":/usr/sbin:/usr/bin:/sbin:/bin"}};
+    // The proxy, and how the command is to speak and whether it may ask:
+    // what a command routed here from the owner's side was run with.
+    out.passes = {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                  "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+                  "XLINGS_AGENT_MODE", "XLINGS_NON_INTERACTIVE", "XLINGS_TRACE", "XLINGS_TRACE_ID", "XLINGS_ACTOR", "XLINGS_OPS_PARENT",
+                  // A frontend that greets for itself (luban) asks for no line of
+                  // ours: a root's entry, run here, is asked the same (E18).
+                  "XLINGS_ENTER_QUIET",
+                  "NO_COLOR", "TERM", "COLUMNS"};
+    // The owner's downloads are the domain's too (part 3 §3.3): archives are
+    // checked by their sha256 wherever they came from, so a system made from
+    // what the host already fetched downloads nothing again.
+    std::error_code ec;
+    if (const auto downloads = domain.ownerHome / "data" / "runtimedir";
+        fs::is_directory(downloads, ec) && fs::is_directory(domain.physicalHome / "data" / "runtimedir", ec))
+        out.downloads = downloads;
+    return out;
+}
+
 std::expected<std::vector<std::string>, std::string> command(const Domain& domain,
     std::span<const std::string> arguments, std::optional<OutputBinding> output,
     const domain_producer_source::Facade* source, bool runtime) {
@@ -433,12 +476,7 @@ std::expected<std::vector<std::string>, std::string> command(const Domain& domai
     }
     if (ec && ec != std::errc::no_such_file_or_directory)
         return std::unexpected("cannot enumerate host build /run: " + ec.message());
-    // The owner's downloads are the domain's too (part 3 §3.3): archives are
-    // checked by their sha256 wherever they came from, so a system made from
-    // what the host already fetched downloads nothing again.
-    const auto downloads = domain.ownerHome / "data" / "runtimedir";
-    const bool shareDownloads = fs::is_directory(downloads, ec)
-                             && fs::is_directory(domain.physicalHome / "data" / "runtimedir", ec);
+    const auto given = surroundings(domain);
     argv.insert(argv.end(), {"--bind", domain.physicalHome.string(), domain.logicalHome.string(),
         "--dev", "/dev", "--proc", "/proc"});
     // A session run here (subos use, exec, start: a desktop) may draw with
@@ -452,26 +490,13 @@ std::expected<std::vector<std::string>, std::string> command(const Domain& domai
             argv.insert(argv.end(), gpu.begin(), gpu.end());
         }
     }
-    argv.insert(argv.end(), {"--clearenv",
-        "--setenv", "XLINGS_HOME", domain.logicalHome.string(), "--setenv", "HOME", domain.logicalHome.string(),
-        "--setenv", "TMPDIR", (domain.logicalHome / "tmp").string(), "--setenv", "PATH",
-        (luban::subos::HomeView{domain.logicalHome}.instance("default") / "bin").string() + ":" +
-            (domain.logicalHome / "bin").string() + ":/usr/sbin:/usr/bin:/sbin:/bin",
-        "--chdir", domain.logicalHome.string()});
-    // The proxy, and how the command is to speak and whether it may ask:
-    // what a command routed here from the owner's side was run with.
-    for (const auto* key : {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
-                            "http_proxy", "https_proxy", "all_proxy", "no_proxy",
-                            "XLINGS_AGENT_MODE", "XLINGS_NON_INTERACTIVE", "XLINGS_TRACE", "XLINGS_TRACE_ID", "XLINGS_ACTOR", "XLINGS_OPS_PARENT",
-                            // A frontend that greets for itself (luban) asks for no line of
-                            // ours: a root's entry, run here, is asked the same (E18).
-                            "XLINGS_ENTER_QUIET",
-                            "NO_COLOR", "TERM", "COLUMNS"}) {
-        if (const auto* value = std::getenv(key); value && *value)
-            argv.insert(argv.end(), {"--setenv", key, value});
-    }
-    if (shareDownloads)
-        argv.insert(argv.end(), {"--bind", downloads.string(), (domain.logicalHome / "data" / "runtimedir").string()});
+    argv.push_back("--clearenv");
+    for (const auto& [name, value] : given.sets) argv.insert(argv.end(), {"--setenv", name, value});
+    argv.insert(argv.end(), {"--chdir", domain.logicalHome.string()});
+    for (const auto& name : given.passes)
+        if (const auto* value = std::getenv(name.c_str()); value && *value) argv.insert(argv.end(), {"--setenv", name, value});
+    if (given.downloads)
+        argv.insert(argv.end(), {"--bind", given.downloads->string(), (domain.logicalHome / "data" / "runtimedir").string()});
     if (source) {
         argv.insert(argv.end(), {"--ro-bind", source->mapping.physicalHome.string(), source->mapping.recordedHome.string()});
         for (const auto& binding : source->metadata)
@@ -611,7 +636,7 @@ std::expected<void, std::string> publish_scope(const Domain& domain, std::string
     if (!actualMetadata) return std::unexpected(actualMetadata.error());
     if (!actualMetadata->contains("kind") || (*actualMetadata)["kind"] != "rootfs")
         return std::unexpected("namespace producer did not publish a rootfs instance");
-    if (auto committed = committed_(actual); !committed) return committed;
+    if (auto committed = committed_(domain.physicalHome, actual); !committed) return committed;
     auto registry = home_health::known(domain.ownerHome);
     if (!registry) return std::unexpected(registry.error());
     if (registry->contains("subos") && (*registry)["subos"].contains(std::string(name)))

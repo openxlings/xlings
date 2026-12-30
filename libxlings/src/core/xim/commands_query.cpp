@@ -226,7 +226,8 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         if (all) {
             log::println("no installed packages found");
         } else {
-            log::println("no packages installed in current subos");
+            if (filter.empty()) log::println("no packages installed in current subos");
+            else log::println("no package installed in current subos has '{}' in its name", filter);
             if (elsewhere > 0) name_the_others();
             else log::next("xlings list --all", "every SubOS's packages");
         }
@@ -412,9 +413,10 @@ nlohmann::json payload_state_(const std::filesystem::path& dir, int recipeRevisi
     const bool linked = there && luban::platform::dir_link_target(dir).has_value();
     const int installed = there ? stamped_revision(dir) : kRevisionUnrecorded;
     const bool complete = there && payload_has_content(dir) && !stamped_incomplete(dir);
-    const bool current = complete && !payload_revision_verdict(dir, recipeRevision).stale;
+    const auto verdict = payload_revision_verdict(dir, recipeRevision, floor);
+    const bool current = complete && !verdict.stale;
     const int bound = std::clamp(floor, 0, std::max(recipeRevision, 0));
-    const bool usable = complete && (installed == kRevisionUnrecorded || installed >= bound);
+    const bool usable = complete && verdict.usable;
     return {{"payload_dir", dir.empty() ? std::string{} : dir.lexically_normal().string()},
             {"origin", !there ? "absent" : linked ? "upstream" : "local"},
             {"installed_revision", installed == kRevisionUnrecorded ? nlohmann::json() : nlohmann::json(installed)},
@@ -769,6 +771,13 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                 facts["from"] = origin.source;
                 facts["place"] = place;
             }
+            // Packaged again since: a dependency stays at the revision it has while the recipe's floor allows it.
+            const auto version = serving ? serving->version : std::string(xvm::strip_namespace(activeVer));
+            if (const auto* entry = find_entry(*pkg, platform, version))
+                if (const auto verdict = payload_revision_verdict(storePath / version, entry->revision, entry->floor); verdict.stale) {
+                    addField(extraJson, "revision", std::format("{} (the index has {})", verdict.recorded, verdict.recipe));
+                    facts["packaged"] = {{"version", version}, {"installed", verdict.recorded}, {"available", verdict.recipe}, {"usable", verdict.usable}};
+                }
         }
 
         // Newest first, like every list of versions. This package's: another

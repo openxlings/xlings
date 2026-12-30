@@ -1,6 +1,7 @@
 export module xlings.core.subos.root;
 
 import std;
+import nlohmann.json;
 import xlings.core.xvm.types;
 import luban.subos.rootfs;
 import luban.subos.roles;
@@ -41,6 +42,10 @@ fs::path tree_of(const fs::path& home, std::string_view name);
 
 luban::subos::rootfs::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
                              const xvm::Workspace& workspace, const xvm::VersionDB& db);
+
+// What a SubOS has selected, by target, put back; its settings stay.
+std::expected<void, std::string> restore_selection(const fs::path& home, const fs::path& dir, const nlohmann::json& workspace,
+                                                   const nlohmann::json* facts = nullptr);
 
 // The packages a generation was built from (its `workspace`), recorded beside
 // it (generations/<N>.workspace.json) so that going back to it stays: the

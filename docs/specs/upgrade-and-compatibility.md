@@ -21,7 +21,7 @@ The state of a home is of three classes, and an upgrade treats each in one way:
 | Class | What | An upgrade |
 |---|---|---|
 | derived | payloads, index snapshots, shims and shim records, placed files, `abi.gen/<n>`, content generations, caches, logs, the entry | rebuilds it; never deletes a payload (the store's collection alone does, by its roots) |
-| environment state | the home config, `data/versions.json`, each SubOS's `.xlings.json`, `xlings.toml` and `xlings.lock`, owner files, policies, `state/admin-steps.json` | keeps what a step rewrites before it rewrites it (§2) |
+| environment state | the home config, `data/releases/`, each SubOS's `.xlings.json` and `packages.json`, `xlings.toml` and `xlings.lock`, owner files, policies, `state/admin-steps.json` | keeps what a step rewrites before it rewrites it (§2) |
 | user data | a SubOS's home, a root system's `/etc`, `/home`, `/root`, `/var`, projects, a person's themes | never writes it |
 
 The state of a home is divided into domains. A domain that cannot be read or
@@ -35,7 +35,7 @@ says so in one line. What cannot be told for certain stays as it is.
 
 | Domain | When it is broken | Repair |
 |---|---|---|
-| the home config `<home>/.xlings.json` (not readable JSON, or a field of the wrong shape) | every command runs with what can be read of it and says so in one line: a setting that cannot be read takes its default, the version records come from `data/versions.json` and the SubOS registry from `subos/` | the next command that changes the home keeps it as `.xlings.json.corrupt-<time>` and writes what was read; so does `xlings self doctor --fix` ([`.xlings.json`](xlings-json.md)) |
+| the home config `<home>/.xlings.json` (not readable JSON, or a field of the wrong shape) | every command runs with what can be read of it and says so in one line: a setting that cannot be read takes its default, the version records come from `data/releases/` (`data/versions.json` where there is none) and the SubOS registry from `subos/` | the next command that changes the home keeps it as `.xlings.json.corrupt-<time>` and writes what was read; so does `xlings self doctor --fix` ([`.xlings.json`](xlings-json.md)) |
 | one SubOS's state | that SubOS is unusable and `self doctor` names it | `xlings self doctor --fix` keeps the file and writes a fresh one; the SubOS's home is never touched |
 | one payload | that package is unusable | `xlings install <package>` |
 | one policy file | that instance refuses entry and says why | `xlings subos config <name> --reset` |
@@ -116,7 +116,8 @@ work.
 | the NDJSON interface | `protocol_version`, additions only within 1.x ([interface](interface-ndjson-v1.md)) | sees fields it ignores; a client probes capabilities, never versions |
 | a recipe's format | `spec` ([the xpkg format](xpkg.md) §2): 1, 2, 3 (libxpkg 0.0.68) | refuses that package alone, naming the update that reads it; the command fails when it was asked for |
 | a recipe | `revision` and `floor` per version ([the xpkg format](xpkg.md) §4.3) | — a changed revision reconfigures every scope on its next install; an installed payload at or above `floor` stays usable (2026.10.17.1) |
-| the version records | `data/versions.json` stamped against the home config | falls back to the home config's field (the source every client writes) |
+| the version records (2026.12.29.2) | a record per release in `data/releases/`, `format = 1`; a SubOS's selection in `packages.json` ([release records](release-records.md)) | reads `versions` of the home config and `workspace` of the SubOS, which every command writes once until 2027.7; what it changes there is taken over by the next command of a later client |
+| a dependency packaged again (2026.12.29.2) | `floor` of the recipe | an earlier client installs a dependency again at every change of its `revision` |
 | a registration's identity (2026.12) | `payload` (package, version, store) and `dir` beside the derived `path` | reads `path`, which every write derives from the identity; runs, lists and switches the home unchanged (measured with 2026.12.5.2) |
 | the runtime indirection (2026.10.15) | `<home>/abi` -> `abi.gen/<n>`, `abi.json`, the record's `source: "scope"` | a payload bound through it runs on any client (its loader is an ordinary path); an older client rebinds such a package by path when it reinstalls it, which is still correct for that home |
 | a Luban system in the system domain (2026.10.15) | its control record's `prefix_domain` | an older `luban` lists it without its edition; `xlings subos` routes it through the domain as before |

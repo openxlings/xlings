@@ -4,7 +4,6 @@ import xlings.cli;
 import xlings.ui.i18n;
 import xlings.core.config;
 import xlings.core.log;
-import xlings.terminal.screen;
 import luban.platform;
 import xlings.core.xvm.shim;
 import xlings.core.home_identity;
@@ -20,8 +19,10 @@ import luban.journal;
 import xlings.core.xvm.lock;
 import xlings.core.destructive_log;
 import libxlings.network;
+import xlings.trust_roots;
 import libxlings.worker;
 import mcpplibs.os;
+import mcpplibs.cliui.screen;
 import luban.subos.door;
 // Cross-version compat shims (alias migrations, profile auto-upgrade).
 // See compact/xself.cppm — each compat lives in its own version sub-namespace.
@@ -404,6 +405,8 @@ int main(int argc, char* argv[]) {
             luban::platform::set_env_variable("SSL_CERT_FILE", bundle.string());
             return true;
         });
+        // And its own where the home has none either: a machine without any could not fetch that package (D309).
+        libxlings::network::set_trust_roots({.pem = xlings::trust_roots::pem(), .date = xlings::trust_roots::date()});
 
         const std::vector<std::string_view> commandWords(argv + 1, argv + argc);
         const bool readOnlyInterface = is_cli && !commandWords.empty()
@@ -488,7 +491,7 @@ int main(int argc, char* argv[]) {
             // A tool shim never takes it over: it becomes its program, or waits for it on Windows.
             luban::platform::take_over_stop(interface_call
                 ? std::nullopt : std::optional<std::chrono::milliseconds>(std::chrono::seconds(2)));
-            const std::stop_callback on_stop(luban::platform::stop_token(), [] { xlings::screen::close(); });
+            const std::stop_callback on_stop(luban::platform::stop_token(), [] { mcpplibs::cliui::screen::close(); });
             luban::journal::Timed timed("command");
             rc = xlings::cli::run(argc, argv);
             if (rc == 0) xlings::cli::after_command(argc, argv);
@@ -507,7 +510,7 @@ int main(int argc, char* argv[]) {
 
     // A request to end that came while the command ran: the program ends as it asked (130 at a shell),
     // after the command finished in order.
-    xlings::screen::release();
+    mcpplibs::cliui::screen::release();
     if (is_cli && !interface_call) {
         luban::platform::end_as_requested();
     }

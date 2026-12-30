@@ -131,7 +131,9 @@ int cmd_index_list(const std::string& filter, bool asJson, EventStream& stream) 
     }
 
     for (const auto& view : views) {
-        log::println("{}{}", view.name, view.pin.empty() ? "" : std::format("  (pinned: {})", view.pin));
+        const auto title = view.name + (view.pin.empty() ? "" : std::format("  (pinned: {})", view.pin));
+        const bool rows = !view.gitManaged && view.error.empty() && !view.snapshots.empty() && view.artifactBases.empty();
+        if (!rows) log::println("{}", title);
         for (std::size_t i = 0; i < view.artifactBases.size(); ++i) {
             const auto& ab = view.artifactBases[i];
             log::detail("{} {}{}", i == 0 ? "artifact:" : "then:    ",
@@ -148,24 +150,24 @@ int cmd_index_list(const std::string& filter, bool asJson, EventStream& stream) 
             log::detail("{}", view.error);
             continue;
         }
+        // The tree on disk is the packages this client resolves against right now; the current one is
+        // what the next `update` would fetch.
+        // They differ whenever the pointer moved since the last update, and
+        // reporting only the second would answer a question the user did
+        // not ask while looking like it answered theirs.
+        nlohmann::json table{{"headers", {"snapshot", "published", "xlings", ""}}, {"spare", {"xlings", "published"}}, {"rows", nlohmann::json::array()}};
+        if (rows) table["title"] = title;
         for (const auto& s : view.snapshots) {
             const auto req = requirement_for(s.requirements, "xlings");
-            std::string note;
-            if (req) {
-                if (!req->min.empty()) note += ">= " + req->min;
-                if (!req->max.empty()) note += (note.empty() ? "" : " ") + std::string("< ") + req->max;
-                note = "  requires xlings " + note;
-            }
-            // The tree on disk is the packages this client resolves against right now; the current one is
-            // what the next `update` would fetch.
-            // They differ whenever the pointer moved since the last update, and
-            // reporting only the second would answer a question the user did
-            // not ask while looking like it answered theirs.
-            const bool onDisk = !view.installed.empty()
-                                && s.index_version == view.installed;
-            log::detail("{}{}{}{}", s.index_version, s.generated_at.empty() ? "" : "  " + s.generated_at, note,
-                        onDisk ? "  on disk" : s.index_version == view.current ? "  what `xlings update` would fetch" : "");
+            std::string needs;
+            if (req && !req->min.empty()) needs = ">= " + req->min;
+            if (req && !req->max.empty()) needs += (needs.empty() ? "" : " ") + std::string("< ") + req->max;
+            const bool onDisk = !view.installed.empty() && s.index_version == view.installed;
+            if (onDisk) table["current"] = table["rows"].size();
+            table["rows"].push_back({s.index_version, s.generated_at, needs,
+                                     onDisk ? "on disk" : s.index_version == view.current ? "`xlings update` fetches it" : ""});
         }
+        if (!table["rows"].empty()) stream.emit(DataEvent{"table", table.dump()});
         if (view.truncated) {
             log::detail("… older snapshots exist but are not listed");
         }

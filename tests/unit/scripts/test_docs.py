@@ -184,9 +184,7 @@ def check_commands(program, binary, tree, text):
 
 
 temp = tempfile.TemporaryDirectory(prefix="xlings-docs-")
-env = os.environ.copy()
-for name in ("XLINGS_SUBOS_MODE", "XLINGS_ACTIVE_SUBOS", "XLINGS_SUBOS_LIB", "XLINGS_BIN"):
-    env.pop(name, None)
+env = {name: value for name, value in os.environ.items() if not name.startswith("XLINGS_")}
 env.update({"HOME": temp.name, "XLINGS_HOME": str(Path(temp.name) / ".xlings"), "NO_COLOR": "1"})
 
 text = "\n".join(p.read_text() for p in published if p.parent.name != "generated")

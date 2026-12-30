@@ -3,7 +3,7 @@
 
     terminal.py [--size COLSxROWS] [--at SECONDS:EVENT]... [--raw FILE] [--screen] -- COMMAND...
 
-EVENT is a size (`90x12`: the window is changed), or `^C` (typed at the keyboard). `--raw` keeps the
+EVENT is a size (`90x12`: the window is changed), `^C`, or `type:TEXT` (typed at the keyboard, with Enter). `--raw` keeps the
 bytes the terminal received; `--screen` prints the text that is left, and nothing else. Without it one
 JSON object is printed:
 
@@ -174,6 +174,9 @@ def main():
         now = time.monotonic() - start
         while events and events[0][0] <= now:
             _, what = events.pop(0)
+            if what.startswith("type:"):
+                os.write(main_fd, what[5:].encode() + b"\r")
+                continue
             if what == "^C":
                 os.write(main_fd, b"\x03")
                 continue

@@ -69,6 +69,7 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<LinkToUpstream>());
     reg.register_capability(std::make_unique<UseVersion>());
     reg.register_capability(std::make_unique<ScopeRestore>());
+    reg.register_capability(std::make_unique<DomainPrepare>());
     reg.register_capability(std::make_unique<SystemStatus>());
     reg.register_capability(std::make_unique<ListIndexVersions>());
     // sub-OS + env (added 2026-04-26 per interface-api-v1-eval)
@@ -695,6 +696,21 @@ auto ScopeRestore::execute(Params params, EventStream& stream) -> Result {
     const auto name = json.value("name", "");
     return exit_result(subos::restore_scope(name, source == "content" ? std::optional<int>{generation} : std::nullopt,
                                             source == "record" ? std::optional<int>{generation} : std::nullopt, stream));
+}
+
+auto DomainPrepare::spec() const -> CapabilitySpec {
+    return {
+        .name = "domain_prepare",
+        .description = "Make or bring up to date the home of the systems whose prefix is `at`, and say what a program started in it is given; starts nothing",
+        .inputSchema = R"JSON({"type":"object","properties":{"at":{"type":"string","description":"The home's path inside: /xlings"}},"required":["at"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true, .records = {"domain"},
+    };
+}
+
+auto DomainPrepare::execute(Params params, EventStream& stream) -> Result {
+    const auto json = nlohmann::json::parse(params, nullptr, false);
+    return exit_result(subos::prepare_domain(json.is_object() ? json.value("at", "") : std::string{}, stream));
 }
 
 auto SystemStatus::spec() const -> CapabilitySpec {

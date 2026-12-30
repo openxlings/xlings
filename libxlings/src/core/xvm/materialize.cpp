@@ -185,15 +185,44 @@ bool current_(const fs::path& path, const fs::path& source, const fs::path& orig
     const auto now = source_stat_(source);
     return copy && now && now->first == copy->size && now->second == copy->sourceTime;
 }
+// THE CLAIMS, ASKED BY PLACE. A home claims a place for every version it ever registered, and a change asks of each entry
+// it touches whose it is. Read from the first claim to the last for each, a package of 409 entries took 55 s in a home of
+// 6,000 versions: the answer is at the place itself, or at a directory above it.
+class Places_ {
+public:
+    explicit Places_(std::span<const AssetClaim> claims) : claims_(claims) {
+        for (std::size_t i = 0; i < claims.size(); ++i) at_[normal_(claims[i].destination).native()].push_back(i);
+    }
+    // The claims to `place`, and those to a directory above it that take what is below; in the order they were given.
+    std::vector<const AssetClaim*> over(const fs::path& place) const {
+        std::vector<std::size_t> found;
+        if (const auto here = at_.find(place.native()); here != at_.end()) found = here->second;
+        for (auto above = place.parent_path(); above.has_relative_path(); above = above.parent_path())
+            if (const auto it = at_.find(above.native()); it != at_.end())
+                std::ranges::copy_if(it->second, std::back_inserter(found), [&](std::size_t i) { return claims_[i].descendants; });
+        std::ranges::sort(found);
+        std::vector<const AssetClaim*> out;
+        for (const auto i : found) out.push_back(&claims_[i]);
+        return out;
+    }
+    // Whether a claim names an entry below the directory `place`.
+    bool below(const fs::path& place) const {
+        const auto under = (place / fs::path()).native();
+        const auto it = at_.lower_bound(under);
+        return it != at_.end() && it->first.starts_with(under);
+    }
+
+private:
+    std::span<const AssetClaim> claims_;
+    std::map<fs::path::string_type, std::vector<std::size_t>> at_;
+};
+
 std::optional<fs::path> owner_(const fs::path& path, const fs::path& original,
-                              std::span<const AssetClaim> claims, const Copies& copies) {
-    for (const auto& claim : claims) {
-        const auto destination = normal_(claim.destination);
-        auto source = claim.source;
-        if (destination != original) {
-            if (!claim.descendants || !below_(destination, original)) continue;
-            source /= original.lexically_relative(destination);
-        }
+                              const Places_& places, const Copies& copies) {
+    for (const auto* claim : places.over(original)) {
+        const auto destination = normal_(claim->destination);
+        auto source = claim->source;
+        if (destination != original) source /= original.lexically_relative(destination);
         if (refers_(path, source, original, copies)) return normal_(source);
     }
     return std::nullopt;
@@ -454,6 +483,7 @@ namespace {
 std::expected<std::vector<AssetChange>, std::string> obsolete_(
     std::span<const AssetClaim> claims, std::span<const AssetClaim> desired, const Copies& copies) {
     std::vector<AssetChange> result;
+    const Places_ places(claims), wanted(desired);
     std::set<fs::path> visited;
     const auto inspect = [&](const auto& self, const fs::path& entry, int depth)
         -> std::expected<void, std::string> {
@@ -462,13 +492,9 @@ std::expected<std::vector<AssetChange>, std::string> obsolete_(
         auto present = present_(entry);
         if (!present) return std::unexpected(present.error());
         if (!*present) return {};
-        const auto owner = owner_(entry, entry, claims, copies);
+        const auto owner = owner_(entry, normal_(entry), places, copies);
         if (owner) {
-            const bool retained = std::ranges::any_of(desired, [&](const auto& next) {
-                return normal_(next.destination) == normal_(entry)
-                    || below_(normal_(entry), normal_(next.destination))
-                    || (next.descendants && below_(normal_(next.destination), normal_(entry)));
-            });
+            const bool retained = !wanted.over(normal_(entry)).empty() || wanted.below(normal_(entry));
             if (!retained) result.push_back({*owner, entry, true});
             return {};
         }
@@ -511,6 +537,7 @@ std::expected<Prepared, std::string> preflight_materialization(
     result.state_->claims.assign(claims.begin(), claims.end());
     result.state_->copies = read_copies_(subosRoot);
     const auto& copies = result.state_->copies;
+    const Places_ places(claims);
     std::map<fs::path, Operation> operations;
     for (auto change : changes) {
         change.destination = normal_(change.destination);
@@ -535,7 +562,7 @@ std::expected<Prepared, std::string> preflight_materialization(
     for (const auto& [destination, operation] : operations) {
         auto exists = present_(destination);
         if (!exists) return std::unexpected(exists.error());
-        if (!*exists || owner_(destination, destination, claims, copies)) continue;
+        if (!*exists || owner_(destination, destination, places, copies)) continue;
         std::error_code ec;
         if (fs::is_directory(destination, ec) && !fs::is_symlink(destination, ec) && !ec)
             containers.push_back(destination);
@@ -554,12 +581,12 @@ std::expected<Prepared, std::string> preflight_materialization(
             if (!entries) return std::unexpected(entries.error());
             if (entries->empty()) return std::unexpected(at.string() + ": unobserved empty directory preserved");
             for (const auto& entry : *entries) {
-                auto owned = owner_(entry, entry, claims, copies);
+                auto owned = owner_(entry, entry, places, copies);
                 if (owned) {
                     bool belongs = false;
-                    for (const auto& claim : claims) {
-                        if (normal_(claim.destination) != container || !claim.descendants) continue;
-                        const auto oldSource = claim.source / entry.lexically_relative(container);
+                    for (const auto* claim : places.over(container)) {
+                        if (normal_(claim->destination) != container || !claim->descendants) continue;
+                        const auto oldSource = claim->source / entry.lexically_relative(container);
                         if (refers_(entry, oldSource, entry, copies)) { belongs = true; break; }
                     }
                     if (belongs) oldLeaves.push_back({*owned, entry, true});
@@ -640,14 +667,14 @@ std::expected<Prepared, std::string> preflight_materialization(
             if (!exists) return std::unexpected(exists.error());
             if (!*exists) continue;
             luban::platform::read_symlink(parent, ec);
-            const bool linked = !ec || fs::is_symlink(parent, ec) || owner_(parent, parent, claims, copies).has_value();
+            const bool linked = !ec || fs::is_symlink(parent, ec) || owner_(parent, parent, places, copies).has_value();
             if (!linked) {
                 ec.clear();
                 if (!fs::is_directory(parent, ec) || ec)
                     return std::unexpected(parent.string() + ": asset parent is not a directory");
                 continue;
             }
-            auto source = owner_(parent, parent, claims, copies);
+            auto source = owner_(parent, parent, places, copies);
             if (!source) return std::unexpected(parent.string() + ": parent link " + unobserved_);
             if (!fs::is_directory(*source, ec) || ec)
                 return std::unexpected(parent.string() + ": declared parent source is unreadable");
@@ -661,7 +688,7 @@ std::expected<Prepared, std::string> preflight_materialization(
         if (!exists) return std::unexpected(exists.error());
         if (*exists) {
             if (!operation.change.remove && current_(destination, operation.change.source, destination, copies) && !operation.unwrap) continue;
-            auto owner = owner_(destination, destination, claims, copies);
+            auto owner = owner_(destination, destination, places, copies);
             if (!owner) return std::unexpected(destination.string() + ": " + unobserved_);
             operation.previous = *owner;
         } else if (operation.change.remove) continue;
@@ -747,15 +774,17 @@ std::expected<void, std::string> Applied::commit() {
         }
     }
     // The record keeps the copies that are there, as they were placed: a copy
-    // this transaction replaced or removed, or one gone since, leaves it.
+    // this transaction replaced or removed, or one gone since, leaves it. Of
+    // several for one place the last is what is there: the files of two
+    // packages may agree in size and time.
     if (const auto& copies = state_->copies; copies.unreadable.empty()) {
         auto kept = copies;
         for (auto it = kept.at.begin(); it != kept.at.end();) {
             const auto path = kept.root / fs::path(it->first);
             const auto now = stat_(path);
             std::vector<Copy> still;
-            for (auto copy : it->second) {
-                if (!now) break;
+            for (auto copy : it->second | std::views::reverse) {
+                if (!now || !still.empty()) break;
                 if (copy.size != now->first || copy.time != now->second) {
                     // A hard link whose source changed in place is still
                     // that file: its record follows it.
@@ -764,7 +793,7 @@ std::expected<void, std::string> Applied::commit() {
                     copy.size = now->first;
                     copy.time = copy.sourceTime = now->second;
                 }
-                if (std::ranges::find(still, copy) == still.end()) still.push_back(std::move(copy));
+                still.push_back(std::move(copy));
             }
             it->second = std::move(still);
             it = it->second.empty() ? kept.at.erase(it) : std::next(it);
@@ -779,7 +808,7 @@ std::expected<void, std::string> Applied::commit() {
     return {};
 }
 
-std::expected<Applied, std::string> Prepared::execute() {
+std::expected<Applied, std::string> Prepared::execute(const std::function<void(std::size_t done, std::size_t of)>& placing) {
     Applied result;
     // The record as it is now: another transaction may have written it since
     // the preflight read it.
@@ -819,7 +848,9 @@ std::expected<Applied, std::string> Prepared::execute() {
         }
         return {};
     };
+    std::size_t begun = 0;
     for (auto operation : state_->operations) {
+        if (placing) placing(begun++, state_->operations.size());
         const auto& change = operation.change;
         auto current = present_(change.destination);
         if (!current) return fail(current.error());
@@ -934,8 +965,10 @@ std::expected<Prepared, std::string> prepare_projection_change(
     // Ownership is proven against what the scope records AND what the home
     // has registered (see registered_claims): an upgraded home's unrecorded
     // projection links are xlings' own, and are replaced like recorded ones.
-    if (auto registered = registered_claims(dbBefore, subosRoot, libraryRoot, home))
-        recorded->insert(recorded->end(), registered->begin(), registered->end());
+    // What is registered from now on counts as well: a change that was begun and not ended is made again.
+    for (const auto* db : { &dbBefore, &dbAfter })
+        if (auto registered = registered_claims(*db, subosRoot, libraryRoot, home))
+            recorded->insert(recorded->end(), registered->begin(), registered->end());
     auto leaving = collect_claims(dbBefore, oldMoved, subosRoot, libraryRoot, home);
     if (!leaving) return std::unexpected(leaving.error());
     for (const auto& released : releasedSources)
@@ -954,6 +987,18 @@ std::expected<Prepared, std::string> prepare_projection_change(
     if (!obsolete) return std::unexpected(obsolete.error());
     auto changes = std::move(*obsolete);
     for (const auto& claim : *desired) changes.push_back({claim.source, claim.destination, false});
+    // A place that two packages claim is of the one registered last. Where that one leaves, the other has it again.
+    const Places_ taken(*desired), left(*leaving);
+    const auto copies = read_copies_(subosRoot);
+    std::map<fs::path, fs::path> again;
+    for (const auto& claim : *kept) {
+        const auto place = normal_(claim.destination);
+        std::error_code ec;
+        if (claim.descendants || !taken.over(place).empty() || !fs::is_regular_file(claim.source, ec)) continue;
+        if (refers_(place, claim.source, place, copies) || !owner_(place, place, left, copies)) continue;
+        again.insert_or_assign(place, claim.source);
+    }
+    for (const auto& [place, source] : again) changes.push_back({source, place, false});
     return preflight_materialization(changes, *recorded, subosRoot);
 }
 

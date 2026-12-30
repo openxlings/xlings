@@ -211,8 +211,9 @@ own view of them. A payload is deleted when the last view that uses it lets go.
 ### Installing again, and `--reconfig`
 
 A payload in the store is configured once per SubOS: its commands
-registered, its sysroot links made, its SubOS recorded. Each SubOS's
-`.xlings.json` records which packages it configured, at which recipe revision:
+registered, its sysroot links made, its SubOS recorded. Each SubOS records
+which packages it configured, at which recipe revision
+([release records](specs/release-records.md)):
 
 ```bash
 xlings install chatgpt          # downloads, installs and configures the closure
@@ -227,14 +228,15 @@ damaged SubOS is repaired with `--reconfig` or `xlings self doctor --fix`.
 ### A newer packaging of the same version
 
 A recipe raises a version's `revision` when what it installs changes and the
-upstream version does not. `xlings install` of that version replaces the payload
-with the new packaging, together with the dependencies its plan names; a failed
-replacement leaves the previous payload in place. Nothing replaces a payload
-behind the user's back: a program that only uses the package (`xlings
-interface payload_status`, mcpp's builds) keeps the installed payload while it is
-*usable* — complete, and at or above the version entry's `floor`, which the
-recipe raises only when the new revision fixes something every installed payload
-has.
+upstream version does not. `xlings install` and `xlings update` of the package,
+by its name, replace the payload with the new packaging; a failed replacement
+leaves the previous payload in place. Nothing replaces a payload behind the user's back: a
+dependency of what is installed, and a program that only uses the package
+(`xlings interface payload_status`, mcpp's builds), keep the installed payload
+while it is *usable* — complete, and at or above the version entry's `floor`,
+which the recipe raises only when the new revision fixes something every
+installed payload has. `xlings info <package>` shows the revision that is here
+where the index has another one.
 
 Every install starts from a SubOS whose references resolve: an active
 version or an `installed[]` entry whose registration is gone (left by a hand
@@ -244,7 +246,7 @@ refuse every later install of a package that registers the same command.
 ### Two commands at once
 
 A home is changed by one command at a time. `install` of a package that is not
-installed yet first downloads the archives of its plan, without holding the
+installed yet first downloads and extracts the archives of its plan, without holding the
 home, and only then takes the home's lock to install them; a second `install` downloads beside it and waits for the
 lock only afterwards. Two installs that want the same archive download it once.
 

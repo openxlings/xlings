@@ -1,7 +1,7 @@
 // The themes xlings ships, embedded for the homes a package install upgrades without a payload
 // tree: an `.okb` carries images only, so the image itself syncs the files xlings owns
-// (design 2026-12-16 D136/§5.5). The files are config/themes/*.json at the repository root; the
-// selector-contrast contract test keeps these literals byte-identical to them.
+// (design 2026-12-16 D136/§5.5). The files are config/themes/*.json at the repository root;
+// tests/unit/scripts/test_shipped_themes.py keeps these literals byte-identical to them.
 export module xlings.core.xself.theme_resources;
 
 import std;
@@ -19,8 +19,6 @@ inline constexpr std::string_view mono = R"THEME({
   "_comment": "shipped by xlings as an example of the theme format. Copy it and point `xlings config --theme <path>` at your copy -- this file is replaced on upgrade. Slots left out inherit the built-in default, which is why each file states only what it changes.",
   "name": "mono",
 
-  "_selector_note": "plain: no glyph and no accent colour. Both are things a monochrome terminal or a colour-vision-deficient reader cannot use, and not decorating is what this theme is for.",
-  "selector": "plain",
   "icons": "line",
 
   "dark": {
@@ -86,8 +84,6 @@ inline constexpr std::string_view high_contrast = R"THEME({
   "_comment": "shipped by xlings as an example of the theme format. Copy it and point `xlings config --theme <path>` at your copy -- this file is replaced on upgrade. Slots left out inherit the built-in default, which is why each file states only what it changes.",
   "name": "high-contrast",
 
-  "_selector_note": "framed: a heavy border in `accent`, selected row inverted. In sunlight or through a projector the boundary is what keeps the widget legible, and the noise it costs elsewhere is what this theme is willing to pay.",
-  "selector": "framed",
   "icons": "block",
 
   "dark": {

@@ -28,6 +28,7 @@ Specifications are in English only.
 | [Self update](self-update.md) | the home's selection of xlings, which version the entry runs and its moving forward, `self update`'s steps, notices and advisories |
 | [Derived state](derived-state.md) | state derived from a fact carries it and is checked where it is used: removal and repair, host facts, the recipe a payload keeps, the shell profile |
 | [libxlings](libxlings.md) | xlings as a library: the two views of the project, the rules of the interface, the public modules, errors and compatibility |
+| [Release records](release-records.md) | what a home has installed: a record per release, a selection per SubOS, how a change is written and completed, what earlier clients read |
 | [Store roots](store-roots.md) | what the store's collection counts as a reference, and the roots another program registers |
 
 The command reference is generated from the command tree:

@@ -1,6 +1,9 @@
 module xlings.core.view.content;
 
 import std;
+import xlings.core.xvm.db;
+import xlings.core.home_config;
+import xlings.core.state.selection;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.rootfs;
@@ -17,7 +20,8 @@ std::expected<nlohmann::json, std::string> table(const fs::path& home, std::stri
     const auto db = Config::versions();
     const auto& workspace = Config::workspace();
     nlohmann::json out = {{"scope", std::format("home:{}", instance)}, {"presenter", presenter},
-                          {"programs", nlohmann::json::object()}, {"workspace", nlohmann::json::object()}};
+                          {"programs", nlohmann::json::object()}, {"workspace", nlohmann::json::object()},
+                          {"facts", nlohmann::json::object()}};
     for (const auto& [target, version] : workspace) {
         nlohmann::json entry = {{"version", version}};
         if (auto info = db.find(target); info != db.end())
@@ -27,9 +31,9 @@ std::expected<nlohmann::json, std::string> table(const fs::path& home, std::stri
     }
     // The scope's own record of its packages, as its state file keeps it: what a restore of this
     // generation writes back (`subos __restore`).
-    if (auto text = luban::platform::read_file(scope_dir / ".xlings.json")) {
-        auto doc = nlohmann::json::parse(*text, nullptr, false);
-        if (doc.is_object() && doc.contains("workspace")) out["workspace"] = doc["workspace"];
+    if (auto selection = subos_selection(home, scope_dir); selection && *selection) {
+        out["workspace"] = xvm::subos_workspace_to_json(**selection);
+        out["facts"] = state::facts_of(**selection);
     }
     out["links"] = luban::subos::rootfs::to_json(subos_root::inputs(home, scope_dir, workspace, db));
     auto kind = subos_root::read_kind(home, instance);

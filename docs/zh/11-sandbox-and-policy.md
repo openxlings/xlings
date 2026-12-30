@@ -3,19 +3,39 @@
 [English](../11-sandbox-and-policy.md) | **简体中文**
 
 一个 SubOS 隔离到什么程度，是声明在实例上的**策略**；在这台机器上由什么实现，是**后端**。
-Linux 上沙箱是真正的边界（bwrap：文件系统、进程、网络、身份）；macOS 与 Windows 上只重定向 home，
+Linux 上沙箱是真正的边界，由内核守住（文件系统、进程、网络）；macOS 与 Windows 上只重定向 home，
 **不是**安全边界——在那里运行不受信任的代码，请用操作系统级沙箱或虚拟机。
 
 ## 预设
 
 | 预设 | 文件系统 | 进程 | 网络 | 身份 | 装包 |
 |---|---|---|---|---|---|
-| `dev` | xlings home 只读；只有本实例目录可写 | 独立的 pid / ipc / uts | 宿主的 | 宿主的 | 自动 |
+| `dev` | xlings home 只读；只有本实例目录可写 | 独立的 pid / ipc | 宿主的 | 宿主的 | 自动 |
 | `private` | 同上 | 同上；禁止嵌套 user namespace | `nat` | 中性 | 询问 |
 | `locked` | 同上；`--mount` 默认只读 | 同上 | `none`（只有 lo） | 中性 | 拒绝 |
 
 任何预设都看不到宿主 home、其他实例和审计日志。环境变量清空，只保留基础变量和代理变量；
 `--env-pass NAME` 再放行一个。
+
+## 如何守住
+
+预设所要求的内容以三种方式之一守住，在每个系统上用同样的词：
+
+| 边界 | 其中的程序 |
+|---|---|
+| `agreed` | 被告知哪些文件、程序与网络属于自己；没有东西阻止它越过 |
+| `kernel` | 找不到其他文件，看不到也不能结束外面的程序，网络恰为所要求的：由它与本机共用的内核守住 |
+| `separate` | 运行在自己的内核上（[13](13-subos-on-macos-and-windows.md)） |
+
+较强的词只在全部成立时使用。`agreed` 的环境中由内核守住的部分（Landlock 之下的写入）写在这个词旁边；
+所要求而以其他方式守住的每一项也写在旁边，并给出得到它的方法。要求边界的策略（`--sandbox=private`、`locked`）
+在得不到边界的机器上于启动任何程序之前被拒绝。
+
+```bash
+xlings subos status work              # the boundary here, and what was asked and is held otherwise
+xlings subos status work --verbose    # what holds each part
+xlings self log <trace>               # each start: a shell, a command, a package's hooks
+```
 
 ## 在沙箱里运行 agent
 
@@ -173,31 +193,35 @@ xlings subos report dev --json        # per-session summary
 
 | 后端 | 机制 | 能给的 | 给不了的 | 何时使用 |
 |---|---|---|---|---|
-| **bwrap** | namespace | 全部预设 | — | 默认：root 拥有的 `/usr/lib/xlings/bwrap`、发行版的、然后是索引的 |
+| **openkal** | 启动本身：程序只得到给它的目录、自己的进程空间和网络（Linux ≥ 5.12） | `dev`、声明了隔离的环境、限定了文件的 hook | 中性的主机名、`nat`、`proxy`、设备与宿主 socket、`tmpfs` 与 `image` 存储、系统自己的根 | 默认，只要它能守住所要求的全部。不需要其他程序参与 |
+| **bwrap** | namespace | 全部预设 | — | openkal 给不了的部分：root 拥有的 `/usr/lib/xlings/bwrap`、发行版的、然后是索引的 |
 | **landlock** | Landlock LSM（Linux ≥ 5.13），没有 namespace | 写入围栏：只有实例、`/dev`、`/proc` 和可写映射可写 | 隐藏文件、pid / net / 身份隔离；宿主 socket 仍可连接——不能用于不受信任的代码 | 只在 `--sandbox landlock` 时 |
-| **proot** | ptrace | 文件系统视图 | 安全边界 | `--sandbox proot`，或没有 bwrap 时 |
+| **proot** | ptrace | 文件系统视图 | 安全边界 | `--sandbox proot`，或前两者都不能启动时 |
 | **home 重定向** | 环境变量 | home | 其余（advisory） | macOS、Windows |
 
-后端给不了的项：`dev` 下降级并说明原因；`private` 与 `locked` 下拒绝进入（125），逐项列出缺什么、怎么修。
+选取能守住所要求内容的最轻的一个，从不在未说明时改用较弱的。第一次需要 bwrap 的启动从索引取得它，其他情形不会。
+应当经过代理的流量，在不能经过代理时拒绝。后端给不了的项：`dev` 下降级并说明原因；`private` 与 `locked` 下拒绝进入（125），逐项列出缺什么、怎么修。
 
-宿主视图（bwrap、proot）呈现 `/usr`，以及按宿主实际解析位置呈现的 `/bin`、`/sbin`、`/lib*`：usr-merge 的宿主上是指向
+宿主视图（openkal、bwrap、proot）呈现 `/usr`，以及按宿主实际解析位置呈现的 `/bin`、`/sbin`、`/lib*`：usr-merge 的宿主上是指向
 `/usr` 的链接，非 usr-merge 的宿主上是它们自己的目录（Alpine 的 `/lib`、openSUSE Leap 15 的 `/lib64`）。
 
 ### 叠加在系统 home 之上的 home 如何执行配方
 
 与下层系统 home（`/xlings` 或 `XLINGS_SYSTEM_LAYER`）共享 store 的 home，在 worker 中执行配方（index 构建、借来的 payload
-的配置），worker 不能写下层。能启动 bwrap 时由 bwrap 运行该 worker。Luban 系统内禁止嵌套 user namespace，bwrap 无法启动；
+的配置），worker 不能写下层。该 worker 由 openkal 守住，openkal 不能时由 bwrap 守住。Luban 系统内禁止嵌套 user namespace，两者都无法启动；
 此时 worker 在读取配方之前建立 Landlock 写入围栏（只有它的 scratch、设备、hook 日志与正在安装的 payload 可写），pid 由系统
-自身的命名空间与宿主隔开。worker 是 ok 镜像时无法自己建立围栏：由启动它的门建立。宿主上没有 bwrap 时照旧拒绝，并给出修复命令。声明了 `upstreams` 的 home 通过上游借用（在自己
+自身的命名空间与宿主隔开。worker 是 ok 镜像时无法自己建立围栏：由启动它的门建立。没有任何一个能守住时拒绝执行，并给出修复命令。声明了 `upstreams` 的 home 通过上游借用（在自己
 store 中的链接条目），没有系统层。
 
 ### 一次性设置（Ubuntu 23.10 及以后）
 
-Ubuntu 用 AppArmor 限制非特权 user namespace；bwrap 会报 `setting up uid map: Permission denied`。不需要改 sysctl：
+Ubuntu 用 AppArmor 限制非特权 user namespace：没有自己规则的程序无法建立沙箱。管理员只需允许一次，且只对建立沙箱的程序
+生效；不需要改 sysctl：
 
 ```bash
 xlings self doctor --isolation          # why
-xlings self doctor --isolation --fix    # one sudo: a root-owned bwrap and one AppArmor profile for it
+xlings self doctor --isolation --fix    # one sudo: what makes sandboxes, installed as root, and an AppArmor rule for it
 ```
 
-需要沙箱时 `subos new` 会当场询问；agent 模式下以退出码 2 结束并给出这条命令。
+它安装 openkal 的辅助程序（软件包 `xim:okrun` 的 `okrun --prepare`：`/usr/local/libexec/openkal-start` 及其规则；
+`okrun --unprepare` 将两者撤回）；home 中有 bwrap 时，还在 `/usr/lib/xlings/bwrap` 放置一份 root 拥有的副本。需要沙箱时 `subos new` 会当场询问；agent 模式下以退出码 2 结束并给出这条命令。

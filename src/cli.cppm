@@ -1,7 +1,6 @@
 export module xlings.cli;
 
 import std;
-import ftxui;
 
 import nlohmann.json;
 import mcpplibs.cmdline;
@@ -90,13 +89,15 @@ struct Updating {
     std::string active, within, newest;  // in effect here (empty: not installed); the newest it admits; the newest
     bool pinned { false };               // the constraint is a version alone
     bool newer { false };                // `newest` is newer than `within`
+    std::optional<std::pair<int, int>> revision {};   // the one in use, packaged again since: what is here, and what the index has
 };
 int update_declaring_(const Declaring& d, std::string_view package, const Updating& what,
                       const std::function<int(const std::string& target, bool edit_declaration)>& install);
 // A package removed, and taken out of the declaration and the lock when the whole package went.
 // `admitted`: whether a version of the package that the constraint admits is installed in this SubOS.
 using Admitted = std::function<bool(const std::string& package, const std::string& constraint)>;
-int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<int()>& run,
+// `run` is the removal: its exit code, or nothing where the person asked said no and all stays as it is.
+int remove_declaring_(const Declaring& d, std::string_view package, bool whole_package, const Admitted& admitted, const std::function<std::optional<int>()>& run,
                       const EmitRecord& emit, bool verbose);
 
 // The parts of the command line by responsibility, for cli.cpp; not exported.
@@ -109,6 +110,7 @@ void load_configured_look_();        // the theme and the icons
 void show_error_(const ErrorEvent& e);
 void show_log_(const LogEvent& e);
 int say_usage_error_(const std::string& message, const std::string& command);   // 2
+int say_group_alone_(const spec::CommandSpec& group, const std::string& typed);   // 2
 std::optional<int> show_parse_error_(const mcpplibs::cmdline::ParseError& e);    // nullopt: the parser's plain text says it
 void handle_prompt(EventStream& stream, const PromptEvent& p);
 void show_update_notice_once_(bool agent, bool asked);

@@ -7,11 +7,17 @@ where a SubOS runs, differ.
 
 ## What each platform enforces
 
-| Platform | Sandbox | Kernel-enforced | Sessions |
+| Platform | Sandbox | Boundary | Sessions |
 |---|---|---|---|
-| Linux | bwrap, landlock, proot | yes (proot excepted) | yes |
-| macOS 14+ | the home redirected | no (advisory) | no |
-| Windows | `%USERPROFILE%` redirected | no (advisory) | no |
+| Linux | openkal, bwrap | `kernel` | yes |
+| Linux | landlock | `agreed`, with its writes held by the kernel | yes |
+| Linux | proot | `agreed` | yes |
+| macOS 14+ | the home redirected | `agreed` | no |
+| Windows | `%USERPROFILE%` redirected | `agreed` | no |
+| macOS, Windows | a Linux SubOS on a carrier | `separate` | yes |
+
+The three words are the same on every system
+([11](11-sandbox-and-policy.md#how-it-is-held)).
 
 On macOS and Windows `--sandbox` keeps tools from writing into your real home;
 it does not contain code that tries to escape. `xlings subos status <name>` and

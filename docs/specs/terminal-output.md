@@ -2,17 +2,18 @@
 
 > Status: in force since 2026.12.22.2; the width, the space, the icons and the region of §3 to §5 since 2026.12.23.1
 > (design `2026-12-23-command-line-look`); the names of places (§3), the one row of progress (§5) and `info`'s SubOSes
-> since 2026.12.25.1.
-> Implemented in `modules/terminal` (`glyph`, `prose`, `screen`, `theme`, `uimode`), `modules/ui` (blocks and
-> screens), `modules/dots` (the pictures of progress), `libxlings/src/core/log.cppm` (what a line is) and `src/front.cpp`
-> (who shows it); asserted by `tests/unit/test_prose.cpp`, `tests/unit/test_ui_blocks.cpp`,
-> `tests/unit/test_progress_output.cpp`, `tests/unit/test_dots.cpp`, `tests/unit/test_theme.cpp`,
-> `tests/e2e/tui_output_contract_test.sh`, `tests/e2e/download_progress_frames_test.sh`, `tests/e2e/test_screens.cpp` and
-> `tools/lint_terminal_output.sh`.
+> since 2026.12.25.1; drawn by mcpplibs.cliui, the picker and the next commands of a help page since 2026.12.29.2.
+> Implemented in [mcpplibs.cliui](https://github.com/mcpplibs/cliui) (blocks, icons, breaking, colours, the region,
+> questions; its rules are its [docs/output.md](https://github.com/mcpplibs/cliui/blob/main/docs/output.md)),
+> `modules/terminal` (which frontend speaks, the look that was chosen), `modules/ui` (what each screen says),
+> `libxlings/src/core/log.cppm` (what a line is) and `src/front.cpp` (who shows it); asserted by
+> `tests/unit/test_progress_output.cpp`, `tests/unit/test_theme.cpp`, `tests/e2e/tui_output_contract_test.sh`,
+> `tests/e2e/download_progress_frames_test.sh`, `tests/e2e/test_screens.cpp` and `tools/lint_terminal_output.sh`.
 
 This specification covers what xlings writes for a person. The formats for programs are
 [NDJSON interface v1](interface-ndjson-v1.md) and the documents of `--json`; a problem's content is
-[Diagnostics](diagnostics.md); colours are [Themes](themes.md).
+[Diagnostics](diagnostics.md); colours are [Themes](themes.md). How a block is drawn is the library's to say; what is
+said here is what xlings adds to it, and what a user of xlings can rely on.
 
 ## 1. Two destinations
 
@@ -25,7 +26,7 @@ Standard output and standard error are judged each by itself. A stream is a pers
 
 - it is not a terminal;
 - `--ui-mode cli`, `--agent` or `XLINGS_AGENT_MODE=1` is given, or the configuration says `ui_mode = cli`;
-- a coding agent started the command, which the variables of `uimode::agent_variables` tell: `AI_AGENT`,
+- a coding agent started the command, which the variables of `cliui::mode::agent_variables` tell: `AI_AGENT`,
   `CLAUDE_CODE_CHILD_SESSION`, `CODEX_SANDBOX_NETWORK_DISABLED`, `CURSOR_AGENT`, `GEMINI_CLI`. This changes what is drawn.
   Whether a question may be asked stays with what was declared.
 
@@ -68,26 +69,34 @@ log file gets the plain text in both cases.
 
 ## 3. Blocks
 
-What a terminal shows is made of these and of nothing else. Drawing one is a pure function of the block and the room it is
-drawn in: width, height, colour, icon set.
+What a terminal shows is made of the library's blocks and of nothing else. Drawing one is a pure function of the block and
+the room it is drawn in: width, height, colour, icon set.
 
-| Block | Holds | Used by |
-|---|---|---|
-| `Result` | a mark, a sentence, the lines under it | what a command did |
-| `Rows` | rows of the same columns, each column with its way to overflow | `list`, `search`, `subos list`, an install's plan |
-| `Fields` | labels and values, in groups | `info`, `config`, `self doctor` |
-| `Message` | a mark, a summary, facts, the next commands, remarks | every diagnostic |
+| Block | Used by |
+|---|---|
+| `Result` | what a command did |
+| `Rows` | `list`, `search`, `subos list`, an install's plan |
+| `Fields` | `info`, `config`, `self doctor` |
+| `Message` | every diagnostic |
+| `Choice` | the picker (`xlings config --interactive true`) |
+| `help::Page` | `--help` of xlings and of each command |
 
-The first column of a row is empty, an icon stands in the next two, and text begins at column 4, in every block and with every
-icon set. A row that continues begins under the text it continues. What qualifies a value or a statement (where it is from, what
-it was before) stands after it in the quiet colour, and whole on the next row where this one does not hold both. Commands that
-follow stand in one column and their purposes in another.
+What qualifies a value or a statement (where it is from, what it was before) stands after it in the quiet colour, and whole on
+the next row where this one does not hold both. Commands that follow stand in one column and their purposes in another; a
+command much wider than the others has its purpose beside it, or under it in that column.
+
+A table states a time as how long ago it was to a person, and as the time to a program; the row in effect has the mark of
+the one in effect (`index list`, `self log`, `subos ps`). A command that only holds others, named alone, lists them
+with what each does, and exits 2.
 
 A fact there are many of (versions, SubOSes) is a list: one row of it that counts the rest (`… 296 more`), or all of it in
 columns where the command was asked for everything (`info --all`).
 
 A package is named one way wherever it is named: in `ns:name@version` the name stands out and what is around it is quiet
-(`prose::coordinate`).
+(`cliui::prose::qualified_name`).
+
+In plain text, which has no strong letters, a heading (of a help page, of a list's sections, `info`'s name) begins at column 0
+and what stands under it at column 3 (since 2026.12.29.2).
 
 A command shows no title that repeats what was typed: `list` and `search` have none and end with their total.
 
@@ -109,80 +118,52 @@ cut to the width.
 
 ## 4. Text and icons
 
-**Width.** A character of East Asian width W or F takes two columns, a combining one none, any other one.
+Widths, breaking and overflow are the library's ([docs/output.md §4](https://github.com/mcpplibs/cliui/blob/main/docs/output.md)):
+the window's width is the only limit a row has, and a package coordinate, a version and a command are never broken or
+shortened. The description in `list`, `search` and an install's plan is shortened, which `…` says and `info` gives in full;
+`list`'s status is shortened too, and takes a line of its own where under twelve columns are left.
 
-**Breaking.** A row breaks between words, between two Chinese characters where their punctuation allows it, and after a `/` of
-a path that is wider than a row. A package coordinate, a version and a command are never broken or shortened, even where they
-are wider than the window: they are copied from the screen.
+A window too narrow for a table is without the columns that identify nothing, so that a thing stays one row: of a SubOS its
+directory and then its number of commands, of an index snapshot the xlings it needs and then when it was published, of a run
+in `self log` when it began and then its status, of a session its backend, its process and then when it began. Plain text and
+the records for programs have every column (since 2026.12.29.2).
 
-**Overflow.** A column of `Rows` that does not fit moves to a line of its own, in every row alike. The value of a `Field` that
-does not fit beside its label stands under it. The description in `list`, `search` and an install's plan is shortened, which `…` says and
-`info` gives in full; `list`'s status is shortened too, and takes a line of its own where under twelve columns are left. The window's width is the only limit a row has; a window under 24 columns is drawn as 24.
-
-**Colour.** Each role has one meaning ([Themes §3](themes.md)). A verdict colours its icon and not its sentence. Nothing is said
-by colour alone.
-
-**Icons.** An icon is two columns wide, and changes in place as the state does.
-
-| Meaning | `line` | `block` | `ascii` |
-|---|---|---|---|
-| waiting | `⠐⠂` | `⠤⠤` | `..` |
-| under way | `⠢⠔`, turning | `⠿⠶`, moving | `->` |
-| done | `⠢⠊` | `⠿⠿` | `ok` |
-| failed | `⠕⠅` | `⠕⠅` | `xx` |
-| warning | `⠼⠧` | `⠼⠧` | `!!` |
-| the one in effect | `⠶` | `⠶` | `*` |
-| a command to run | `⠕` | `⠇` | `>` |
-
-The dot sets are braille patterns (U+2800 to U+28FF), whose East Asian width is N: one column in every terminal, where `↓ ○ █`
-take two in one set up for Chinese. The lowest of the four rows of dots stays empty, so that the icons of two rows that follow
-each other do not touch.
+Each role has one colour ([Themes §3](themes.md)). A verdict colours its icon and not its sentence. Nothing is said by colour
+alone.
 
 `xlings config --icons auto|line|block|ascii` chooses a set. `auto`, the default, is the theme's ([Themes §2](themes.md)), and
-`ascii` where the locale's character set is not UTF-8 or `TERM` is `linux`. Whether a font has the patterns cannot be asked: a
-terminal that shows boxes takes `ascii`.
+`ascii` where the locale's character set is not UTF-8, `TERM` is `linux`, or the terminal is the console window of Windows
+(since 2026.12.29.2), whose font lacks the patterns: one that has them states `WT_SESSION`, `TERM_PROGRAM`, `ConEmuANSI` or
+`TERM`. Whether a font has the patterns cannot be asked: a terminal that shows boxes takes `ascii`.
 
 ## 5. The screen
 
-`xlings.terminal.screen` is the only writer of a person's terminal.
+`mcpplibs.cliui.screen` is the only writer of a person's terminal, and the log holds its lock for a line of its own. Space
+between blocks, and the region that is drawn again at the bottom, are its matter: it appears after 300 ms, and a row that did
+not change gets no bytes, so what a person has selected in it stays selected.
 
-**Space.** One blank line stands between two blocks of different kinds and around a diagnostic that has facts or commands, and none
-between results. Output of more than one row has one before it and one after it, which set it off from the prompts; a single row
-has none. The writer adds it: no text brings its own.
-
-**The region that is drawn again** stands at the bottom, for downloads and for what is waited on.
-
-- It appears after 300 ms and is composed ten times a second. An operation that ends sooner shows its result only.
-- A composed frame reaches the terminal as the rows that differ from the one before. A row that did not change gets no bytes,
-  neither its text nor an erase: a terminal drops a selection whose cells are written, so what a person has selected in it
-  stays selected, while another row changes. The region is erased and drawn again whole after other output, in a window whose
-  size changed, and in one too low to reach its first row.
-- The numbers of the row for all of them, and of a row's item, change at most twice a second; a state an item reaches, and an
-  item that comes or goes, are shown at once. An icon that turns (`Busy`) turns ten times a second.
 - An install has one region from its first package to its last: a row for each (waiting, connecting, downloading, downloaded,
   installing), at most seven, and under them one row for all of them. A row keeps its columns through every state, and the
   result that replaces it stands in the same ones.
 - The row for all of them is a bar of twenty cells and its numbers on one line:
-  `⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  6 s left`. A finished cell is `⣿`, the one the
-  work is at `⡇`, a waiting one `⠄`; with the `ascii` icons the bar is `#` and `-`. `XLINGS_PROGRESS` names an animation in its
-  place, drawn on the same row: how far the chomper has come (`chomp`), how far the stack is filled (`stack`), how far the
-  deposit reaches (`ions`); `bar` or no value is the bar, and `plain` the numbers alone. One package alone is named where
-  several are counted; once nothing is fetched any more the numbers are `3 of 5 installed` and the time.
-- The share is of what is to be fetched: an archive the download cache or an archive directory had is no part of it. It
-  counts bytes once every size is known, and packages until then. One that was shown never goes back.
-- Every row of it fits the window. Its secondary numbers leave first, the time left before the speed; a window of fewer than 50
-  columns has the numbers without the bar.
-- What is written meanwhile stands above it.
+  `⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⠄⠄⠄⠄⠄⠄⠄⠄⠄  52%  3 of 5  39.4 / 75.4 MB  6.1 MB/s  6 s left`. `XLINGS_PROGRESS` names an animation in
+  its place, drawn on the same row: `chomp`, `stack` or `ions`; `bar` or no value is the bar, and `plain` the numbers alone. One
+  package alone is named where several are counted; once nothing is fetched any more the numbers are `3 of 5 installed` and the
+  time.
+- The share is of what is to be fetched: an archive the download cache or an archive directory had is no part of it. One that
+  was shown never goes back.
 - At the end it is gone, and the results remain: one for each package up to eight, one for all of them beyond, and one for each
   failure always.
-- The cursor stays visible, and Ctrl-C ends the region with the transfers it shows: an interrupted command leaves nothing to
-  restore.
+- Ctrl-C ends the region with the transfers it shows: an interrupted command leaves nothing to restore.
+
+**The picker** stands among the output like any other block: the arrows, `j` and `k` move, Enter chooses, Esc, `q` and Ctrl-C
+leave with nothing changed. It is asked only where `xlings config --interactive true` promised a person at the keyboard; where
+standard output is redirected the options are numbered on standard error.
 
 ## 6. Adding a screen
 
 A command emits a data event (`DataEvent`), whose content is an interface ([NDJSON interface v1](interface-ndjson-v1.md)), and
 `modules/ui/src/view/` turns it into blocks. The event carries facts and no layout. A line that belongs to no screen is a call of §2.
 
-`tools/lint_terminal_output.sh` fails on a write to a stream outside the modules above, on an escape sequence or an icon literal
-outside them, and on the text of a status call that brings its own indentation or line break. Its exceptions, each with a reason, are the
+`tools/lint_terminal_output.sh` fails on a write to a stream, on an escape sequence, on an icon literal and on the text of a status call that brings its own indentation or line break. Its exceptions, each with a reason, are the
 writers of formats for programs and of shell code.

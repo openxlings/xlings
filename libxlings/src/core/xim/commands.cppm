@@ -275,6 +275,10 @@ std::string newest_within(const std::string& package, const std::string& constra
 
 // What an `update` of a declared package has before it: the version in effect, the newest one its constraint
 // admits, and the one the index gives without a constraint. nullopt: none is admitted, said as a diagnostic.
+// The version in use, packaged again since: the revision that is here, and the one the index has.
+struct Repackaged { int installed { 0 }, available { 0 }; };
+std::optional<Repackaged> repackaged(PackageCatalog& catalog, const PackageMatch& match);
+
 struct UpdateChoice {
     std::string package;    // `xim:gcc`
     std::string name;
@@ -284,6 +288,7 @@ struct UpdateChoice {
     bool serves { false };  // `active` serves the package's command; else another package does, and keeps it
     // The constraint is a version alone, as `install` writes the one it resolved: it admits nothing newer.
     bool pinned { false };
+    std::optional<Repackaged> repackaged;   // `within`, where it is the one in use
     [[nodiscard]] bool newer() const;    // `newest` is newer than `within`
 };
 std::optional<UpdateChoice> update_choice(const std::string& package, const std::string& constraint, EventStream& stream);
@@ -310,7 +315,8 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
 int reconcile_host_facts(std::string_view subos, std::string_view target, EventStream& stream);
 
 // The packages of a scope whose recorded host facts changed, with why
-// (xim::host_facts::drifted). The question `reconcile_host_facts` and
+// (xim::host_facts::drifted), and those taken over from a system that registered
+// them again since (home::layers::outdated). The question `reconcile_host_facts` and
 // `self doctor` ask.
 std::vector<std::pair<std::string, std::string>> drifted_host_facts(std::string_view subos);
 

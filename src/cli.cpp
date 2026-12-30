@@ -7,7 +7,6 @@ import std;
 import xlings.core.owner_commands;
 import xlings.core.view.envs;
 import xlings.core.view.isolation;
-import ftxui;
 import mcpplibs.mwrap.libc.macros;
 import mcpplibs.cmdline;
 import mcpplibs.mwrap.lua;
@@ -26,8 +25,7 @@ import nlohmann.json;
 import xlings.core.log;
 import xlings.core.diag;
 import xlings.core.diag.codes;
-import xlings.terminal.uimode;
-import xlings.terminal.theme;
+import xlings.terminal;
 import xlings.runtime;
 import xlings.ui;
 import xlings.i18n;
@@ -68,8 +66,6 @@ import xlings.skills;
 import xlings.cli.completion;
 import xlings.core.xim.index_cmd;
 import xlings.core.xim.repo;
-import xlings.terminal.palette;
-import xlings.terminal.glyph;
 
 using mcpplibs::mwrap::libc::macros::stdout;
 using mcpplibs::mwrap::libc::macros::stderr;
@@ -118,7 +114,7 @@ std::vector<completion::Candidate> completion_live_values_(
             if (request.command == "subos config") {
                 for (auto value : {"dev", "private", "locked"}) add(value);
             } else {
-                for (auto value : {"bwrap", "proot", "landlock"}) add(value);
+                for (auto value : {"openkal", "bwrap", "proot", "landlock"}) add(value);
             }
         } else if (option == "--net") {
             for (auto value : {"host", "nat", "none", "proxy"}) add(value);
@@ -857,7 +853,7 @@ int self_update_check_(EventStream& stream) {
     else if (rc == 0)
         log::done("xlings  {} is the latest", Info::VERSION);
     for (const auto& a : advisories)
-        log::println("{}", glyph::mark(glyph::warn, std::format("advisory {}{}", a.summary,
+        log::println("{}", ui::glyph::mark(ui::glyph::warn, std::format("advisory {}{}", a.summary,
                                                                a.fixed_in.empty() ? std::string{} : " · fixed in " + a.fixed_in)));
     if (newer || !advisories.empty()) log::next("xlings self update");
     return rc;
@@ -1085,11 +1081,7 @@ int dispatch_(int argc, char* argv[]) {
             if (group && !group->children.empty() && !(path.size() == 1 && path[0] == "index")) {
                 std::string typed = "xlings";
                 for (const auto part : path) typed += " " + std::string(part);
-                std::string message = std::format("{}: a subcommand is required", typed);
-                std::size_t width = 0;
-                for (const auto& child : group->children) width = std::max(width, child.name.size());
-                for (const auto& child : group->children) message += std::format("\n  {:<{}}  {}", child.name, width, child.description);
-                return say_usage_error_(message, typed);
+                return say_group_alone_(*group, typed);
             }
         }
     }
@@ -1148,8 +1140,8 @@ int dispatch_(int argc, char* argv[]) {
     // the version of this that tested `!agent_mode && stdout_is_terminal()`
     // locally was a second opinion, and second opinions are what this whole
     // change is about.
-    stream.set_can_confirm(ui::current_capabilities().canConfirm);
-    stream.set_can_select(ui::current_capabilities().canSelect);
+    stream.set_can_confirm(ui::frontend().readers.ask);
+    stream.set_can_select(ui::frontend().select);
 
     // --agent: replace TUI listener with plain-text renderer, disable colors.
     // Unlike interface mode, we do NOT set tui_mode(true) — log output should
@@ -1161,8 +1153,6 @@ int dispatch_(int argc, char* argv[]) {
         diag::show_codes(true);
         stream.set_enabled(tui_listener, false);
         log::enable_color(false);
-        // One switch for every writer, not just log's own prefixes.
-        palette::set_plain(true);
         renderer = stream.on_event([&stream](const Event& e) {
             if (auto* d = std::get_if<DataEvent>(&e)) {
                 agent::render_data_event(*d);
@@ -1376,15 +1366,18 @@ int dispatch_(int argc, char* argv[]) {
     // as its own finding.
     struct AtEnd {
         bool due { false };
+        bool state { false };   // likewise the records and the selections, where the command read them
         ~AtEnd() {
             try {
                 if (const auto line = due ? home_health::notice(Config::paths().homeDir) : std::nullopt) log::warn("{}", *line);
+                if (state) for (const auto& line : unreadable_notices(Config::paths().homeDir)) log::warn("{}", line);
             } catch (...) {   // a line of advice never decides how a command ends
             }
         }
     } home_config;
     if (!(cmd == "self" && fargc > 2 && std::string_view(fargv[2]) == "doctor") && cmd != "interface") {
         home_config.due = !home_health::healthy(Config::paths().homeDir);
+        home_config.state = true;
         // The home's xlings.toml likewise (XT-3, XT-24): its settings are not applied, and why.
         if (auto broken = Config::home_declaration_error())
             log::warn("{}; the home's settings come from its .xlings.json until that line is fixed", broken->why);
@@ -1751,7 +1744,10 @@ int dispatch_(int argc, char* argv[]) {
             return xim::installed_within(package, constraint, subosName);
         };
         return remove_declaring_(naming_(declaring_(args.is_flag_set("global"), subosName, args.is_flag_set("no-declare"), false)), target, whole, admitted,
-                                 [&] { return xim::cmd_remove(target, yes, stream, force, all, subosScope); },
+                                 [&] -> std::optional<int> {
+                                     const int rc = xim::cmd_remove(target, yes, stream, force, all, subosScope);
+                                     return stream.declined() ? std::nullopt : std::optional(rc);
+                                 },
                                  [&](const nlohmann::json& r) { emit_declaration_(stream, r); }, verbose_());
     };
     // update
@@ -1775,7 +1771,8 @@ int dispatch_(int argc, char* argv[]) {
                 const auto choice = xim::update_choice(target, *constraint, stream);
                 if (!choice) return 1;
                 const Updating what{.package = choice->package, .name = choice->name, .constraint = *constraint, .active = choice->active,
-                                    .within = choice->within, .newest = choice->newest, .pinned = choice->pinned, .newer = choice->newer()};
+                                    .within = choice->within, .newest = choice->newest, .pinned = choice->pinned, .newer = choice->newer(),
+                                    .revision = choice->repackaged.transform([](const auto& r) { return std::pair{ r.installed, r.available }; })};
                 return update_declaring_(d, target, what, [&](const std::string& to, bool edit) {
                     const std::vector<std::string> moved{to};
                     return install_declaring_(d, moved, edit, false, nullptr,

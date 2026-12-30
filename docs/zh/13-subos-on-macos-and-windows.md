@@ -6,11 +6,16 @@ SubOS 的内容在各平台上相同；不同的是平台能强制什么，以�
 
 ## 各平台强制什么
 
-| 平台 | 沙箱 | 内核强制 | 会话 |
+| 平台 | 沙箱 | 边界 | 会话 |
 |---|---|---|---|
-| Linux | bwrap、landlock、proot | 是（proot 除外） | 是 |
-| macOS 14+ | 重定向 home | 否（advisory） | 否 |
-| Windows | 重定向 `%USERPROFILE%` | 否（advisory） | 否 |
+| Linux | openkal、bwrap | `kernel` | 是 |
+| Linux | landlock | `agreed`，写入由内核守住 | 是 |
+| Linux | proot | `agreed` | 是 |
+| macOS 14+ | 重定向 home | `agreed` | 否 |
+| Windows | 重定向 `%USERPROFILE%` | `agreed` | 否 |
+| macOS、Windows | 载体上的 Linux SubOS | `separate` | 是 |
+
+三个词在每个系统上相同（[11](11-sandbox-and-policy.md#如何守住)）。
 
 macOS 与 Windows 上，`--sandbox` 让工具不往你真正的 home 里写东西；它拦不住试图逃逸的代码。
 `xlings subos status <name>` 和 `xlings subos doctor` 显示这台机器实际给了什么——它们打印的表来自各后端自己的探测。

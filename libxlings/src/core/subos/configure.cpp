@@ -6,6 +6,8 @@ import luban.subos.roles;
 import luban.subos.rootfs;
 import xlings.core.subos.root;
 import std;
+import xlings.core.owner_commands;
+import xlings.core.subos.environment;
 import xlings.core.subos.sessions;
 import xlings.core.config;
 import xlings.core.home_config;
@@ -424,13 +426,19 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
             }
             add("policy", "ok", std::format("{} ({})", home.policy_file(name).string(), luban::subos::policy::to_string(pol.preset)));
         } else {
-            add("policy", "ok", "none declared: the instance enters as it always has");
+            add("policy", "ok", "none of its own");
         }
         // Can it enter here, as declared? Not at all while the policy
         // cannot be read: entry refuses rather than guess (fail closed).
+        // Not asked where its owner enters it, by means that are its own.
+        const auto left = environment::left_to_owner(home.home, name);
         EventStream quiet;
-        const auto eff = sandbox::preview(name, pol, quiet);
-        if (!file || !supported) {
+        const auto eff = left && *left ? nlohmann::json::object() : sandbox::preview(name, pol, quiet);
+        if (!left) {
+            add("enters", "error", left.error());
+        } else if (*left) {
+            add("enters", "ok", "by its owner: " + owner::command("enter", name));
+        } else if (!file || !supported) {
             add("enters", "error", "refused until the policy is readable and the client meets min_client", "");
         } else if (eff.value("enters", false)) {
             std::string degraded;
@@ -450,8 +458,9 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
                     "xlings self doctor --isolation");
             } else {
                 add("enters", degraded.empty() ? "ok" : "warn",
-                    std::format("backend {}, entered{}", eff["spec"].value("backend", "?"),
-                                degraded.empty() ? std::string{} : " -- not in effect: " + degraded));
+                    std::format("entered{}: {}{}", log::get_level() == log::Level::Debug ? " with " + eff["spec"].value("backend", "?") : std::string{},
+                                environment::rows(eff["boundary"])[0].value("value", ""),
+                                degraded.empty() ? std::string{} : "; not in effect: " + degraded));
             }
         } else {
             std::string why, fixes;
@@ -502,19 +511,19 @@ int run_doctor_(int argc, char* argv[], EventStream& stream,
         std::println(std::cout, "{}", report.dump());
         return errors ? 1 : 0;
     }
-    log::report("this host:");
-    for (auto& g : report["gates"])
-        log::report("  {:<14} {:<9} {}", g.value("gate", ""),
-                     g.value("supported", false) ? g.value("enforced", "") : "no", g.value("reason", ""));
     for (auto& inst : report["instances"]) {
-        log::report("subos {}", inst.value("instance", ""));
-        for (auto& f : inst["findings"]) {
-            const auto level = f.value("level", "");
-            const char* mark = level == "ok" ? "✓" : level == "warn" ? "!" : "✗";
-            log::report("  {} {:<9} {}{}", mark, f.value("check", ""), f.value("detail", ""),
-                         f.value("fix", "").empty() ? "" : "\n              -> " + f.value("fix", ""));
+        auto fields = nlohmann::json::array(), unmet = nlohmann::json::array();
+        for (const auto& f : inst["findings"]) {
+            const auto level = f.value("level", ""), check = f.value("check", "");
+            unmet.push_back({{"dimension", check}, {"reason", f.value("detail", "")}, {"fix", f.value("fix", "")}});
+            auto row = environment::lacking(level == "ok" ? "✓ " + check : level == "error" ? "✗ " + check : check, unmet.back());
+            row["alert"] = level == "warn";
+            fields.push_back(std::move(row));
         }
+        auto next = environment::remedies(unmet);
+        stream.emit(DataEvent{"info_panel", nlohmann::json{{"title", "subos " + inst.value("instance", "")}, {"fields", std::move(fields)}, {"next", std::move(next)}}.dump()});
     }
+    if (log::get_level() == log::Level::Debug) stream.emit(DataEvent{"table", environment::parts(report["gates"]).dump()});
     return errors ? 1 : 0;
 }
 
@@ -554,8 +563,16 @@ int run_status_(int argc, char* argv[], EventStream& stream,
         out["policy_source"] = "default";
     }
     out["requested"] = luban::subos::policy::to_json(pol);
+    const auto left = environment::left_to_owner(home.home, name);
+    if (!left) {
+        stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = left.error(), .recoverable = false });
+        return 1;
+    }
+    out["entered_by"] = *left ? "owner" : "xlings";
     EventStream quiet;
-    if (!file) {
+    if (*left) {
+        out["effective"] = {{"enters", false}, {"missing", nlohmann::json::array()}};
+    } else if (!file) {
         out["effective"] = {{"enters", false}, {"missing", nlohmann::json::array({
             {{"dimension", "policy"}, {"reason", file.error()}, {"fix", "xlings self update"}}})}};
     } else {
@@ -621,65 +638,65 @@ int run_status_(int argc, char* argv[], EventStream& stream,
         const bool display = pol.grants.contains("display");
         out["clipboard"] = {{"copy", pol.grants.contains("clipboard") || display ? "host" : "terminal (OSC 52)"},
                             {"paste", pol.grants.contains("clipboard-paste") || display ? "host" : "terminal (bracketed paste)"},
-                            {"grant", std::format("xlings subos config {} --allow clipboard[,clipboard-paste]", name)}};
+                            {"grant", std::format("xlings subos config {} --allow clipboard,clipboard-paste", name)}};
     }
     if (json) {
         std::println(std::cout, "{}", out.dump());
         return 0;
     }
+    // How it is held and by whom it is entered; what it is; what it asks for, by the words
+    // `subos config` takes.
     const auto& eff = out["effective"];
-    log::report("subos {}  ({})", name, out.value("policy_source", "invalid policy"));
-    if (const auto& r = out["root"]; r.value("kind", "view") == "rootfs") {
-        log::report("  root       generation {} of {}{}{}  ({})", r.value("generation", 0),
-                     r["generations"].size(), r.value("host", false) ? ", the running host" : "",
-                     r.value("boot_entry", false) ? ", a boot entry" : "", r.value("tree", ""));
-        for (auto& c : r.value("conflicts", nlohmann::json::array()))
-            log::report("  ! /{}: {} kept, {} dropped", c.value("path", ""), c.value("kept", ""),
-                         c.value("dropped", ""));
-    }
-    if (out.contains("policy_error")) log::report("  policy: {}", out["policy_error"].get<std::string>());
-    log::report("  requested  preset={} net={} fetch={} observe={} identity={}",
-                 luban::subos::policy::to_string(pol.preset), luban::subos::policy::to_string(pol.net),
-                 luban::subos::policy::to_string(pol.fetch), luban::subos::policy::to_string(pol.observe),
-                 pol.identity == luban::subos::policy::Identity::Neutral ? "neutral" : "host");
-    if (eff.value("enters", false)) {
-        const auto& sp = eff["spec"];
-        log::report("  effective  backend={} pid={} net={} hostname={}", sp.value("backend", "?"),
-                     sp["unshare"].value("pid", false) ? "private" : "host",
-                     sp["unshare"].value("net", false) ? "private" : "host",
-                     sp.value("hostname", "host"));
-        for (auto& d : sp["degraded"])
-            log::report("  ! {} not in effect: {}", d.value("dimension", ""), d.value("reason", ""));
+    const bool all = log::get_level() == log::Level::Debug;
+    auto held = nlohmann::json::array(), what = nlohmann::json::array(), next = nlohmann::json::array();
+    const auto add = [](nlohmann::json& to, std::string_view label, std::string value, bool alert = false) {
+        to.push_back({{"label", label}, {"value", std::move(value)}, {"alert", alert}});
+    };
+    if (*left) {
+        add(held, "entered by", std::format("its owner, {}", owner::program()));
+        next.push_back({{"command", owner::command("enter", name)}, {"why", "enter it"}});
+    } else if (eff.value("enters", false)) {
+        held = environment::rows(eff["boundary"]);
+        next = environment::remedies(eff["boundary"]["otherwise"]);
+        add(held, "entered by", all ? std::format("xlings, with {}", eff["spec"].value("backend", "?")) : std::string("xlings"));
     } else {
-        log::report("  cannot enter on this host:");
-        for (auto& m : eff["missing"])
-            log::report("  \u2717 {}: {}{}", m.value("dimension", ""), m.value("reason", ""),
-                         m.value("fix", "").empty() ? "" : "  (" + m.value("fix", "") + ")");
+        add(held, "boundary", "it cannot be entered on this host", true);
+        for (const auto& m : eff["missing"]) held.push_back(environment::lacking(m.value("dimension", ""), m));
+        next = environment::remedies(eff["missing"]);
     }
-    log::report("  platform:");
-    for (auto& g : eff["gates"]) {
-        log::report("    {:<14} {:<9} {}{}", g.value("gate", ""),
-                     g.value("supported", false) ? g.value("enforced", "") : "no",
-                     g.value("reason", ""),
-                     g.value("route", "").empty() || g.value("supported", false) ? "" : "  -> " + g.value("route", ""));
+    if (const auto& r = out["root"]; r.value("kind", "view") == "rootfs") {
+        add(what, "root", std::format("generation {} of {}{}{}", r.value("generation", 0), r["generations"].size(),
+                                      r.value("host", false) ? ", the running host" : "", r.value("boot_entry", false) ? ", a boot entry" : ""));
+        add(what, "tree", r.value("tree", ""));
+        for (const auto& c : r.value("conflicts", nlohmann::json::array()))
+            add(what, "conflict", std::format("/{}: {} kept, {} dropped", c.value("path", ""), c.value("kept", ""), c.value("dropped", "")), true);
     }
+    if (out.contains("session"))
+        add(what, "session", std::format("{}, {}", out["session"].value("id", ""), out["session"].value("detached", false) ? "detached" : "attached"));
+    if (out.contains("policy_error")) add(what, "policy", out["policy_error"].get<std::string>(), true);
+    else add(what, "policy", out.value("policy_source", "") == "default" ? std::string("none of its own") : std::string(luban::subos::policy::to_string(pol.preset)));
+    add(what, "net", std::string(luban::subos::policy::to_string(pol.net)));
+    add(what, "fetch", std::string(luban::subos::policy::to_string(pol.fetch)));
+    add(what, "observe", std::string(luban::subos::policy::to_string(pol.observe)));
     if (out.contains("identity")) {
         const auto& id = out["identity"];
         std::string tz = id.value("tz", "UTC");
         if (id.contains("tz_resolved")) tz += " -> " + id["tz_resolved"].value("zone", "");
-        log::report("  identity   hostname={} tz={}", id.value("hostname", "(made on first entry)"), tz);
-        log::report("  not hidden on a shared kernel: the kernel version, the CPU model, the host "
-                                "paths of what is bound in -- {}", id.value("route", ""));
+        add(what, "identity", std::format("neutral: {}, {}", id.value("hostname", "its host name is made on the first entry"), tz));
+        add(what, "not hidden", "the kernel version, the CPU model, the host paths of what is bound in; " + id.value("route", ""));
+    } else {
+        add(what, "identity", "host");
     }
     {
         const auto& cb = out["clipboard"];
-        log::report("  clipboard  copy: {}, paste: {}{}", cb.value("copy", ""), cb.value("paste", ""),
-                     cb.value("copy", "") == "host" && cb.value("paste", "") == "host" ? std::string{}
-                         : "  (the host's: " + cb.value("grant", "") + ")");
+        const auto whose = [&](const char* way) { return std::string(cb.value(way, "") == "host" ? "the host's" : "the terminal's"); };
+        const auto copy = whose("copy"), paste = whose("paste");
+        add(what, "clipboard", copy == paste ? copy : std::format("copies to {}, pastes from {}", copy, paste));
+        if (all && (copy != "the host's" || paste != copy)) next.push_back({{"command", cb.value("grant", "")}, {"why", "the host's clipboard"}});
     }
-    if (out.contains("session"))
-        log::report("  session    {} ({})", out["session"].value("id", ""),
-                     out["session"].value("detached", false) ? "detached" : "attached");
+    if (!all && !*left) next.push_back({{"command", std::format("xlings subos status {} --verbose", name)}, {"why", "what holds each part here"}});
+    stream.emit(DataEvent{"info_panel", nlohmann::json{{"title", name}, {"fields", std::move(held)}, {"extra_fields", std::move(what)}, {"next", std::move(next)}}.dump()});
+    if (all && eff.contains("gates")) stream.emit(DataEvent{"table", environment::parts(eff["gates"]).dump()});
     return 0;
 }
 

@@ -148,9 +148,11 @@ xlings config --remove-xpkg hello
 - A published version's resource is immutable: a new payload gets a new asset
   name and a raised revision.
 - **`floor`** on a version: when the new revision fixes something every installed
-  copy has, raise `floor` to it, and programs that use the package replace older
-  copies; otherwise leave it out, older copies stay usable, and `xlings install`
-  brings the new packaging.
+  copy has, raise `floor` to it: programs that use the package, and installs that
+  need it as a dependency, replace older copies. Otherwise leave it at the value it
+  had: older copies stay usable, and `xlings install` of the package by its name
+  brings the new packaging. The default index's check asks an entry that raises
+  `revision` to state it.
 - A payload has no hard links (Android and FAT refuse `link(2)`).
 - **The runtime is the environment's.** A package that depends on `glibc` (or
   `musl`, or `gcc-runtime`) is bound to its environment's runtime through
@@ -186,6 +188,13 @@ xlings config --remove-xpkg hello
 
   Programs find it under `XLINGS_SUBOS_LIB`, in `openkal/plugins/acme.Filter/`.
   The index's `xim.pkgindex.library` does this for a package `mcpp pack` wrote.
+- **What a hook starts.** The interface does the common work itself, and starts
+  nothing for it: `fs.chmod`, `fs.extract`, `fs.copy`, `fs.symlink`, `fs.list`. A
+  program goes as a list (`system.exec({ program, argument })`), without a shell. A
+  line of shell is run by the system's `/bin/sh`; on a Linux that has none (a root
+  just made, a container of one program), the plan brings the index's `busybox`
+  first, and its shell and programs serve the hook (2026.12.29.2). Write for what
+  busybox and GNU both understand, and prefer the interface.
 - **What a hook runs in.** A hook sees the system its package is installed into:
   the machine in xlings' own use, the Luban host machine on Windows and macOS (a
   static xlings, busybox and the environment's runtime -- none of the machine's

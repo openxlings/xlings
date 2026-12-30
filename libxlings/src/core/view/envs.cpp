@@ -6,12 +6,16 @@ import nlohmann.json;
 import luban.platform;
 import luban.subos.manifest;
 import xlings.core.config;
+import xlings.core.home_config;
+import xlings.core.state.store;
 import xlings.core.log;
 import xlings.core.view.scope;
 
 namespace xlings::view::envs {
 
 namespace {
+
+fs::path content_file_(const fs::path& subosDir) { return subosDir / ".xlings.json"; }
 
 // Where a provider's payload lives, for `${pkgdir}`.
 //
@@ -161,15 +165,20 @@ void drop_loader_coupled_dirs_(std::vector<luban::subos::manifest::Resolved>& en
 }  // namespace
 
 std::vector<luban::subos::manifest::Resolved> package_envs(const fs::path& dir) {
-    auto doc = luban::subos::manifest::read_document(dir);
-    if (!doc) return {};
+    // Asked for each package an install registers, and most SubOSes declare nothing: read again when it changed.
+    static struct { fs::path dir; std::string stat; luban::subos::manifest::Info info; } kept;
+    if (const auto stat = state::stat_of(content_file_(dir)); stat.empty() || kept.dir != dir || kept.stat != stat) {
+        auto doc = luban::subos::manifest::read_document(dir);
+        if (!doc) return {};
+        kept = { dir, stat, luban::subos::manifest::parse(*doc) };
+    }
     // C2: only the providers that can take effect. A package installed at two
     // versions keeps both sections -- the dormant one is what lets `xlings use`
     // switch back without a reinstall -- but only the active one contributes.
-    // Which is active is xvm's answer, recorded in this same file; nothing here
-    // re-derives it. See manifest::select_effective.
-    auto info = luban::subos::manifest::select_effective(luban::subos::manifest::parse(*doc),
-                                           luban::subos::manifest::active_versions(*doc));
+    // Which is active is xvm's answer; nothing here re-derives it. See manifest::select_effective.
+    if (kept.info.envs.empty()) return {};
+    auto info = luban::subos::manifest::select_effective(
+        kept.info, dir == Config::xvm_artifact_subos_dir() ? Config::workspace() : active_in(Config::paths().homeDir, dir));
     auto envs = luban::subos::manifest::resolve(info, placeholders_for_(dir));
     drop_loader_coupled_dirs_(envs);
     return envs;
@@ -191,8 +200,6 @@ std::string expand_(std::string value, const fs::path& subosDir, const fs::path&
     }
     return value;
 }
-
-fs::path content_file_(const fs::path& subosDir) { return subosDir / ".xlings.json"; }
 
 std::expected<nlohmann::json, std::string> read_object_(const fs::path& file) {
     std::error_code ec;

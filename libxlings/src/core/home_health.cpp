@@ -8,6 +8,7 @@ import luban.platform;
 import luban.subos.home_view;
 import xlings.core.home_config;
 import xlings.core.log;
+import xlings.core.state.store;
 import xlings.core.xvm.lock;
 import xlings.entry.loose_json;
 
@@ -60,8 +61,11 @@ std::string_view word_of(Type type) {
     return type == Type::object ? "object" : type == Type::array ? "array" : "string";
 }
 
-// What `data/versions.json` (the copy save_versions writes) holds, when it holds a versions map.
+// The version records the home keeps outside its configuration: release by release, or in the copy an earlier client wrote.
 std::optional<json> versions_from_db(const fs::path& home) {
+    const auto place = state::place_of_home(home);
+    if (const auto records = state::read(place, [] { return std::optional<json>{}; }))
+        return state::versions_of(*records, place.home);
     auto db = json::parse(luban::platform::read_file(versions_db_path(home)).value_or(""), nullptr, false);
     if (!db.is_object() || !db.contains("versions") || !db["versions"].is_object()) return std::nullopt;
     return std::move(db["versions"]);
@@ -135,7 +139,7 @@ std::expected<fs::path, std::string> replace(const fs::path& home, const Reading
     if (auto copied = mcpplibs::os::fs::copy_file(path, kept); !copied)
         return std::unexpected(refusal(home, reading, std::format("cannot be kept as {}: {}", kept.filename().string(), copied.error().message())));
     try {
-        luban::platform::write_file_atomic(path.string(), reading.doc.dump(2));
+        write_home_config(home, reading.doc);
     } catch (const std::exception& e) {
         return std::unexpected(refusal(home, reading, std::format("cannot be written: {}", e.what())));
     }

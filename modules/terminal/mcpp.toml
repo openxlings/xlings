@@ -1,9 +1,6 @@
-# What a terminal is to xlings: its palette and background, glyphs, the console's state, the frontend
-# in speaking (`uimode`), and the colour scheme (`theme`). Leaves, without a renderer: the library
-# (libxlings) and the renderer (modules/ui) both stand on it, and nothing here draws a frame
-# (design 2026-12-18 X5); what a line may be and who writes it are `prose` and `screen`. The theme imports `std` and the JSON reader only, so the frontends and the
-# core's log can all depend on it without a cycle; it owns `Rgb` and `Background`, and whether the
-# terminal can take colour at all is the palette's question.
+# How xlings talks to whoever runs it: which frontend speaks, what may be asked, the background and the icons a
+# person chose. A leaf without a renderer (design 2026-12-18 X5): the library (libxlings) and the renderer
+# (modules/ui) both stand on it. What is drawn, and how, is mcpplibs.cliui's.
 [package]
 namespace = "xlings"
 name      = "terminal"
@@ -13,6 +10,5 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-nlohmann.json = "3.12.0"   # the theme files
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "4a30d78b2cb1e91a2b5d6d4d505e5859e41606b0" }
-mcpplibs.mwrap = { version = "2026.12.23.1", features = ["libc"] }   # stdout and stderr, for the screen
+mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "ba7a0ea3cc529adbb3d922d045212a1ef5ec7c2d" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "950350cad8ed496108ede47cab4dacafadd8d56d" }

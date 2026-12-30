@@ -1,0 +1,51 @@
+# What libxlings knows of a system's own mechanisms, by tools/lint_system_knowledge.sh: the kind, the file, its number
+# of lines, and why. EB5 to EB9 are the tasks of .agents/docs/2026-12-30-environment-ownership-and-boundary-design.md
+# with which a row shrinks or goes.
+mechanism	libxlings/src/cli/spec.cpp	5	the words of `subos use --sandbox <backend>` and its help
+mechanism	libxlings/src/core/subos/carrier_image.cpp	3	the images of a machine that runs a Linux where there is none; leaves with the carriers (EB9)
+mechanism	libxlings/src/core/subos/carriers.cpp	1	the same
+mechanism	libxlings/src/core/subos/cmd.cpp	3	the back ends `subos use` takes by name, and the carriers (EB9)
+mechanism	libxlings/src/core/subos/cmd_remove.cpp	1	the carrier a SubOS lives on (EB9)
+mechanism	libxlings/src/core/subos/create.cpp	1	the carrier a SubOS is made on (EB9)
+mechanism	libxlings/src/core/subos/domain/domain_producer.cpp	6	starts a program in a system's own home; the owner's part once luban makes systems (EB8)
+mechanism	libxlings/src/core/subos/root/root_shared.cppm	4	tools of an image; leaves with the export of roots (EB8)
+mechanism	libxlings/src/core/subos/run.cpp	1	the back ends `subos exec` takes by name
+mechanism	libxlings/src/core/subos/sandbox.cpp	96	entering, and what `self doctor --isolation` measures and repairs: moves to base's service (EB5) and to one row over openkal (EB6)
+mechanism	libxlings/src/core/xim/lua_boundary.cpp	12	a hook's worker adds its own mounts to a compiled sandbox (EB6)
+system	libxlings/src/compat/git.cpp	1	an older client's git payload, on Linux alone
+system	libxlings/src/core/abi_cache.cpp	1	the library cache of a home exists for glibc
+system	libxlings/src/core/abi.cpp	3	the home's runtime directories: links, or junctions
+system	libxlings/src/core/clipboard.cpp	3	the system's own clipboard program
+system	libxlings/src/core/config.cpp	3	program file names, and where a system keeps a person's files
+system	libxlings/src/core/home/home.cpp	4	where a machine keeps its own home and its rights
+system	libxlings/src/core/home_identity.cppm	1	this program's file name
+system	libxlings/src/core/subos/carrier_image.cpp	1	which images this machine runs (EB9)
+system	libxlings/src/core/subos/cmd.cpp	3	whether there is a session host
+system	libxlings/src/core/subos/cmd_remove.cpp	1	the session of an older client, ended before its files go
+system	libxlings/src/core/subos/configure.cpp	1	the command an entry is tried with
+system	libxlings/src/core/subos/domain/domain_producer.cpp	1	user namespaces are Linux's (EB8)
+system	libxlings/src/core/subos/root/root_cmd.cpp	2	a root is made on Linux (EB8)
+system	libxlings/src/core/subos/root/root_export.cpp	1	the same
+system	libxlings/src/core/subos/run.cpp	3	whether a time limit holds a tree of programs
+system	libxlings/src/core/subos/sandbox.cpp	19	three ways of entering (EB5, EB6)
+system	libxlings/src/core/subos/shell.cppm	1	the shell a person has
+system	libxlings/src/core/utils.cpp	2	quoting and codes of a Windows console
+system	libxlings/src/core/xim/hook_tools.cppm	1	only a Linux can be without a shell: the others bring theirs with the system (D308, D311)
+system	libxlings/src/core/xim/extract.cpp	2	long paths and executable bits
+system	libxlings/src/core/xim/installer.cpp	1	copies where links need rights
+system	libxlings/src/core/xim/installer_execute.cpp	4	programs that are held open while they run
+system	libxlings/src/core/xim/installer_scope.cpp	1	the libraries of a package bound to a runtime of glibc
+system	libxlings/src/core/xim/lua_boundary.cpp	8	the loader at its standard path, and the fence of a hook's worker (EB6)
+system	libxlings/src/core/xim/repo.cpp	1	the case of a path
+system	libxlings/src/core/xself/doctor.cpp	2	what a file system usually gives there
+system	libxlings/src/core/xself/doctor_detect.cpp	2	checks of ELF files
+system	libxlings/src/core/xself/init.cpp	8	profiles and program names
+system	libxlings/src/core/xself/install.cpp	7	profiles, the registry's PATH, and a program that replaces itself
+system	libxlings/src/core/xself/uninstall.cpp	5	the same, undone
+system	libxlings/src/core/xvm/bound_view.cpp	2	copies where links need rights
+system	libxlings/src/core/xvm/db.cpp	1	the suffixes of a program
+system	libxlings/src/core/xvm/lock.cpp	1	who holds a lock
+system	libxlings/src/core/xvm/materialize.cpp	3	copies where links need rights
+system	libxlings/src/core/xvm/relocation.cpp	1	the case of a path
+system	libxlings/src/core/xvm/shim.cpp	12	this machine's loader and program names
+system	libxlings/src/core/xvm/shim_table.cpp	2	ldd is Linux's, a native suffix Windows'

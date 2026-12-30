@@ -16,6 +16,7 @@ struct Options {
     bool submodules { false };
     std::function<void(double total, double now)> progress;   // bytes; how many there will be is not known (0)
     luban::runtime::CancellationToken* cancel { nullptr };
+    std::optional<std::chrono::milliseconds> idle;   // given up sooner than the setting says: another address is asked next
 };
 
 using Done = std::expected<void, std::string>;

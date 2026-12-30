@@ -173,8 +173,8 @@ SubOS 的 `bin/` 里每个程序一个链接，指向 xlings 二进制本身。�
 
 ### 重复安装与 `--reconfig`
 
-store 里的 payload 在每个 SubOS 里配置一次：注册命令、建立 sysroot 链接、记录 SubOS 声明。每个 SubOS 的 `.xlings.json`
-记下哪些包已按哪个配方 revision 配置过：
+store 里的 payload 在每个 SubOS 里配置一次：注册命令、建立 sysroot 链接、记录 SubOS 声明。每个 SubOS 记下哪些包已按哪个配方
+revision 配置过（[release records](../specs/release-records.md)）：
 
 ```bash
 xlings install chatgpt          # downloads, installs and configures the closure
@@ -187,17 +187,17 @@ SubOS 被弄坏时用 `--reconfig` 或 `xlings self doctor --fix` 修复。
 
 ### 同一版本的新打包
 
-上游版本不变、配方安装的内容变了时，配方提高该版本的 `revision`。`xlings install` 这个版本时，载荷连同计划中的依赖
-一起替换为新打包；替换失败时原载荷保留。没有任何操作会在用户背后替换载荷：只使用这个包的程序（`xlings interface
-payload_status`、mcpp 的构建）在载荷*可用*时继续用它。可用指载荷完整，且修订号不低于版本项的 `floor`；只有新修订
-修复了所有已装载荷都有的缺陷时，配方才提高 `floor`。
+上游版本不变、配方安装的内容变了时，配方提高该版本的 `revision`。按名字 `xlings install` 或 `xlings update` 这个包时，载荷替换为新打包；
+替换失败时原载荷保留。没有任何操作会在用户背后替换载荷：所装的包的依赖，以及只使用这个包的程序（`xlings interface
+payload_status`、mcpp 的构建），在载荷*可用*时继续用它。可用指载荷完整，且修订号不低于版本项的 `floor`；只有新修订
+修复了所有已装载荷都有的缺陷时，配方才提高 `floor`。索引中的修订与已装的不同时，`xlings info <包>` 显示两者。
 
 每次安装都从引用全部可解析的 SubOS 开始：注册已不存在的 active 版本或 `installed[]` 条目（手工编辑或中断的删除留下）
 会被移除，安装会说明这一点。以前它会让之后每一个注册同名命令的包的安装都失败。
 
 ### 同时执行两个命令
 
-一个家目录同一时间只由一个命令修改。`install` 一个尚未安装的软件包时，先下载其计划中的归档，此时不占用家目录，之后才取得家目录的锁进行安装；第二个
+一个家目录同一时间只由一个命令修改。`install` 一个尚未安装的软件包时，先下载并解包其计划中的归档，此时不占用家目录，之后才取得家目录的锁进行安装；第二个
 `install` 可以同时下载，只在下载完成后等待锁。两个需要同一归档的安装只下载它一次。
 
 需要等待的命令会提示 `waiting for another command in this home`，十分钟后放弃。`XLINGS_LOCK_TIMEOUT` 以秒为单位指定这个时限，
