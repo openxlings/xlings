@@ -102,6 +102,21 @@ int current(const fs::path& scope_dir) {
 
 namespace {
 
+// The number of the next generation: after every one that is kept, not after the one in effect. A
+// rollback makes an earlier one current, and those after it stay what a return to them restores.
+int next_number_(const fs::path& scope_dir) {
+    int highest = current(scope_dir);
+    std::error_code ec;
+    for (fs::directory_iterator it(content_dir_(scope_dir), ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() != ".json") continue;
+        const auto stem = it->path().stem().string();
+        int number = 0;
+        const auto [at, error] = std::from_chars(stem.data(), stem.data() + stem.size(), number);
+        if (error == std::errc{} && at == stem.data() + stem.size()) highest = std::max(highest, number);
+    }
+    return highest + 1;
+}
+
 // One generation: numbered, written, made what the scope is by `realize`, then kept and current.
 // `who` names the presenter in the failure.
 std::expected<int, std::string> commit_(const fs::path& scope_dir, const nlohmann::json& table,
@@ -111,7 +126,7 @@ std::expected<int, std::string> commit_(const fs::path& scope_dir, const nlohman
     std::error_code ec;
     fs::create_directories(dir, ec);
     if (ec) return std::unexpected(std::format("{}: {}", dir.string(), ec.message()));
-    const int number = current(scope_dir) + 1;
+    const int number = next_number_(scope_dir), before = current(scope_dir);
     auto generation = table;
     generation["schema"] = 1;
     generation["generation"] = number;
@@ -124,7 +139,7 @@ std::expected<int, std::string> commit_(const fs::path& scope_dir, const nlohman
     if (auto realized = realize(generation); !realized) {
         fs::remove(next, ec);
         return std::unexpected(std::format("the presenter of {} ({}) failed ({}); generation {} stays in effect",
-                                           scope_dir.string(), who, realized.error(), number - 1));
+                                           scope_dir.string(), who, realized.error(), before));
     }
     fs::rename(next, dir / std::format("{}.json", number), ec);
     if (ec) return std::unexpected(std::format("generation {} could not be kept: {}", number, ec.message()));

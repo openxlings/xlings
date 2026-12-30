@@ -378,6 +378,14 @@ void write_selection(const fs::path& subos, const xvm::SubosWorkspace& selection
     written_().insert(subos);
 }
 
+json facts_of(const xvm::SubosWorkspace& selection) {
+    auto out = json::object();
+    put_facts(out, selection);
+    return out;
+}
+
+void give_facts(xvm::SubosWorkspace& selection, const json& facts) { read_facts(facts, selection); }
+
 void write_facts(const fs::path& subos, const xvm::SubosWorkspace& selection, const std::string& package) {
     auto own = document(selection_file(subos));
     if (!own || !*own) return;

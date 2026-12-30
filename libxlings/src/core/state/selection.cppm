@@ -70,6 +70,10 @@ std::optional<fs::path> unreadable_file(const fs::path& subos);
 void write_selection(const fs::path& subos, const xvm::SubosWorkspace& selection, const Members& members);
 
 // What the configuration of `package` left (`configured`, `host_facts`), where the rest is as it was written.
+// Those facts as a value of their own -- `configured`, `host_facts`, `aliases`, each where there is any --
+// and a selection given them: what a content generation keeps of them, and what a return to it puts back.
+nlohmann::json facts_of(const xvm::SubosWorkspace& selection);
+void give_facts(xvm::SubosWorkspace& selection, const nlohmann::json& facts);
 void write_facts(const fs::path& subos, const xvm::SubosWorkspace& selection, const std::string& package);
 
 // Every SubOS of which this process wrote a selection since, and those named: written for the clients that read the

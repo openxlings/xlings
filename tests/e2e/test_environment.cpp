@@ -155,10 +155,51 @@ E2E Environment__AContentTableIsWrittenAsItsFormatSays{"Environment.AContentTabl
     expect(eq(table["schema"], 1));
     expect(eq(table["generation"], std::stoi(number)));
     expect(eq(table["scope"], "home:box"));
-    expect(keys(table) == Names{"generation", "links", "presenter", "programs", "schema", "scope", "view", "workspace"}) << Json(keys(table)).dump();
+    expect(keys(table) == Names{"facts", "generation", "links", "presenter", "programs", "schema", "scope", "view", "workspace"}) << Json(keys(table)).dump();
     expect(keys(table["links"]) == Names{"libraries", "payloads", "programs", "runtime", "sysroot_lib", "sysroot_share", "sysroot_usr"}) << table["links"].dump();
     expect(keys(table["view"]) == Names{"homes", "instance", "mounts", "owner", "schema", "scope", "skeleton", "stage", "steps"}) << Json(keys(table["view"])).dump();
     expect(table["programs"].contains("fixture-tool") && !table["links"]["payloads"].empty());
+}};
+
+E2E Environment__AGenerationIsNeverWrittenOverByTheOneAfterARollback{"Environment.AGenerationIsNeverWrittenOverByTheOneAfterARollback", tag{"area:subos"}, tag{"medium"}, clause{"CONTENT-TABLE-FORMAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = ready("content-rises");
+    expect(fatal(eq(xlings::test::new_root(home, "box", {}, {}).exit_code, 0)));
+    const auto content = home.dir() / "subos/box/content";
+    const auto current = [&] { return std::stoi(tk::read_file(content / "current")); };
+    const auto change = [&](std::vector<std::string> command) {
+        auto r = home.xlings(std::move(command));
+        expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    };
+    // What the SubOS has, by its own record: the packages, and which of them were configured here.
+    const auto has = [&](std::string_view package) {
+        const auto record = Json::parse(tk::read_file(home.dir() / "subos/box/packages.json"));
+        const auto named = [&](const char* part) {
+            const auto keys_ = keys(record.value(part, Json::object()));
+            return std::ranges::any_of(keys_, [&](const std::string& key) { return key.contains(package); });
+        };
+        return named("packages") || named("configured");
+    };
+    const int empty = current();
+    change({"install", "xim:fixture-tool@1.0.0", "--subos", "box", "-y"});
+    const int tool = current();
+    expect(fatal(gt(tool, empty)));
+    const auto kept = tk::read_file(content / std::format("{}.json", tool));
+
+    // Back to before it, and on from there: the number goes on from the highest there is, so what the
+    // tool's generation says is still what a return to it restores.
+    change({"subos", "__restore", "box", "--content", std::to_string(empty)});
+    expect(eq(current(), empty)) << "the content in effect is the one restored";
+    // What the rollback took away is in no part of the record, and is installed again when it is asked for.
+    expect(!has("fixture-tool"));
+    const auto program = home.dir() / "subos/box/root/usr/bin/fixture-tool";
+    change({"install", "xim:fixture-tool@1.0.0", "--subos", "box", "-y"});
+    expect(fs::exists(fs::symlink_status(program))) << "an install that says it is there already, of what a rollback took away";
+    change({"subos", "__restore", "box", "--content", std::to_string(empty)});
+    change({"install", "xim:fixture-data@1.0.0", "--subos", "box", "-y"});
+    expect(gt(current(), tool)) << "a number was used twice";
+    expect(eq(tk::read_file(content / std::format("{}.json", tool)), kept));
+    change({"subos", "__restore", "box", "--content", std::to_string(tool)});
+    expect(has("fixture-tool") && !has("fixture-data")) << tk::read_file(home.dir() / "subos/box/packages.json");
 }};
 
 E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment.TheHomeOfASystemIsPreparedByAVerbThatStartsNothing", tag{"area:interface"}, tag{"medium"}, clause{"DOMAIN-PREPARE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {

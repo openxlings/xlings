@@ -1,6 +1,7 @@
 module xlings.core.subos.root;
 
 import std;
+import xlings.core.state.selection;
 import xlings.core.home_config;
 import xlings.core.abi;
 import xlings.core.version_order;
@@ -207,13 +208,16 @@ rf::Inputs inputs(const fs::path& home, const fs::path& subos_dir,
     return in;
 }
 
-std::expected<void, std::string> restore_selection(const fs::path& home, const fs::path& dir, const nlohmann::json& workspace) {
+std::expected<void, std::string> restore_selection(const fs::path& home, const fs::path& dir, const nlohmann::json& workspace,
+                                                   const nlohmann::json* facts) {
     auto held = subos_selection(home, dir);
     if (!held) return std::unexpected(held.error());
     auto saved = xvm::subos_workspace_from_json(workspace);
     auto selection = std::move(*held).value_or(xvm::SubosWorkspace{});
     selection.active = std::move(saved.active);
     selection.installed = std::move(saved.installed);
+    // A generation from before they were kept leaves them as they are.
+    if (facts) state::give_facts(selection, *facts);
     try {
         write_subos_selection(home, dir, selection);
         settle_state(home);

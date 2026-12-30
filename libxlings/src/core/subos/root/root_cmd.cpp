@@ -559,7 +559,8 @@ int restore_scope(const std::string& name, std::optional<int> content, std::opti
         error_(stream, std::format("{}: content generation {} records no packages", file.string(), *content));
         return 1;
     }
-    if (auto written = subos_root::restore_selection(home_dir_(), dir, table["workspace"]); !written) {
+    if (auto written = subos_root::restore_selection(home_dir_(), dir, table["workspace"],
+                                                              table.contains("facts") ? &table["facts"] : nullptr); !written) {
         error_(stream, written.error());
         return 1;
     }
