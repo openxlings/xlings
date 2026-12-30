@@ -3,6 +3,9 @@ module xlings.core.xim.retention;
 import std;
 import xlings.store;
 import luban.subos.rootfs;
+import luban.subos.service.generation;
+import xlings.core.state.release;
+import xlings.core.state.selection;
 import xlings.core.config;
 import xlings.core.log;
 import xlings.core.xim.payload;
@@ -33,12 +36,20 @@ store::Pins generation_pins(const fs::path& payload) {
         if (fs::is_symlink(it->symlink_status(sec)) || !it->is_directory(sec)) continue;  // `current`
         if (!fs::exists(dir / std::string(rf::kGenerations), sec)) continue;
         const auto name = dir.filename().string();
-        for (const int k : rf::generations(dir)) {
+        auto numbers = rf::generations(dir);
+        numbers.append_range(rf::prepared(dir));
+        for (const int k : numbers) {
             auto targets = rf::linked_targets(dir, k);
             if (!targets) {
                 unreadable.push_back(std::format("generation {} of '{}'", k, name));
                 continue;
             }
+            // Its packages too that no link leads into: one of data alone, or one a program finds by its path.
+            if (const auto facts = luban::subos::service::facts_of(dir, k))
+                for (const auto& id : state::releases_in(facts->selection))
+                    if (const auto colon = id.package.find(':'); colon != std::string::npos)
+                        targets->push_back(Config::paths().dataDir / "xpkgs"
+                                           / xvm::InstallCoordinate{ id.package.substr(0, colon), id.package.substr(colon + 1), id.version }.store_key());
             roots.push_back({name, k, std::move(*targets)});
         }
     }

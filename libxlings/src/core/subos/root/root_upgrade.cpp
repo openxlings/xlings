@@ -385,4 +385,12 @@ int run_diff_(int argc, char* argv[], EventStream& stream, const UsageError& usa
 }
 
 
+int upgrade_to_(const std::string& name, const std::string& ref, EventStream& stream) {
+    std::vector<std::string> words{"xlings", "subos", "upgrade", name, "--to", ref};
+    std::vector<char*> args;
+    for (auto& word : words) args.push_back(word.data());
+    args.push_back(nullptr);
+    return run_upgrade_(static_cast<int>(words.size()), args.data(), stream, [&](std::string_view why) { error_(stream, std::string(why)); }, true);
+}
+
 }  // namespace xlings::subos

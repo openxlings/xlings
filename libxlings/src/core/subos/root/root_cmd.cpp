@@ -30,6 +30,7 @@ import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
 import luban.subos.rootfs;
+import luban.subos.service.generation;
 import luban.subos.root_etc;
 import luban.subos.root_check;
 import luban.subos.roles;
@@ -544,6 +545,16 @@ int restore_scope(const std::string& name, std::optional<int> content, std::opti
     if (auto result = run_domain_operation_(name, routed, stream)) return *result;
     if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
     const auto dir = luban::subos::HomeView{home_dir_()}.instance(name);
+    // A generation that has its facts is in effect with its packages or not at all: asked for by its number it is taken,
+    // and one whose pointer was moved before asking (a luban from before `take_generation`) is brought to what it says.
+    namespace sv = luban::subos::service;
+    if (const int number = content ? *content : *record; sv::facts_of(dir, number)) {
+        const int now = luban::subos::rootfs::current(dir).value_or(0);
+        if (now != number)
+            if (auto taken = sv::take(dir, number, now); !taken) { error_(stream, taken.error().text); return 1; }
+        if (auto followed = subos_root::follow_generation(home_dir_(), dir); !followed) { error_(stream, followed.error()); return 1; }
+        return 0;
+    }
     if (record) {
         auto restored = subos_root::restore_packages(home_dir_(), name, *record);
         if (!restored) { error_(stream, restored.error()); return 1; }

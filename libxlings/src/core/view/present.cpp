@@ -6,10 +6,14 @@ import mcpplibs.xpkg;
 import luban.platform;
 import luban.subos.home_view;
 import luban.subos.instance;
-import luban.subos.service.present;
+import luban.subos.service.generation;
 import xlings.core.xim.payload;
 import xlings.core.xim.index;
 import xlings.core.semver;
+import xlings.core.subos.root;
+import xlings.core.state.release;
+import xlings.core.state.selection;
+import xlings.core.state.store;
 import xlings.compat.companions;
 
 namespace xlings::view::present {
@@ -173,12 +177,49 @@ std::expected<int, std::string> present(const fs::path& scope_dir, const nlohman
     });
 }
 
-std::expected<int, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table) {
-    return commit_(scope_dir, table, "luban.subos.service", [&](const nlohmann::json& generation) -> std::expected<void, std::string> {
-        auto presented = luban::subos::service::present_root(scope_dir, generation);
-        if (!presented) return std::unexpected(presented.error());
-        return {};
-    });
+namespace {
+Asked& asked_() {
+    static Asked how;
+    return how;
+}
+std::optional<Shown>& shown_() {
+    static std::optional<Shown> last;
+    return last;
+}
+}  // namespace
+
+void asked(Asked how) { asked_() = std::move(how); }
+const Asked& asked() { return asked_(); }
+const std::optional<Shown>& shown() { return shown_(); }
+
+std::expected<Shown, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table) {
+    namespace sv = luban::subos::service;
+    const auto& how = asked_();
+    nlohmann::json origin{{"reason", how.reason.empty() ? std::string("workspace change") : how.reason}};
+    if (!how.by.empty()) origin["asked_by"] = how.by;
+    origin["of"] = subos_root::edition_of(scope_dir.parent_path().parent_path(), scope_dir);
+    auto facts = table;
+    facts["schema"] = 1;
+    // The records of its releases go with it: a package that is removed later is there again when this one is.
+    auto selection = state::selection_document(scope_dir);
+    const auto place = state::place_of_home(scope_dir.parent_path().parent_path());
+    auto releases = nlohmann::json::object();
+    for (const auto& id : state::releases_in(selection))
+        if (auto record = state::record(place, state::file_name(id))) releases[state::file_name(id)] = std::move(*record);
+    auto made = sv::prepare(scope_dir, {.content = std::move(facts), .selection = std::move(selection), .origin = std::move(origin),
+                                        .beside = {{"releases.json", std::move(releases)}}});
+    if (!made) return std::unexpected(std::format("the next generation of {} cannot be made: {}", scope_dir.string(), made.error()));
+    Shown out{.number = made->number, .base = made->base, .changed = made->changed, .usr = made->usr};
+    if (!how.prepare_alone) {
+        if (auto taken = sv::take(scope_dir, made->number, made->base); !taken) {
+            if (made->changed) (void)sv::drop(scope_dir, made->number);
+            return std::unexpected(std::format("generation {} of {} cannot be put in effect: {}; generation {} stays", made->number, scope_dir.string(),
+                                               taken.error().text, made->base));
+        }
+        state::changing(scope_dir, false);
+    }
+    shown_() = out;
+    return out;
 }
 
 }  // namespace xlings::view::present

@@ -5,10 +5,13 @@ import nlohmann.json;
 import luban.journal;
 import luban.platform;
 import luban.subos.home_view;
+import luban.subos.rootfs;
+import luban.subos.service.generation;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.core.log;
 import xlings.core.profile;
+import xlings.core.state.selection;
 import xlings.core.xself.init;
 import xlings.core.xvm.commands;
 import xlings.core.xvm.db;
@@ -86,6 +89,24 @@ std::map<fs::path, Open>& scopes_open_() {
     return scopes;
 }
 
+// The first change of a command in a system: its own directories and its selection are made those of the generation in
+// effect, where an earlier command was interrupted or made one that was not taken, and are being changed from here on.
+std::expected<void, std::string> begin_(const fs::path& scope) {
+    std::error_code ec;
+    if (state::changing(scope) || !fs::exists(scope / std::string(luban::subos::rootfs::kGenerations), ec)) return {};
+    const auto said = state::selection_in_effect(scope);
+    if (auto begun = luban::subos::service::begin_change(scope); !begun) return std::unexpected(std::format("{}: {}", scope.filename().string(), begun.error()));
+    if (said != state::selection_file(scope)) {
+        const auto document = nlohmann::json::parse(luban::platform::read_file_to_string(said.string()), nullptr, false);
+        if (!document.is_object()) return std::unexpected(said.string() + ": is not a selection");
+        state::put_selection_document(scope, document);
+        state::changing(scope, true);
+        Config::reload_state();
+    }
+    state::changing(scope, true);
+    return {};
+}
+
 }  // namespace
 
 struct ScopeTransaction::State {
@@ -128,6 +149,7 @@ std::expected<ScopeTransaction, std::string> ScopeTransaction::prepare(ScopeChan
     const auto& next = state->change;
     const auto home = Config::paths().homeDir;
     state->root = Config::xvm_artifact_subos_dir();
+    if (auto begun = begin_(state->root); !begun) return std::unexpected(begun.error());
     state->versionsBefore = xvm::part_of(Config::versions_view(), next.targets);
     state->activeBefore = xvm::part_of(Config::workspace(), next.targets);
     state->installedBefore = xvm::part_of(Config::workspace_installed(), next.targets);
@@ -225,6 +247,7 @@ std::expected<void, std::string> make_(const ScopeChange& change) {
 }  // namespace
 
 RoutesTogether::RoutesTogether() : scope_(Config::xvm_artifact_subos_dir()) {
+    if (auto begun = begin_(scope_); !begun) log::warn("{}", begun.error());
     ++scopes_open_()[scope_].depth;
     defer_routes(scope_, true);
 }

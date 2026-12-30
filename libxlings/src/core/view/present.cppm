@@ -49,7 +49,24 @@ bool shows_the_same(const fs::path& scope_dir, const nlohmann::json& table, bool
 std::expected<int, std::string> present(const fs::path& scope_dir, const nlohmann::json& table,
                                         const Command& command);
 
-// The same change of a root, presented in process by the subsystem's presenter.
-std::expected<int, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table);
+// The same change of a root, presented in process by the subsystem's presenter: the next generation of it is prepared
+// from `table` and from what the scope says of its packages now, and taken in place of the one it was made from
+// (design 2026-12-31 D328). While `prepare_alone` is on it is only prepared, for whoever tries it first.
+struct Shown {
+    int number { 0 }, base { 0 };
+    bool changed { false };
+    fs::path usr;
+};
+std::expected<Shown, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table);
+
+// Said for one command: who asks for the generation, why, and whether it is left to them to take it.
+struct Asked {
+    bool prepare_alone { false };
+    std::string reason, by;
+};
+void asked(Asked how);
+const Asked& asked();
+// The last generation this process made of a root; nothing where it made none.
+const std::optional<Shown>& shown();
 
 }  // namespace xlings::view::present

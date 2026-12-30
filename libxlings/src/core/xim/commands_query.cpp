@@ -41,6 +41,9 @@ import xlings.core.xim.overlay;
 import luban.subos.manifest;
 import luban.subos.door;
 import luban.subos.home_view;
+import luban.subos.rootfs;
+import luban.subos.service.generation;
+import xlings.core.state.selection;
 import xlings.core.log;
 import xlings.core.update_notice;
 import xlings.core.diag;
@@ -126,9 +129,28 @@ namespace {
 // THE STORE IS EVERY SCOPE'S, A LISTING IS ONE'S (#819). The inventory adds what the store holds and the
 // scope does not record, for a package with nothing to run, which no scope records. A package another SubOS
 // or a project records is that one's: it is taken out of `rows' here, and counted. A project stands on a
-// SubOS (its `base'), whose packages are its own too.
-std::size_t leave_out_other_scopes(std::vector<InstalledPackageRecord>& rows) {
-    if (std::ranges::none_of(rows, [](const auto& row) { return row.suboses.empty(); })) return 0;
+// SubOS (its `base'), whose packages are its own too. What a generation of a system has that is not in effect -- an
+// earlier one, or one that is prepared -- is there for a return to it and is no package of the scope: it is taken out
+// too, but where the scope declares it, which the row then says (`idle').
+struct OtherScopes {
+    std::size_t rows { 0 };
+    std::set<std::string> idle;   // package@version
+};
+// The packages (`package@version') of the generations of the system `dir': the one in effect into `current', the rest.
+void note_generations(const std::filesystem::path& dir, std::set<std::string>& current, std::set<std::string>& rest) {
+    namespace sv = luban::subos::service;
+    for (const auto& one : sv::generations_of(dir).all) {
+        const auto file = sv::selection_of(dir, one.number);
+        if (!file) continue;
+        const auto selection = nlohmann::json::parse(luban::platform::read_file_to_string(file->string()), nullptr, false);
+        auto& into = one.state == sv::Generation::State::Current ? current : rest;
+        for (const auto& id : state::releases_in(selection)) into.insert(id.package + "@" + id.version);
+    }
+}
+
+OtherScopes leave_out_other_scopes(std::vector<InstalledPackageRecord>& rows) {
+    OtherScopes out;
+    if (std::ranges::none_of(rows, [](const auto& row) { return row.suboses.empty(); })) return out;
     const auto base = scope_record_().value("base", std::string());
     const auto db = Config::versions();
     std::set<std::string> here, elsewhere;   // package@version
@@ -145,10 +167,23 @@ std::size_t leave_out_other_scopes(std::vector<InstalledPackageRecord>& rows) {
     const auto places = Config::project_places();
     for (const auto& project : profile::load_project_snapshots(Config::paths().homeDir, places).readable)
         note(elsewhere, {.name = {}, .active = project.workspace.active, .installed = project.workspace.installed}, project.versions);
-    return std::erase_if(rows, [&](const auto& row) {
+    std::set<std::string> generations;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(luban::subos::HomeView{Config::paths().homeDir}.subos_root(), ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code none;
+        if (std::filesystem::is_symlink(it->symlink_status(none))) continue;
+        const auto name = it->path().filename().string();
+        note_generations(it->path(), name == base || name == Config::paths().activeSubos ? here : generations, generations);
+    }
+    std::erase_if(rows, [&](const auto& row) {
         const auto id = row.canonicalName + "@" + row.version;
-        return row.suboses.empty() && elsewhere.contains(id) && !here.contains(id);
+        if (!row.suboses.empty() || here.contains(id)) return false;
+        const bool generation = generations.contains(id);
+        if (generation && Config::declares(row.canonicalName) == row.version) return out.idle.insert(id), false;
+        if (elsewhere.contains(id)) return ++out.rows, true;
+        return generation;   // counted nowhere: `--all' would show it as nobody's
     });
+    return out;
 }
 
 }  // namespace
@@ -162,7 +197,8 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         ? std::optional<std::string_view>{}
         : std::optional<std::string_view>{filter};
     auto installed = collect_inventory(catalog, all, inventoryFilter);
-    const auto elsewhere = all ? 0 : leave_out_other_scopes(installed);
+    const auto others = all ? OtherScopes{} : leave_out_other_scopes(installed);
+    const auto elsewhere = others.rows;
     const auto name_the_others = [&] {
         if (elsewhere > 0) log::next("xlings list --all", std::format("{} more in other SubOSes and projects", elsewhere));
     };
@@ -312,6 +348,8 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         if (!match.payloadPresent && xvm::key_of_package(db, bareName, match.canonicalName, match.version).empty()
             && !xvm::has_version(db, bareName, match.version) && declaredHere) {
             status = "not installed";   // it is here by its declaration alone
+        } else if (others.idle.contains(match.canonicalName + "@" + match.version)) {
+            status = "not in effect";   // the system went back to a generation without it
         } else if (!match.degradedReason.empty()) {
             status = "degraded: " + match.degradedReason;
         } else if (!match.active && !match.programs.empty()
@@ -359,6 +397,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             });
         if (!match.degradedReason.empty()) row["degraded"] = match.degradedReason;
         if (status.find("declared") != std::string::npos) row["declared"] = true;
+        if (status.starts_with("not in effect")) row["in_effect"] = false;
         if (status.starts_with("system") || status.ends_with("system")) row["system"] = true;
         record["packages"].push_back(std::move(row));
     }
@@ -389,6 +428,12 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         total += scope.starts_with("project ") ? " · " + scope : " · SubOS " + scope;
     }
     log::total("{}", total);
+    if (const auto& idle = others.idle; !idle.empty()) {
+        std::string names;
+        for (const auto& id : idle) names += " " + id;
+        log::next("xlings install" + names, "bring what is declared and not in effect into it");
+        log::next("xlings remove" + names, "declare it no longer");
+    }
     name_the_others();
     return 0;
 }

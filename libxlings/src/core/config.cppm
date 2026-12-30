@@ -406,6 +406,7 @@ private:
     };
     std::map<std::string, EnvironmentDeclaration> environmentDeclarations_;
     [[nodiscard]] const EnvironmentDeclaration& environment_declaration_(const std::filesystem::path& environment);
+    [[nodiscard]] const xvm::Workspace& environment_choices_(const std::filesystem::path& environment);
     // The home environment this command's scope reads: the one it acts on, or the project's base.
     [[nodiscard]] std::optional<view::Layer> environment_layer_() const;
     mutable std::mutex resourceServerMutex_;

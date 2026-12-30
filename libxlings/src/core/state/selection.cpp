@@ -3,6 +3,8 @@ module xlings.core.state.selection;
 import std;
 import nlohmann.json;
 import luban.platform;
+import luban.subos.rootfs;
+import luban.subos.service.generation;
 import xlings.core.state.release;
 import xlings.core.state.store;
 import xlings.core.xvm.db;
@@ -244,6 +246,58 @@ bool Members::unreadable(const Release& release) const {
 
 fs::path selection_file(const fs::path& subos) { return subos / "packages.json"; }
 
+namespace {
+std::set<fs::path>& changing_() {
+    static std::set<fs::path> scopes;
+    return scopes;
+}
+}  // namespace
+
+void changing(const fs::path& subos, bool on) {
+    if (on) changing_().insert(subos);
+    else changing_().erase(subos);
+}
+
+bool changing(const fs::path& subos) {
+    const char* told = std::getenv(std::string(kWithinAnother).c_str());   // by the xlings that started this one
+    return changing_().contains(subos) || (told && *told);
+}
+
+fs::path selection_in_effect(const fs::path& subos) {
+    if (changing(subos)) return selection_file(subos);
+    if (luban::subos::service::own_in_effect(subos)) return selection_file(subos);
+    return luban::subos::service::selection_of(subos, luban::subos::rootfs::current(subos).value_or(0)).value_or(selection_file(subos));
+}
+
+json selection_document(const fs::path& subos) {
+    auto doc = document(selection_file(subos));
+    if (!doc || !*doc) return { {"format", kFormat}, {"packages", json::object()} };   // nothing is selected yet
+    for (const char* noted : { "exported", "since" }) (**doc).erase(noted);
+    return std::move(**doc);
+}
+
+std::set<ReleaseId> releases_in(const json& selection) {
+    std::set<ReleaseId> out;
+    const auto packages = object_in(selection, "packages"), configured = object_in(selection, "configured");
+    for (auto it = packages.begin(); it != packages.end(); ++it) {
+        for (const auto& version : names_in(it.value(), "installed")) out.insert({ it.key(), version });
+        if (const auto used = text_of(it.value(), "active"); !used.empty()) out.insert({ it.key(), used });
+    }
+    for (auto it = configured.begin(); it != configured.end(); ++it)
+        if (const auto at = it.key().rfind('@'); at != std::string::npos && at > 0) out.insert({ it.key().substr(0, at), it.key().substr(at + 1) });
+    return out;
+}
+
+void put_selection_document(const fs::path& subos, const json& given) {
+    auto doc = given;
+    const auto held = document(selection_file(subos));
+    const auto before = held && *held ? **held : json::object();
+    // The earlier file is written anew of it (export_selections), and says nothing until then.
+    if (const auto exported = object_in(before, "exported"); !exported.empty()) doc["exported"] = exported;
+    luban::platform::write_file_atomic(selection_file(subos).string(), doc.dump(1) + "\n");
+    written_().insert(subos);
+}
+
 json encode(const xvm::SubosWorkspace& selection, const Members& members) {
     json doc{ {"format", kFormat}, {"packages", json::object()} };
     auto installed = selection.installed;
@@ -326,8 +380,15 @@ std::expected<xvm::SubosWorkspace, std::string> decode(const json& doc, const Me
 }
 
 std::expected<std::optional<xvm::SubosWorkspace>, std::string> read_selection(const fs::path& subos, const AskMembers& members) {
-    auto own = document(selection_file(subos));
+    const auto file = selection_in_effect(subos);
+    auto own = document(file);
     if (!own) return std::unexpected(own.error());
+    if (file != selection_file(subos)) {
+        if (!*own) return std::unexpected(file.string() + ": is gone");
+        auto said = decode(**own, members());
+        if (!said) return std::unexpected(file.string() + ": " + said.error());
+        return std::move(*said);
+    }
     if (!*own) {
         const auto earlier = document(earlier_file(subos));
         if (!earlier) return std::unexpected(earlier.error());

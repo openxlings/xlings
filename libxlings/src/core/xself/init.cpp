@@ -7,6 +7,7 @@ import xlings.core.view.present;
 import xlings.core.view.envs;
 import xlings.core.view.content;
 import luban.subos.roles;
+import luban.subos.service.generation;
 import luban.journal;
 import xlings.core.config;
 import xlings.core.system;
@@ -1322,7 +1323,7 @@ std::multiset<fs::path>& deferred_() {
     static std::multiset<fs::path> scopes;
     return scopes;
 }
-constexpr std::string_view routes_together_env_() { return "XLINGS_ROUTES_TOGETHER"; }
+constexpr std::string_view routes_together_env_() { return state::kWithinAnother; }
 bool within_another_() {
     static const auto home = utils::get_env_or_default(std::string(routes_together_env_()));
     return !home.empty() && home == Config::paths().homeDir.string();
@@ -1482,7 +1483,7 @@ ShimSyncSummary sync_shim_tables() {
                         && view::present::shows_the_same(dir, *table, !subos::environment::left_to_owner(home, name).value_or(false)));
             }
             if (due) {
-                auto generation = inProcess ? view::present::present_root(dir, *table)
+                auto generation = inProcess ? view::present::present_root(dir, *table).transform([](const auto& shown) { return shown.number; })
                                             : view::present::present(dir, *table, *command);
                 if (!generation) {
                     summary.root_error = generation.error();
@@ -1491,9 +1492,13 @@ ShimSyncSummary sync_shim_tables() {
                 }
                 log::debug("subos '{}': generation {} presented by {}", name, *generation,
                            command ? command->package : std::string("the subsystem"));
-                // The presenter keeps the newest generations; what only the pruned ones held is
-                // released now (design part 3 §7.1).
+                // Which generations go is said by whoever enters the system; elsewhere the newest are kept, and what
+                // only the others held is released now (design part 3 §7.1).
+                if (inProcess && !subos::environment::left_to_owner(home, name).value_or(false)) (void)luban::subos::service::collect(dir);
                 (void)xim::retention::release();
+            } else if (inProcess) {
+                if (auto ended = luban::subos::service::end_change(dir); !ended) log::warn("{}", ended.error());
+                state::changing(dir, false);
             }
         }
     }

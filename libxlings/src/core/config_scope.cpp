@@ -20,6 +20,7 @@ import xlings.core.view.declaration;
 import xlings.core.view.scope;
 import luban.subos.situation;
 import luban.subos.home_view;
+import luban.subos.rootfs;
 
 namespace xlings {
 
@@ -440,7 +441,7 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
         // The environment's selections, its declaration over them (XT-3, XT-5).
         const auto env = self.environment_layer_();
         if (!env) return self.globalWorkspace_;
-        return selecting_(merged_workspace(self.globalWorkspace_, self.environment_declaration_(env->dir).workspace, {},
+        return selecting_(merged_workspace(self.globalWorkspace_, self.environment_choices_(env->dir), {},
                                            ProjectSubosMode::Anonymous));
     }
     return selecting_(merged_workspace(self.project_base_layer_(),
@@ -510,16 +511,16 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
         // The base's declaration, then its selections. Not `fromDeclaration`: a bare `xlings
         // install` here installs the project's, not the base's.
         if (const auto env = self.environment_layer_()) {
-            if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
-                return { display_path(d.file) + "  ->  [dependencies] " + target, false, {}, true, environment() };
+            if (claims(self.environment_choices_(env->dir)))
+                return { display_path(self.environment_declaration_(env->dir).file) + "  ->  [dependencies] " + target, false, {}, true, environment() };
         }
         if (claims(self.project_base_layer_()))
             return { display_path(self.environment_layer_()->dir / ".xlings.json"), false, {}, true, environment() };
         return {};
     } else if (const auto env = self.environment_layer_()) {
         // The environment's declaration: a bare `xlings install` outside a project installs it.
-        if (const auto& d = self.environment_declaration_(env->dir); claims(d.workspace))
-            return { display_path(d.file) + "  ->  [dependencies] " + target, true, "this SubOS", false, environment() };
+        if (claims(self.environment_choices_(env->dir)))
+            return { display_path(self.environment_declaration_(env->dir).file) + "  ->  [dependencies] " + target, true, "this SubOS", false, environment() };
     }
     if (claims(self.globalWorkspace_)) {
         // The global workspace lives in the ACTIVE SUBOS's file, not in
@@ -725,6 +726,14 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
     return std::nullopt;
 }
 
+// What an environment's declaration chooses where it runs. A system runs the generation in effect and nothing else
+// (D342): its declaration says what a change is to bring, so a package that is declared and not in the generation is
+// not in effect, and is not taken for one that runs.
+[[nodiscard]] const xvm::Workspace& Config::environment_choices_(const std::filesystem::path& environment) {
+    static const xvm::Workspace none;
+    return luban::subos::rootfs::current(environment) ? none : environment_declaration_(environment).workspace;
+}
+
 // The layer under a project (D121): the shell's home environment, read and never written; none when closed.
 [[nodiscard]] const xvm::Workspace& Config::project_base_layer_() {
     static const xvm::Workspace none;
@@ -734,7 +743,7 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
     ensure_global_workspace_();
     const xvm::Workspace* selected = &globalWorkspace_;
     // Its selections, its declaration over them (XT-5).
-    baseEffective_ = merged_workspace(*selected, environment_declaration_(base->dir).workspace, {},
+    baseEffective_ = merged_workspace(*selected, environment_choices_(base->dir), {},
                                       ProjectSubosMode::Anonymous);
     return baseEffective_;
 }

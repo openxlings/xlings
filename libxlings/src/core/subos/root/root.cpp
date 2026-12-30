@@ -2,6 +2,7 @@ module xlings.core.subos.root;
 
 import std;
 import xlings.core.state.selection;
+import xlings.core.state.store;
 import xlings.core.home_config;
 import xlings.core.abi;
 import xlings.core.version_order;
@@ -15,6 +16,7 @@ import xlings.core.xvm.db;
 import xlings.core.xvm.shim;
 import xlings.core.xvm.runner;
 import luban.subos.rootfs;
+import luban.subos.service.generation;
 import luban.subos.roles;
 import luban.subos.boot;
 import luban.subos.home_view;
@@ -220,6 +222,71 @@ std::expected<void, std::string> restore_selection(const fs::path& home, const f
     if (facts) state::give_facts(selection, *facts);
     try {
         write_subos_selection(home, dir, selection);
+        settle_state(home);
+    } catch (const std::exception& e) {
+        return std::unexpected(std::string(e.what()));
+    }
+    return {};
+}
+
+namespace {
+
+// The keys of a SubOS's manifest that are the scope's own: what it has selected, and what is written of it.
+constexpr std::array<std::string_view, 8> kOwnKeys{"workspace", "configured", "host_facts", "aliases", "subos_info", "versions", "installed", "schema"};
+
+nlohmann::json declared_by_template_(const nlohmann::json& manifest) {
+    auto out = nlohmann::json::object();
+    for (auto it = manifest.begin(); it != manifest.end(); ++it)
+        if (!std::ranges::contains(kOwnKeys, it.key())) out[it.key()] = it.value();
+    return out;
+}
+
+void put_edition_(const fs::path& home, const fs::path& dir, const nlohmann::json& given) {
+    if (!given.is_object()) return;
+    const auto owner = luban::subos::HomeView{home}.instance_file(dir.filename().string());
+    if (auto instance = read_json(owner); instance && instance->is_object()) {
+        const auto edition = given.value("edition", nlohmann::json());
+        const auto was = instance->value("edition", nlohmann::json());
+        if (edition != was) {
+            if (edition.is_null()) instance->erase("edition");
+            else (*instance)["edition"] = edition;
+            luban::platform::write_file_atomic(owner.string(), instance->dump(2) + "\n");
+        }
+    }
+    const auto file = dir / ".xlings.json";
+    if (auto manifest = read_json(file); manifest && manifest->is_object()) {
+        const auto wanted = given.value("template", nlohmann::json::object());
+        const auto was = declared_by_template_(*manifest);
+        if (wanted == was) return;
+        for (auto it = was.begin(); it != was.end(); ++it) manifest->erase(it.key());
+        for (auto it = wanted.begin(); it != wanted.end(); ++it) (*manifest)[it.key()] = it.value();
+        luban::platform::write_file_atomic(file.string(), manifest->dump(2));
+    }
+}
+
+}  // namespace
+
+nlohmann::json edition_of(const fs::path& home, const fs::path& dir) {
+    nlohmann::json out{{"template", nlohmann::json::object()}};
+    if (const auto instance = read_json(luban::subos::HomeView{home}.instance_file(dir.filename().string())); instance && instance->contains("edition"))
+        out["edition"] = (*instance)["edition"];
+    if (const auto manifest = read_json(dir / ".xlings.json"); manifest && manifest->is_object()) out["template"] = declared_by_template_(*manifest);
+    return out;
+}
+
+std::expected<void, std::string> follow_generation(const fs::path& home, const fs::path& dir) {
+    namespace sv = luban::subos::service;
+    if (auto done = sv::settle(dir); !done) return done;
+    if (auto done = sv::bring_back(dir); !done) return done;
+    const auto facts = sv::facts_of(dir, luban::subos::rootfs::current(dir).value_or(0));
+    if (!facts || !facts->selection.is_object()) return {};
+    try {
+        const auto place = state::place_of_home(home);
+        const auto releases = sv::beside(dir, luban::subos::rootfs::current(dir).value_or(0), "releases.json").value_or(nlohmann::json::object());
+        for (auto it = releases.begin(); it != releases.end(); ++it)
+            if (!state::record(place, it.key())) state::put(place, it.key(), it.value());
+        put_edition_(home, dir, facts->origin.value("of", nlohmann::json()));
+        state::put_selection_document(dir, facts->selection);
         settle_state(home);
     } catch (const std::exception& e) {
         return std::unexpected(std::string(e.what()));
