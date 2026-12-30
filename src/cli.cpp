@@ -1771,7 +1771,8 @@ int dispatch_(int argc, char* argv[]) {
                 const auto choice = xim::update_choice(target, *constraint, stream);
                 if (!choice) return 1;
                 const Updating what{.package = choice->package, .name = choice->name, .constraint = *constraint, .active = choice->active,
-                                    .within = choice->within, .newest = choice->newest, .pinned = choice->pinned, .newer = choice->newer()};
+                                    .within = choice->within, .newest = choice->newest, .pinned = choice->pinned, .newer = choice->newer(),
+                                    .revision = choice->repackaged.transform([](const auto& r) { return std::pair{ r.installed, r.available }; })};
                 return update_declaring_(d, target, what, [&](const std::string& to, bool edit) {
                     const std::vector<std::string> moved{to};
                     return install_declaring_(d, moved, edit, false, nullptr,

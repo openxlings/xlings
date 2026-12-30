@@ -354,9 +354,17 @@ E2E InstallPipeline__ADependencyIsKeptWhileItsFloorAllowsIt{"InstallPipeline.ADe
     r = shop.home.xlings({"update", "fixture:lib", "-y"});
     expect(eq(r.exit_code, 0)) << r.transcript();
     expect(eq(shop.revision("lib"), 3)) << r.transcript();
-    expect(r.transcript().contains("fixture:lib@1.0.0 from revision 2 to 3")) << r.transcript();
+    expect(r.transcript().contains("fixture:lib@1.0.0: revision 2 -> 3")) << r.transcript();
     r = shop.home.xlings({"update", "fixture:lib", "-y"});
     expect(r.transcript().contains("already the latest")) << r.transcript();
+    // And one that is here for another package alone, which no file declares.
+    shop.offer("lone", {.entry = "{ revision = 1, floor = 0 }"});
+    shop.offer("user", {.deps = "'fixture:lone'"});
+    expect(fatal(eq(shop.install({"fixture:user"}).exit_code, 0)));
+    shop.offer("lone", {.entry = "{ revision = 2, floor = 0 }"});
+    r = shop.home.xlings({"update", "fixture:lone", "-y"});
+    expect(eq(shop.revision("lone"), 2)) << r.transcript();
+    expect(r.transcript().contains("fixture:lone@1.0.0: revision 1 -> 2")) << r.transcript();
     // Below the floor, it is not usable, for whoever needs it.
     shop.offer("lib", {.entry = "{ revision = 4, floor = 4 }"});
     r = shop.install({"fixture:other"});

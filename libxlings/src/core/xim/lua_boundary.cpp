@@ -906,6 +906,25 @@ std::string hook_runtime_note_(const HookRuntime_& r, std::string unavailable) {
 }
 
 
+bool listed_(const fs::path& directory) {
+    std::error_code ec;
+    fs::directory_iterator(directory, ec);
+    return !ec;
+}
+
+// What of a top-level directory a program of this user finds: all of it, or, of one that cannot be listed (another
+// user's, /root; a /home that names nobody), the first directory on the way to this home that can. Nothing where there
+// is none.
+std::optional<fs::path> part_found_(const fs::path& top, const fs::path& home) {
+    if (listed_(top)) return top;
+    const auto rest = home.lexically_relative(top);
+    if (rest.empty() || *rest.begin() == "..") return std::nullopt;
+    auto part = top;
+    for (const auto& name : rest)
+        if (listed_(part /= name)) return part;
+    return std::nullopt;
+}
+
 std::expected<std::shared_ptr<Worker>, std::string>
 launch(const luban::subos::policy::Policy& declared, const fs::path& package,
        const xpkg::ExecutionContext& context, bool build = false,
@@ -1087,7 +1106,10 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 std::error_code rec;
                 const auto real = fs::canonical(it->path(), rec);
                 if (rec || !fs::is_directory(real, rec)) continue;   // a link to nowhere, a file: no part of a userland
-                sandbox.mounts.push_back({luban::subos::spec::MountKind::Bind, real.generic_string(), "/" + name});
+                const auto part = part_found_(real, fs::weakly_canonical(home.home, rec));
+                if (!part) continue;
+                const auto inside = *part == real ? fs::path("/" + name) : fs::path("/" + name) / part->lexically_relative(real);
+                sandbox.mounts.push_back({luban::subos::spec::MountKind::Bind, part->generic_string(), inside.generic_string()});
             }
             sandbox.mounts.push_back({luban::subos::spec::MountKind::DevBind, "/dev", "/dev"});
             sandbox.mounts.push_back({luban::subos::spec::MountKind::Proc, "", "/proc"});
@@ -1313,7 +1335,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             // Held by openkal, in an image and natively alike: no program of the system takes part.
             auto child = luban::subos::worker::Process::launch(command, env, {}, {}, std::move(within));
             if (!child)
-                return std::unexpected(child.error());
+                return launch(declared, package, context, build, hook_logs, readonly_payload, layer_only, runtime_mounts, child.error());
             w->process.emplace(std::move(*child));
             return w;
         }

@@ -831,11 +831,14 @@ int update_declaring_(const Declaring& d, std::string_view package, const Updati
                       const std::function<int(const std::string& target, bool edit_declaration)>& install) {
     const bool moves = !d.project && what.pinned && what.newer;
     const auto& to = moves ? what.newest : what.within;
-    if (what.active != to || moves) {
+    const bool again = what.revision && what.active == to;
+    if (what.active != to || moves || again) {
         if (const int rc = install(std::format("{}@{}", package, to), moves); rc != 0) return rc;
         if (what.active != to)
             log::changed(std::format("{}: {} -> {}", what.package, what.active.empty() ? "not installed" : what.active, to),
                          std::format("{}@{} in use", what.package, to), what.active.empty() ? "" : "was " + what.active);
+        if (again)
+            log::changed(std::format("{}@{}: revision {} -> {}", what.package, to, what.revision->first, what.revision->second), std::format("{}@{} in use", what.package, to), "");
         if (!what.active.empty() && what.active != to) log::next(std::format("xlings remove {}@{}", what.name, what.active), "the old version is still here");
     } else if (!what.newer) {
         log::result("{}@{} is already the latest", what.package, to);

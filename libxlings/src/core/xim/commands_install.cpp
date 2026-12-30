@@ -139,6 +139,15 @@ std::string newest_within(const std::string& package, const std::string& constra
     return {};
 }
 
+std::optional<Repackaged> repackaged(PackageCatalog& catalog, const PackageMatch& match) {
+    const auto package = catalog.load_package(match);
+    const auto* entry = package ? find_entry(*package, detect_platform(), match.version) : nullptr;
+    if (!entry) return std::nullopt;
+    const auto store = match.storeRoot.empty() ? Config::paths().dataDir / "xpkgs" : match.storeRoot;
+    const auto verdict = payload_revision_verdict(store / package_store_name(match.namespaceName, match.name) / match.version, entry->revision, entry->floor);
+    return verdict.stale ? std::optional(Repackaged{ verdict.recorded, verdict.recipe }) : std::nullopt;
+}
+
 bool UpdateChoice::newer() const { return !newest.empty() && version_order::compare(newest, within) > 0; }
 
 std::optional<UpdateChoice> update_choice(const std::string& package, const std::string& constraint, EventStream& stream) {
@@ -158,6 +167,11 @@ std::optional<UpdateChoice> update_choice(const std::string& package, const std:
     choice.active = now.version;
     choice.serves = now.serves || now.version.empty();
     choice.pinned = choice.within == constraint && semver::parse(constraint).has_value();
+    if (choice.active == choice.within) {
+        auto used = *match;
+        used.version = choice.within;
+        choice.repackaged = repackaged(*loaded, used);
+    }
     return choice;
 }
 

@@ -89,6 +89,7 @@ struct Updating {
     std::string active, within, newest;  // in effect here (empty: not installed); the newest it admits; the newest
     bool pinned { false };               // the constraint is a version alone
     bool newer { false };                // `newest` is newer than `within`
+    std::optional<std::pair<int, int>> revision {};   // the one in use, packaged again since: what is here, and what the index has
 };
 int update_declaring_(const Declaring& d, std::string_view package, const Updating& what,
                       const std::function<int(const std::string& target, bool edit_declaration)>& install);
