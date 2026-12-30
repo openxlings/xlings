@@ -77,7 +77,10 @@ UTest DomainEntry__RefusesUnknownOrModifiedEntriesAndUnmarkedSources{"DomainEntr
     tk::write_file(proof, before);
     tk::write_file(entry, tk::read_file(first));
     tk::write_file(next, "foreign executable");
-    expect(!static_cast<bool>(producer::refresh_entry(*selected, next)));
+    const auto foreign = producer::refresh_entry(*selected, next);
+    expect(fatal(!foreign.has_value()));
+    // The refusal says what sets a home up: the file met here is mostly the script of an unpacked release.
+    expect(foreign.error().contains("`xlings self install`")) << foreign.error();
     expect(eq(tk::read_file(entry), tk::read_file(first)));
     expect(eq(tk::read_file(proof), before));
     tk::write_file(proof, "{invalid");

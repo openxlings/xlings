@@ -193,7 +193,9 @@ std::expected<bool, std::string> refresh_mirror(const fs::path& selected, const 
     xvm::ShimClassifier classifier{fs::path{}};
     const auto identity = classifier.classify(source);
     if (identity.state != xvm::ShimState::Stale || !identity.dispatches())
-        return std::unexpected(source.string() + ": selected dispatcher is not a marked xlings build");
+        // Met where a release was unpacked into the home: its `bin/xlings` chooses among the programs beside it.
+        return std::unexpected(source.string() + ": not an xlings program a domain can take; a home is set up by "
+                                                 "`xlings self install`, not by a release unpacked into it");
     auto lock = xvm::acquire_state_lock(home);
     if (!lock) return std::unexpected(lock.error());
     const auto entry = home / "bin/xlings";
