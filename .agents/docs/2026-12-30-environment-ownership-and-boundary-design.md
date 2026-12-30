@@ -3,6 +3,7 @@
 - 日期：2026-12-30。状态：EB1 到 EB4 已实现（2026.12.29.2 与 base 的同一次改动），EB5 到 EB9 待 review。决策 D293 到 D307，验证 V237 到 V251，任务 EB1 到 EB9。
 - 关系：完成 `2026-12-14-subos-service-and-layering-design.md` 的 D90 到 D99 中没有落地的部分（该文件的状态表：SV3、SV4 未做，SV2、SV5 到 SV8 部分），
   并补上两点当时没有的认识：环境可以由所有者进入；边界可以由 openkal 守住。D94（呈现在改动内容的进程内进行）不变。
+- 续篇：`2026-12-30-host-independence-design.md` 逐项说明 xlings 仍取自宿主的部分由什么顶替，展开本文的 EB6 与 EB9。
 - 对应 openxlings/xlings#825。规范：opensubos 第 2、3、6、7、13、16 章。
 
 ## 1. 问题
