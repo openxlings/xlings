@@ -586,6 +586,23 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
     }
 
+    // A project's own index is a file of the project, which whoever works in here writes: its recipes are not run
+    // outside, where the store is written (design 2026-12-30 D322).
+    if (!Config::paths().systemLayer.empty())
+        for (const auto& target : targetVec)
+            if (const auto colon = target.find(':'); colon != std::string::npos
+                && std::ranges::contains(Config::project_index_repos(), target.substr(0, colon), &IndexRepo::name)) {
+                diag::emit({
+                    .code    = "xim.project_index_in_view",
+                    .summary = std::format("{} is of an index this project names, and it cannot be installed from in here", target),
+                    .source  = Config::display_path(Config::project_manifest_path()),
+                    .facts   = { { "why", "the store is written outside, and the recipes of a project are not run there" } },
+                    .actions = { { "outside, in the project's directory", "xlings install" } },
+                    .nothingChanged = true,
+                });
+                return 1;
+            }
+
     // Everything that writes THIS HOME, and every answer that is acted on, is below this line.
     auto stateLock = Config::begin_change();
     if (!stateLock) {
@@ -789,7 +806,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         std::error_code ec;
         if (!std::filesystem::equivalent(paths.systemLayer, paths.homeDir, ec)) {
             auto physical = home::domain_producer_source::persisted_home(paths.systemLayer);
-            auto system = physical ? home::layers::read_source_snapshot(*physical, Config::system_instance())
+            auto system = physical ? home::layers::read_source_snapshot(*physical, Config::system_scope())
                                    : std::expected<home::layers::Snapshot, std::string>(std::unexpected(physical.error()));
             if (!system) {
                 stream.emit(ErrorEvent{.code = ErrorCode::NotFound,
@@ -1176,8 +1193,14 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                              std::format("{}@{} installed{}", m.canonicalName, m.version, scope_said), "nothing to download");
             else if (selection_kept())
                 log::result("{}@{} is in the store", m.canonicalName, m.version);
-            else
+            else {
                 log::result("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
+                // Asked for by name alone, what is here answers; that a newer one exists is not left for the person to find out.
+                if (install_context().by_name.contains(m.name))
+                    if (const auto newest = catalog.resolve_target(m.canonicalName, platform); newest && !newest->version.empty()
+                        && version_order::compare(xvm::strip_namespace(m.version), xvm::strip_namespace(newest->version)) < 0)
+                        log::next(std::format("xlings update {}", m.name), std::format("{} is available", newest->version));
+            }
         }
     }
 

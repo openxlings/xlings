@@ -145,7 +145,7 @@ E2E ProjectInASandbox__APackageOfAnIndexTheProjectNamesIsNotFetchedOutside{"Proj
     tk::write_file(at.project / "xlings.toml", "[dependencies]\n\"own:mine\" = \"1.0.0\"\n\n[[index]]\nname = \"own\"\nurl = \"index\"\n");
     const auto r = at.inside("xlings install -y");
     expect(ne(r.exit_code, 0)) << r.transcript();
-    expect(r.transcript().contains("own:mine")) << r.transcript();
+    expect(r.transcript().contains("own:mine@1.0.0 is of an index this project names")) << r.transcript();
     expect(!fs::exists(at.home.root() / "ran-outside")) << "the project's recipe ran outside";
     expect(!fs::exists(at.home.dir() / "data/xpkgs/own-x-mine")) << r.transcript();
 }};

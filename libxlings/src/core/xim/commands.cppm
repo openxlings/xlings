@@ -229,6 +229,7 @@ struct InstallContext {
     std::string scope;                        // `in project app`, or empty when the scope needs no saying
     bool declaration_follows { false };       // a declaration line comes after the conclusion
     std::map<std::string, std::string> pins;  // package (`duo`, `intel:duo`) -> the locked version
+    std::set<std::string> by_name;            // the packages a person asked for with no version
 };
 void set_install_context(InstallContext context);
 const InstallContext& install_context();

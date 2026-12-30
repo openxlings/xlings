@@ -323,9 +323,8 @@ std::expected<void, std::string> Config::start_own_home() {
     const auto manifest = luban::subos::HomeView{p.homeDir}.instance("default") / ".xlings.json";
     if (!fs::exists(manifest, ec)) {
         // The instance this is a view in; a sandbox shows no other of the home.
-        const auto below = [&](const std::string& name) { return luban::subos::HomeView{p.systemLayer}.instance(name) / ".xlings.json"; };
-        const auto instance = system_instance();
-        const auto described = !instance.empty() && fs::exists(below(instance), ec) ? below(instance) : below("default");
+        const auto instance = system_scope();
+        const auto described = luban::subos::HomeView{p.systemLayer}.instance(instance.empty() ? "default" : instance) / ".xlings.json";
         auto theirs = fs::exists(described, ec)
             ? nlohmann::json::parse(luban::platform::read_file_to_string(described.string()), nullptr, false) : nlohmann::json();
         auto view = nlohmann::json::object();
@@ -1768,6 +1767,14 @@ std::filesystem::path Config::subos_dir(const std::string& name) {
     if (auto name = utils::get_env_or_default("XLINGS_ROOT_INSTANCE"); !name.empty()) return name;
     if (auto record = root_record_()) return record->name;
     return {};
+}
+
+std::string Config::system_scope() {
+    const auto& layer = instance_().paths_.systemLayer;
+    const auto name = system_instance();
+    if (layer.empty() || name.empty()) return {};
+    std::error_code ec;
+    return std::filesystem::exists(luban::subos::HomeView{layer}.instance(name) / ".xlings.json", ec) ? name : std::string{};
 }
 
 std::vector<std::string> Config::list_subos_names() {

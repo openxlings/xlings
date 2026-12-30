@@ -946,7 +946,7 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
                     // remove, for everyone (design 2026-10-20 §4.3).
                     if (const auto& paths = Config::paths(); !paths.systemLayer.empty())
                         if (auto physical = home::domain_producer_source::persisted_home(paths.systemLayer))
-                            if (auto system = home::layers::read_source_snapshot(*physical, Config::system_instance());
+                            if (auto system = home::layers::read_source_snapshot(*physical, Config::system_scope());
                                 system && system->workspace.active.contains(bareName)) {
                                 diag::emit({
                                     .level   = diag::Level::Warn,

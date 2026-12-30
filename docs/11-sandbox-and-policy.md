@@ -149,6 +149,14 @@ xlings subos requests dev                # outside: what waits
 xlings subos approve dev r1a2b3c         # or deny
 ```
 
+In the directory of a project these commands are the project's, as outside: they
+write its `xlings.toml`, `xlings.lock` and `.xlings/` from inside, and the SubOS's own
+packages and declaration stay as they are. Outside is asked for the versions the store
+lacks and for nothing else, under the same `fetch`. A package of an index that the
+project's own `xlings.toml` names is refused inside (`xim.project_index_in_view`): the
+file is writable there, and its recipes do not run outside. Install such a project
+outside.
+
 What only the owner can do (`self update`, changing a policy, another instance,
 switching the xlings version) exits 13 inside, with the command to run outside.
 

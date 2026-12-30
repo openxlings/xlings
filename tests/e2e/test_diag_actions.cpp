@@ -744,6 +744,11 @@ E2E DiagActions__SystemView{"DiagActions.SystemView", tag{"area:subos"}, clause{
     s.env["XLINGS_ROOT_INSTANCE"] = "default";
     const auto r = s.run({"remove", "fixture-tool"});
     s.take(s.raised(r, "xim.remove_system"));
+    // A project there that names an index of its own.
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[dependencies]\n\"own:mine\" = \"1.0.0\"\n\n[[index]]\nname = \"own\"\nurl = \"index\"\n");
+    s.cwd = project;
+    s.take_in(project, s.raised(s.run({"install", "-y"}), "xim.project_index_in_view"));
     fs::permissions(system, fs::perms::owner_write, fs::perm_options::add);
     s.done();
 }};

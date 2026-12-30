@@ -1372,14 +1372,18 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // would install the project's other packages and exit 0 having left
         // this exactly as broken as it was.
         const auto origin = Config::version_origin(program_name);
+        // The home may hold the very version, for another SubOS: "not installed" beside a list that names it
+        // reads as a defect. What is missing is this scope's own taking of it, which downloads nothing.
+        const bool inTheHome = !match_version(db, program_name, version).empty();
         diag::Diagnostic d {
             .level   = origin.fromDeclaration ? diag::Level::Warn
                                                   : diag::Level::Error,
             .code    = "xvm.pinned_version_missing",
             .summary = origin.fromDeclaration
-                ? std::format("{}@{} is the version {} asks for, "
-                              "and it is not installed yet",
-                              program_name, version, origin.declarer)
+                ? std::format("{}@{} is the version {} asks for, and {}",
+                              program_name, version, origin.declarer,
+                              inTheHome ? "it is not set up there yet, though the home has it"
+                                        : "it is not installed yet")
                 : std::format("{}@{} is selected here, and no such version "
                               "is installed", program_name, version),
             .source  = origin.source,

@@ -200,7 +200,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     std::set<std::string> systemProvided;                           // packages the system's programs come from
     if (const auto& paths = Config::paths(); !paths.systemLayer.empty())
         if (auto physical = home::domain_producer_source::persisted_home(paths.systemLayer))
-            if (auto system = home::layers::read_source_snapshot(*physical, Config::system_instance())) {
+            if (auto system = home::layers::read_source_snapshot(*physical, Config::system_scope())) {
                 std::set<std::string> seen;
                 for (const auto& m : installed) seen.insert(m.canonicalName);
                 const auto& own = Config::effective_workspace();

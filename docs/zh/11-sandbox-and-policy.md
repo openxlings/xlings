@@ -131,6 +131,10 @@ xlings subos requests dev                # outside: what waits
 xlings subos approve dev r1a2b3c         # or deny
 ```
 
+在项目目录中，这些命令与在外面时一样作用于项目：从里面写项目的 `xlings.toml`、`xlings.lock` 与 `.xlings/`，SubOS 自己的包与声明不变。
+只有 store 缺少的版本才向外面请求，由同一个 `fetch` 判定。项目的 `xlings.toml` 自己写出的索引中的包在里面被拒绝（`xim.project_index_in_view`）：
+这个文件在里面可写，它的配方不在外面运行。这样的项目在外面安装。
+
 只有 owner 能做的事（`self update`、改策略、动别的实例、切换 xlings 版本）在里面返回 13，并给出在外面执行的命令。
 
 ## 网络与身份

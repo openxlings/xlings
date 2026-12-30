@@ -1182,6 +1182,9 @@ public:
     // The Luban system this runs inside, by its instance name -- for a user's
     // view too, whose own subos is its own (empty outside a system).
     [[nodiscard]] static std::string system_instance();
+    // The SubOS of the home below whose packages a view reads: the instance above where that home has it, else empty,
+    // for that home's own answer (home::layers::read_source_snapshot).
+    [[nodiscard]] static std::string system_scope();
 
     static std::vector<std::string> list_subos_names();
 

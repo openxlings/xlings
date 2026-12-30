@@ -87,6 +87,8 @@ const std::vector<Row>& rows_() {
             { "ui.interactive_first_run", {Note}, "the first question asked inline says how to turn questions off",
               {{"turn it off", "xlings config --interactive false"}}, "DiagActions.FirstRun" },
             { "ui.mode_degraded", {Note}, "the frontend asked for cannot run here; another one is used", {}, {} },
+            { "xim.project_index_in_view", {Error}, "in a sandbox or a system over this computer's store, a package of an index the project names itself: its recipes are not run outside, where the store is written",
+              {{"outside, in the project's directory", "xlings install", Elsewhere}}, "DiagActions.SystemView" },
             { "xim.ambiguous_target", {Error}, "a name matches more than one package, and nobody can choose; nothing changed",
               {{"name one", "xlings install {package}"},
                {"name one", "xlings info {package}"},

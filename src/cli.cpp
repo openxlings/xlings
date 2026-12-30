@@ -456,8 +456,8 @@ Declaring naming_(Declaring d) {
     return d;
 }
 
-void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins) {
-    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins)});
+void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins, std::set<std::string> by_name) {
+    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins), .by_name = std::move(by_name)});
 }
 
 // The index a package came from, with the snapshot this home has of it (what the lock records).

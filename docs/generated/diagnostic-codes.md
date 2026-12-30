@@ -53,6 +53,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 | `xim.namespace_priority` | note | a name several indexes provide was taken from the one ranked first | pick the other: `xlings install {package}` |
 | `xim.overlay_identical` | note | a local recipe is the same as its index's; nothing was added | install it: `xlings install {package}` |
 | `xim.overlay_refused` | error | a local recipe is not added | install the index's: `xlings install {package}` |
+| `xim.project_index_in_view` | error | in a sandbox or a system over this computer's store, a package of an index the project names itself: its recipes are not run outside, where the store is written | outside, in the project's directory: `xlings install` (elsewhere) |
 | `xim.remove_absent` | warn | the package is not installed in this subos; nothing to remove | see what is here: `xlings list`<br>remove it there: `xlings remove {package} --subos {subos}`<br>remove it everywhere: `xlings remove {package} --all-subos` |
 | `xim.remove_system` | warn | a user of a system asked to remove what the system provides | remove it for every user: `sudo xlings remove {package}` (elsewhere) |
 | `xim.subos_absent` | error | the subos named does not exist; nothing was installed | see the subos there are: `xlings subos list`<br>make it: `xlings subos new {subos}` |

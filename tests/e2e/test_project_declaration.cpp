@@ -219,6 +219,30 @@ E2E ProjectDeclaration__TheDeclarationComesBeforeItsLayersSelections{"ProjectDec
     expect(ne(ran.out.find("demo 2.0.0"), std::string::npos)) << ran.transcript();
 }};
 
+E2E ProjectDeclaration__WhatTheHomeHasIsSaidOfAProjectNotSetUpAndOfAnInstallThatNeedsNone{"ProjectDeclaration.WhatTheHomeHasIsSaidOfAProjectNotSetUpAndOfAnInstallThatNeedsNone", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-PIN-PRECEDENCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("project-home-has");
+    expect(fatal(eq(home.xlings({"install", "demo@1.0.0", "-y"}).exit_code, 0)));
+    // The version is the home's, and this project has not taken it: not "not installed" beside a list that names it.
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"1.0.0\"\n");
+    auto ran = program_(home, project, "demo");
+    expect(ne(ran.exit_code, 0)) << ran.transcript();
+    expect(ran.transcript().contains("demo@1.0.0 is the version this project asks for, and it is not set up there yet, though the home has it")) << ran.transcript();
+    expect(eq(in_(home, project, {"install"}).exit_code, 0));
+    ran = program_(home, project, "demo");
+    expect(ran.out.contains("demo 1.0.0")) << ran.transcript();
+    // One the home has not is said as that.
+    tk::write_file(project / "xlings.toml", "[dependencies]\ndemo = \"2.0.0\"\n");
+    expect(program_(home, project, "demo").transcript().contains("and it is not installed yet"));
+    // Asked for by its name alone, what is here answers, and the newer one is named.
+    auto said = home.xlings({"install", "demo", "-y"});
+    expect(eq(said.exit_code, 0)) << said.transcript();
+    expect(said.out.contains("demo@1.0.0 is already installed") && said.out.contains("xlings update demo") && said.out.contains("2.0.0 is available")) << said.transcript();
+    expect(eq(home.xlings({"update", "demo", "-y"}).exit_code, 0));
+    said = home.xlings({"install", "demo", "-y"});
+    expect(said.out.contains("demo@2.0.0 is already installed") && !said.out.contains("is available")) << said.transcript();
+}};
+
 E2E ProjectDeclaration__AnEnvironmentAndTheHomeDeclareTheirOwn{"ProjectDeclaration.AnEnvironmentAndTheHomeDeclareTheirOwn", tag{"area:scope"}, tag{"medium"}, clause{"SCOPE-BASE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = home_("env-declaration");
     const auto env = home.dir() / "subos" / "default";
