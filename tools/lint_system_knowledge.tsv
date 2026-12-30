@@ -2,19 +2,16 @@
 # of lines, and why. EB5 to EB9 are the tasks of .agents/docs/2026-12-30-environment-ownership-and-boundary-design.md
 # with which a row shrinks or goes.
 mechanism	libxlings/src/cli/spec.cpp	5	the words of `subos use --sandbox <backend>` and its help
-mechanism	libxlings/src/core/diag_codes.cpp	1	the text of a published code
 mechanism	libxlings/src/core/subos/carrier_image.cpp	3	the images of a machine that runs a Linux where there is none; leaves with the carriers (EB9)
 mechanism	libxlings/src/core/subos/carriers.cpp	1	the same
-mechanism	libxlings/src/core/subos/cmd.cpp	6	the back ends `subos use` takes by name, and the carriers (EB9)
+mechanism	libxlings/src/core/subos/cmd.cpp	3	the back ends `subos use` takes by name, and the carriers (EB9)
 mechanism	libxlings/src/core/subos/cmd_remove.cpp	1	the carrier a SubOS lives on (EB9)
 mechanism	libxlings/src/core/subos/create.cpp	1	the carrier a SubOS is made on (EB9)
 mechanism	libxlings/src/core/subos/domain/domain_producer.cpp	6	starts a program in a system's own home; the owner's part once luban makes systems (EB8)
 mechanism	libxlings/src/core/subos/root/root_shared.cppm	4	tools of an image; leaves with the export of roots (EB8)
-mechanism	libxlings/src/core/subos/run.cpp	3	the back ends `subos exec` takes by name
-mechanism	libxlings/src/core/subos/sandbox.cpp	99	entering, and what `self doctor --isolation` measures and repairs: moves to base's service (EB5) and to one row over openkal (EB6)
-mechanism	libxlings/src/core/subos/sandbox.cppm	1	the same
-mechanism	libxlings/src/core/xim/lua_boundary.cpp	14	a hook's worker adds its own mounts to a compiled sandbox (EB6)
-mechanism	libxlings/src/core/xvm/shim.cpp	1	a message for a program whose loader this machine has not
+mechanism	libxlings/src/core/subos/run.cpp	1	the back ends `subos exec` takes by name
+mechanism	libxlings/src/core/subos/sandbox.cpp	97	entering, and what `self doctor --isolation` measures and repairs: moves to base's service (EB5) and to one row over openkal (EB6)
+mechanism	libxlings/src/core/xim/lua_boundary.cpp	12	a hook's worker adds its own mounts to a compiled sandbox (EB6)
 system	libxlings/src/compat/git.cpp	1	an older client's git payload, on Linux alone
 system	libxlings/src/core/abi_cache.cpp	1	the library cache of a home exists for glibc
 system	libxlings/src/core/abi.cpp	3	the home's runtime directories: links, or junctions

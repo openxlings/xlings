@@ -120,7 +120,7 @@ E2E BareRoot__TheRootsXlingsBringsAreTheLastThatAreTaken{"BareRoot.TheRootsXling
     expect(!fs::exists(root.carried()));
 }};
 
-E2E BareRoot__AHookRunsItsLinesByTheIndexsShellWhereTheSystemHasNone{"BareRoot.AHookRunsItsLinesByTheIndexsShellWhereTheSystemHasNone", tag{"area:xim"}, tag{"slow"}, clause{"HOOK-TOOLS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
+E2E BareRoot__AHookRunsItsLinesByTheIndexsShellWhereTheSystemHasNone{"BareRoot.AHookRunsItsLinesByTheIndexsShellWhereTheSystemHasNone", tag{"area:xim"}, tag{"slow"}, clause{"HOOK-TOOLS"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, cap::network, [] {
     needs_bwrap();
     // The one program that is not made here: the index's own static busybox.
     auto tools = tk::Home::isolated("bare-tools", true);

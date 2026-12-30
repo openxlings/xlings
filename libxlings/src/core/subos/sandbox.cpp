@@ -55,6 +55,18 @@ namespace xlings::subos::sandbox {
 
 namespace os = mcpplibs::os;
 
+// Two settings that keep an ordinary program from a user namespace: Ubuntu's, by AppArmor, and Debian's older one.
+constexpr const char* kRestriction = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+constexpr const char* kUsersAllowed = "/proc/sys/kernel/unprivileged_userns_clone";
+
+// The first line of a kernel setting; "(absent)" where this kernel has none of that name.
+std::string sysctl_(const char* path) {
+    std::ifstream in(path);
+    std::string v;
+    std::getline(in, v);
+    return v.empty() ? std::string("(absent)") : v;
+}
+
 // A running root view brought to its scope's next plan (an install inside the root changed it).
 std::expected<void, std::string> refresh_root_view_(luban::subos::root_view::View& view, std::span<const int, 3> target) {
     auto inputs = subos_root::store_closure::inputs_of(view.owner());
@@ -284,18 +296,10 @@ std::string classify_bwrap_probe_error_(const std::string& output,
                || output.find("user namespaces are not enabled") != std::string::npos) {
         // Name the restriction that is in force, read from the kernel, so the
         // reader does not have to guess which of the two it is.
-        auto read_sysctl = [](const char* path) -> std::string {
-            std::ifstream in(path);
-            std::string v;
-            std::getline(in, v);
-            return v;
-        };
-        auto apparmor = read_sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
-        auto clone = read_sysctl("/proc/sys/kernel/unprivileged_userns_clone");
-        if (apparmor == "1")
+        if (sysctl_(kRestriction) == "1")
             out += "\n  cause: AppArmor restricts unprivileged user namespaces for "
                    "programs without a profile (kernel.apparmor_restrict_unprivileged_userns=1)";
-        else if (clone == "0")
+        else if (sysctl_(kUsersAllowed) == "0")
             out += "\n  cause: the kernel disables unprivileged user namespaces "
                    "(kernel.unprivileged_userns_clone=0)";
         else
@@ -1153,7 +1157,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             fs::create_directories(view, vec);
             auto laid = luban::subos::confine::within(launched, view);
             if (!laid) {
-                fs::remove_all(view, vec);
+                fs::remove_all(view, vec);   // subos-remove-all-ok: this start's own view, under run/
                 stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = "cannot lay out what the session finds: " + laid.error(),
                                        .recoverable = false, .hint = std::format("xlings subos use {} --sandbox bwrap", name)});
                 return kFail;
@@ -1286,16 +1290,6 @@ nlohmann::json preview(const std::string& name, const luban::subos::policy::Poli
 
 
 namespace {
-constexpr const char* kRestriction = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
-
-// The first line of a kernel setting; "(absent)" where this kernel has none of that name.
-std::string sysctl_(const char* path) {
-    std::ifstream in(path);
-    std::string v;
-    std::getline(in, v);
-    return v.empty() ? std::string("(absent)") : v;
-}
-
 // What the one repair that needs an administrator is for.
 struct Repair {
     bool openkal { false };    // the starts openkal holds: SubOSes, declared environments, hooks under a policy
@@ -1416,8 +1410,9 @@ int repair_isolation_(const luban::subos::HomeView& home, const luban::subos::Po
     }
     // What openkal can do is found once by a program: one that starts now says it.
     if (repair.openkal) {
-        const auto said = os::process::run({.program = luban::platform::get_executable_path(), .args = {"self", "doctor", "--isolation", "--json"}},
-                                           os::process::bounds{.hard = std::chrono::minutes{1}});
+        os::process::spawn_options again{.program = luban::platform::get_executable_path(), .args = {"self", "doctor", "--isolation", "--json"}};
+        luban::platform_impl::with_live_environment(again);
+        const auto said = os::process::run(std::move(again), os::process::bounds{.hard = std::chrono::minutes{1}});
         const auto report = said ? nlohmann::json::parse(said->out, nullptr, false) : nlohmann::json();
         const auto openkal = report.is_object() ? report.value("openkal", nlohmann::json::object()) : nlohmann::json::object();
         if (!openkal.value("usable", false)) {
@@ -1500,7 +1495,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
         report["sysctl"] = {
             {"kernel.apparmor_restrict_unprivileged_userns",
              sysctl_(kRestriction)},
-            {"kernel.unprivileged_userns_clone", sysctl_("/proc/sys/kernel/unprivileged_userns_clone")},
+            {"kernel.unprivileged_userns_clone", sysctl_(kUsersAllowed)},
             {"user.max_user_namespaces", sysctl_("/proc/sys/user/max_user_namespaces")},
         };
         // Whose answer this is. A process confined by an AppArmor profile
@@ -1518,7 +1513,9 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
             }
         }
         candidates = luban::subos::caps::bwrap_candidates(home, ports, /*fresh=*/true);
-        if (fix && candidates.empty() && !restricted && !luban::subos::confine::cannot_hold().empty()) {
+        const auto lacking = luban::subos::confine::cannot_hold();
+        report["openkal"] = {{"usable", lacking.empty()}, {"probe", lacking.empty() ? "ok" : lacking}};
+        if (fix && candidates.empty() && !restricted && !lacking.empty()) {
             // A kernel openkal cannot hold a program with (before Linux 5.12), and no bwrap: it is a
             // package (T1), and needs no administrator.
             log::info("this kernel needs bwrap for a sandbox: installing xim:bwrap");
@@ -1566,8 +1563,6 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     auto host_caps = luban::subos::caps::probe(home, ports);
     const auto usable = [](const auto& b) { return b.usable; };
     const auto complete = [](const auto& b) { return b.usable && b.disable_userns_fails.empty(); };
-    if (luban::platform::on_linux())
-        report["openkal"] = {{"usable", host_caps.openkal}, {"probe", host_caps.openkal ? "ok" : host_caps.openkal_missing}};
     report["backend"] = host_caps.openkal ? nlohmann::json{{"name", "openkal"}}
         : host_caps.bwrap && host_caps.bwrap->usable
         ? nlohmann::json{{"name", "bwrap"}, {"path", host_caps.bwrap->bin.string()}, {"source", host_caps.bwrap->source}}

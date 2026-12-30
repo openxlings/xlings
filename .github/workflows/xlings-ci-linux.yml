@@ -713,7 +713,7 @@ jobs:
       - name: A root with nothing of a distribution, through the repaired bwrap
         run: |
           python3 tools/ci/tests.py run --out target/mtest/linux-bare-root \
-            --caps linux,xlings-bin,native-xlings \
+            --caps linux,xlings-bin,native-xlings,network \
             --pass BareRoot.TheRootsXlingsBringsAreTheLastThatAreTaken \
             --pass BareRoot.AHookRunsItsLinesByTheIndexsShellWhereTheSystemHasNone \
             --pass BareRoot.WithoutAShellAnywhereOnlyTheHooksThatNeedOneFail \

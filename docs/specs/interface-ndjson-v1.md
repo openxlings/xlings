@@ -772,6 +772,7 @@ the home it is called on, and emits one `domain` record. It starts nothing and r
 | `home` | where the home lies on this machine |
 | `at` | the path it is to be found at inside |
 | `downloads` | a directory to be found at `<at>/data/runtimedir`, shared because an archive is checked wherever it came from; absent when it is not shared |
+| `trust_roots` | a PEM file at that path inside: the root certificates this client carries, for a program that finds no others (`SSL_CERT_FILE`). A system's own come first; absent where the client carries none |
 | `sets` | the variables a program in it is given, of an environment otherwise cleared |
 | `passes` | the names passed on where the caller has them |
 

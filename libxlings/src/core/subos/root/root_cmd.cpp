@@ -41,6 +41,7 @@ import xlings.core.xself;
 import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
+import xlings.core.xim.trust;
 import luban.subos.image;
 import luban.platform.target;
 import luban.subos.tools;
@@ -530,6 +531,10 @@ int prepare_domain(const std::string& at, EventStream& stream) {
                           {"sets", nlohmann::json::object()}, {"passes", given.passes}};
     for (const auto& [name, value] : given.sets) record["sets"][name] = value;
     if (given.downloads) record["downloads"] = given.downloads->string();
+    // The roots this client carries, in the domain's home: one file for all that runs there, of the same
+    // answers a home of a machine without any gives itself (xim.trust).
+    if (const auto roots = xim::trust::place_own(selected->physicalHome))
+        record["trust_roots"] = xim::trust::own_file(selected->logicalHome).generic_string();
     stream.emit(DataEvent{"domain", record.dump()});
     return 0;
 }
