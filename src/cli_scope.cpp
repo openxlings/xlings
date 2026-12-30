@@ -134,7 +134,7 @@ void bring_project_forward_() {
         std::vector<diag::Fact> facts;
         if (key == "projectScope")
             facts.push_back({ "instead", "a list of tools that is not a project is a home SubOS's file: <home>/subos/<name>/xlings.toml" });
-        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "icons", "tui", "XLINGS_RES", "xim"}.contains(key))
+        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "icons", "hook_boundary", "tui", "XLINGS_RES", "xim"}.contains(key))
             facts.push_back({ "instead", "a person's setting: `xlings config`, or [xlings] in the home's xlings.toml" });
         diag::emit({
             .level   = diag::Level::Note,

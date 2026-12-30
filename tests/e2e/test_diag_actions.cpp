@@ -302,6 +302,7 @@ E2E DiagActions__Settings{"DiagActions.Settings", tag{"area:cli"}, clause{"DIAG-
     setting({"config", "--ui-mode", "nonsense"}, "cli.bad_ui_mode");
     setting({"config", "--theme", "no-such-theme"}, "cli.bad_theme");
     setting({"config", "--icons", "no-such-set"}, "cli.bad_icons");
+    setting({"config", "--hook-boundary", "sometimes"}, "cli.bad_hook_boundary");
     setting({"config", "--lang"}, "cli.setting_needs_value");
     // What the ways set is what the home has now.
     const auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"), nullptr, false);

@@ -12,14 +12,19 @@ std::expected<mcpplibs::xpkg::PackageIndex, std::string>
 build_index(const std::filesystem::path& repo, const std::string& default_namespace,
             const mcpplibs::xpkg::LoaderContext& context,
             const mcpplibs::xpkg::BuildOutput& output);
-// A hook's executor: in this process, or in a Lua worker when the active SubOS
-// has a policy, the payload is borrowed, or this root lacks the runtime at
-// its standard loader path (design 2026-11-21-issue-724 §4.1). `runtime_note`:
-// what a failed hook's message adds about that runtime (empty: nothing).
+// What the one who runs a package's hooks is told of how they run.
+struct Lent {
+    std::string runtime_note;        // what a failed hook's message adds about the runtime at the standard loader path
+    std::filesystem::path unpack_in; // where its archive is unpacked: where the hooks write, so that they move what is in it; empty: beside it
+};
+// The executor of a package's hooks, held to what they are for (hook_hold, design 2026-12-31 D334): in a worker of
+// its own; under the policy of a SubOS that has one; in this process where nothing holds them, by the person's
+// setting, or for a script. A root that lacks the runtime at its standard loader path gets it in the worker (design
+// 2026-11-21-issue-724 §4.1).
 std::expected<mcpplibs::xpkg::PackageExecutor, std::string>
 create_executor(const std::filesystem::path& package, mcpplibs::xpkg::ExecutionContext& context,
                 const std::vector<std::filesystem::path>& hook_logs = {},
-                bool readonly_payload = false, std::string* runtime_note = nullptr);
+                bool readonly_payload = false, Lent* lent = nullptr);
 // The first argument of a start that is the Lua worker (libxlings.worker): the program the hook
 // runs in is the one that launched it, started again with this word.
 // In a home of another system a hook's run of a program of that home is refused; what was refused since the last

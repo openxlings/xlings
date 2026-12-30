@@ -964,6 +964,7 @@ Config::Config() {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
         const auto& json = cap->json;
         read_runner_entry_(json);
+        read_hook_boundary_(json);
         if (json.contains("activeSubos") && json["activeSubos"].is_string()) {
             auto val = json["activeSubos"].get<std::string>();
             if (!val.empty()) globalActiveSubos_ = val;
@@ -991,6 +992,7 @@ Config::Config() {
                 if (const auto it = homeDeclared_.find("lang"); it != homeDeclared_.end() && it->is_string())
                     lang_ = it->get<std::string>();
                 load_ui_prefs_from_json_(homeDeclared_);
+                read_hook_boundary_(homeDeclared_);
             } else {
                 homeFailure_ = d.error();
             }
@@ -1183,6 +1185,8 @@ void Config::drop_state_() {
         cap && cap->ok) {
         remember_known_projects_(cap->json, cap->size, cap->mtime);
         read_runner_entry_(cap->json);
+        read_hook_boundary_(cap->json);
+        read_hook_boundary_(homeDeclared_);
     }
     if (hasProjectConfig_) load_project_config_();
     update_effective_paths_();
@@ -1286,6 +1290,12 @@ void Config::read_runner_entry_(const nlohmann::json& json) {
         runnerEntry_ = entry.is_absolute() ? entry : paths_.homeDir / entry;
     }
 }
+
+void Config::read_hook_boundary_(const nlohmann::json& json) {
+    if (const auto it = json.find("hook_boundary"); it != json.end() && it->is_string()) hookBoundary_ = it->get<std::string>();
+}
+
+const std::string& Config::hook_boundary() { return instance_().hookBoundary_; }
 
 const std::filesystem::path& Config::runner_entry() { return instance_().runnerEntry_; }
 

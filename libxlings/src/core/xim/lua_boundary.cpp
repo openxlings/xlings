@@ -9,6 +9,7 @@ import mcpplibs.xpkg.executor;
 import mcpplibs.xpkg.shell;
 import xlings.core.xim.elf_port;
 import xlings.core.xim.hook_tools;
+import xlings.core.xim.hook_hold;
 import nlohmann.json;
 import mcpplibs.os;
 import luban.platform;
@@ -440,7 +441,7 @@ struct Worker {
     luban::subos::boundary::Held held;
     fs::path payload;
     fs::path shadow_parent;
-    fs::path recipe_logs;
+    fs::path recipe_logs;          // where what a recipe's top level printed is kept; empty: it is not
     xpkg::ExecutionContext effect_context;
     bool readonly_payload{false};
     std::set<fs::path> hook_logs;
@@ -450,7 +451,9 @@ struct Worker {
         state->warn = [](std::string_view message) { log::warn("{}", message); };
         return state;
     }();
+    bool audited{true};            // each action is a line of the operations' journal: a policy's worker alone
     bool audit(Json event) {
+        if (!audited) return true;
         if (luban::journal::append_checked(audit_state->path,
                                     {.kind = luban::journal::Kind::Ops, .fields = std::move(event)}))
             return true;
@@ -806,10 +809,10 @@ struct Worker {
                 auto captured = luban::subos::worker::read_log(scratch, source.filename().string());
                 if (captured) {
                     const auto& contents = *captured;
-                    const auto published = recipe_logs / (scratch.filename().string() + "." +
-                                                          source.filename().string());
+                    const auto published = recipe_logs.empty() ? source
+                        : recipe_logs / (scratch.filename().string() + "." + source.filename().string());
                     try {
-                        luban::platform::write_file_atomic(published.string(), contents);
+                        if (!recipe_logs.empty()) luban::platform::write_file_atomic(published.string(), contents);
                     } catch (const std::exception& error) {
                         failure = "cannot publish recipe log " + published.string() + ": " +
                                   error.what();
@@ -925,6 +928,49 @@ std::optional<fs::path> part_found_(const fs::path& top, const fs::path& home) {
     return std::nullopt;
 }
 
+// <home>/logs/recipes, made where it is not there; an error where a link stands on the way to it.
+std::expected<fs::path, std::string> owned_recipe_logs_(const fs::path& home) {
+    auto at = fs::canonical(home);
+    for (const auto directory : {"logs", "recipes"}) {
+        at /= directory;
+        std::error_code error;
+        const auto status = fs::symlink_status(at, error);
+        if (error && error != std::errc::no_such_file_or_directory)
+            return std::unexpected("cannot inspect recipe log directory: " + error.message());
+        if (fs::exists(status) && !fs::is_directory(status))
+            return std::unexpected("recipe log directory is not an owned directory: " + at.string());
+        if (!fs::exists(status)) fs::create_directory(at);
+        if (fs::canonical(at) != at) return std::unexpected("recipe log directory traverses a symlink: " + at.string());
+    }
+    return at;
+}
+
+// A directory of one worker's, which its user alone enters.
+std::expected<fs::path, std::string> private_directory_(const luban::subos::HomeView& home, const std::string& subos) {
+    auto parent = home.run_dir(subos) / "lua";
+    fs::create_directories(parent);
+    // A home on another machine's filesystem (a Luban machine's, over
+    // 9p or virtiofs; NFS): the worker's private directory and the output
+    // it captures are this machine's, in the user's runtime directory --
+    // a round trip per write saved, and a fence on a directory this
+    // kernel keeps (design 2026-10-21 §3.4, J1).
+    if (luban::platform::fs_caps(parent).remote)
+        if (auto local = luban::platform::local_private_dir(std::format("xlings-lua/{}", subos)); !local.empty())
+            parent = std::move(local);
+    std::random_device random;
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        auto made = parent / std::format("{}-{:x}-{:x}", luban::platform::get_pid(), random(), random());
+        if (!fs::create_directory(made)) continue;
+        std::error_code ec;
+        fs::permissions(made, fs::perms::owner_all, fs::perm_options::replace, ec);
+        if constexpr (!mcpplibs::os::is_image) {
+            if (ec) return std::unexpected("cannot make the Lua worker directory private: " + ec.message());
+        }
+        return made;
+    }
+    return std::unexpected("cannot create private Lua worker directory");
+}
+
 std::expected<std::shared_ptr<Worker>, std::string>
 launch(const luban::subos::policy::Policy& declared, const fs::path& package,
        const xpkg::ExecutionContext& context, bool build = false,
@@ -938,53 +984,16 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         w->effect_context = context;
         w->readonly_payload = readonly_payload;
         w->audit_state->path = home.logs_dir(paths.activeSubos) / "events.ndjson";
-        w->recipe_logs = fs::canonical(paths.homeDir);
-        for (const auto directory : {"logs", "recipes"}) {
-            w->recipe_logs /= directory;
-            std::error_code error;
-            const auto status = fs::symlink_status(w->recipe_logs, error);
-            if (error && error != std::errc::no_such_file_or_directory)
-                return std::unexpected("cannot inspect recipe log directory: " + error.message());
-            if (fs::exists(status) && !fs::is_directory(status))
-                return std::unexpected("recipe log directory is not an owned directory: " +
-                                       w->recipe_logs.string());
-            if (!fs::exists(status))
-                fs::create_directory(w->recipe_logs);
-            if (fs::canonical(w->recipe_logs) != w->recipe_logs)
-                return std::unexpected("recipe log directory traverses a symlink: " +
-                                       w->recipe_logs.string());
-        }
+        auto logs = owned_recipe_logs_(paths.homeDir);
+        if (!logs) return std::unexpected(logs.error());
+        w->recipe_logs = std::move(*logs);
         w->audit_state->required = declared.preset == luban::subos::policy::Preset::Locked;
-        auto parent = home.run_dir(paths.activeSubos) / "lua";
-        fs::create_directories(parent);
-        // A home on another machine's filesystem (a Luban machine's, over
-        // 9p or virtiofs; NFS): the worker's private directory and the output
-        // it captures are this machine's, in the user's runtime directory --
-        // a round trip per write saved, and a fence on a directory this
-        // kernel keeps (design 2026-10-21 §3.4, J1).
-        if (luban::platform::fs_caps(parent).remote)
-            if (auto local = luban::platform::local_private_dir(std::format("xlings-lua/{}", paths.activeSubos)); !local.empty())
-                parent = std::move(local);
+        auto made = private_directory_(home, paths.activeSubos);
+        if (!made) return std::unexpected(made.error());
+        w->scratch = std::move(*made);
         // The instance the worker is confined to: a view made a moment ago
         // has none yet (bwrap cannot bind what is not there).
         fs::create_directories(home.instance(paths.activeSubos));
-        std::random_device random;
-        for (int attempt = 0; attempt < 32; ++attempt) {
-            auto candidate =
-                parent / std::format("{}-{:x}-{:x}", luban::platform::get_pid(), random(), random());
-            if (fs::create_directory(candidate)) {
-                w->scratch = candidate;
-                break;
-            }
-        }
-        if (w->scratch.empty())
-            return std::unexpected("cannot create private Lua worker directory");
-        std::error_code permEc;
-        fs::permissions(w->scratch, fs::perms::owner_all, fs::perm_options::replace, permEc);
-        if constexpr (!mcpplibs::os::is_image) {
-            if (permEc)
-                return std::unexpected("cannot make the Lua worker directory private: " + permEc.message());
-        }
         // The worker is this program started again (libxlings.worker); in an image, the entry that
         // starts the image. An image asks the host door to start it inside the fence (confine_start
         // below): the door the program named when it started, or the one given when the home was
@@ -1452,9 +1461,146 @@ std::expected<xpkg::PackageIndex, std::string> build_index(const fs::path& repo,
     };
     return xpkg::build_index(repo, ns, context, boundaries, output);
 }
+namespace {
+// What of this process's variables an installer changes between two hooks of one worker.
+Json changed_variables_() {
+    const auto is_path = [](std::string_view name) {
+        return std::ranges::equal(name, std::string_view("PATH"), {}, [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    };
+    Json env = Json::object();
+    for (const auto& [name, value] : luban::platform::environment())
+        if (name.starts_with("XLINGS_BUILDDEP_")) env[name] = value;
+        else if (is_path(name)) env["PATH"] = value;
+    return env;
+}
+
+// The hooks of one package held to what they are for (hook_hold), one start for all of them, at the first that runs:
+// a package without hooks starts nothing, and what its top level says is read here as in a home without a boundary.
+// Where such a start cannot be held they run in this process, as before, and the record says why.
+class Held_ {
+public:
+    Held_(hook_hold::Hooks hooks, xpkg::ExecutionContext context, std::function<void(std::string_view, luban::subos::boundary::Held)> record)
+        : hooks_(std::move(hooks)), context_(std::move(context)), record_(std::move(record)) {
+        here_.set_host_ports(host_ports(foreign_home_()));
+    }
+
+    std::expected<xpkg::HookResponse, std::string> operator()(const xpkg::HookInvocation& invocation) {
+        using enum xpkg::HookAction;
+        if (invocation.action == Load) load_ = invocation;
+        if (invocation.action == SetLogLevel) level_ = invocation;
+        if (invocation.action == Load || (invocation.action == SetLogLevel && !worker_)) return here_.dispatch(invocation);
+        if (!asked_) start_();
+        if (!worker_) return here_.dispatch(invocation);
+        const auto before = hook_hold::added_at_home(hooks_.scratch);
+        auto response = there_(invocation);
+        if (response && invocation.action == RunHook && invocation.hook == xpkg::HookType::Config) name_what_is_not_kept_(*response, before);
+        return response;
+    }
+
+private:
+    std::expected<xpkg::HookResponse, std::string> there_(const xpkg::HookInvocation& invocation) {
+        std::error_code ec;
+        const auto cwd = fs::current_path(ec);
+        auto answer = worker_->call({{"operation", "executor"},
+                                     {"invocation", lua_protocol::encode(invocation)},
+                                     {"environment", changed_variables_()},
+                                     {"cwd", (ec ? hooks_.scratch : cwd).generic_string()}});
+        if (!answer) return std::unexpected(answer.error());
+        try {
+            return lua_protocol::response(*answer);
+        } catch (const std::exception& error) {
+            return std::unexpected(std::string(error.what()));
+        }
+    }
+
+    void start_() {
+        asked_ = true;
+        auto started = held_worker_();
+        if (started && load_) {
+            worker_ = *started;
+            for (const auto& first : {load_, level_})
+                if (auto told = first ? there_(*first) : xpkg::HookResponse{}; !told) started = std::unexpected(told.error());
+        }
+        if (started) return record_((*started)->backend, (*started)->held);
+        worker_.reset();
+        log::debug("the hooks of {} run in this process: {}", load_ ? load_->package.string() : std::string{}, started.error());
+        record_("none", luban::subos::boundary::agreed(started.error()));
+    }
+
+    std::expected<std::shared_ptr<Worker>, std::string> held_worker_() {
+        if (const auto missing = luban::subos::confine::cannot_hold(); !missing.empty()) return std::unexpected(missing);
+        try {
+            const auto& paths = Config::paths();
+            auto w = std::make_shared<Worker>();
+            w->audited = false;
+            w->effect_context = context_;
+            auto made = private_directory_(luban::subos::HomeView{paths.homeDir}, paths.activeSubos);
+            if (!made) return std::unexpected(made.error());
+            hooks_.scratch = w->scratch = std::move(*made);
+            w->view = fs::path(w->scratch).concat(".view");
+            fs::create_directory(w->view);
+            std::error_code ec;
+            fs::create_directories(hooks_.logs, ec);
+            auto places = hook_hold::within(hooks_, w->view);
+            if (!places) return std::unexpected("cannot lay out what the hooks find: " + places.error());
+            const std::vector<std::string> command{luban::platform::get_executable_path().string(), std::string(kWorkerWord)};
+            auto child = luban::subos::worker::Process::launch(command, hook_hold::environment(hooks_, luban::platform::environment()), {}, {},
+                                                               std::move(*places));
+            if (!child) return std::unexpected(child.error());
+            w->process.emplace(std::move(*child));
+            w->backend = std::string(luban::subos::spec::to_string(luban::subos::spec::Backend::Openkal));
+            w->held = {.boundary = luban::subos::boundary::Boundary::Agreed, .by_kernel = {"writes", "programs"}, .otherwise = {}};
+            return w;
+        } catch (const std::exception& error) {
+            return std::unexpected(std::string(error.what()));
+        }
+    }
+
+    // A config() configures: what it adds to the home directory is meant to be there afterwards, and is not.
+    void name_what_is_not_kept_(xpkg::HookResponse& response, const std::set<std::string>& before) {
+        for (const auto& name : hook_hold::added_at_home(hooks_.scratch))
+            if (!before.contains(name) && !name.starts_with(".cache"))
+                response.result.call_failures.push_back({.call = "write", .what = "~/" + name,
+                                                         .why = "the home directory of a hook is not kept; a recipe that writes the person's "
+                                                                "own states hook_access = { \"user\" }"});
+    }
+
+    hook_hold::Hooks hooks_;
+    xpkg::ExecutionContext context_;
+    std::function<void(std::string_view, luban::subos::boundary::Held)> record_;
+    xpkg::HookWorker here_;
+    std::optional<xpkg::HookInvocation> load_, level_;
+    std::shared_ptr<Worker> worker_;
+    bool asked_{false};
+};
+
+// What the hooks of `package` ask beyond their own places.
+std::vector<std::string> access_of_(const fs::path& package, const xpkg::ExecutionContext& context) {
+    const auto target = read_target(context);
+    auto loaded = xpkg::load_package(package, {.platform = target.platform, .arch = target.arch, .pkgindex_dir = target.pkgindex_dir});
+    return loaded ? loaded->hook_access : std::vector<std::string>{};
+}
+
+hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext& context, bool person) {
+    const auto& paths = Config::paths();
+    hook_hold::Hooks hooks{.package = context.install_dir.empty() ? fs::path{} : fs::absolute(context.install_dir).lexically_normal().parent_path(),
+                           .scope = context.subos_sysrootdir,
+                           .logs = paths.homeDir / "logs" / "hooks",
+                           .scratch = {},
+                           .finds = {paths.homeDir, package.parent_path(), context.pkgindex_dir, context.xpkg_dir, context.run_dir, context.project_data_dir,
+                                     Config::project_dir(), paths.systemLayer, luban::platform::get_executable_path().parent_path(), luban::platform::get_home_dir()},
+                           .person = {},
+                           .runtime = hook_runtime_().mounts};
+    hooks.finds.insert(hooks.finds.end(), context.dependency_store_roots.begin(), context.dependency_store_roots.end());
+    if (!context.install_file.empty()) hooks.finds.push_back(context.install_file.parent_path());
+    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir};
+    return hooks;
+}
+}  // namespace
+
 std::expected<xpkg::PackageExecutor, std::string>
 create_executor(const fs::path& package, xpkg::ExecutionContext& context,
-                const std::vector<fs::path>& hook_logs, bool readonly_payload, std::string* runtime_note) {
+                const std::vector<fs::path>& hook_logs, bool readonly_payload, Lent* lent) {
     auto p = policy();
     if (!p)
         return std::unexpected(p.error());
@@ -1465,8 +1611,30 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
                                     .held = std::move(held), .shell = hook_tools::now().from});
     };
     const auto runtime = hook_runtime_();
-    if (runtime_note)
-        *runtime_note = hook_runtime_note_(runtime, {});
+    if (lent) lent->runtime_note = hook_runtime_note_(runtime, {});
+    // The hooks of a package -- a script a person starts is that person's own -- write what they are for (D334). A
+    // policy asks for more than that, and a payload that is another home's is not to be written: both are held below.
+    if (!*p && !readonly_payload && !context.pkg_name.empty()) {
+        const auto held = hook_hold::wanted();
+        if (!held) return std::unexpected(held.error());
+        const auto access = *held ? access_of_(package, context) : std::vector<std::string>{};
+        const bool administrator = std::ranges::contains(access, "system");
+        if (*held && !administrator) {
+            auto hooks = hooks_of_(package, context, std::ranges::contains(access, "user"));
+            if (lent && !hooks.package.empty())
+                lent->unpack_in = hooks.package / std::format(".unpacked-{}", context.install_dir.filename().string());
+            const auto target = read_target(context);
+            return xpkg::create_executor(fs::absolute(package),
+                                         [state = std::make_shared<Held_>(std::move(hooks), context, recorded)](const xpkg::HookInvocation& invocation) {
+                                             return (*state)(invocation);
+                                         }, target);
+        }
+        if (runtime.mounts.empty()) {
+            recorded("none", luban::subos::boundary::agreed(administrator ? "the recipe asks for the administrator's rights"
+                                                                          : "the person's setting hook_boundary is off"));
+            return in_process(package, context);
+        }
+    }
     // A root without the runtime at its standard path: the hook runs in a
     // worker that has it (#724 §4.1 (b)); where none can start, as before,
     // and a failure says so.
@@ -1489,8 +1657,7 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
         launch(**p, absolute_package, context, false, hook_logs, readonly_payload, layer_only, runtime.mounts);
     if (!worker && for_runtime) {
         log::debug("hook runtime: no worker for {} ({}); the hook runs here", package.string(), worker.error());
-        if (runtime_note)
-            *runtime_note = hook_runtime_note_(runtime, worker.error());
+        if (lent) lent->runtime_note = hook_runtime_note_(runtime, worker.error());
         recorded("none", luban::subos::boundary::agreed(worker.error()));
         return in_process(package, context);
     }
@@ -1518,19 +1685,7 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
                 if (!refreshed)
                     return std::unexpected(refreshed.error());
             }
-            Json env = Json::object();
-            for (const auto& [name, value] : luban::platform::environment()) {
-                if (name.starts_with("XLINGS_BUILDDEP_")) {
-                    env[name] = value;
-                } else if (name.size() == 4 && std::ranges::equal(name, std::string_view("PATH"), [](char a, char b) {
-                               const auto upper = [](char c) {
-                                   return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
-                               };
-                               return upper(a) == upper(b);
-                           })) {
-                    env["PATH"] = value;
-                }
-            }
+            auto env = changed_variables_();
             auto cwd = worker->scratch;
             if (invocation.action == xpkg::HookAction::RunHook &&
                 invocation.hook == xpkg::HookType::Install &&

@@ -5,6 +5,7 @@ import nlohmann.json;
 import mcpplibs.xpkg;
 import luban.platform;
 import luban.subos.home_view;
+import luban.subos.rootfs;
 import luban.subos.instance;
 import luban.subos.service.generation;
 import xlings.core.xim.payload;
@@ -208,12 +209,14 @@ std::expected<Shown, std::string> present_root(const fs::path& scope_dir, const 
         if (auto record = state::record(place, state::file_name(id))) releases[state::file_name(id)] = std::move(*record);
     auto made = sv::prepare(scope_dir, {.content = std::move(facts), .selection = std::move(selection), .origin = std::move(origin),
                                         .beside = {{"releases.json", std::move(releases)}}});
-    if (!made) return std::unexpected(std::format("the next generation of {} cannot be made: {}", scope_dir.string(), made.error()));
+    if (!made)
+        return std::unexpected(std::format("the next generation of {} cannot be made: {}; generation {} stays in effect", scope_dir.string(), made.error(),
+                                           luban::subos::rootfs::current(scope_dir).value_or(0)));
     Shown out{.number = made->number, .base = made->base, .changed = made->changed, .usr = made->usr};
     if (!how.prepare_alone) {
         if (auto taken = sv::take(scope_dir, made->number, made->base); !taken) {
             if (made->changed) (void)sv::drop(scope_dir, made->number);
-            return std::unexpected(std::format("generation {} of {} cannot be put in effect: {}; generation {} stays", made->number, scope_dir.string(),
+            return std::unexpected(std::format("generation {} of {} cannot be put in effect: {}; generation {} stays in effect", made->number, scope_dir.string(),
                                                taken.error().text, made->base));
         }
         state::changing(scope_dir, false);

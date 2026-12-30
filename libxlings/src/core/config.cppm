@@ -277,6 +277,7 @@ private:
     PathInfo paths_;
     std::string mirror_;
     bool mirrorDeclaredAbove_ = false;   // a declaration above the home's .xlings.json sets it
+    std::string hookBoundary_;            // the setting `hook_boundary`: `held`, `off`, or empty (held)
     std::filesystem::path runnerEntry_;   // the runner the home's names start through; empty: the xlings program
     // xim.index-base override, as a preference chain (#598); empty = default
     // xlings-res. Two layers, read by index_bases(): the project's wins when
@@ -558,6 +559,7 @@ private:
 
     void update_effective_paths_();
     void read_runner_entry_(const nlohmann::json& json);
+    void read_hook_boundary_(const nlohmann::json& json);
 
     Config();
 
@@ -728,6 +730,9 @@ public:
 
     // The icon set a person chose over the theme's; "auto" or empty: the theme's.
     [[nodiscard]] static const std::string& icons();
+    // Whether the hooks of packages are held to what they are for (xim.hook_hold): of the home's settings alone, so
+    // that no project turns it off for whoever enters it.
+    [[nodiscard]] static const std::string& hook_boundary();
 
     // The theme file `theme()` points at, or empty for the built-in default.
     //

@@ -43,6 +43,7 @@ constexpr Field kFields[] = {
     {"lang", Type::string, "the default language is used"},
     {"theme", Type::string, "the default theme is used"},
     {"icons", Type::string, "the theme's icons are used"},
+    {"hook_boundary", Type::string, "the hooks of packages are held"},
 };
 
 const Field* field_named(std::string_view name) {

@@ -1,6 +1,7 @@
 module xlings.core.xim.installer;
 
 import xlings.core.xim.lua_boundary;
+import xlings.core.xim.hook_hold;
 import xlings.core.xim.logical_home;
 import xlings.core.xim.hook_context;
 import xlings.core.utils;
@@ -887,10 +888,14 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // on user namespaces). A system-layer payload keeps its confinement.
         // What a failed hook adds about the runtime at the standard loader
         // path it saw (#724 §4.1): empty when there is nothing to say.
-        std::string runtimeNote;
-        auto execResult = lua_boundary::create_executor(node.pkgFile, ctx, hookLogs, borrowedPayload, &runtimeNote);
+        lua_boundary::Lent lent;
+        auto execResult = lua_boundary::create_executor(node.pkgFile, ctx, hookLogs, borrowedPayload, &lent);
         const auto with_runtime_note = [&](std::string message) {
-            if (!runtimeNote.empty()) message += "\n  " + runtimeNote;
+            if (!lent.runtime_note.empty()) message += "\n  " + lent.runtime_note;
+            // The hook wrote where it does not: which line said so, and how it runs without a boundary, once.
+            if (const auto refused = lent.unpack_in.empty() ? std::string{} : hook_hold::refused_write(message); !refused.empty())
+                message += std::format("\n  the hook writes only what it is for (hook_boundary = held); without that, once: "
+                                       "{}=off xlings install {}@{}", hook_hold::kVariable, node.canonicalName, node.version);
             return message;
         };
         if (!execResult) {
@@ -951,7 +956,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 // private copy a hook worker was given (its scratch).
                 namespace fs = std::filesystem;
                 const auto archive = ctx.install_file;
-                const auto runtimeDir = archive.parent_path() / std::format(
+                const auto runtimeDir = !lent.unpack_in.empty() ? lent.unpack_in : archive.parent_path() / std::format(
                     "{}-{}-{}", node.namespaceName.empty() ? std::string("xim") : node.namespaceName,
                     node.name, node.version);
                 std::error_code dirEc;

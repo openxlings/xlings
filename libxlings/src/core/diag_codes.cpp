@@ -16,6 +16,8 @@ constexpr auto Elsewhere = Reach::Elsewhere;
 const std::vector<Row>& rows_() {
     static const std::vector<Row> rows = [] {
         std::vector<Row> r {
+            { "cli.bad_hook_boundary", {Error}, "the value given to --hook-boundary is neither `held` nor `off`",
+              {{"set one", "xlings config --hook-boundary held"}}, "DiagActions.Settings" },
             { "cli.bad_icons", {Error}, "the value given to --icons is not an icon set",
               {{"set one", "xlings config --icons auto"}}, "DiagActions.Settings" },
             { "cli.bad_interactive", {Error}, "the value given to --interactive is not true or false",
