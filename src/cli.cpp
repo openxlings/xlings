@@ -104,6 +104,8 @@ std::vector<completion::Candidate> completion_live_values_(
             for (auto value : {"auto", "cli", "tui"}) add(value);
         } else if (option == "--icons") {
             for (auto value : {"auto", "line", "block", "ascii"}) add(value);
+        } else if (option == "--hook-boundary") {
+            for (auto value : {"held", "off"}) add(value);
         } else if (option == "--interactive" || option == "--update-notice") {
             for (auto value : {"true", "false"}) add(value);
         } else if (option == "--storage") {
@@ -637,7 +639,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
 // library until that support exists.
 std::vector<std::string> inject_omitted_values_(int argc, char* argv[]) {
     static constexpr std::string_view kOptional[] = {
-        "--lang", "--mirror", "--ui-mode", "--theme", "--icons", "--interactive", "--update-notice",
+        "--lang", "--mirror", "--ui-mode", "--theme", "--icons", "--hook-boundary", "--interactive", "--update-notice",
     };
     std::vector<std::string> out;
     out.reserve(static_cast<std::size_t>(argc) + 2);

@@ -132,7 +132,7 @@ mcpplibs.cmdline = { version = "0.8.0", features = ["agent-skills"] }
 # functions, a named module exporting no macro. Its key is quoted because `mcpplibs.mwrap.lua` above
 # makes `mcpplibs.mwrap` a table; quoted, it names the package beside its children.
 "mcpplibs.mwrap" = { version = "2026.12.23.1", features = ["libarchive", "libc"] }
-mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg", rev = "ac45f6b7d5410e80bf3ab1fe1b78dd590d0744e8" }   # versions by architecture; a registration's flavor (xpkg 4.4, 7.2)
+mcpplibs.xpkg = { git = "https://github.com/openxlings/libxpkg", rev = "0bdb6fc801191b7e25dfc5ab07d9d2cb5a826bc1" }   # versions by architecture; a registration's flavor (xpkg 4.4, 7.2)
 
 [dev-dependencies]
 # The tests are mcpplibs.mtest programs (design 2026-12-11 §16.1).

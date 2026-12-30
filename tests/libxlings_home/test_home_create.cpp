@@ -143,3 +143,22 @@ UTest LibxlingsHome__TheCallsLockTimeoutBoundsTheWaitOfCreate{"LibxlingsHome.The
     expect(took < std::chrono::seconds{15}) << std::chrono::duration_cast<std::chrono::seconds>(took).count() << " s";
     expect(std::getenv("XLINGS_LOCK_TIMEOUT") == nullptr);
 }};
+
+// Here, where nothing is installed: a program that asked `claims` is one whose hooks run in a worker, which is it again.
+UTest Libxlings__TheWorkerAndTheDoorAreValues{"Libxlings.TheWorkerAndTheDoorAreValues", tag{"area:libxlings"}, clause{"LIBXLINGS-WORKER"}, [] {
+    static_assert(libxlings::has_feature("worker"));
+    static_assert(libxlings::has_feature("home_door"));
+    std::string program = "consumer", word = "__xpkg-worker", other = "install";
+    char* worker[] = {program.data(), word.data(), nullptr};
+    char* command[] = {program.data(), other.data(), nullptr};
+    char* bare[] = {program.data(), nullptr};
+    expect(libxlings::worker::claims(2, worker));
+    expect(!libxlings::worker::claims(2, command));
+    expect(!libxlings::worker::claims(1, bare));
+
+    // A door that is no file is refused before anything is claimed: the process holds no home after.
+    auto home = tk::Home::isolated("libxlings-door");
+    auto opened = libxlings::Home::open(home.root(), {.door = home.root() / "no-door"});
+    expect(fatal(!static_cast<bool>(opened)));
+    expect(eq(opened.error().code, std::string("libxlings.invalid_input")));
+}};

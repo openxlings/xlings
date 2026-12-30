@@ -5,6 +5,8 @@
 import luban.testkit;
 import std;
 import nlohmann.json;
+import luban.sha.sha256;
+import xlings.test.support.publisher;
 
 import mcpplibs.mtest;
 
@@ -187,4 +189,45 @@ E2E HookBoundary__ThePersonTurnsItOffAndAProjectDoesNot{"HookBoundary.ThePersonT
     expect(eq(off.exit_code, 0)) << off.transcript();
     expect(eq(tk::read_file(room.outside / "stray"), "x"));
     expect(room.home.xlings({"config"}).transcript().contains("hook boundary"));
+}};
+
+// What a hook needs and its entry does not have (`fs.download`, xpkg 5.2): fetched by the client, which has the
+// network, the cache and the other address, and known by its digest alone.
+E2E HookBoundary__AHookAsksForFilesByTheirDigest{"HookBoundary.AHookAsksForFilesByTheirDigest", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-DOWNLOAD"}, cap::xlings_bin, [] {
+    xlings::test::support::Publisher host;
+    host.put("one.txt", "one");
+    host.put("two.txt", "two");
+    host.put("other.txt", "not what was asked for");
+    const auto sum = [](std::string_view text) { return luban::sha256::hex(std::string(text)); };
+    const auto fetches = [&](std::string_view files) {
+        return std::format(R"LUA(
+import('xim.libxpkg.fs')
+function install()
+    local paths = fs.download({{ {} }})
+    for i, file in ipairs(paths) do fs.copy(file, path.join(pkginfo.install_dir(), 'part' .. i)) end
+    return true
+end
+)LUA", files);
+    };
+    Room room("hook-download");
+    const auto one = std::format("{{ url = {{ GLOBAL = '{0}/gone.txt', CN = '{0}/one.txt' }}, sha256 = '{1}' }}", host.url(), sum("one"));
+    const auto two = std::format("{{ url = '{}/two.txt', sha256 = '{}' }}", host.url(), sum("two"));
+    recipe(room.home.root() / "index", "parts", fetches(one + ", " + two));
+    recipe(room.home.root() / "index", "swapped", fetches(std::format("{{ url = '{}/other.txt', sha256 = '{}' }}", host.url(), sum("asked for"))));
+
+    const auto parts = room.install("parts");
+    expect(fatal(eq(parts.exit_code, 0))) << parts.transcript();
+    expect(eq(tk::read_file(room.payload("parts") / "part1"), "one")) << "from the other region's address";
+    expect(eq(tk::read_file(room.payload("parts") / "part2"), "two"));
+    // The cache has them, held or not.
+    expect(fatal(eq(room.home.xlings({"remove", "fixture:parts@1.0.0", "-y"}).exit_code, 0)));
+    const auto again = room.install("parts", {{"XLINGS_HOOK_BOUNDARY", "off"}});
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(eq(tk::read_file(room.payload("parts") / "part2"), "two"));
+    expect(eq(host.asked("two.txt"), 1));
+
+    const auto swapped = room.install("swapped");
+    expect(ne(swapped.exit_code, 0)) << swapped.transcript();
+    expect(swapped.transcript().contains("fs.download") && swapped.transcript().contains("other.txt")) << swapped.transcript();
+    expect(!fs::exists(room.payload("swapped") / "part1"));
 }};

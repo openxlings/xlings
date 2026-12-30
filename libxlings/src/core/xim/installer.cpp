@@ -1025,6 +1025,7 @@ HookHeartbeat_::HookHeartbeat_(std::function<void(const InstallStatus&)> onStatu
             }
         }
     }
+    told_.emplace(log);
     if (!onStatus) return;
     thread_ = std::thread([this, onStatus = std::move(onStatus),
                            name = std::move(name), planKey = std::move(planKey),

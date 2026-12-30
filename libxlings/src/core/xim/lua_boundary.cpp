@@ -10,6 +10,7 @@ import mcpplibs.xpkg.shell;
 import xlings.core.xim.elf_port;
 import xlings.core.xim.hook_tools;
 import xlings.core.xim.hook_hold;
+import xlings.core.xim.hook_fetch;
 import nlohmann.json;
 import mcpplibs.os;
 import luban.platform;
@@ -353,7 +354,8 @@ xpkg::shell::HostSpawn refusing_package_programs_(xpkg::shell::HostSpawn run, Fo
 // `getenv` and `spawn` answer with the environment the library states for
 // the programs it starts (design 2026-12-18 D7): a hook reads the variables of
 // its call (libxlings' Call::variables), and the commands it runs receive them.
-// The worker is told of a home of another system by the request, not by a home of its own.
+// The worker is told of a home of another system by the request, not by a home of its own. `download` is this client's
+// downloads; a worker's asks its host for them (download_of_the_host_), whose cache they are kept in.
 xpkg::HostPorts host_ports(const std::optional<ForeignHome>& foreign) {
     xpkg::HostPorts ports{.extract = [faithful = foreign.has_value()](const fs::path& archive, const fs::path& dir,
                                                                       int strip) -> std::optional<std::string> {
@@ -363,7 +365,7 @@ xpkg::HostPorts host_ports(const std::optional<ForeignHome>& foreign) {
         auto extracted = extract_archive_detailed(archive, dir, options);
         if (!extracted) return extracted.error().message;
         return std::nullopt;
-    }, .elf = elf_port()};
+    }, .download = hook_fetch::fetch, .elf = elf_port()};
     // And where the system has no shell, since that layer knows of none but the system's.
     if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded() || !hook_tools::wanted().empty())
         ports.spawn = process_layer_spawn_port();
@@ -433,6 +435,36 @@ std::expected<bool, std::string> needs_layer_boundary(const std::string& provide
     }
     return false;
 }
+// `fs.download` in a worker is a question it asks amid a hook, and the host's answer: the files' addresses and digests,
+// and where the files are or why one is not to be had.
+constexpr std::string_view kAsksForFiles = "files_wanted";
+
+std::optional<std::vector<xpkg::Download>> files_asked_(const std::string& message) {
+    const auto said = Json::parse(message, nullptr, false);
+    if (!said.is_object() || !said.contains(kAsksForFiles) || !said[kAsksForFiles].is_array()) return std::nullopt;
+    std::vector<xpkg::Download> files;
+    for (const auto& one : said[kAsksForFiles])
+        files.push_back({.url = one.value("url", std::string()),
+                         .mirrors = one.value("mirrors", std::unordered_map<std::string, std::string>{}),
+                         .sha256 = one.value("sha256", std::string())});
+    return files;
+}
+
+Json files_given_(const std::vector<xpkg::Download>& files) {
+    auto fetched = hook_fetch::fetch(files);
+    if (!fetched) return {{"error", fetched.error()}};
+    auto paths = Json::array();
+    for (const auto& path : *fetched) paths.push_back(path.string());
+    return {{"paths", std::move(paths)}};
+}
+
+// Whether this program, started again with the worker's word, is the worker: its main asked for that word
+// (claims_worker). One that did not would start itself anew for every hook.
+std::atomic<bool>& serves_a_worker_() {
+    static std::atomic<bool> served{false};
+    return served;
+}
+
 using luban::subos::door::worker::AuditState;
 struct Worker {
     fs::path scratch;
@@ -791,6 +823,7 @@ struct Worker {
             request["foreign"] = {{"why", foreign->why}, {"roots", std::move(roots)}};
         }
         auto wire = process->exchange(request.dump());
+        while (const auto files = wire ? files_asked_(*wire) : std::nullopt) wire = process->exchange(files_given_(*files).dump());
         if (audit_state->failed.load()) {
             failure = "locked Lua worker exec audit could not be persisted";
             process.reset();
@@ -1494,6 +1527,12 @@ public:
         const auto before = hook_hold::added_at_home(hooks_.scratch);
         auto response = there_(invocation);
         if (response && invocation.action == RunHook && invocation.hook == xpkg::HookType::Config) name_what_is_not_kept_(*response, before);
+        const auto advice = advice_(invocation);
+        if (!response) return hook_hold::refused_write(response.error()).empty() ? response : std::unexpected(response.error() + "\n  " + advice);
+        auto& result = response->result;
+        if (!result.success && !hook_hold::refused_write(result.error + "\n" + result.output).empty()) result.error += "\n  " + advice;
+        for (auto& failure : result.call_failures)
+            if (!hook_hold::refused_write(failure.why).empty()) failure.why += "; " + advice;
         return response;
     }
 
@@ -1528,6 +1567,7 @@ private:
     }
 
     std::expected<std::shared_ptr<Worker>, std::string> held_worker_() {
+        if (!serves_a_worker_()) return std::unexpected("the program that uses this library does not run the worker of its hooks (libxlings.worker)");
         if (const auto missing = luban::subos::confine::cannot_hold(); !missing.empty()) return std::unexpected(missing);
         try {
             const auto& paths = Config::paths();
@@ -1554,6 +1594,13 @@ private:
         } catch (const std::exception& error) {
             return std::unexpected(std::string(error.what()));
         }
+    }
+
+    // What is said of a write that was refused: why, and the command that does without the boundary, once.
+    std::string advice_(const xpkg::HookInvocation& invocation) const {
+        const auto package = xvm::coordinate_from_payload_path(context_.install_dir.generic_string());
+        return std::format("the hook writes only what it is for (hook_boundary = held); without that, once: {}=off xlings {} {}", hook_hold::kVariable,
+                           invocation.hook == xpkg::HookType::Uninstall ? "remove" : "install", package ? package->canonical() : context_.pkg_name);
     }
 
     // A config() configures: what it adds to the home directory is meant to be there afterwards, and is not.
@@ -1752,6 +1799,10 @@ void fetching_into(std::optional<std::filesystem::path> store) {
 std::optional<std::string> take_refused_command() {
     return std::exchange(refused_command_(), std::nullopt);
 }
+bool claims_worker(int argc, char* argv[]) {
+    serves_a_worker_() = true;
+    return argc >= 2 && argv[1] != nullptr && std::string_view(argv[1]) == kWorkerWord;
+}
 int worker_main(int argc, char* argv[]) {
     const bool trace = argc == 3 && std::string_view(argv[2]) == luban::subos::worker::kTraceFlag;
     if (argc != 2 && !trace)
@@ -1800,8 +1851,23 @@ int worker_main(int argc, char* argv[]) {
     }
     if (trace && !luban::subos::worker::install_trace(channel.channel))
         return 125;
+    const auto download_of_the_host = [&](const std::vector<xpkg::Download>& files) -> std::expected<std::vector<fs::path>, std::string> {
+        auto asked = Json::array();
+        for (const auto& file : files) asked.push_back({{"url", file.url}, {"mirrors", file.mirrors}, {"sha256", file.sha256}});
+        if (!luban::subos::worker::send(channel, Json{{kAsksForFiles, std::move(asked)}}.dump())) return std::unexpected("the installer is gone");
+        const auto told = luban::subos::worker::receive(channel);
+        const auto answer = told ? Json::parse(*told, nullptr, false) : Json{};
+        if (!answer.is_object() || !answer.contains("paths"))
+            return std::unexpected(answer.is_object() ? answer.value("error", std::string("no answer")) : std::string("the installer is gone"));
+        return answer["paths"].get<std::vector<std::string>>() | std::ranges::to<std::vector<fs::path>>();
+    };
+    const auto ports_here = [&](const std::optional<ForeignHome>& foreign) {
+        auto ports = host_ports(foreign);
+        ports.download = download_of_the_host;
+        return ports;
+    };
     xpkg::HookWorker worker;
-    worker.set_host_ports(host_ports(std::nullopt));
+    worker.set_host_ports(ports_here(std::nullopt));
     while (true) {
         auto input = luban::subos::worker::receive(channel);
         if (!input)
@@ -1815,7 +1881,7 @@ int worker_main(int argc, char* argv[]) {
             if (const auto foreign = request.find("foreign"); foreign != request.end()) {
                 ForeignHome home{foreign->at("why").get<std::string>(), {}};
                 for (const auto& root : foreign->at("roots")) home.roots.emplace_back(root.get<std::string>());
-                worker.set_host_ports(host_ports(std::move(home)));
+                worker.set_host_ports(ports_here(std::move(home)));
             }
             const auto operation = request.at("operation").get<std::string>();
             const bool capture_output = operation != "executor" ||

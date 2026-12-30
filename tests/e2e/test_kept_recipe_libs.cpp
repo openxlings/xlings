@@ -27,7 +27,7 @@ constexpr std::string_view kMarkers = "@MARKERS@";
 // second lib, so the kept copy must be the closure, not the one file.
 constexpr std::string_view kRecipe = R"LUA(package = {
     spec = "1", name = "probe", description = "a recipe that imports index libs",
-    type = "package", archs = {"x86_64", "aarch64"}, status = "stable",
+    type = "package", archs = {"x86_64", "aarch64"}, status = "stable", hook_access = {"user"},
     xpm = { linux = { ["1.0.0"] = {} }, macosx = { ["1.0.0"] = {} }, windows = { ["1.0.0"] = {} } },
 }
 import("xim.libxpkg.pkginfo")

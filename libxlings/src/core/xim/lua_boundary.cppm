@@ -34,5 +34,7 @@ std::optional<std::string> take_refused_command();
 // package's, which a hook for another system is refused.
 void fetching_into(std::optional<std::filesystem::path> store);
 inline constexpr std::string_view kWorkerWord = xlings::entry::resolve::kWorkerWord;
+// Whether this start is the worker's; a program that asks it is one whose hooks may run in a worker.
+bool claims_worker(int argc, char* argv[]);
 int worker_main(int argc, char* argv[]);
 } // namespace xlings::xim::lua_boundary

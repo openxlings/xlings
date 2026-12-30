@@ -45,6 +45,7 @@ Remove make_home(std::string_view name) {
         auto text = tk::read_file(file);
         for (auto at = text.find(kMarkers); at != std::string::npos; at = text.find(kMarkers))
             text.replace(at, kMarkers.size(), markers.generic_string());
+        text.insert(text.find("xpm = "), "hook_access = { \"user\" }, ");   // beside the home is the person's
         tk::write_file(file, text);
     }
     std::error_code ec;

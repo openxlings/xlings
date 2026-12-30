@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.79.
+> Status: in force. This is the specification of libxpkg 0.0.80.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -79,6 +79,7 @@ at every read.
 | `xvm_enable` | boolean | — | the package registers with xvm |
 | `extensions` | table | — | §3.4 (libxpkg 0.0.66) |
 | `host_facts` | table | — | §3.5 (libxpkg 0.0.67) |
+| `hook_access` | string[] | — | what the package's hooks need beyond their own places, §3.8 (libxpkg 0.0.80) |
 | `runs` | table | — | the program formats the package's programs start, §3.6 (libxpkg 0.0.70) |
 | `presents` | table | — | the scopes the package presents, §3.6 (libxpkg 0.0.70) |
 
@@ -186,6 +187,35 @@ A runner that declares a full name (`runs = { ["linux-x86_64"] = ... }`)
 starts that platform's programs where the host is another one; where it is
 available is its own platform table's business. A full name that is the host's
 own is `native`, whatever runner declares it.
+
+### 3.8 `hook_access` (libxpkg 0.0.80)
+
+A host may hold a package's hooks to what they are for. A hook then reads the
+machine's files and uses its network, and writes:
+
+- the package's own directory in the store (`pkginfo.install_dir()` and what is
+  beside it of the same package);
+- the content of the SubOS or the project it configures
+  (`system.subos_sysrootdir()`);
+- its log and a temporary directory of its own, which `/tmp` is.
+
+It finds the person's files, and the ones it adds to their home directory go to
+a copy that is not kept. A recipe whose hooks need more says so:
+
+```lua
+hook_access = { "user" },
+```
+
+| Word | The hooks also write |
+|---|---|
+| `"user"` | the person's home directory and the directory the command was given in |
+| `"system"` | the machine's own files, as its administrator (`sudo`, a service); nothing holds them |
+
+- The word is for what a hook is to leave behind there: a program's entry in a
+  menu, a shell's start file, a service. A cache or a configuration a tool
+  writes on its way needs no word.
+- Another word, or a value of another type, is dropped with a loader warning.
+- Adding or changing `hook_access` raises no `revision`.
 
 ## 4. `xpm`
 
@@ -448,6 +478,25 @@ archive to find; `pkginfo.install_file()` names the download, read only. An
 archive inside the archive (`data.tar` in a `.deb`), or one to put elsewhere,
 is `fs.extract`'s.
 
+**More files than one (libxpkg 0.0.80).** An entry has one download. A hook that
+needs others asks for them by their digest:
+
+```lua
+local headers = fs.download("https://example.org/headers.msi", { sha256 = "<h>" })
+local parts = fs.download({
+    { url = { GLOBAL = "https://…/a.vsix", CN = "https://…/a.vsix" }, sha256 = "<h>" },
+    { url = "https://…/b.vsix", sha256 = "<h>" },
+})
+```
+
+The host fetches them, several at once, from its cache where it has them, and
+from the other address where one fails; `url` is what an entry's is. The digest
+is never left out, and a file that has another one fails the call. The path
+names a file of the host's cache: a hook reads, copies or extracts it. These
+files are known when the hook runs, so an install does not count them before.
+A recipe that also serves a host without the call asks first
+(`if fs.download then`), or states `min_client` on the entry.
+
 **spec `"1"` and `"2"`.** The archive is extracted beside the download, in a
 directory of its own for this install (`install_file()` without its
 extension); `install()` moves what it needs into `install_dir()`. A package
@@ -544,6 +593,7 @@ its own:
 | `os.dirs`, `fs.files`, `fs.dirs`, `fs.entries` | `fs.list` |
 | running `chmod` | `fs.chmod` |
 | running `tar`, `unzip` | landing (§5.2), `fs.extract` |
+| running `curl`, `wget` | `fs.download` |
 | `os.exec` | `system.exec` (both fail the hook when the command fails) |
 | `os.execute` | `system.run` (neither fails on the command's status); `system.exec` when a failure should fail the hook |
 | `os.iorun`, `io.popen` | `system.run(cmd).out` (neither fails: a failed command's output is the answer); `system.exec(cmd, { capture = true })` when a failure should fail the hook |
@@ -570,7 +620,8 @@ a recipe written against it keeps working. Two things differ since libxpkg
    environments: they raise when not done, and `fs.remove` removes a whole
    tree.
 2. A compatibility action that fails (`os.mv`, `os.cp`, `os.mkdir`,
-   `os.exec`) still returns as before, and is reported with the hook's result
+   `os.exec`; since libxpkg 0.0.80 also a file that `io.open` or `io.writefile`
+   cannot open to write) still returns as before, and is reported with the hook's result
    (the call, its arguments, why). A host shows it as a finding, and §5.2's
    rule for an empty payload uses it.
 3. `import("xim.pkgindex.<lib>")` of a lib the index does not have, or one
