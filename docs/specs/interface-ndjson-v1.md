@@ -775,8 +775,13 @@ the home it is called on, and emits one `domain` record. It starts nothing and r
 | `sets` | the variables a program in it is given, of an environment otherwise cleared |
 | `passes` | the names passed on where the caller has them |
 
+When it has answered, `<home>/tmp` and `<home>/data/runtimedir` are there, for the owner to give as
+`/tmp` and to show `downloads` over, and `<home>/bin/xlings` is the client that was asked: that of a
+release runs with nothing else of this machine in view.
+
 The owner then starts `<at>/bin/xlings` in an environment of its own, with its `/` as the new
-system's, and every verb for the system goes to that client. A machine whose own home is at `at`
+system's, and every verb for the system goes to that client. The system a verb is for is the owner's
+to name (`XLINGS_ACTIVE_SUBOS`); it is not in `passes`, for the caller's is a SubOS of another home. A machine whose own home is at `at`
 is refused: its packages are shared through a view that exists only while xlings starts the
 program itself.
 

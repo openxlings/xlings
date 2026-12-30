@@ -181,7 +181,8 @@ E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment
     expect(eq(domain["sets"]["XLINGS_HOME"], "/xlings"));
     expect(domain["sets"]["PATH"].get<std::string>().starts_with("/xlings/subos/default/bin:/xlings/bin:"));
     expect(std::ranges::contains(domain["passes"], Json("XLINGS_TRACE_ID")) && !std::ranges::contains(domain["passes"], Json("XLINGS_HOME")));
-    expect(fs::is_regular_file(inside / "bin/xlings") && fs::is_regular_file(inside / ".xlings.json") && fs::is_directory(inside / "data/runtimedir"));
+    expect(fs::is_regular_file(inside / "bin/xlings") && fs::is_regular_file(inside / ".xlings.json") && fs::is_directory(inside / "data/runtimedir") && fs::is_directory(inside / "tmp"));
+    expect(!std::ranges::contains(domain["passes"], Json("XLINGS_ACTIVE_SUBOS"))) << "the caller's SubOS is one of another home";
     // Nothing was asked of a sandbox, and no system is recorded.
     expect(!made.err.contains("[trace:caps]")) << made.err;
     expect(!Json::parse(tk::read_file(home.dir() / ".xlings.json")).value("subos", Json::object()).contains("xlings"));

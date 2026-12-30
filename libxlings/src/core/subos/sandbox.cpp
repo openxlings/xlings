@@ -1543,7 +1543,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
         if (report.contains("bwrap") && report["bwrap"].empty()) fields.push_back({{"label", "bwrap"}, {"value", "none here"}, {"alert", true}});
         if (report["backend"].is_object() && report["backend"]["name"] == "proot")
             fields.push_back({{"label", "proot"}, {"value", report["backend"]["path"].get<std::string>() + ": shows a program its files, and holds nothing"}});
-        fields.push_back({{"label", "net nat"}, {"value", report["pasta"]}, {"alert", !host_caps.pasta}});
+        fields.push_back({{"label", "net nat"}, {"value", report["pasta"]}});
         // What the answer rests on: always where this host is not ready, else for whoever asks for all of it.
         auto grounds = nlohmann::json::array();
         if (all || !ok) {
