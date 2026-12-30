@@ -16,6 +16,7 @@ import xlings.core.mirror;
 import luban.sha.sha256;
 import xlings.core.xim.extract;
 import xlings.core.xim.archives;
+import xlings.core.xim.route;
 import xlings.core.xim.trust;
 
 namespace xlings::xim {
@@ -716,14 +717,11 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         opts.destFile = stagingFile;
         opts.urls = std::move(urls);
         opts.retryCount = 3;
-        opts.connectTimeoutSec = 30;
         opts.maxTimeSec = 600;
-        state_download_bounds(opts);
         opts.onProgress = onProgress;
         opts.onUrlAttempt = onSource;
         if (testHooks) opts.transferOverride = testHooks->transferOverride;
         opts.isCancelled = cancelled;
-        take_loopback(opts);
         // A stalled host is throttled for us right now, and a host that
         // served bytes failing the integrity check is worse — demote both
         // for the rest of the session so later downloads skip them.
@@ -749,6 +747,13 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
             };
         }
 
+        // A row of the progress says the host and the wait.
+        if (const auto taken = route::take(opts, /*say=*/false); !taken) {
+            result.error = taken.error();
+            return result;
+        }
+        state_download_bounds(opts);
+        take_loopback(opts);
         transferResult = luban::http::download_file(opts);
         if (!transferResult.success) {
             fs::remove(stagingFile, ec);
@@ -853,7 +858,7 @@ void state_download_bounds(luban::http::DownloadOptions& opts) {
     if (auto v = utils::env_value("XLINGS_DOWNLOAD_CONNECT_TIMEOUT"); v && !v->empty())
         opts.connectTimeoutSec = luban::http::bounded_timeout_seconds(opts.connectTimeoutSec, *v);
     if (auto v = utils::env_value("XLINGS_DOWNLOAD_IDLE_TIMEOUT"); v && !v->empty())
-        opts.idleTimeoutSec = luban::http::bounded_timeout_seconds(opts.maxTimeSec, *v);
+        opts.idleTimeoutSec = luban::http::bounded_timeout_seconds(opts.idleTimeoutSec > 0 ? opts.idleTimeoutSec : opts.maxTimeSec, *v);
     if (auto v = utils::env_value("XLINGS_DOWNLOAD_LOW_SPEED"); v && !v->empty()) {
         if (*v == "off" || *v == "0") {
             opts.lowSpeedLimitBytes = 0;
@@ -877,8 +882,10 @@ void state_download_bounds(luban::http::DownloadOptions& opts) {
 void take_loopback(luban::http::DownloadOptions& opts) {
     opts.loopbackHttp = [&opts](const std::string& url, const std::filesystem::path& destination) {
         namespace http = luban::platform::loopback_http;
-        auto wire = http::download(url, destination, std::chrono::seconds(opts.maxTimeSec),
-                                   opts.onProgress, opts.isCancelled);
+        // What is given here comes at once: the time without a byte is the time for the whole.
+        auto bound = opts.maxTimeSec;
+        for (const int other : {opts.idleTimeoutSec, opts.totalTimeoutSec}) if (other > 0) bound = std::min(bound, other);
+        auto wire = http::download(url, destination, std::chrono::seconds(bound), opts.onProgress, opts.isCancelled);
         luban::http::FailureKind kind = luban::http::FailureKind::None;
         switch (wire.failure) {
             case http::Failure::None: break;
@@ -889,7 +896,8 @@ void take_loopback(luban::http::DownloadOptions& opts) {
         }
         return luban::http::DownloadFileResult{
             .success = wire.success, .error = std::move(wire.error), .bytesWritten = wire.written,
-            .expectedBytes = wire.expected, .finalUrl = url, .failure = kind};
+            .expectedBytes = wire.expected, .finalUrl = url, .failure = kind,
+            .answered = wire.failure != http::Failure::Transfer || wire.httpStatus > 0};
     };
 }
 

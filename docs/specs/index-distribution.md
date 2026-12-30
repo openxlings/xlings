@@ -66,8 +66,9 @@ the candidates for the region (the chosen server first, GitHub always appended)
 
 Index candidates use **GitCode and GitHub directly**, never GitHub proxies: those
 often accept the connection and do not serve the resource, sort first on latency,
-and cost a timeout each. A host that times out or does not answer is penalised for
-the session (a 404 is not).
+and cost a timeout each. A host that does not answer is not asked again in the
+command (§6); one that times out amid a transfer is tried last (a 404 changes
+nothing).
 
 The sha256 comes from the pointer, so a mirror serving an older tarball is
 refused and the next candidate used: **correctness never depends on a mirror
@@ -138,11 +139,27 @@ when git's turn comes, never whether there is one.
 
 | Step | Bound | Override |
 |---|---|---|
-| HTTP connect / one attempt | 10 s connect, 120 s per attempt (index files are small, and there is always another candidate) | `XLINGS_INDEX_HTTP_TIMEOUT=<connect>:<max>`, `off` for the download defaults |
+| a route: one source by way of one host (2026.12.31.1) | 10 s until it answers, all its addresses and attempts together; 20 s without a byte. The same for an index, a package and a file a hook asks for | `XLINGS_DOWNLOAD_CONNECT_TIMEOUT`, `XLINGS_DOWNLOAD_IDLE_TIMEOUT` (they shorten it) |
+| one attempt at an index's file | 120 s (index files are small, and there is always another candidate) | `XLINGS_INDEX_HTTP_TIMEOUT=<connect>:<max>`, `off` for the download defaults |
 | an HTTP stall | an average below 10 KB/s for 15 s moves to the next candidate | `XLINGS_DOWNLOAD_LOW_SPEED=off\|<bytes>:<secs>` |
-| a repository read by xlings (2026.12.23.1) | 30 s to connect to each address of a host; a connection that carries nothing for 60 s is given up, for 20 s where another address of the repository is tried after it | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off` |
+| a repository read by xlings (2026.12.23.1) | 10 s until its host takes a connection; a connection that carries nothing for 60 s is given up, as a server computes its answer before the first byte, and for 20 s where another address of the repository is tried after it | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off` |
 | a repository read by the machine's git | `GIT_HTTP_LOW_SPEED_LIMIT=1000`, `GIT_HTTP_LOW_SPEED_TIME=60`, `GIT_TERMINAL_PROMPT=0` | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off`; **values the operator set are kept** |
+| the refresh for a name the index here does not have (2026.12.31.1) | 20 s in all | — |
 | one `xlings update` | 300 s in total; past it the remaining sources are **skipped** and named (their local copies stay) | `XLINGS_UPDATE_TIMEOUT=<secs>\|off` |
+
+**A host that does not answer (2026.12.31.1)** is given up once: the command does
+not ask it again, for another index or package either, and says so with the time
+it was waited for (`github.com did not answer in 10 s`, `could not be reached`
+where the connection was refused at once). One that has given something in this
+command is not given up by a later wait. Indexes with one reason are told in one
+line. From two seconds on, a wait is said while it lasts, with the host and the
+seconds. Clause `ROUTE-BOUND`.
+
+**The answer does not wait for the network.** A name the index here does not have
+may have been published since, so the index is refreshed once, within the bound
+of the table; without an answer the command ends as for a name that does not
+exist, and says the age of the index it looked in and the hosts that did not
+answer. Clause `ANSWER-FIRST`.
 
 The git bound is needed because a TCP reachability probe passes for a connection
 whose handshake completes and which then goes silent; git's own low-speed pair

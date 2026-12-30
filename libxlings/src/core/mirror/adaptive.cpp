@@ -44,6 +44,8 @@ std::string host_root_(std::string_view url) {
 struct Cache {
     std::mutex mtx;
     std::unordered_map<std::string, double> latency;  // host root → seconds (∞ = bad)
+    std::map<std::string, double> silent;             // host root → how long it was waited for in vain
+    std::set<std::string> answering;                  // host roots that gave something
 };
 
 Cache& cache_() {
@@ -91,10 +93,52 @@ void penalize_host(const std::string& url) {
     log::debug("[mirror:adaptive] penalized {}", host);
 }
 
+void unanswered(const std::string& url, double seconds) {
+    penalize_host(url);
+    const auto host = host_root_(url);
+    if (host.empty()) return;
+    auto& c = cache_();
+    std::scoped_lock lock(c.mtx);
+    if (!c.answering.contains(host)) c.silent.try_emplace(host, seconds);
+}
+
+void answered(const std::string& url) {
+    const auto host = host_root_(url);
+    if (host.empty()) return;
+    auto& c = cache_();
+    std::scoped_lock lock(c.mtx);
+    c.answering.insert(host);
+    c.silent.erase(host);
+}
+
+static std::string no_answer_(std::string_view host, double seconds) {
+    const auto name = host.substr(host.find("://") + 3);
+    return seconds < 1 ? std::format("{} could not be reached", name) : std::format("{} did not answer in {:.0f} s", name, seconds);
+}
+
+std::optional<std::string> gave_no_answer(const std::string& url) {
+    const auto host = host_root_(url);
+    auto& c = cache_();
+    std::scoped_lock lock(c.mtx);
+    const auto it = c.silent.find(host);
+    if (it == c.silent.end()) return std::nullopt;
+    return no_answer_(host, it->second);
+}
+
+std::string silent_hosts() {
+    auto& c = cache_();
+    std::scoped_lock lock(c.mtx);
+    std::string out;
+    for (const auto& [host, seconds] : c.silent) out += (out.empty() ? "" : "; ") + no_answer_(host, seconds);
+    return out;
+}
+
 void reset_for_tests() {
     auto& c = cache_();
     std::scoped_lock lock(c.mtx);
     c.latency.clear();
+    c.silent.clear();
+    c.answering.clear();
 }
 
 std::vector<std::string> reorder(std::vector<std::string> urls, bool has_sha256, const ProbeFn& probe) {

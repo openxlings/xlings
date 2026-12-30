@@ -78,4 +78,33 @@ private:
     std::jthread thread_;
 };
 
+// A server that takes every connection and says nothing on it.
+class Silent {
+public:
+    Silent() {
+        auto listener = luban::platform::LoopbackListener::open();
+        if (!listener) throw std::runtime_error(listener.error());
+        listener_ = std::move(*listener);
+        port_ = listener_.port();
+        thread_ = std::jthread([this](std::stop_token stop) {
+            std::vector<luban::platform::TcpStream> held;
+            while (!stop.stop_requested())
+                if (auto client = listener_.accept(20ms); client && *client) {
+                    held.push_back(std::move(**client));
+                    ++connections_;
+                }
+        });
+    }
+    std::string host() const { return std::format("127.0.0.1:{}", port_); }
+    // `https`: the way every host outside this machine is asked.
+    std::string url() const { return "https://" + host(); }
+    int connections() const { return connections_; }
+
+private:
+    std::atomic<int> connections_ { 0 };
+    luban::platform::LoopbackListener listener_;
+    std::uint16_t port_ { 0 };
+    std::jthread thread_;
+};
+
 }  // namespace xlings::test::support

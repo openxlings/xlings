@@ -14,6 +14,7 @@ import luban.platform;
 import xlings.core.xim.trust;
 import xlings.core.xim.downloader;
 import xlings.core.xim.extract;
+import xlings.core.xim.route;
 import xlings.core.version_order;
 
 namespace xlings::xim {
@@ -51,6 +52,7 @@ std::string download_candidates_(std::vector<std::string> urls,
     // Nothing to verify a server against: no candidate can answer (xlings#780).
     if (std::ranges::any_of(urls, [](const std::string& u) { return u.starts_with("https://"); }))
         if (auto why = trust::missing(); !why.empty()) return why;
+    // One host that gave no answer in this command is not waited for again (design 2026-12-31 D336).
     // With a pinned sha256, mirrors may race ahead of the authoritative URL;
     // without one (the manifest pointer), keep the authoritative server first.
     urls = mirror::adaptive::reorder(std::move(urls), !wantSha256.empty());
@@ -62,7 +64,7 @@ std::string download_candidates_(std::vector<std::string> urls,
     // list below is walked one host at a time.
     // XLINGS_INDEX_HTTP_TIMEOUT=<connectSec>:<maxSec>, or `off` for the
     // download defaults.
-    int connectSec = 10, maxSec = 120;
+    int connectSec = 0, maxSec = 120;   // 0: a route's own
     if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_HTTP_TIMEOUT"); e && *e) {
         std::string v = e;
         if (v == "off") { connectSec = 0; maxSec = 0; }
@@ -83,12 +85,6 @@ std::string download_candidates_(std::vector<std::string> urls,
         opts.destFile = destFile;
         opts.urls = { u };          // one URL per call: we own the fallthrough
         opts.retryCount = 1;        // breadth over depth; don't hammer a 404
-        if (connectSec > 0) opts.connectTimeoutSec = connectSec;
-        if (maxSec > 0)     opts.maxTimeSec        = maxSec;
-        // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
-        // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
-        state_download_bounds(opts);
-        take_loopback(opts);
         // Bound small index resources even if a peer sends a slow trickle.
         opts.totalTimeoutSec = 120;
         opts.onUrlAttemptFailed = [](const std::string& url, const std::string& e) {
@@ -113,9 +109,16 @@ std::string download_candidates_(std::vector<std::string> urls,
                 onProgress(label, total, now);
             };
         }
+        if (const auto taken = route::take(opts, /*say=*/true); !taken) { lastErr = taken.error(); continue; }
+        if (connectSec > 0) opts.connectTimeoutSec = connectSec;
+        if (maxSec > 0)     opts.maxTimeSec        = maxSec;
+        // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
+        // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
+        state_download_bounds(opts);
+        take_loopback(opts);
         auto r = luban::http::download_file(opts);
         if (r.success) return {};
-        lastErr = r.error.empty() ? ("failed: " + u) : r.error;
+        lastErr = mirror::adaptive::gave_no_answer(u).value_or(r.error.empty() ? "failed: " + u : r.error);
         log::debug("[index] candidate failed ({}): {}", u, lastErr);
         // The next candidate writes to the same disk.
         if (r.failure == luban::http::FailureKind::Local) return lastErr;
@@ -655,8 +658,10 @@ const std::map<std::string, IndexManifest>& load_index_pointers(std::string_view
         // 2026-10-19 §27.4, F25).
         const bool down = err.find("Connection failed") != std::string::npos || err.find("resolve") != std::string::npos
                           || err.find("timed out") != std::string::npos
+                          || err.find("did not answer") != std::string::npos || err.find("could not be reached") != std::string::npos
                           || err.find("Network is unreachable") != std::string::npos;
-        if (down) xlings::utils::set_env("XLINGS_NET_UNREACHABLE", err.substr(0, 200));
+        const auto silent = mirror::adaptive::silent_hosts();
+        if (down) xlings::utils::set_env("XLINGS_NET_UNREACHABLE", (silent.empty() ? err : silent).substr(0, 200));
         if (down) log::debug("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         else log::warn("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         return cache;
@@ -821,13 +826,13 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
               onProgress(key, total, now);
           })
         : BytesProgress{};
-    if (auto e = detail_::obtain_file(snapshot.artifact_name,
-                    index_asset_urls(snapshot.artifact_name, mirrorKey,
-                                     snapshot.index_version, custom),
-                    artifactFile, snapshot.artifact_sha256, forced,
+    const auto urls = index_asset_urls(snapshot.artifact_name, mirrorKey, snapshot.index_version, custom);
+    if (auto e = detail_::obtain_file(snapshot.artifact_name, urls, artifactFile, snapshot.artifact_sha256, forced,
                     relabelled); !e.empty()) {
         err = std::format("the archive could not be fetched: {}", e);
-        if (facts) facts->notReceived = true;
+        // Hosts that gave no answer are not asked a second time.
+        const auto silent = [](const std::string& url) { return mirror::adaptive::gave_no_answer(url).has_value(); };
+        if (facts) facts->notReceived = urls.empty() || !std::ranges::all_of(urls, silent);
         return false;
     }
     if (facts) {

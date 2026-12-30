@@ -21,6 +21,7 @@ namespace xim = xlings::xim;
 using Json = nlohmann::json;
 using xlings::test::support::Publisher;
 using xlings::test::support::kAlways;
+using xlings::test::support::Silent;
 
 namespace {
 
@@ -67,11 +68,12 @@ struct Published {
         host.put("xim-index-pointers.json", Json{{"indexes", pointers}}.dump());
     }
     // `extra` configured by the home itself, beside the main index that declares it.
-    void configure(bool extra) {
+    void configure(bool extra, std::string base = {}) {
+        if (base.empty()) base = host.url();
         const std::string url = "https://index.invalid/xim-pkgindex.git";
         auto repos = Json::array({{{"name", std::string(kMain)}, {"url", url}}});
         if (extra) repos.push_back({{"name", "extra"}, {"url", "https://index.invalid/xim-pkgindex-extra.git"}});
-        const Json config = {{"mirror", "GLOBAL"}, {"index_repos", repos}, {"xim", {{"index-repo", url}, {"index-base", host.url()}}}};
+        const Json config = {{"mirror", "GLOBAL"}, {"index_repos", repos}, {"xim", {{"index-repo", url}, {"index-base", base}}}};
         tk::write_file(home.dir() / ".xlings.json", config.dump());
     }
     fs::path data() const { return home.dir() / "data"; }
@@ -173,4 +175,40 @@ E2E IndexRefresh__SelfUpdateAsksForTheMainIndex{"IndexRefresh.SelfUpdateAsksForT
     const auto main = p->home.xlings({"self", "update", "--check"});
     expect(eq(main.exit_code, 1)) << main.transcript();
     expect(says_(main, "xim not refreshed (")) << main.transcript();
+}};
+
+// A host that takes the connection and says nothing: it is waited for once in a command, however many indexes it
+// has, and the wait is said while it lasts.
+E2E IndexRefresh__AHostThatDoesNotAnswerIsWaitedForOnce{"IndexRefresh.AHostThatDoesNotAnswerIsWaitedForOnce", tag{"area:xim"}, clause{"ROUTE-BOUND"}, cap::xlings_bin, [] {
+    const auto p = published_("refresh-silent", true);
+    const Silent silent;
+    p->configure(true, silent.url());
+    const auto begun = std::chrono::steady_clock::now();
+    const auto update = p->home.xlings({"update"}, {{"XLINGS_INDEX_HTTP_TIMEOUT", "3:5"}});
+    const auto took = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - begun).count();
+    expect(eq(update.exit_code, 1)) << update.transcript();
+    expect(says_(update, silent.host() + " did not answer in 3 s")) << update.transcript();
+    expect(says_(update, "waiting for " + silent.host())) << update.transcript();
+    expect(says_(update, "xim, extra not refreshed (")) << "one line for one reason\n" << update.transcript();
+    expect(eq(silent.connections(), 1)) << update.transcript();
+    expect(lt(took, 15)) << update.transcript();
+    expect(eq(p->snapshot(), "one"));
+}};
+
+// A name the index here does not have is looked for in a newer one, for twenty seconds at most, and then answered
+// from what is here; a name it has is not looked for elsewhere.
+E2E IndexRefresh__AnUnknownNameIsAnsweredWithoutTheNetwork{"IndexRefresh.AnUnknownNameIsAnsweredWithoutTheNetwork", tag{"area:xim"}, clause{"ANSWER-FIRST"}, cap::xlings_bin, [] {
+    const auto p = published_("refresh-unknown");
+    const Silent silent;
+    p->configure(false, silent.url());
+    const auto begun = std::chrono::steady_clock::now();
+    const auto unknown = p->home.xlings({"install", "no-such-name-here", "-y"});
+    const auto took = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - begun).count();
+    expect(eq(unknown.exit_code, 1)) << unknown.transcript();
+    expect(le(took, 21)) << unknown.transcript();
+    expect(says_(unknown, "no-such-name-here")) << unknown.transcript();
+    expect(says_(unknown, silent.host() + " did not answer")) << unknown.transcript();
+    const auto known = p->home.xlings({"install", "tool", "-y"});
+    expect(eq(known.exit_code, 0)) << known.transcript();
+    expect(!says_(known, "did not answer")) << known.transcript();
 }};

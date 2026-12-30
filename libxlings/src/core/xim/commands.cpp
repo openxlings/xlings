@@ -32,6 +32,7 @@ import xlings.core.xim.inventory;
 import xlings.core.xim.repo;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
+import xlings.core.mirror.adaptive;
 import xlings.core.xim.installer;
 import xlings.core.xself.init;
 import xlings.core.xim.overlay;
@@ -603,6 +604,11 @@ ErrorEvent not_found_event(const PackageCatalog& catalog, const std::string& tar
     if (facts.regional()) say("from the mirror " + facts.snapshot->mirror);
     if (facts.regional() && !facts.snapshot->frozenSince.empty()) say("which has held it since " + facts.snapshot->frozenSince);
     if (!index.empty()) e.facts.emplace_back("index", index);
+    // What a newer index could not be asked of is part of the answer.
+    if (auto silent = mirror::adaptive::silent_hosts(); !silent.empty()) {
+        e.message += "; " + silent;
+        e.facts.emplace_back("network", std::move(silent));
+    }
     // Each only where it can help: an index just fetched is not fetched again, and a mirror that holds an
     // older one back is left for the publisher's own.
     if (facts.fresh() && facts.regional()) e.next.emplace_back("xlings config --mirror GLOBAL", "take the index from its publisher");

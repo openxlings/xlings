@@ -1413,6 +1413,14 @@ INDEX-NOT-REFRESHED
 # time limit
 INDEX-ASKED-AGAIN
 
+# a host that does not answer has ten seconds for all its attempts, is not asked again in the command, and is
+# named with the time it had; the wait is said while it lasts
+ROUTE-BOUND
+
+# a name the index here lacks is answered within twenty seconds where no newer index can be had, with the
+# hosts that did not answer
+ANSWER-FIRST
+
 # the foreground of a terminal is the caller's before, while and after a program its shim starts (#812)
 SHIM-FOREGROUND
 

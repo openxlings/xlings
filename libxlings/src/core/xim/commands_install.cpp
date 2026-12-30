@@ -31,6 +31,8 @@ import xlings.core.xim.inventory;
 import xlings.core.xim.repo;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
+import xlings.core.xim.route;
+import xlings.core.mirror.adaptive;
 import xlings.core.xim.installer;
 import xlings.core.xself.init;
 import xlings.core.xim.overlay;
@@ -84,6 +86,8 @@ namespace xlings::xim {
 namespace subosmf = luban::subos::manifest;
 
 namespace {
+
+constexpr std::chrono::seconds kBeforeAnAnswer{20};
 
 // A constraint no version of an existing package meets (design 2026-12-15 D128): the newest ones there are,
 // the index they are of, and the two ways on. False when the target is no constraint on a package of the index.
@@ -639,9 +643,12 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             log::pulse("'{}' not in current index; refreshing index...", target);
             // The pointer is read and an index that is current is not fetched again, so this costs a
             // request when nothing was published (design 2026-12-14 D101).
+            // It is a question before the answer, and has twenty seconds in all (design 2026-12-31 D338): a
+            // name typed wrong on a train is answered from the index that is here, with its date and the hosts
+            // that did not answer.
+            const route::Until until(route::Clock::now() + kBeforeAnAnswer);
             SyncReport synced;
             const bool usable = sync_all_repos(true, nullptr, nullptr, &synced);
-            for (const auto& line : synced.trouble()) log::warn("[index] {}", line);
             if (usable) {
                 catalog.rebuild(synced.needs_rebuild());
                 match = catalog.resolve_target(pinned, platform);
@@ -649,6 +656,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     match = catalog.resolve_target(target, platform);
                 }
             }
+            // Hosts that did not answer are part of the answer where the name was not found (not_found_event).
+            if (match || mirror::adaptive::silent_hosts().empty())
+                for (const auto& line : synced.trouble()) log::warn("[index] {}", line);
         }
         if (!match) {
             // The package is there and nothing in it meets the constraint: the newest versions, and the way on.

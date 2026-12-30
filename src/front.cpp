@@ -68,7 +68,7 @@ bool show_line_(const log::Line& line) {
         case Current: ui::show_result(stream, Mark::Current, text); break;
         case Next:    ui::show_next(stream, text, line.note); break;
         case Total:   ui::show_total(stream, text); break;
-        case Pulse:   screen::status(std::string(text)); break;
+        case Pulse:   screen::status(std::string(text), line.since); break;
         case Step:    ui::show_step(text, line.note, line.step, line.of); break;
     }
     return true;
