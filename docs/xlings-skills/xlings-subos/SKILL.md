@@ -41,7 +41,7 @@ xlings subos remove work -y
 - `upgrade --to <version>` moves it to a version of its edition or to the package that replaces it, `--dry-run`
   shows the plan; `pack --as <ns:name@version> --out <dir>` makes it a package tarball.
 - `exec`, `use` and `start` run programs inside it; `--sandbox` isolates them
-  (bwrap on Linux).
+  (held by the kernel on Linux).
 
 ## Refusals and status
 

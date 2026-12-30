@@ -184,6 +184,27 @@ E2E ShimArgv__TheLoadersCommandIsTheEntrysUnderTheNameOkrun{"ShimArgv.TheLoaders
     expect(loaded.second.contains("missing.oke")) << loaded.second;
 }};
 
+// What an administrator does once for the starts openkal holds is asked of the loader an image runs on. This entry is
+// that loader, and the program that is installed as the system's helper is the package's.
+E2E ShimArgv__TheEntryHandsTheOneTimeSetupToThePackagesOkrun{"ShimArgv.TheEntryHandsTheOneTimeSetupToThePackagesOkrun", tag{"area:xvm"}, tag{"medium"}, clause{"DOC-ISOLATION"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("entry-prepare");
+    const auto entry = home.dir() / "bin" / "xlings";
+    fs::create_directories(entry.parent_path());
+    tk::place_entry(entry);
+    if (!tk::read_file(entry).contains("XLINGS_DOOR_LOADER_V1")) skip("the entry of this form is no loader");
+    const auto none = run_shim(home, entry, {"--prepare"}, {});
+    expect(eq(none.exit_code, 2)) << none.transcript();
+    expect(none.err.contains("xlings install okrun")) << none.transcript();
+    for (const auto* version : {"0.9.1", "0.10.6"}) {
+        const auto okrun = home.dir() / "data/xpkgs/xim-x-okrun" / version / "bin/okrun";
+        tk::write_file(okrun, std::format("#!/bin/sh\necho {} \"$@\"\n", version));
+        fs::permissions(okrun, fs::perms::owner_all);
+    }
+    const auto asked = run_shim(home, entry, {"--unprepare"}, {});
+    expect(eq(asked.exit_code, 0)) << asked.transcript();
+    expect(eq(asked.out, "0.10.6 --unprepare\n")) << asked.transcript();
+}};
+
 // Started where the directory has been removed (a step's scratch directory, gone): xlings read the
 // directory while it started and aborted; the shim now becomes its program with its arguments.
 E2E ShimArgv__AShimStartedWhereItsDirectoryIsGoneRunsItsProgram{"ShimArgv.AShimStartedWhereItsDirectoryIsGoneRunsItsProgram", tag{"area:xvm"}, tag{"medium"}, clause{"SHIM-REMOVED-CWD"}, except{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {

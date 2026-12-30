@@ -161,7 +161,7 @@ int auto_install_backend_(const fs::path& home_dir, EventStream& stream);
 // legacy `--cmd` string (run as `sh -c`), an argv (`subos exec -- ...`), an
 // interactive shell (neither), and a detached session (`subos start`).
 export struct EnterOptions {
-    std::string backend;                          // "" | "bwrap" | "proot"
+    std::string backend;                          // "" or a name of luban::subos::spec::backend_named
     bool gpu { false };
     std::string cmd;                              // legacy --cmd
     std::vector<std::string> argv;                // exec form

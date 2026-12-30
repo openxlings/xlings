@@ -26,10 +26,12 @@ import luban.subos.backend.provider;
 import luban.subos.backend;
 import luban.subos.backend.gates;
 import luban.subos.session;
+import luban.subos.confine;
 import luban.subos.rootfs;
 import xlings.core.abi;
 import luban.subos.broker;
 import luban.okelf;
+import xlings.core.semver;
 import xlings.core.confirm;
 import luban.journal;
 import xlings.core.subos.ports;
@@ -47,8 +49,11 @@ import xlings.subos.userdata;
 import luban.subos.persona;
 import luban.subos.edition;
 import luban.platform.stream;
+import mcpplibs.os;
 
 namespace xlings::subos::sandbox {
+
+namespace os = mcpplibs::os;
 
 // A running root view brought to its scope's next plan (an install inside the root changed it).
 std::expected<void, std::string> refresh_root_view_(luban::subos::root_view::View& view, std::span<const int, 3> target) {
@@ -298,7 +303,7 @@ std::string classify_bwrap_probe_error_(const std::string& output,
     }
     out += "\n  fix, least privilege first:"
            "\n    1. xlings self doctor --isolation --fix"
-           "   (one sudo: a root-owned bwrap with a narrow AppArmor profile)"
+           "   (one sudo: what makes sandboxes, installed as root, with a narrow AppArmor rule)"
            "\n    2. --sandbox proot   (works anywhere; a view, not a security boundary)";
     return out;
 }
@@ -714,9 +719,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         auto shell = utils::get_env_or_default("SHELL");
         request.shell = shell.empty() ? "/bin/sh" : shell;
     }
-    if (preferred_backend == "bwrap") request.preferred = luban::subos::spec::Backend::Bwrap;
-    if (preferred_backend == "proot") request.preferred = luban::subos::spec::Backend::Proot;
-    if (preferred_backend == "landlock") request.preferred = luban::subos::spec::Backend::Landlock;
+    request.preferred = luban::subos::spec::backend_named(preferred_backend);
     if (gpu) request.grants.insert("gpu");
     // The host's GPU, as the host door gives it (H2): asked only when it is granted.
     if (gpu || pol.grants.contains("gpu")) {
@@ -1122,8 +1125,10 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             launched.mounts.push_back(std::move(mount));
         }
         // The broker's name, where the supervisor listens before the backend starts.
-        const bool brokered = sb.backend == luban::subos::spec::Backend::Bwrap || sb.backend == luban::subos::spec::Backend::Landlock;
-        if (sb.backend == luban::subos::spec::Backend::Bwrap)
+        const bool held = sb.backend == luban::subos::spec::Backend::Openkal;
+        const bool shows = held || sb.backend == luban::subos::spec::Backend::Bwrap;
+        const bool brokered = shows || sb.backend == luban::subos::spec::Backend::Landlock;
+        if (shows)
             launched.mounts.push_back({luban::subos::spec::MountKind::Bind, home.broker_name(name).string(),
                                        std::string(luban::subos::broker::kNameInside)});
         launched.argv = {std::string(kSessionInitPath), "__session-init"};
@@ -1136,7 +1141,25 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         // The implementation's command (luban.subos.backend): bwrap's or proot's
         // argv around session-init, or -- Landlock, no view to mount it into
         // -- this binary where it is, fencing itself before it starts anything.
-        const auto argv = luban::subos::backend::launch_argv(launched, host_exe_());
+        // Held by openkal there is none: session-init itself is started, within the places its mounts come to.
+        auto argv = held ? launched.argv : luban::subos::backend::launch_argv(launched, host_exe_());
+        std::optional<luban::subos::confine::Within> within;
+        fs::path view;
+        if (held) {
+            std::error_code vec;
+            std::random_device random;
+            view = home.run_dir(name) / std::format("view-{:x}{:x}", random(), random());
+            fs::create_directories(home.broker_name(name).parent_path(), vec);
+            fs::create_directories(view, vec);
+            auto laid = luban::subos::confine::within(launched, view);
+            if (!laid) {
+                fs::remove_all(view, vec);
+                stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = "cannot lay out what the session finds: " + laid.error(),
+                                       .recoverable = false, .hint = std::format("xlings subos use {} --sandbox bwrap", name)});
+                return kFail;
+            }
+            within = std::move(*laid);
+        }
 
         if (luban::journal::trace_enabled("provider")) {
             std::string line;
@@ -1151,6 +1174,8 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .instance = name,
             .argv = std::move(argv),
             .env = luban::subos::backend::provider::process_env(sb, request.host_env),
+            .within = std::move(within),
+            .view = view,
             .backend = backend_name,
             .digest = digest,
             .spec = sb.describe(),
@@ -1261,24 +1286,49 @@ nlohmann::json preview(const std::string& name, const luban::subos::policy::Poli
 
 
 namespace {
-// The one repair that needs root (self doctor --isolation --fix, and the
-// first root a host makes): a root-owned copy of a bwrap at
-// /usr/lib/xlings/bwrap with an AppArmor profile that grants it user
-// namespaces and nothing else. Asked once; the commands are printed; run
-// through the one door for administrator rights (sudo asks for the password
-// at the terminal).
-int repair_isolation_(const luban::subos::HomeView& home, const luban::subos::Ports& ports,
-                      const std::vector<luban::subos::caps::Backend>& candidates, bool yes, EventStream& stream,
-                      std::string_view question) {
-    auto read_sysctl = [](const char* path) -> std::string {
-        std::ifstream in(path);
-        std::string v;
-        std::getline(in, v);
-        return v.empty() ? std::string("(absent)") : v;
+constexpr const char* kRestriction = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+
+// The first line of a kernel setting; "(absent)" where this kernel has none of that name.
+std::string sysctl_(const char* path) {
+    std::ifstream in(path);
+    std::string v;
+    std::getline(in, v);
+    return v.empty() ? std::string("(absent)") : v;
+}
+
+// What the one repair that needs an administrator is for.
+struct Repair {
+    bool openkal { false };    // the starts openkal holds: SubOSes, declared environments, hooks under a policy
+    bool bwrap { false };      // what openkal does not hold: a system's own root, a network joined to another
+};
+
+// The runner package's program, installed when the home has none that can be the helper. An older one than
+// 0.9.1 does not know `--prepare`.
+std::optional<fs::path> helper_program_(const luban::subos::HomeView& home, EventStream& stream) {
+    const auto have = [&]() -> std::optional<fs::path> {
+        const auto file = luban::subos::tools::payload_file(home, "okrun", fs::path("bin") / "okrun");
+        if (!file) return std::nullopt;
+        const auto version = semver::parse(file->parent_path().parent_path().filename().string());
+        const auto knows = semver::parse_range(">=0.9.1");
+        return version && knows && semver::satisfies(*version, *knows) ? file : std::nullopt;
     };
-    // The repair: only for the case it fixes -- AppArmor restricting
-    // unprivileged user namespaces for unconfined programs.
-    if (read_sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") != "1") {
+    if (auto file = have()) return file;
+    log::info("the helper is a package's program: installing xim:okrun first");
+    const std::vector<std::string> okrun{"xim:okrun@>=0.9.1"};
+    if (xim::cmd_install_step(okrun, {}, stream, /*plumbing=*/true) != 0) return std::nullopt;
+    return have();
+}
+
+// The one repair that needs root (self doctor --isolation --fix, and the first root a host makes), where
+// AppArmor keeps a program without a rule from making name spaces: the program that starts others within
+// theirs, at a path only root writes, and one rule that names it. openkal installs its own
+// (`okrun --prepare`: /usr/local/libexec/openkal-start), and for a bwrap a root-owned copy is made at
+// /usr/lib/xlings/bwrap. The restriction stays on for every other program. Asked once; the commands are
+// printed; run through the one door for administrator rights (sudo asks for the password at the terminal).
+int repair_isolation_(const luban::subos::HomeView& home, const luban::subos::Ports& ports,
+                      const std::vector<luban::subos::caps::Backend>& candidates, Repair repair, bool yes,
+                      EventStream& stream, std::string_view question) {
+    if (sysctl_(kRestriction) != "1") {
         stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput,
             .message = "user namespaces are not restricted by AppArmor here; nothing this repair "
                        "changes would help",
@@ -1287,33 +1337,44 @@ int repair_isolation_(const luban::subos::HomeView& home, const luban::subos::Po
                     "--sandbox proot works without them" });
         return 1;
     }
-    std::optional<fs::path> source;
-    for (auto& b : candidates) if (b.source != "root-owned") { source = b.bin; break; }
-    if (!source) {
-        stream.emit(ErrorEvent{ .code = ErrorCode::NotFound,
-            .message = "no bwrap to install", .recoverable = true,
-            .hint = "xlings install bwrap, then run this again" });
-        return 1;
+    std::vector<std::vector<std::string>> steps;
+    if (repair.openkal) {
+        if (const auto helper = helper_program_(home, stream)) {
+            steps.push_back({helper->string(), "--prepare"});    // tool-ok: elevated below
+        } else if (!repair.bwrap) {
+            stream.emit(ErrorEvent{ .code = ErrorCode::NotFound,
+                .message = "xim:okrun is not here, and its program is what an administrator installs", .recoverable = true,
+                .hint = "xlings install okrun, then run this again" });
+            return 1;
+        }
     }
-    const std::string profile =
-        "# xlings: grant user namespaces to the root-owned bwrap xlings uses for SubOS\n"
-        "# sandboxes (xlings self doctor --isolation --fix). Nothing else.\n"
-        "abi <abi/4.0>,\n"
-        "include <tunables/global>\n\n"
-        "profile xlings-bwrap /usr/lib/xlings/bwrap flags=(unconfined) {\n"
-        "  userns,\n\n"
-        "  include if exists <local/xlings-bwrap>\n"
-        "}\n";
     const auto tmp = fs::temp_directory_path() / std::format("xlings-bwrap-profile-{}", luban::platform::get_pid());
-    luban::platform::write_string_to_file(tmp.string(), profile);
-    // Each step runs through door::elevate below (tool-ok on each line).
-    const std::vector<std::vector<std::string>> steps{
-        {"install", "-D", "-o", "root", "-g", "root", "-m", "0755", source->string(),  // tool-ok: elevated below
-         std::string(luban::subos::caps::kRootOwnedBwrap)},
-        {"install", "-D", "-o", "root", "-g", "root", "-m", "0644", tmp.string(),  // tool-ok: elevated below
-         "/etc/apparmor.d/xlings-bwrap"},
-        {"apparmor_parser", "-r", "/etc/apparmor.d/xlings-bwrap"},  // tool-ok: elevated below
-    };
+    if (repair.bwrap) {
+        const auto source = std::ranges::find_if(candidates, [](const auto& b) { return b.source != "root-owned"; });
+        if (source == candidates.end()) {
+            stream.emit(ErrorEvent{ .code = ErrorCode::NotFound,
+                .message = "no bwrap to install", .recoverable = true,
+                .hint = "xlings install bwrap, then run this again" });
+            return 1;
+        }
+        const std::string profile =
+            "# xlings: grant user namespaces to the root-owned bwrap xlings uses for SubOS\n"
+            "# sandboxes (xlings self doctor --isolation --fix). Nothing else.\n"
+            "abi <abi/4.0>,\n"
+            "include <tunables/global>\n\n"
+            "profile xlings-bwrap /usr/lib/xlings/bwrap flags=(unconfined) {\n"
+            "  userns,\n\n"
+            "  include if exists <local/xlings-bwrap>\n"
+            "}\n";
+        luban::platform::write_string_to_file(tmp.string(), profile);
+        // Each step runs through door::elevate below (tool-ok on each line).
+        steps.push_back({"install", "-D", "-o", "root", "-g", "root", "-m", "0755", source->bin.string(),  // tool-ok: elevated below
+                         std::string(luban::subos::caps::kRootOwnedBwrap)});
+        steps.push_back({"install", "-D", "-o", "root", "-g", "root", "-m", "0644", tmp.string(),  // tool-ok: elevated below
+                         "/etc/apparmor.d/xlings-bwrap"});
+        steps.push_back({"apparmor_parser", "-r", "/etc/apparmor.d/xlings-bwrap"});  // tool-ok: elevated below
+    }
+    struct Gone { fs::path file; ~Gone() { std::error_code ec; fs::remove(file, ec); } } const gone{tmp};
     auto spelled = [](const std::vector<std::string>& argv) {
         std::string line;
         for (const auto& a : argv) line += (line.empty() ? "" : " ") + luban::platform::shell_quote(a);
@@ -1324,42 +1385,48 @@ int repair_isolation_(const luban::subos::HomeView& home, const luban::subos::Po
     log::info("{}", plan);
     auto asked = confirm::ask(stream, "self.doctor.isolation.fix",
                               std::string(question), yes, "-y");
+    if (asked.outcome == confirm::Outcome::NobodyToAsk) {
+        // An event, not a log line: through the interface (luban, a
+        // carrier's guest) the log is not on the stream, and the caller
+        // got an exit 2 with nothing to act on.
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
+            .message = "this machine needs a one-time setup first (a program that makes sandboxes and one AppArmor "
+                       "rule for it, installed as root); nothing changed",
+            .recoverable = true, .hint = "xlings self doctor --isolation --fix -y"});
+        return 2;
+    }
     if (asked.outcome != confirm::Outcome::Confirmed) {
-        std::error_code ec;
-        fs::remove(tmp, ec);
-        if (asked.outcome == confirm::Outcome::NobodyToAsk) {
-            // An event, not a log line: through the interface (luban, a
-            // carrier's guest) the log is not on the stream, and the caller
-            // got an exit 2 with nothing to act on.
-            stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput,
-                .message = "this machine needs a one-time setup first (a root-owned bwrap and one AppArmor "
-                           "profile, installed as root); nothing changed",
-                .recoverable = true, .hint = "xlings self doctor --isolation --fix -y"});
-            return 2;
-        }
         log::info("nothing changed");
         return 1;
     }
     for (auto& c : steps) {
         log::info("$ {}", spelled(c));
         if (luban::subos::door::elevate(home, c, "self doctor --isolation --fix") != 0) {
-            std::error_code ec;
-            fs::remove(tmp, ec);
             log::error("failed: {}", spelled(c));
             return 1;
         }
     }
-    std::error_code ec;
-    fs::remove(tmp, ec);
-    auto after = luban::subos::caps::locate_bwrap(home, ports);
-    if (after && after->usable && after->source == "root-owned") {
-        log::info("sandboxes now use {} (root-owned, AppArmor profile xlings-bwrap)",
-                  after->bin.string());
-        return 0;
+    if (repair.bwrap) {
+        const auto after = luban::subos::caps::locate_bwrap(home, ports);
+        if (!after || !after->usable || after->source != "root-owned") {
+            log::error("installed, but the probe still fails: {}",
+                       after ? after->probe_output.substr(0, after->probe_output.find('\n')) : std::string("no bwrap"));
+            return 1;
+        }
     }
-    log::error("installed, but the probe still fails: {}",
-               after ? after->probe_output.substr(0, after->probe_output.find('\n')) : std::string("no bwrap"));
-    return 1;
+    // What openkal can do is found once by a program: one that starts now says it.
+    if (repair.openkal) {
+        const auto said = os::process::run({.program = luban::platform::get_executable_path(), .args = {"self", "doctor", "--isolation", "--json"}},
+                                           os::process::bounds{.hard = std::chrono::minutes{1}});
+        const auto report = said ? nlohmann::json::parse(said->out, nullptr, false) : nlohmann::json();
+        const auto openkal = report.is_object() ? report.value("openkal", nlohmann::json::object()) : nlohmann::json::object();
+        if (!openkal.value("usable", false)) {
+            log::error("installed, but a program started now is still told: {}", openkal.value("probe", "nothing"));
+            return 1;
+        }
+    }
+    log::info("sandboxes are held here from now on; the restriction is as it was for every other program");
+    return 0;
 }
 
 // Windows: what its first Linux SubOS needs (the wsl2 carrier) -- WSL from
@@ -1417,30 +1484,24 @@ int repair_wsl_(const luban::subos::HomeView& home, bool yes, EventStream& strea
 
 // `xlings self doctor --isolation [--fix]` (design §18, §20; #640 F10, F12).
 //
-// What this host can isolate with, measured: each bwrap found and what its
-// probe said, the kernel's user-namespace settings, pasta, the platform
-// interfaces. --fix does the one repair that needs root, and only that: a
-// root-owned copy of a bwrap at /usr/lib/xlings/bwrap with an AppArmor
-// profile that grants it user namespaces and nothing else -- never turning
-// the restriction off for the machine. Every command it runs is printed.
+// What this host can isolate with, measured: whether openkal holds a program
+// here, each bwrap found and what its probe said, the kernel's user-namespace
+// settings, pasta, the platform interfaces. --fix does the one repair that
+// needs root, and only that (repair_isolation_) -- never turning the
+// restriction off for the machine. Every command it runs is printed.
 int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
-    auto read_sysctl = [](const char* path) -> std::string {
-        std::ifstream in(path);
-        std::string v;
-        std::getline(in, v);
-        return v.empty() ? std::string("(absent)") : v;
-    };
     nlohmann::json report;
     report["platform"] = std::string(luban::subos::caps::platform_name());
     std::vector<luban::subos::caps::Backend> candidates;
+    const bool restricted = sysctl_(kRestriction) == "1";
     if (luban::platform::on_linux()) {
         report["sysctl"] = {
             {"kernel.apparmor_restrict_unprivileged_userns",
-             read_sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")},
-            {"kernel.unprivileged_userns_clone", read_sysctl("/proc/sys/kernel/unprivileged_userns_clone")},
-            {"user.max_user_namespaces", read_sysctl("/proc/sys/user/max_user_namespaces")},
+             sysctl_(kRestriction)},
+            {"kernel.unprivileged_userns_clone", sysctl_("/proc/sys/kernel/unprivileged_userns_clone")},
+            {"user.max_user_namespaces", sysctl_("/proc/sys/user/max_user_namespaces")},
         };
         // Whose answer this is. A process confined by an AppArmor profile
         // that allows user namespaces (Ubuntu's `busybox` one, inherited from
@@ -1457,10 +1518,10 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
             }
         }
         candidates = luban::subos::caps::bwrap_candidates(home, ports, /*fresh=*/true);
-        if (fix && candidates.empty()) {
-            // No bwrap at all: it is a package (T1), so the fix brings it
-            // first, as making a root does -- the one-time setup is one step.
-            log::info("isolation needs bwrap: installing xim:bwrap first");
+        if (fix && candidates.empty() && !restricted && !luban::subos::confine::cannot_hold().empty()) {
+            // A kernel openkal cannot hold a program with (before Linux 5.12), and no bwrap: it is a
+            // package (T1), and needs no administrator.
+            log::info("this kernel needs bwrap for a sandbox: installing xim:bwrap");
             const std::vector<std::string> bwrap{"xim:bwrap"};
             if (xim::cmd_install_step(bwrap, {}, stream, /*plumbing=*/true) == 0)
                 candidates = luban::subos::caps::bwrap_candidates(home, ports, /*fresh=*/true);
@@ -1503,7 +1564,12 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
                                       {"route", p.route}, {"evidence", p.evidence}});
     }
     auto host_caps = luban::subos::caps::probe(home, ports);
-    report["backend"] = host_caps.bwrap && host_caps.bwrap->usable
+    const auto usable = [](const auto& b) { return b.usable; };
+    const auto complete = [](const auto& b) { return b.usable && b.disable_userns_fails.empty(); };
+    if (luban::platform::on_linux())
+        report["openkal"] = {{"usable", host_caps.openkal}, {"probe", host_caps.openkal ? "ok" : host_caps.openkal_missing}};
+    report["backend"] = host_caps.openkal ? nlohmann::json{{"name", "openkal"}}
+        : host_caps.bwrap && host_caps.bwrap->usable
         ? nlohmann::json{{"name", "bwrap"}, {"path", host_caps.bwrap->bin.string()}, {"source", host_caps.bwrap->source}}
         : host_caps.proot ? nlohmann::json{{"name", "proot"}, {"path", host_caps.proot->bin.string()}}
                           : nlohmann::json(nullptr);
@@ -1513,18 +1579,18 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     for (auto& g : luban::subos::backend::gates::probe(host_caps))
         report["gates"].push_back({{"gate", g.gate}, {"supported", g.supported},
                                    {"enforced", std::string(luban::subos::backend::gates::to_string(g.enforced))}, {"reason", g.reason}});
-    // Under the AppArmor restriction the one-time setup also gives a bwrap
-    // that can forbid nested user namespaces (a setuid one cannot): until
-    // then a private policy refuses to enter, so this host is not ready.
-    const bool restricted = read_sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1";
+    // Under the AppArmor restriction the one-time setup also gives a bwrap that is here what it is for: a
+    // system's own root, a network joined to another, and a policy that forbids nested user namespaces
+    // (a setuid one cannot). A home with no bwrap has asked for none of it.
+    const Repair repair{.openkal = !host_caps.openkal,
+                        .bwrap = !candidates.empty() && std::ranges::none_of(candidates, complete)};
     // On Windows a Linux SubOS runs in the wsl2 carrier: ready when it is.
     const bool wsl_ready = std::ranges::any_of(report["carriers"], [](const nlohmann::json& c) {
         return c["name"] == "wsl2" && c["supported"].get<bool>();
     });
     report["boundary"] = luban::subos::boundary::to_json(luban::subos::boundary::best(host_caps));
     const bool ok = host_caps.platform == "linux"
-        ? host_caps.bwrap && host_caps.bwrap->usable &&
-              (host_caps.bwrap->disable_userns_fails.empty() || !restricted)
+        ? (host_caps.openkal || std::ranges::any_of(candidates, usable)) && !(restricted && repair.bwrap)
         : host_caps.platform != "windows" || wsl_ready;
     report["ok"] = ok;
 
@@ -1535,12 +1601,18 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
         auto& boundary = fields[0];
         boundary["label"] = "can hold";
         boundary["alert"] = !ok;
-        // Which tool gives it, and which one cannot, with what its probe said.
+        // Which of them gives it, and which one cannot, with what its probe said.
+        if (report.contains("openkal"))
+            fields.push_back({{"label", "openkal"}, {"value", host_caps.openkal ? std::string("holds a program to its files, processes and network")
+                                                                                : "cannot hold one here: " + host_caps.openkal_missing},
+                              {"alert", !host_caps.openkal}});
         for (const auto& b : report.value("bwrap", nlohmann::json::array()))
             if (all || !b["usable"].get<bool>() || b["path"] == report["backend"].value("path", nlohmann::json()))
                 fields.push_back({{"label", "bwrap"}, {"value", std::format("{} ({}): {}", b["path"].get<std::string>(), b["source"].get<std::string>(), b["probe"].get<std::string>())},
                                   {"alert", !b["usable"].get<bool>()}});
-        if (report.contains("bwrap") && report["bwrap"].empty()) fields.push_back({{"label", "bwrap"}, {"value", "none here"}, {"alert", true}});
+        if (report.contains("bwrap") && report["bwrap"].empty())
+            fields.push_back({{"label", "bwrap"}, {"value", "none here: needed for a system's own root or a network joined to another"},
+                              {"alert", !host_caps.openkal}});
         if (report["backend"].is_object() && report["backend"]["name"] == "proot")
             fields.push_back({{"label", "proot"}, {"value", report["backend"]["path"].get<std::string>() + ": shows a program its files, and holds nothing"}});
         fields.push_back({{"label", "net nat"}, {"value", report["pasta"]}});
@@ -1556,7 +1628,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
         auto next = nlohmann::json::array();
         if (!ok) next.push_back({{"command", "xlings self doctor --isolation --fix"},
                                  {"why", luban::platform::on_windows() ? "once, as administrator: WSL from the index and the Virtual Machine Platform"
-                                                                       : "once, with sudo: a root-owned bwrap with a narrow AppArmor profile"}});
+                                                                       : "once, with sudo: what makes sandboxes, installed as root, with a narrow AppArmor rule"}});
         if (!all) next.push_back({{"command", "xlings self doctor --isolation --verbose"}, {"why", "what holds each part here"}});
         stream.emit(DataEvent{"info_panel", nlohmann::json{{"title", "isolation on this host"},
                                                            {"fields", std::move(fields)}, {"extra_fields", std::move(grounds)}, {"next", std::move(next)}}.dump()});
@@ -1566,8 +1638,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     if (ok || !fix) return ok ? 0 : 1;
 
     if (luban::platform::on_linux()) {
-        return repair_isolation_(home, ports, candidates, yes, stream,
-                                 "install the root-owned bwrap and its AppArmor profile?");
+        return repair_isolation_(home, ports, candidates, repair, yes, stream, "install what makes sandboxes, with its AppArmor rule?");
     } else if (luban::platform::on_windows()) {
         return repair_wsl_(home, yes, stream);
     } else {
@@ -1624,9 +1695,7 @@ int prepare_root_host(bool yes, EventStream& stream) {
     const auto home = subos::home_view();
     const auto ports = subos::make_ports(stream);
     auto candidates = root_candidates_(home, ports, stream);
-    std::ifstream sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
-    std::string restricted;
-    std::getline(sysctl, restricted);
+    const auto restricted = sysctl_(kRestriction);
     if (std::ranges::any_of(candidates, [](const luban::subos::caps::Backend& b) {
             return b.usable && b.disable_userns_fails.empty(); })) return 0;
     if (auto usable = std::ranges::find_if(candidates, [](const luban::subos::caps::Backend& b) { return b.usable; });
@@ -1654,9 +1723,10 @@ int prepare_root_host(bool yes, EventStream& stream) {
     // anything is fetched.
     log::println("this machine needs a one-time setup before it can run a root:");
     log::detail("AppArmor keeps programs without a profile from making the sandbox a root runs in.");
-    log::detail("The setup installs a root-owned bwrap and one AppArmor profile that allows it");
-    log::detail("exactly that -- once, for every user of this machine.");
-    return repair_isolation_(home, ports, candidates, yes, stream, "do it now? (sudo)");
+    log::detail("The setup installs, as root, the programs that make one and an AppArmor rule for each");
+    log::detail("that allows exactly that -- once, for every user of this machine.");
+    return repair_isolation_(home, ports, candidates, {.openkal = !luban::subos::caps::probe(home, ports).openkal, .bwrap = true},
+                             yes, stream, "do it now? (sudo)");
 }
 
 // `xlings __session-supervise`: a detached session's supervisor, started by the

@@ -32,6 +32,7 @@ import luban.subos.policy_store;
 import luban.subos.caps;
 import luban.subos.ports;
 import luban.subos.spec;
+import luban.subos.confine;
 import luban.subos.std_loader;
 import luban.subos.backend.provider;
 import luban.subos.backend;
@@ -434,6 +435,7 @@ std::expected<bool, std::string> needs_layer_boundary(const std::string& provide
 using luban::subos::door::worker::AuditState;
 struct Worker {
     fs::path scratch;
+    fs::path view;                 // what only the hook's root is made of: beside `scratch`, which the hook writes
     std::string backend;
     luban::subos::boundary::Held held;
     fs::path payload;
@@ -743,6 +745,10 @@ struct Worker {
     std::optional<std::string> failure;
     ~Worker() {
         process.reset();
+        if (!view.empty()) {
+            std::error_code ec;
+            fs::remove_all(view, ec);
+        }
         if (!scratch.empty()) {
             std::error_code ec;
             fs::remove_all(scratch, ec);
@@ -1028,7 +1034,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             for (const auto& log : hook_logs)
                 if (!log.empty()) p.mounts.push_back({.src = log.parent_path().string(), .dst = {}, .rw = true, .mode_given = true});
         }
-        if (luban::platform::on_linux())
+        // The trace of every program (observe=full) is a filter of the backend's process: bwrap's alone.
+        if (luban::platform::on_linux() && (fence || full_trace))
             request.preferred = fence ? luban::subos::spec::Backend::Landlock : luban::subos::spec::Backend::Bwrap;
         auto compiled = luban::subos::backend::compile(p, home, capabilities, request);
         if (!compiled) {
@@ -1039,8 +1046,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             return std::unexpected(reason);
         }
         auto sandbox = std::move(*compiled);
-        if (sandbox.backend != luban::subos::spec::Backend::Bwrap &&
-            sandbox.backend != luban::subos::spec::Backend::Landlock)
+        const bool shows = sandbox.backend == luban::subos::spec::Backend::Bwrap || sandbox.backend == luban::subos::spec::Backend::Openkal;
+        if (!shows && sandbox.backend != luban::subos::spec::Backend::Landlock)
             for (const auto& path : hook_logs)
                 if (!path.empty())
                     w->hook_logs.insert(path.lexically_normal());
@@ -1064,8 +1071,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // writable as it is for this user -- and nothing else changed but
         // that path: the root's own userland, plus the runtime.
         const bool transparent = !runtime_mounts.empty() && layer_only && !readonly_payload && !build;
-        if (transparent && sandbox.backend != luban::subos::spec::Backend::Bwrap)
-            return std::unexpected("no bwrap to give the hook the runtime at its standard path");
+        if (transparent && !shows)
+            return std::unexpected("nothing here gives the hook the runtime at its standard path");
         if (transparent) {
             sandbox.mounts.clear();
             std::error_code ec;
@@ -1074,14 +1081,15 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 if (name == "proc" || name == "dev" || name == "sys") continue;
                 std::error_code rec;
                 const auto real = fs::canonical(it->path(), rec);
-                if (rec) continue;   // a link to nowhere: nothing to show
+                if (rec || !fs::is_directory(real, rec)) continue;   // a link to nowhere, a file: no part of a userland
                 sandbox.mounts.push_back({luban::subos::spec::MountKind::Bind, real.generic_string(), "/" + name});
             }
             sandbox.mounts.push_back({luban::subos::spec::MountKind::DevBind, "/dev", "/dev"});
             sandbox.mounts.push_back({luban::subos::spec::MountKind::Proc, "", "/proc"});
             sandbox.mounts.push_back({luban::subos::spec::MountKind::RoBind, "/sys", "/sys"});
         }
-        if (sandbox.backend == luban::subos::spec::Backend::Bwrap) {
+        std::optional<luban::subos::confine::Within> within;
+        if (shows) {
             // No compiled instance mount is writable by default for a recipe.
             for (auto& mount : transparent ? std::span<luban::subos::spec::MountOp>{} : std::span(sandbox.mounts)) {
                 if (mount.kind == luban::subos::spec::MountKind::Bind)
@@ -1232,7 +1240,15 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             // runtime, from a pure function with its own fixtures.
             for (const auto& mount : runtime_mounts)
                 sandbox.mounts.push_back(mount);
-            command = luban::subos::backend::provider::bwrap_argv(sandbox);
+            if (sandbox.backend == luban::subos::spec::Backend::Bwrap) {
+                command = luban::subos::backend::provider::bwrap_argv(sandbox);
+            } else {
+                w->view = fs::path(w->scratch).concat(".view");
+                fs::create_directory(w->view);
+                auto laid = luban::subos::confine::within(sandbox, w->view);
+                if (!laid) return std::unexpected("cannot lay out what the hook finds: " + laid.error());
+                within = std::move(*laid);
+            }
         } else if (sandbox.backend == luban::subos::spec::Backend::Landlock) {
             // The fence the worker puts up before it reads anything
             // (worker_main): it writes its scratch, the devices, its hook
@@ -1279,6 +1295,14 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         auto pasta = sandbox.net_nat ? luban::subos::backend::provider::pasta_args(sandbox, luban::subos::door::user_ids())
                                      : std::vector<std::string>{};
         const auto proxy_url = sandbox.net_proxy ? sandbox.proxy_url : std::string{};
+        if (within) {
+            // Held by openkal, in an image and natively alike: no program of the system takes part.
+            auto child = luban::subos::worker::Process::launch(command, env, {}, {}, std::move(within));
+            if (!child)
+                return std::unexpected(child.error());
+            w->process.emplace(std::move(*child));
+            return w;
+        }
         if constexpr (mcpplibs::os::is_openkal) {
             // An image asks the host door's program to start it; the door holds its unit, its
             // relay and its audits, and hands back the exchange (S2c).

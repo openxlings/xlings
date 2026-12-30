@@ -335,7 +335,8 @@ COMPAT-UNDECLARED
 PLAT-HINT
 # subos status prints the probed capability matrix
 PLAT-STATUS-MATRIX
-# self doctor --isolation diagnoses; --fix installs the root-owned backend
+# self doctor --isolation diagnoses; --fix installs, as root, what makes sandboxes: openkal's helper, and a
+# copy of a bwrap that is here; the restriction stays on
 DOC-ISOLATION
 # a sandbox presents the host's /bin, /sbin and /lib* where the host's resolve: a merged /usr's
 # links into /usr, a non-merged host's own directories (Alpine, openSUSE Leap 15)

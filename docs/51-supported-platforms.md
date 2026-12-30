@@ -6,8 +6,8 @@
 
 | Platform | Release | Packages | SubOS sandbox | Luban roots and images |
 |---|---|---|---|---|
-| Linux x86_64 | static (musl) | yes | bwrap, landlock, proot | yes; images boot on BIOS and UEFI |
-| Linux aarch64 | static (musl) | yes | bwrap, landlock, proot | yes; images boot on UEFI |
+| Linux x86_64 | static (musl) | yes | openkal, bwrap, landlock, proot | yes; images boot on BIOS and UEFI |
+| Linux aarch64 | static (musl) | yes | openkal, bwrap, landlock, proot | yes; images boot on UEFI |
 | macOS 14+ arm64 | yes | yes | the home redirected (advisory) | in the Luban host machine (`vz`, Apple silicon) |
 | Windows x86_64 | yes | yes | `%USERPROFILE%` redirected (advisory) | through the `wsl2` carrier |
 | Windows aarch64 | yes (2026.12.20.1+) | those whose entry lists aarch64 | `%USERPROFILE%` redirected (advisory) | — |
@@ -59,8 +59,8 @@ distributions, without gcompat) is supported the same way: a package's hooks
 there run in a worker that sees this machine as the hook otherwise would --
 every directory where it is, writable as it is for you -- plus the environment's
 glibc at `/lib64/ld-linux-x86-64.so.2` (`/lib/ld-linux-aarch64.so.1`), so a program
-a hook downloads and starts runs as on a glibc distribution. That worker needs a bwrap
-that can start (`xlings install bwrap`, and user namespaces); where none can, the
+a hook downloads and starts runs as on a glibc distribution. That worker is held by openkal or by a
+bwrap, both of which need user namespaces; where neither can start, the
 hook runs as before, and a failure says that this machine has no such loader and
 what `xlings self doctor --isolation` lacks. On a glibc distribution the hook uses
 the machine's own glibc; a program that needs a newer one fails, naming both.

@@ -387,7 +387,7 @@ std::string pick_subos_or_fail_(std::string_view verb, EventStream& stream,
 std::map<std::string, std::string> declared_env_(const std::string& name);
 
 // The isolation flags every entry shares (design §10): `--sandbox`,
-// `--sandbox=<dev|private|locked>`, `--sandbox[=| ]<bwrap|proot|landlock>`,
+// `--sandbox=<dev|private|locked>`, `--sandbox[=| ]<openkal|bwrap|proot|landlock>`,
 // and the tighten-only overrides `--net`, `--fetch`, `--allow`, `--no-degrade`.
 struct IsolationArgs {
     bool sandbox { false };

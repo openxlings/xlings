@@ -31,6 +31,7 @@ import xlings.core.subos.ports;
 import luban.subos.session;
 import luban.subos.home_view;
 import luban.subos.policy;
+import luban.subos.spec;
 import luban.subos.policy_store;
 import luban.subos.broker;
 import luban.subos.door;
@@ -62,17 +63,17 @@ int parse_isolation_flag_(std::string_view a, int& i, int argc, char* argv[],
         x.sandbox = true;
         if (i + 1 < argc) {
             std::string_view next = argv[i + 1];
-            if (next == "bwrap" || next == "proot" || next == "landlock") { x.backend = next; ++i; }
+            if (luban::subos::spec::backend_named(next)) { x.backend = next; ++i; }
         }
         return 1;
     }
     if (a.starts_with("--sandbox=")) {
         x.sandbox = true;
         auto v = a.substr(10);
-        if (v == "bwrap" || v == "proot" || v == "landlock") { x.backend = v; return 1; }
+        if (luban::subos::spec::backend_named(v)) { x.backend = v; return 1; }
         auto p = luban::subos::policy::preset_from_string(v);
         if (!p || *p == luban::subos::policy::Preset::Legacy) {
-            err = std::format("--sandbox={}: expected dev, private or locked (or a backend: bwrap, proot, landlock)", v);
+            err = std::format("--sandbox={}: expected dev, private or locked (or a backend: openkal, bwrap, proot, landlock)", v);
             return -1;
         }
         x.preset = *p;

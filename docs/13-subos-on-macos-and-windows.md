@@ -9,7 +9,7 @@ where a SubOS runs, differ.
 
 | Platform | Sandbox | Boundary | Sessions |
 |---|---|---|---|
-| Linux | bwrap | `kernel` | yes |
+| Linux | openkal, bwrap | `kernel` | yes |
 | Linux | landlock | `agreed`, with its writes held by the kernel | yes |
 | Linux | proot | `agreed` | yes |
 | macOS 14+ | the home redirected | `agreed` | no |

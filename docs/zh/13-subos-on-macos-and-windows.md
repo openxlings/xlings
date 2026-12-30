@@ -8,7 +8,7 @@ SubOS 的内容在各平台上相同；不同的是平台能强制什么，以�
 
 | 平台 | 沙箱 | 边界 | 会话 |
 |---|---|---|---|
-| Linux | bwrap | `kernel` | 是 |
+| Linux | openkal、bwrap | `kernel` | 是 |
 | Linux | landlock | `agreed`，写入由内核守住 | 是 |
 | Linux | proot | `agreed` | 是 |
 | macOS 14+ | 重定向 home | `agreed` | 否 |

@@ -24,6 +24,7 @@ import luban.subos.door.worker;
 import luban.subos.home_view;
 import luban.subos.ports;
 import luban.subos.session;
+import luban.subos.tools;
 import nlohmann.json;
 
 extern "C" int okrun_main(int argc, char** argv);
@@ -284,6 +285,23 @@ bool supplied(const std::string& name, int argc, char** argv) {
     std::error_code ec;
     return fs::exists(rec::record_file(scope_of(home, argc, argv), name), ec)
         || fs::exists(rec::record_file(home / "subos" / "default", name), ec);
+}
+
+// `--prepare`, `--unprepare`: what an administrator does once where the system lets no ordinary program show another
+// the names it chose (`okrun --prepare`). A copy of a program becomes the system's helper, and that program begins with
+// openkal's own start: the package's okrun does, this entry, which begins with a C library's, does not. An image asks its
+// loader, and the loader is this entry (`luban setup`).
+int prepare_system(char* word, int argc, char** argv) {
+    if (!luban::platform::on_linux()) return okrun_main(argc, argv);
+    const auto around = home_around(luban::platform::get_executable_path());
+    const auto okrun = luban::subos::tools::payload_file({around.empty() ? home_dir_of() : around}, "okrun", fs::path("bin") / "okrun");
+    if (!okrun) {
+        std::println(std::cerr, "xlings: what is installed is the program of the package okrun, which this home has not: xlings install okrun");
+        return 2;
+    }
+    auto program = okrun->string();
+    std::array<char*, 3> words{program.data(), word, nullptr};
+    return luban::platform::handoff_exec(program, 2, words.data()).value_or(127);
 }
 
 bool inside_project() {
@@ -1063,6 +1081,7 @@ int main(int argc, char* argv[]) {
                 if (const auto ended = run_supervised_package(*command)) return *ended;
             return okrun_main(argc, argv);
         }
+        if (argc == 2 && (a == "--prepare" || a == "--unprepare")) return prepare_system(argv[1], argc, argv);
     }
     if (name == "xlings") {
         // `xlings` itself runs the image; the image decides the home, the scope and the command.

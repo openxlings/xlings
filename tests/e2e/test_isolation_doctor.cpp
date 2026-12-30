@@ -31,11 +31,13 @@ E2E IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoc
     auto rank = [](const std::string& s) { return s == "root-owned" ? 0 : s == "system" ? 1 : 2; };
     expect(static_cast<bool>(std::ranges::is_sorted(order, {}, rank))) << j["bwrap"].dump();
     if (j["ok"].get<bool>()) {
-        // The backend is the first usable candidate, not "the payload because
-        // it is ours".
+        // openkal where it holds a program here, no program of the system taking part; else the first bwrap
+        // that is usable, not "the payload because it is ours".
         std::string first_usable;
         for (auto& b : j["bwrap"]) if (b["usable"].get<bool>()) { first_usable = b["path"]; break; }
-        expect(eq(j["backend"]["path"], first_usable));
+        const bool openkal = j["openkal"]["usable"].get<bool>();
+        expect(eq(j["backend"]["name"], openkal ? "openkal" : "bwrap"));
+        expect(eq(j["backend"].value("path", std::string()), openkal ? std::string() : first_usable));
         expect(eq(r.exit_code, 0));
     } else {
         expect(ne(r.exit_code, 0));

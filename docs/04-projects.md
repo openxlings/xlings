@@ -146,7 +146,7 @@ grants  = ["gpu"]                   # within what the preset allows
 Its programs see the system's programs and the xlings home read-only, a `/home` and `/tmp` of
 their own, and only the paths named; the project's `.xlings/` stays read-only to them. A
 grant the preset does not allow is refused (`env.grant_not_allowed`). Like `[envs]`, it takes
-effect at `xlings install`. Where nothing can enforce it (no usable bwrap, or macOS and
+effect at `xlings install`. Where nothing can enforce it (a Linux where no sandbox can be made, or macOS and
 Windows) the program does not start (`env.isolation_unavailable`); it never runs unconfined. A
 home SubOS's `subos/<name>/xlings.toml` declares it the same way.
 

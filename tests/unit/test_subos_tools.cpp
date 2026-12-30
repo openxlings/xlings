@@ -32,6 +32,14 @@ UTest SubosTools__APayloadComesFromTheHomeAndAnUnknownNameFromNowhere{"SubosTool
     expect(eq(found->source, luban::subos::tools::Source::Payload)) << "the home's payload before the machine's";
     expect(eq(luban::subos::tools::to_string(found->source), "payload"));
 
+    // Of several versions the latest, by their numbers: 0.10.6 is later than 0.9.1.
+    for (const auto* version : {"0.8.0", "0.10.6", "0.9.1"})
+        tk::write_file(home.dir() / "data/xpkgs/xim-x-okrun" / version / "bin/okrun", "#!/bin/sh\n");
+    auto okrun = luban::subos::tools::first("okrun", view, Ports{});
+    expect(fatal(static_cast<bool>(okrun)));
+    expect(eq(okrun->bin, home.dir() / "data/xpkgs/xim-x-okrun/0.10.6/bin/okrun"));
+    expect(eq(luban::subos::tools::payload_file(view, "okrun", "bin/okrun").value_or(""), okrun->bin));
+
     // mkfs.ext4 lives in sbin in e2fsprogs.
     const auto mkfs = home.dir() / "data/xpkgs/xim-x-e2fsprogs/1.47/sbin/mkfs.ext4";
     tk::write_file(mkfs, "#!/bin/sh\n");

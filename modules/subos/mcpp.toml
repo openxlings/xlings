@@ -24,12 +24,12 @@ kind = "lib"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }
 xlings.home     = { path = "../home" }       # xlings.store: payload roots of a generation
-luban.journal = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }   # the audit, the trace
-luban.subos   = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }     # the SubOS model it builds on (D68)
-luban.guard = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }   # UserConfirmed: a deletion of user data was asked
-luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }        # the host door: protocol and client
-luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "ee9bac52bc951470a68c91dfcd4b1f3bb75bf5e1" }   # its provider on this host
+luban.journal = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }   # the audit, the trace
+luban.subos   = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }     # the SubOS model it builds on (D68)
+luban.guard = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }   # UserConfirmed: a deletion of user data was asked
+luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }        # the host door: protocol and client
+luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "b6e53828282b3126e014925f5fa79f11b1611d4a" }   # its provider on this host

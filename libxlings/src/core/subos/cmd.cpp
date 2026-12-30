@@ -45,6 +45,7 @@ import luban.subos.model;
 import xlings.core.subos.ports;
 import luban.subos.session;
 import luban.subos.policy;
+import luban.subos.spec;
 import luban.subos.policy_store;
 import luban.subos.broker;
 import luban.journal;
@@ -1247,9 +1248,9 @@ int run(int argc, char* argv[], EventStream& stream) {
                 if (a == "--sandbox" && i + 1 < argc) {
                     const std::string_view next = argv[i + 1];
                     if (luban::subos::policy::preset_from_string(next)) v = argv[++i];
-                    else if (next == "bwrap" || next == "proot" || next == "landlock") v = argv[++i];
+                    else if (luban::subos::spec::backend_named(next)) v = argv[++i];
                 }
-                if (v == "bwrap" || v == "proot" || v == "landlock") {
+                if (luban::subos::spec::backend_named(v)) {
                     usageError(std::format("--sandbox {}: a backend is chosen when the instance is "
                                            "entered (`subos use <name> --sandbox {}`); `new` declares "
                                            "dev, private or locked", v, v));
@@ -1515,7 +1516,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         std::string mode = "spawn";        // default
         std::string shell_kind = "sh";
         bool sandbox = false;
-        std::string sandbox_backend;       // "" = auto, "bwrap", "proot"
+        std::string sandbox_backend;       // "" = the lightest that holds what is asked
         IsolationArgs iso;                 // --sandbox=<preset>, --net, --allow, ...
         // M3: --cmd <string> runs a single command non-interactively
         // and exits with the command's exit code. Works in both shell-

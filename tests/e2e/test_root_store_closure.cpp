@@ -244,7 +244,7 @@ struct RunningView {
 
     Json command(const std::vector<std::string>& arguments) {
         namespace ch = mcpplibs::os::channel;
-        auto peer = ch::endpoint::connect(luban::subos::HomeView{home.dir()}.run_dir("box"), "broker");
+        auto peer = ch::endpoint::connect(luban::subos::HomeView{home.dir()}.broker_name("box").parent_path(), "broker");
         if (!peer)
             throw std::runtime_error("fixture broker unavailable");
         auto input = p::stream_of_descriptor(p::open_null());

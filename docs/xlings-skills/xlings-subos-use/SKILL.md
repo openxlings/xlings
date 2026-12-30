@@ -27,7 +27,7 @@ xlings subos use work --shell bash
 - `--cmd <command>` runs one command; agent mode refuses a shell (`xlings subos exec <name> -- <command>`).
 - `--keep` keeps the session after the shell exits, `--no-keep` ends it with the shell, `--ttl <seconds>` is
   the session's idle timeout.
-- `--sandbox [backend]` enables the sandbox (`bwrap`, `proot` or `landlock` on Linux); `--sandbox=dev|private|locked`
+- `--sandbox [backend]` enables the sandbox (`openkal`, `bwrap`, `proot` or `landlock` on Linux); `--sandbox=dev|private|locked`
   picks a preset.
 - For this call only, and only tightening the policy: `--net <host|nat|none|proxy>`, `--proxy <url>` (for `proxy`),
   `--observe <off|basic|standard|full>`, `--fetch <auto|ask|deny>`, `--allow <grant>` (from the policy's

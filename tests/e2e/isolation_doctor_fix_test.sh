@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
 # self doctor --isolation --fix on a stock Ubuntu 24.04 (#640's comment).
 #
-# CI-only, on a throwaway runner: it installs /usr/lib/xlings/bwrap and an
-# AppArmor profile with sudo. The kernel's user-namespace restriction is left
-# exactly as the image ships it -- the whole point is that the repair works
-# WITHOUT turning it off.
+# CI-only, on a throwaway runner: it installs /usr/local/libexec/openkal-start and /usr/lib/xlings/bwrap,
+# each with an AppArmor rule, with sudo. The kernel's user-namespace restriction is left exactly as the
+# image ships it -- the whole point is that the repair works WITHOUT turning it off.
 #
-#   1. the payload bwrap (`xlings install bwrap`) cannot make a sandbox: it is
-#      unconfined, and AppArmor denies it user namespaces;
-#   2. the doctor says so, names the restriction, and does not advise sysctl;
-#   2b. nobody to ask (the interface): exit 2 with the setup's command as an error event;
-#   3. --fix -y installs the root-owned copy and its profile;
-#   4. a sandbox now enters, through /usr/lib/xlings/bwrap;
-#   0. (first, when the recipe made its bwrap setuid) a setuid bwrap enters but
-#      cannot forbid nested user namespaces: the doctor is not satisfied, and a
-#      policy that needs it refuses before the entry, with the fix.
+#   a. a home with no bwrap: openkal is told no, the doctor says so and offers the setup; --fix -y installs
+#      openkal's helper alone, and a sandbox is entered with no bwrap anywhere;
+#   0. a bwrap the home has beside it (made setuid here) cannot forbid nested user namespaces: the doctor is
+#      not satisfied, and a policy that needs it refuses before the entry, with the fix;
+#   1. an ordinary one cannot make a sandbox: it is unconfined, and AppArmor denies it user namespaces; the
+#      doctor says so, names the restriction, and does not advise sysctl;
+#   1c. nobody to ask (the interface): exit 2 with the setup's command as an error event;
+#   2. --fix -y installs the root-owned copy and its profile;
+#   3. what openkal does not give enters through /usr/lib/xlings/bwrap.
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/project_test_lib.sh"
 
@@ -29,8 +28,27 @@ rm -rf "$RUNTIME_DIR"; mkdir -p "$XLINGS_HOME"
 X() { ( cd /tmp && "$BIN" "$@" ); }
 
 X self init >/dev/null
-X install -y bwrap >/dev/null
 X subos new box >/dev/null
+
+log "a. with no bwrap: openkal is refused by the restriction, and the setup lets it"
+[[ ! -e /usr/bin/bwrap ]] || sudo mv /usr/bin/bwrap /usr/bin/bwrap.kept
+set +e
+none="$(X self doctor --isolation 2>&1)"; rc=$?
+set -e
+printf '%s\n' "$none" | sed 's/^/      | /'
+[[ $rc -ne 0 ]] || fail "the doctor was satisfied where nothing can make a sandbox"
+grep -q 'self doctor --isolation --fix' <<<"$none" || fail "the fix was not offered"
+X self doctor --isolation --fix -y
+[[ "$(stat -c '%u' /usr/local/libexec/openkal-start)" == 0 ]] || fail "the helper is not root's"
+[[ ! -e /usr/lib/xlings/bwrap ]] || fail "a bwrap was installed where none was asked for"
+[[ -z "$(find "$XLINGS_HOME/data/xpkgs" -maxdepth 1 -name 'xim-x-bwrap')" ]] || fail "a bwrap was brought unasked"
+X self doctor --isolation --json | grep -q '"backend":{"name":"openkal"}' || fail "openkal does not hold a program after the setup"
+out="$(X subos exec box --sandbox -- /bin/sh -c 'echo inside=$(ls /proc | grep -c "^[0-9]*$") home=$(test -w '"$XLINGS_HOME"' && echo written || echo read)')"
+printf '%s\n' "$out" | sed 's/^/      | /'
+grep -q 'inside=[1-9] home=read' <<<"$out" || fail "the sandbox openkal holds shows other programs, or its home is written: $out"
+[[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == 1 ]] || fail "the restriction was turned off"
+
+X install -y bwrap >/dev/null
 payload="$(find "$XLINGS_HOME/data/xpkgs/xim-x-bwrap" -path '*/bin/bwrap' -type f | head -1)"
 [[ -n "$payload" ]] || fail "no payload bwrap"
 # The recipe makes its bwrap setuid when sudo answers without a password --
@@ -52,7 +70,7 @@ fi
 sudo chown "$(id -u):$(id -g)" "$payload"
 chmod 0755 "$payload"
 
-log "1. before: the doctor reports the restriction and no usable bwrap"
+log "1. an ordinary bwrap beside it: the doctor reports the restriction and what the bwrap lacks"
 set +e
 before="$(X self doctor --isolation 2>&1)"; rc=$?
 set -e
@@ -62,15 +80,12 @@ grep -q 'apparmor_restrict_unprivileged_userns *1' <<<"$before" || fail "restric
 grep -q 'self doctor --isolation --fix' <<<"$before" || fail "the fix was not offered"
 ! grep -q 'sysctl -w' <<<"$before" || fail "a global sysctl was advised"
 
-log "1b. before: entering falls back to proot, never silently (F12)"
+log "1b. --sandbox bwrap: bwrap's own words, and the fix"
 set +e
-entry="$(X subos exec box --sandbox -- true 2>&1)"; rc=$?
+entry="$(X subos exec box --sandbox bwrap -- true 2>&1)"; rc=$?
 set -e
 printf '%s\n' "$entry" | sed 's/^/      | /'
-if [[ $rc -eq 0 ]]; then
-    # proot made it in: the user is told what they got and how to get more.
-    grep -q 'not a security boundary' <<<"$entry" || fail "the proot fallback was silent"
-fi
+[[ $rc -ne 0 ]] || fail "a bwrap the restriction refuses entered"
 grep -q 'uid map' <<<"$entry" || fail "bwrap's own words were not quoted"
 grep -q 'self doctor --isolation --fix' <<<"$entry" || fail "the fix was not offered"
 ! grep -q 'sysctl -w' <<<"$entry" || fail "a global sysctl was advised"
@@ -88,11 +103,11 @@ grep '"kind":"error"' <<<"$asked" | grep -q 'self doctor --isolation --fix -y' |
 log "2. --fix -y"
 X self doctor --isolation --fix -y
 
-log "3. after: a sandbox enters through the root-owned bwrap"
+log "3. after: a sandbox asked of bwrap enters through the root-owned one"
 [[ "$(stat -c '%u %a' /usr/lib/xlings/bwrap)" == "0 755" ]] || fail "not root-owned 0755"
-out="$(X subos exec box --sandbox -- /bin/sh -c 'echo inside=$(ls /proc | grep -c "^[0-9]*$")')"
+out="$(X subos exec box --sandbox bwrap -- /bin/sh -c 'echo inside=$(ls /proc | grep -c "^[0-9]*$")')"
 grep -q 'inside=' <<<"$out" || fail "no sandbox: $out"
-X self doctor --isolation --json | grep -q '"source":"root-owned"' || fail "not the root-owned bwrap"
+X self doctor --isolation --json | grep -q '"source":"root-owned","usable":true' || fail "not the root-owned bwrap"
 log "4. after: net=proxy enters too -- bwrap makes its network namespace, never this client"
 # The restriction stays on: a namespace xlings made itself would get no
 # capabilities in it (an agent workspace's network is a proxy).

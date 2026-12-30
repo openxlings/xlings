@@ -6,8 +6,8 @@
 
 | 平台 | 发布 | 包 | SubOS 沙箱 | Luban 根与镜像 |
 |---|---|---|---|---|
-| Linux x86_64 | 静态（musl） | 是 | bwrap、landlock、proot | 是；镜像在 BIOS 和 UEFI 上启动 |
-| Linux aarch64 | 静态（musl） | 是 | bwrap、landlock、proot | 是；镜像在 UEFI 上启动 |
+| Linux x86_64 | 静态（musl） | 是 | openkal、bwrap、landlock、proot | 是；镜像在 BIOS 和 UEFI 上启动 |
+| Linux aarch64 | 静态（musl） | 是 | openkal、bwrap、landlock、proot | 是；镜像在 UEFI 上启动 |
 | macOS 14+ arm64 | 是 | 是 | 重定向 home（advisory） | 在 Luban 宿主机里（`vz`，Apple 芯片） |
 | Windows x86_64 | 是 | 是 | 重定向 `%USERPROFILE%`（advisory） | 经 `wsl2` 承载 |
 | Windows aarch64 | 是（2026.12.20.1+） | 条目列出 aarch64 的包 | 重定向 `%USERPROFILE%`（advisory） | — |
@@ -49,8 +49,8 @@ aarch64 镜像在虚拟机（`virt`）上启动；在 aarch64 真机上启动需
 标准路径上没有 glibc loader 的 Linux（Alpine 等 musl 发行版，没装 gcompat 时）以同样的方式支持：包的 hook 在那里于一个
 worker 中运行：worker 看到的这台机器与 hook 本来看到的相同（每个目录在原处，对你可写的照样可写），只多了
 `/lib64/ld-linux-x86-64.so.2`（`/lib/ld-linux-aarch64.so.1`）上环境的 glibc，所以 hook
-下载后启动的程序如同在 glibc 发行版上一样运行。这个 worker 需要一个能启动的 bwrap（`xlings install bwrap`，以及 user
-namespace）；起不了时 hook 照旧运行，失败时说明这台机器没有这个 loader，以及 `xlings self doctor --isolation` 缺什么。
+下载后启动的程序如同在 glibc 发行版上一样运行。这个 worker 由 openkal 或 bwrap 守住，两者都需要 user
+namespace；都起不了时 hook 照旧运行，失败时说明这台机器没有这个 loader，以及 `xlings self doctor --isolation` 缺什么。
 在 glibc 发行版上 hook 用机器自己的 glibc；需要更新 glibc 的程序会失败，并同时写明两者的版本。
 
 ## home 可以放在哪里

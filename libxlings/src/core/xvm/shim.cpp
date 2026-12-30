@@ -801,7 +801,8 @@ std::optional<int> confined_(const std::vector<std::string>& args, std::string_v
     if (!prepared) {
         const auto& unmet = prepared.error().missing.front();
         std::vector<diag::Action> actions{{"see what this machine can enforce", "xlings self doctor --isolation"}};
-        if (unmet.fix == "xlings install bwrap") actions.push_back({"install a sandbox backend", "xlings install bwrap"});
+        constexpr std::string_view repair = "xlings self doctor --isolation --fix";
+        if (unmet.fix.starts_with(repair)) actions.push_back({"set this machine up for it, once", std::string(repair)});
         diag::emit({
             .level   = diag::Level::Error,
             .code    = "env.isolation_unavailable",

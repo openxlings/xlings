@@ -6,6 +6,7 @@
 import luban.testkit;
 import std;
 import nlohmann.json;
+import xlings.test.support.home_contract;
 
 import mcpplibs.mtest;
 
@@ -163,11 +164,15 @@ E2E EnvIsolation__NothingHereCanHoldItAndTheProgramDoesNotStart{"EnvIsolation.No
     const auto project = home.root() / "project";
     tk::write_file(project / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\n\n[policy]\nmounts = ['.:rw']\n");
     expect(fatal(eq(in_(home, project, {"install"}).exit_code, 0)));
-    // No sandbox backend in reach: the program does not start, and the way out is said.
-    auto refused = program_(home, project, home.dir() / "subos" / "default" / "bin" / "probe", {project.string()});
+    // Where a user namespace cannot be made, neither openkal nor a bwrap holds anything: the program does not
+    // start, and the way out is said.
+    const auto bwrap = home_contract::bwrap_here();
+    if (bwrap.empty()) skip("no bwrap on this host that can take user namespaces away");
+    auto refused = program_(home, project, bwrap, {"--unshare-user", "--disable-userns", "--dev-bind", "/", "/", "--",
+                                                   (home.dir() / "subos" / "default" / "bin" / "probe").string(), project.string()});
     expect(eq(refused.exit_code, 1)) << refused.transcript();
     expect(eq(refused.out.find("probe env="), std::string::npos)) << "never unconfined";
     expect(ne(refused.transcript().find("an isolation nothing here can hold"), std::string::npos)) << refused.transcript();
-    expect(ne(refused.transcript().find("xlings install bwrap"), std::string::npos)) << refused.transcript();
+    expect(ne(refused.transcript().find("xlings self doctor --isolation --fix"), std::string::npos)) << refused.transcript();
     expect(!static_cast<bool>(fs::exists(project / "written")));
 }};
