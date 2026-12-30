@@ -711,6 +711,8 @@ jobs:
       # A root with a kernel and nothing else is made with bwrap, which the repair above placed
       # (/usr/lib/xlings/bwrap): the e2e job's runner has none that can mount.
       - name: A root with nothing of a distribution, through the repaired bwrap
+        env:
+          XLINGS_TEST_NETWORK: '1'
         run: |
           python3 tools/ci/tests.py run --out target/mtest/linux-bare-root \
             --caps linux,xlings-bin,native-xlings,network \

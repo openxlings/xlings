@@ -181,6 +181,29 @@ E2E LuaWorker__DeclaredPolicyIsolatesWholeLuaIncludingIoExecuteAndPopen{"LuaWork
     expect(static_cast<bool>(fs::is_symlink(script.parent_path())));
 }};
 
+// A person's own index lies where they keep it, in a place the worker has a private one of: each recipe is shown there.
+E2E LuaWorker__AnIndexKeptOutsideTheHomeIsReadUnderAPolicy{"LuaWorker.AnIndexKeptOutsideTheHomeIsReadUnderAPolicy", tag{"area:xim"}, tag{"medium"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, [] {
+    auto home = tk::Home::isolated("lua-worker-index");
+    expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
+    expect(fatal(eq(home.xlings({"subos", "config", "box", "--sandbox=dev"}).exit_code, 0)));
+    const auto index = home.root() / "my-index";
+    tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
+    tk::write_file(index / "pkgs/k/kept.lua", R"LUA(
+        package = { spec = "1", name = "kept", type = "package", xpm = { linux = { ["1.0.0"] = {} } } }
+        import("xim.libxpkg.pkginfo")
+        function install()
+            os.mkdir(path.join(pkginfo.install_dir(), "share"))
+            io.writefile(path.join(pkginfo.install_dir(), "share", "said"), "by its hook")
+            return true
+        end
+    )LUA");
+    expect(fatal(eq(home.xlings({"config", "--index-repo", "mine:" + index.string()}).exit_code, 0)));
+    const auto installed = home.xlings({"install", "-y", "mine:kept@1.0.0"}, {{"XLINGS_ACTIVE_SUBOS", "box"}});
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    expect(eq(tk::read_file(home.dir() / "data/xpkgs/mine-x-kept/1.0.0/share/said"), "by its hook"));
+}};
+
 E2E LuaWorker__RecipeLogDirectorySymlinkRefusesBeforeRecipeLoad{"LuaWorker.RecipeLogDirectorySymlinkRefusesBeforeRecipeLoad", tag{"area:xim"}, only{mcpplibs::mtest::platform::linux}, cap::sandbox, cap::xlings_bin, resource{"serial:sandbox"}, tag{"proves:isolation"}, [] {
     auto home = tk::Home::isolated("lua-log-symlink");
     expect(fatal(static_cast<bool>(home.seed_sandbox_backend())));

@@ -1205,7 +1205,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .broker_policy = brokered ? std::optional(pol) : std::nullopt,
             .broker_exe = { host_exe_() },
             .broker_env = broker_env_(request.host_env, p.homeDir, name),
-            .trace_exec = pol.observe == luban::subos::policy::Observe::Full && sb.backend == luban::subos::spec::Backend::Bwrap,
+            .trace_exec = pol.observe == luban::subos::policy::Observe::Full && shows,
             .rw_paths = rw_mount_sources_(pol),
             .refresh_root = rootView.view
                 ? std::function<std::expected<void, std::string>(std::span<const int, 3>)>{

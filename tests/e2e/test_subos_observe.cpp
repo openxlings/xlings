@@ -54,6 +54,18 @@ E2E SubosObserve__EveryProgramALockedSandboxRunsIsRecorded{"SubosObserve.EveryPr
     expect(static_cast<bool>(j["sessions"].back()["exec_traced"].get<bool>()));
 }};
 
+// Asked for of a sandbox whose policy leaves the choice of who holds it: the record is there whoever does.
+E2E SubosObserve__TheProgramsAreRecordedWhoeverHoldsTheSandbox{"SubosObserve.TheProgramsAreRecordedWhoeverHoldsTheSandbox", tag{"area:subos"}, tag{"medium"}, clause{"OBS-EXEC"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+    Box box;
+    auto r = box.home.xlings({"subos", "exec", "box", "--sandbox=dev", "--observe", "full", "--", "/bin/sh", "-c", "ls / >/dev/null; echo done"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    const auto ran = box.log("exec");
+    expect(std::ranges::any_of(ran, [](const auto& e) { return e.value("path", "").ends_with("/ls"); })) << nlohmann::json(ran).dump();
+    const auto report = nlohmann::json::parse(box.home.xlings({"subos", "report", "box", "--json"}).out, nullptr, false);
+    expect(fatal(report.is_object() && !report["sessions"].empty()));
+    expect(report["sessions"].back()["exec_traced"].get<bool>());
+}};
+
 E2E SubosObserve__FilesChangedInAReadWriteMountAreListed{"SubosObserve.FilesChangedInAReadWriteMountAreListed", tag{"area:subos"}, tag{"medium"}, clause{"OBS-FS"}, clause{"OBS-LOG"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
     Box box;
     auto work = box.home.root() / "work";

@@ -141,7 +141,8 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     expect(fatal(eq(backendDiagnosis.exit_code, 0))) << backendDiagnosis.transcript();
     const auto backendReport = Json::parse(backendDiagnosis.out);
     expect(fatal(static_cast<bool>(backendReport["ok"].get<bool>()))) << backendDiagnosis.transcript();
-    expect(fatal(eq(backendReport["backend"]["name"].get<std::string>(), "bwrap")));
+    // openkal where it holds a program there, and the bwrap found by the domain's own entry otherwise.
+    expect(fatal(eq(backendReport["backend"]["name"].get<std::string>(), backendReport["openkal"]["usable"].get<bool>() ? "openkal" : "bwrap")));
     expect(!static_cast<bool>(backendReport["bwrap"].empty()));
     expect(eq(tk::read_file(hostSentinel), "host must remain intact"));
     const auto beforeSwitch = tk::read_file(home.dir() / ".xlings.json");

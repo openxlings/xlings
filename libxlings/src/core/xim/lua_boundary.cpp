@@ -910,7 +910,8 @@ std::expected<std::shared_ptr<Worker>, std::string>
 launch(const luban::subos::policy::Policy& declared, const fs::path& package,
        const xpkg::ExecutionContext& context, bool build = false,
        const std::vector<fs::path>& hook_logs = {}, bool readonly_payload = false,
-       bool layer_only = false, const std::vector<luban::subos::spec::MountOp>& runtime_mounts = {}) {
+       bool layer_only = false, const std::vector<luban::subos::spec::MountOp>& runtime_mounts = {},
+       const std::string& not_by_openkal = {}) {   // why openkal, asked first, cannot show what the hook finds
     try {
         const auto& paths = Config::paths();
         luban::subos::HomeView home{paths.homeDir};
@@ -977,6 +978,10 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         if (full_trace)
             command.push_back(std::string(luban::subos::worker::kTraceFlag));
         auto capabilities = luban::subos::caps::probe(home, {});
+        if (!not_by_openkal.empty()) {
+            capabilities.openkal = false;
+            capabilities.openkal_missing = not_by_openkal;
+        }
         // Identity files belong to this worker, rather than changing user instance data.
         const auto identity = w->scratch / "etc";
         fs::create_directory(identity);
@@ -1039,7 +1044,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             request.preferred = fence ? luban::subos::spec::Backend::Landlock : luban::subos::spec::Backend::Bwrap;
         auto compiled = luban::subos::backend::compile(p, home, capabilities, request);
         if (!compiled) {
-            std::string reason = "Lua worker isolation unavailable";
+            std::string reason = not_by_openkal.empty() ? "Lua worker isolation unavailable" : not_by_openkal;
             for (const auto& missing : compiled.error().missing)
                 reason += "; " + missing.dimension + ": " + missing.reason;
             if (luban::platform::on_linux() && !fence) reason += "; `xlings self doctor --isolation --fix` sets it up";
@@ -1097,7 +1102,10 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 for (const auto file : {"passwd", "group", "hosts", "nsswitch.conf"})
                     if (mount.dst == std::string("/etc/") + file)
                         mount.src = (identity / file).generic_string();
-                if (mount.dst == "/home" || mount.dst == "/tmp") {
+                if ((mount.dst == "/home" || mount.dst == "/tmp") && sandbox.backend == luban::subos::spec::Backend::Openkal) {
+                    // An empty place of this start's own, which a file can be shown in: the recipe of an index there.
+                    mount = {luban::subos::spec::MountKind::Tmpfs, "", mount.dst};
+                } else if (mount.dst == "/home" || mount.dst == "/tmp") {
                     auto private_dir = w->scratch / (mount.dst == "/home" ? "home" : "tmp");
                     fs::create_directories(private_dir);
                     mount.kind = luban::subos::spec::MountKind::Bind;
@@ -1106,7 +1114,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             }
 
             auto ro = [&](const fs::path& path) {
-                if (path.empty() || !fs::exists(path))
+                // Every place of this machine is there already, at its own path.
+                if (transparent || path.empty() || !fs::exists(path))
                     return;
                 const auto destination = fs::absolute(path).lexically_normal();
                 const auto source = fs::canonical(destination);
@@ -1126,6 +1135,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                                           canonical.generic_string()});
             };
             auto runtime_ro = [&](const fs::path& path) {
+                if (transparent)
+                    return;
                 const auto destination = fs::absolute(path).lexically_normal();
                 const auto source = fs::canonical(destination);
                 ro(source);
@@ -1246,7 +1257,10 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
                 w->view = fs::path(w->scratch).concat(".view");
                 fs::create_directory(w->view);
                 auto laid = luban::subos::confine::within(sandbox, w->view);
-                if (!laid) return std::unexpected("cannot lay out what the hook finds: " + laid.error());
+                // What cannot be said as directories is the next back end's to show.
+                if (!laid)
+                    return launch(declared, package, context, build, hook_logs, readonly_payload, layer_only, runtime_mounts,
+                                  "cannot lay out what the hook finds: " + laid.error());
                 within = std::move(*laid);
             }
         } else if (sandbox.backend == luban::subos::spec::Backend::Landlock) {
