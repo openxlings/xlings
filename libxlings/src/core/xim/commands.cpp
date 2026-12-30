@@ -1202,8 +1202,10 @@ std::string index_summary_(const SyncReport& report) {
     for (const auto& r : report.repos) {
         switch (r.state) {
         case RepoOutcome::State::Updated:
-            updated.push_back(r.from.empty() ? std::format("{} {}", r.name, r.to)
-                                             : std::format("{} {} -> {}", r.name, r.from, r.to));
+            // A directory of one's own has no version to name.
+            updated.push_back(r.to.empty()     ? r.name
+                              : r.from.empty() ? std::format("{} {}", r.name, r.to)
+                                               : std::format("{} {} -> {}", r.name, r.from, r.to));
             if (r.bytes > 0)
                 updated.back() += r.bytes >= 1048576.0 ? std::format(" ({:.1f} MB)", r.bytes / 1048576.0)
                                                         : std::format(" ({:.0f} KB)", r.bytes / 1024.0);
