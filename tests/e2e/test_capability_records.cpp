@@ -175,6 +175,21 @@ E2E CapabilityRecords__AVersionNoEntryHasIsNotFound{"CapabilityRecords.AVersionN
     expect(static_cast<bool>(errors[0].value("message", "").contains("9.9.9"))) << errors[0].dump();
 }};
 
+// A client tells a verb this xlings does not have from one that refused by these words (luban, of `domain_prepare`).
+E2E CapabilityRecords__AVerbThatIsNotThereIsSaidByFixedWords{"CapabilityRecords.AVerbThatIsNotThereIsSaidByFixedWords", tag{"area:interface"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("missing-verb");
+    const auto ran = home.xlings({"interface", "no_such_verb", "--args", "{}"});
+    expect(eq(ran.exit_code, 1)) << ran.transcript();
+    std::vector<nlohmann::json> errors;
+    for (const auto line : std::views::split(ran.out, '\n')) {
+        const auto j = nlohmann::json::parse(std::string_view(line), nullptr, false);
+        if (j.is_object() && j.value("kind", "") == "error") errors.push_back(j);
+    }
+    expect(fatal(eq(errors.size(), 1u))) << ran.transcript();
+    expect(eq(errors[0].value("code", ""), "E_NOT_FOUND")) << errors[0].dump();
+    expect(eq(errors[0].value("message", ""), "unknown capability: no_such_verb")) << errors[0].dump();
+}};
+
 E2E CapabilityRecords__EveryReadEmitsTheRecordsItDeclares{"CapabilityRecords.EveryReadEmitsTheRecordsItDeclares", tag{"area:interface"}, tag{"medium"}, clause{"CAPABILITY-RECORD-CONTRACT"}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("capability-records");
     tk::place_entry(home.dir() / "bin" / "xlings");

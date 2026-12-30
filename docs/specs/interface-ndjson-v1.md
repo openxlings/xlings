@@ -539,6 +539,10 @@ running.
 {"kind":"error","code":"E_NOT_FOUND","message":"unknown capability: foo","recoverable":false,"hint":"run `xlings interface --list`"}
 ```
 
+A verb this xlings does not have is answered with exactly that code and a message
+that begins with `unknown capability: `, so a client can tell a verb that is missing
+from one that refused. Neither changes within version 1.
+
 | Field | Type | Meaning |
 |---|---|---|
 | code | string | the error code, below |
