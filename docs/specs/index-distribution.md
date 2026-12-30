@@ -140,7 +140,7 @@ when git's turn comes, never whether there is one.
 |---|---|---|
 | HTTP connect / one attempt | 10 s connect, 120 s per attempt (index files are small, and there is always another candidate) | `XLINGS_INDEX_HTTP_TIMEOUT=<connect>:<max>`, `off` for the download defaults |
 | an HTTP stall | an average below 10 KB/s for 15 s moves to the next candidate | `XLINGS_DOWNLOAD_LOW_SPEED=off\|<bytes>:<secs>` |
-| a repository read by xlings (2026.12.23.1) | 30 s to connect to each address of a host; a connection that carries nothing for 60 s is given up | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off` |
+| a repository read by xlings (2026.12.23.1) | 30 s to connect to each address of a host; a connection that carries nothing for 60 s is given up, for 20 s where another address of the repository is tried after it | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off` |
 | a repository read by the machine's git | `GIT_HTTP_LOW_SPEED_LIMIT=1000`, `GIT_HTTP_LOW_SPEED_TIME=60`, `GIT_TERMINAL_PROMPT=0` | `XLINGS_GIT_NETWORK_TIMEOUT=<secs>\|off`; **values the operator set are kept** |
 | one `xlings update` | 300 s in total; past it the remaining sources are **skipped** and named (their local copies stay) | `XLINGS_UPDATE_TIMEOUT=<secs>\|off` |
 
