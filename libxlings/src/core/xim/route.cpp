@@ -29,7 +29,7 @@ Wait::Wait(std::string_view url) : host_(host_of(url)), thread_([this, begun = C
     std::unique_lock lock(mutex_);
     if (changed_.wait_until(lock, stop, begun + kSaid, [&] { return over_; }) || stop.stop_requested()) return;
     said_ = true;
-    log::waiting("waiting for " + host_, begun);
+    log::waiting("waiting for " + host_, host_, begun);
 }) {}
 
 void Wait::came() {

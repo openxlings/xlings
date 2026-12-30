@@ -78,6 +78,17 @@ std::expected<bool, std::string> wanted() {
                                        word, kHeld, kOff));
 }
 
+bool has_room_for(const std::vector<MountOp>& mounts) {
+    std::vector<fs::path> made;
+    for (const auto& m : mounts) {
+        const fs::path at = m.dst;
+        std::error_code ec;
+        if (!fs::exists(at, ec) && std::ranges::none_of(made, [&](const fs::path& outer) { return beneath(at, outer); })) return false;
+        made.push_back(at);
+    }
+    return true;
+}
+
 std::expected<luban::subos::confine::Within, std::string> within(const Hooks& hooks, const fs::path& own) {
     const auto tmp = hooks.scratch / "tmp";
     std::error_code ec;

@@ -1628,7 +1628,7 @@ std::vector<std::string> access_of_(const fs::path& package, const xpkg::Executi
     return loaded ? loaded->hook_access : std::vector<std::string>{};
 }
 
-hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext& context, bool person) {
+hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext& context, bool person, std::vector<luban::subos::spec::MountOp> runtime) {
     const auto& paths = Config::paths();
     hook_hold::Hooks hooks{.package = context.install_dir.empty() ? fs::path{} : fs::absolute(context.install_dir).lexically_normal().parent_path(),
                            .scope = context.subos_sysrootdir,
@@ -1637,10 +1637,12 @@ hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext
                            .finds = {paths.homeDir, package.parent_path(), context.pkgindex_dir, context.xpkg_dir, context.run_dir, context.project_data_dir,
                                      Config::project_dir(), paths.systemLayer, luban::platform::get_executable_path().parent_path(), luban::platform::get_home_dir()},
                            .person = {},
-                           .runtime = hook_runtime_().mounts};
+                           .runtime = std::move(runtime)};
     hooks.finds.insert(hooks.finds.end(), context.dependency_store_roots.begin(), context.dependency_store_roots.end());
     if (!context.install_file.empty()) hooks.finds.push_back(context.install_file.parent_path());
-    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir};
+    // What is a person's: the home, the directory the command was given in, and what they set up in this xlings (a
+    // theme of its own is a package's to add).
+    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir, paths.homeDir / "config"};
     return hooks;
 }
 }  // namespace
@@ -1652,30 +1654,35 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
     if (!p)
         return std::unexpected(p.error());
     // How the package's hooks are held is recorded whether they succeed or not (D297).
-    const auto recorded = [&](std::string_view backend, luban::subos::boundary::Held held) {
-        subos::environment::record({.instance = Config::paths().activeSubos, .kind = "hook", .subject = package.stem().string(),
-                                    .backend = std::string(backend), .asked = *p ? std::string(luban::subos::policy::to_string((*p)->preset)) : std::string{},
+    const auto recorded = [subject = package.stem().string(), asked = *p ? std::string(luban::subos::policy::to_string((*p)->preset)) : std::string{}](
+                              std::string_view backend, luban::subos::boundary::Held held) {
+        subos::environment::record({.instance = Config::paths().activeSubos, .kind = "hook", .subject = subject,
+                                    .backend = std::string(backend), .asked = asked,
                                     .held = std::move(held), .shell = hook_tools::now().from});
     };
     const auto runtime = hook_runtime_();
     if (lent) lent->runtime_note = hook_runtime_note_(runtime, {});
     // The hooks of a package -- a script a person starts is that person's own -- write what they are for (D334). A
     // policy asks for more than that, and a payload that is another home's is not to be written: both are held below.
+    std::function<std::expected<xpkg::PackageExecutor, std::string>(std::vector<luban::subos::spec::MountOp>)> hold;
     if (!*p && !readonly_payload && !context.pkg_name.empty()) {
         const auto held = hook_hold::wanted();
         if (!held) return std::unexpected(held.error());
         const auto access = *held ? access_of_(package, context) : std::vector<std::string>{};
         const bool administrator = std::ranges::contains(access, "system");
-        if (*held && !administrator) {
-            auto hooks = hooks_of_(package, context, std::ranges::contains(access, "user"));
-            if (lent && !hooks.package.empty())
-                lent->unpack_in = hooks.package / std::format(".unpacked-{}", context.install_dir.filename().string());
-            const auto target = read_target(context);
-            return xpkg::create_executor(fs::absolute(package),
-                                         [state = std::make_shared<Held_>(std::move(hooks), context, recorded)](const xpkg::HookInvocation& invocation) {
-                                             return (*state)(invocation);
-                                         }, target);
-        }
+        if (*held && !administrator)
+            hold = [&, person = std::ranges::contains(access, "user")](std::vector<luban::subos::spec::MountOp> mounts) {
+                auto hooks = hooks_of_(package, context, person, std::move(mounts));
+                if (lent && !hooks.package.empty())
+                    lent->unpack_in = hooks.package / std::format(".unpacked-{}", context.install_dir.filename().string());
+                return xpkg::create_executor(fs::absolute(package),
+                                             [state = std::make_shared<Held_>(std::move(hooks), context, recorded)](const xpkg::HookInvocation& invocation) {
+                                                 return (*state)(invocation);
+                                             }, read_target(context));
+            };
+        // The runtime goes where the root has a place for it; one without it is served by the worker below, which has
+        // a root of its own, and where that cannot start (within a system) the hooks are held without the runtime.
+        if (hold && hook_hold::has_room_for(runtime.mounts)) return hold(runtime.mounts);
         if (runtime.mounts.empty()) {
             recorded("none", luban::subos::boundary::agreed(administrator ? "the recipe asks for the administrator's rights"
                                                                           : "the person's setting hook_boundary is off"));
@@ -1705,6 +1712,7 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
     if (!worker && for_runtime) {
         log::debug("hook runtime: no worker for {} ({}); the hook runs here", package.string(), worker.error());
         if (lent) lent->runtime_note = hook_runtime_note_(runtime, worker.error());
+        if (hold) return hold({});
         recorded("none", luban::subos::boundary::agreed(worker.error()));
         return in_process(package, context);
     }

@@ -199,8 +199,8 @@ void status(Form form, std::string_view text, std::string_view note) {
     if (gLevel_ <= Level::Info) say_({.form = form, .text = text, .note = note}, "[status] ");
 }
 
-void waiting(std::string_view text, std::chrono::steady_clock::time_point since) {
-    if (gLevel_ <= Level::Info) say_({.form = Form::Pulse, .text = text, .since = since}, "[status] ");
+void waiting(std::string_view text, std::string_view brief, std::chrono::steady_clock::time_point since) {
+    if (gLevel_ <= Level::Info) say_({.form = Form::Pulse, .text = text, .note = brief, .since = since}, "[status] ");
 }
 
 void changed(std::string_view plain, std::string_view now, std::string_view remark, Form form) {

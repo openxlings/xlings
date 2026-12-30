@@ -31,6 +31,9 @@ struct Hooks {
     std::vector<luban::subos::spec::MountOp> runtime;   // the runtime at the standard loader path, where the root has none
 };
 
+// Whether the root has a place for each of them: a start covers what is there, and makes no name in a root it reads.
+bool has_room_for(const std::vector<luban::subos::spec::MountOp>& mounts);
+
 // The places of such a start; `own`: an empty directory in none of them that may be written, gone with it.
 std::expected<luban::subos::confine::Within, std::string> within(const Hooks& hooks, const fs::path& own);
 

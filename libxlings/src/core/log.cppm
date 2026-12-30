@@ -147,8 +147,9 @@ export template<typename... Args>
 void caution(std::format_string<Args...> fmt, Args&&... args) { status(Form::Caution, std::format(fmt, std::forward<Args>(args)...)); }
 export template<typename... Args>
 void total(std::format_string<Args...> fmt, Args&&... args) { status(Form::Total, std::format(fmt, std::forward<Args>(args)...)); }
-// What is waited for since then: a person's terminal counts the seconds, plain text says how many it has been.
-export void waiting(std::string_view text, std::chrono::steady_clock::time_point since);
+// What is waited for since then: a person's terminal counts the seconds, plain text says how many it has been. A
+// window without room for `text` has `brief`.
+export void waiting(std::string_view text, std::string_view brief, std::chrono::steady_clock::time_point since);
 
 export template<typename... Args>
 void pulse(std::format_string<Args...> fmt, Args&&... args) { status(Form::Pulse, std::format(fmt, std::forward<Args>(args)...)); }

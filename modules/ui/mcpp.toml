@@ -23,4 +23,4 @@ nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
 luban.platform = { git = "https://github.com/luban-os/base.git", rev = "1df430968eddc5faa57ed461021af1f63ff6b312" }
 xlings.i18n     = { path = "../i18n" }
 xlings.runtime  = { path = "../runtime" }   # the events the agent rendering reads
-mcpplibs.cliui  = { git = "https://github.com/mcpplibs/cliui.git", rev = "3920648ea54faeaa480723bf52181dc95f69b8b5" }
+mcpplibs.cliui  = { git = "https://github.com/mcpplibs/cliui.git", rev = "be5c1b66b5f690b5ba89c436d45672f7ede09794" }

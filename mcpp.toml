@@ -111,7 +111,7 @@ xlings.home     = { path = "modules/home" }
 xlings.i18n     = { path = "modules/i18n" }
 xlings.runtime  = { path = "modules/runtime" }
 xlings.terminal = { path = "modules/terminal" }
-mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "3920648ea54faeaa480723bf52181dc95f69b8b5", features = ["theme-json"] }
+mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "be5c1b66b5f690b5ba89c436d45672f7ede09794", features = ["theme-json"] }
 xlings.ui       = { path = "modules/ui" }
 luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "1df430968eddc5faa57ed461021af1f63ff6b312" }
 luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "1df430968eddc5faa57ed461021af1f63ff6b312" }   # asking before what cannot be undone
