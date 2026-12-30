@@ -92,7 +92,7 @@ std::expected<std::optional<home::layers::Snapshot>, std::string> system_snapsho
     if (!*layer || std::filesystem::equivalent(**layer, Config::paths().homeDir, ec)) return std::nullopt;
     auto physicalHome = home::domain_producer_source::persisted_home(**layer);
     if (!physicalHome) return std::unexpected(physicalHome.error());
-    auto snapshot = home::layers::read_source_snapshot(*physicalHome);
+    auto snapshot = home::layers::read_source_snapshot(*physicalHome, Config::system_instance());
     if (!snapshot) return std::unexpected(snapshot.error());
     return std::optional(std::move(*snapshot));
 }

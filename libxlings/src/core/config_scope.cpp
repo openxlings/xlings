@@ -168,15 +168,6 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             return;
         }
         if (json.is_discarded() || !json.is_object()) return;
-        // Build-deps-only files (e.g. xlings's own repo-root /.xlings.json declaring CI
-        // dependencies) opt out of project mode by setting `"projectScope": false` (`project =
-        // false` in xlings.toml): `xlings install` from that directory still reads the
-        // `workspace` field, but its directory is not a project root, and the search continues
-        // upward as if this file weren't here.
-        if (json.contains("projectScope") && json["projectScope"].is_boolean() && !json["projectScope"].get<bool>()) {
-            log::debug("config: skipping {} (projectScope=false)", cfg.string());
-            return;
-        }
         projectDeclaration_ = cfg;
     }
     try {
@@ -262,70 +253,31 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
     } catch (...) {}
 }
 
-void Config::load_project_config_() {
+std::filesystem::path Config::project_to_act_on_() const {
     namespace fs = std::filesystem;
-    std::error_code ec;
-
-    // Found afresh each time (reload_state after a project was brought forward reads it again).
-    hasProjectConfig_ = false;
-    projectDir_.clear();
-    projectDeclaration_.clear();
-    projectFailure_ = {};
-    projectBase_ = {};
-    projectName_.clear();
-    projectVariant_.clear();
-    projectFiles_.clear();
-    projectDeclaredEnvs_ = nlohmann::json::object();
-    projectSubosName_.clear();
-    projectSubosMode_ = ProjectSubosMode::None;
-    environmentDeclarations_.clear();
-    projectWorkspace_.clear();
-    projectDeclares_.clear();
-    projectVersions_.clear();
-    projectSubosWorkspace_.clear();
-    projectSubosInstalled_.clear();
-    projectSubosConfigured_.clear();
-    projectSubosHostFacts_.clear();
-    projectSubosAliases_.clear();
-    projectIndexRepos_.clear();
-    projectResourceServers_.clear();
-    projectState_.clear();
-
     // A project scope a program named: its declaration and its state, never the walk below.
-    if (!explicitDeclaration_.empty()) {
-        projectState_ = explicitState_;
-        load_project_config_from_dir_(explicitDeclaration_.parent_path());
-        return;
-    }
+    if (!explicitDeclaration_.empty()) return explicitDeclaration_.parent_path();
     // A program that holds the home as a library names a project's scope (libxlings::Home::project)
     // or the home's (Home::scope), and the home's is the home's wherever the program stands: the
     // working directory and XLINGS_PROJECT_DIR are the command line's inference, never a library
     // call's (mcpp#1115 W2b: mcpp, building a project beneath a checkout that declares one, installed
     // into the checkout's project and took its indexes).
-    if (utils::environment_embedded()) return;
+    if (utils::environment_embedded()) return {};
 
-    fs::path startDir = fs::current_path(ec);
-    if (ec) return;
-
-    auto homeNorm = fs::weakly_canonical(paths_.homeDir, ec);
+    std::error_code ec;
+    const fs::path startDir = fs::current_path(ec);
+    if (ec) return {};
 
     // Walk cwd → root, looking for an `xlings.toml` (or a `.xlings.json`) that activates project
     // mode. A file with `projectScope: false` is "deps-manifest only" — it
     // declares deps for `xlings install` but does NOT mean its directory is
     // a project root (e.g. xlings's own repo uses this to install build
     // deps without making the repo look like a user project to nested
-    // commands). load_project_config_from_dir_ honors that opt-out by
-    // returning without setting hasProjectConfig_.
-    //
-    // Critical: when from_dir_ skips a projectScope:false file, we must
-    // NOT early-return — that would hide the real project from any
-    // subprocess whose cwd traversal happens to hit such a file before
-    // reaching the actual project. Instead, continue walking up; if no
-    // real project is found in the rest of the walk, the env-var fallback
-    // below picks it up (the parent xlings exports XLINGS_PROJECT_DIR
-    // whenever it loads a real project, so subprocesses can recover the
-    // intended project context even when their cwd is outside the project
-    // tree).
+    // commands). It is passed over, never the end of the walk: that would hide the real project from
+    // any subprocess whose cwd traversal happens to hit such a file before reaching it. With no real
+    // project in the rest of the walk, the env-var fallback below picks it up (the parent xlings
+    // exports XLINGS_PROJECT_DIR whenever it loads a real project, so subprocesses can recover the
+    // intended project context even when their cwd is outside the project tree).
     // 0.4.20+: xlings-home boundary detection.
     //
     // A directory that contains BOTH `.xlings.json` and a `subos/`
@@ -351,50 +303,77 @@ void Config::load_project_config_() {
     // (regardless of whose) terminates the project walk.
     // An environment of a home (<home>/subos/<n>) is inside one: its xlings.toml is the
     // environment's (XT-3), never a project's.
-    auto looks_like_xlings_home = [&](const fs::path& dir) {
+    const auto looks_like_xlings_home = [](const fs::path& dir) {
         std::error_code lec;
         return fs::is_directory(luban::subos::HomeView{dir}.subos_root(), lec) || home_identity::is_subos_of_a_home(dir);
     };
-
-    fs::path cur = startDir;
     // A project is a directory with xlings.toml, or (XT-26) a person's .xlings.json (XT-1).
     const auto declares = [&](const fs::path& dir) {
         const view::ProjectPlace place{dir};
         return fs::is_regular_file(place.declaration(), ec) || fs::is_regular_file(place.legacy_declaration(), ec);
     };
-    while (!cur.empty()) {
-        if (declares(cur)) {
-            if (looks_like_xlings_home(cur)) {
-                break;                              // hit an xlings home — never project
-            }
-            load_project_config_from_dir_(cur);
-            if (hasProjectConfig_) return;          // real project loaded
-            // else: projectScope:false skip — keep walking, then env fallback
+    const auto only_dependencies = [&](const fs::path& dir) {
+        const view::ProjectPlace place{dir};
+        if (fs::is_regular_file(place.declaration(), ec)) return false;
+        const auto cfg = place.legacy_declaration();
+        nlohmann::json json;
+        try {
+            json = nlohmann::json::parse(luban::platform::read_file_to_string(cfg.string()), nullptr, false);
+        } catch (...) {
+            return true;   // it declares nothing that can be read
         }
-        auto parent = cur.parent_path();
+        if (!json.is_object()) return true;
+        const auto scope = json.find("projectScope");
+        const bool none = scope != json.end() && scope->is_boolean() && !scope->get<bool>();
+        if (none) log::debug("config: skipping {} (projectScope=false)", cfg.string());
+        return none;
+    };
+    for (auto cur = startDir; !cur.empty();) {
+        if (declares(cur)) {
+            if (looks_like_xlings_home(cur)) break;   // hit an xlings home — never project
+            if (!only_dependencies(cur)) return cur;
+        }
+        const auto parent = cur.parent_path();
         if (parent == cur) break;
         cur = parent;
     }
 
-    // CWD traversal did not find project config (either no .xlings.json
-    // at all, or only projectScope:false ones) — check XLINGS_PROJECT_DIR
-    // env var as a last resort.
-    if (!hasProjectConfig_) {
-        auto env_project = told_project_();
-        if (!env_project.empty()) {
-            auto dir = fs::path(env_project);
-            if (declares(dir)) {
-                // Same xlings-home boundary check as the CWD walk:
-                // an env-var pointing at any xlings home (ours or a
-                // different one) is rejected, since project mode
-                // would derive paths that don't match the home's
-                // actual layout.
-                if (!looks_like_xlings_home(dir)) {
-                    load_project_config_from_dir_(dir);
-                }
-            }
-        }
-    }
+    // XLINGS_PROJECT_DIR as a last resort, with the same boundary: a variable that names any xlings home
+    // (ours or a different one) is refused, since project mode would derive paths that do not match the
+    // home's actual layout.
+    const fs::path told = told_project_();
+    if (!told.empty() && declares(told) && !looks_like_xlings_home(told) && !only_dependencies(told)) return told;
+    return {};
+}
+
+void Config::load_project_config_() {
+    // Found afresh each time (reload_state after a project was brought forward reads it again).
+    hasProjectConfig_ = false;
+    projectDir_.clear();
+    projectDeclaration_.clear();
+    projectFailure_ = {};
+    projectBase_ = {};
+    projectName_.clear();
+    projectVariant_.clear();
+    projectFiles_.clear();
+    projectDeclaredEnvs_ = nlohmann::json::object();
+    projectSubosName_.clear();
+    projectSubosMode_ = ProjectSubosMode::None;
+    environmentDeclarations_.clear();
+    projectWorkspace_.clear();
+    projectDeclares_.clear();
+    projectVersions_.clear();
+    projectSubosWorkspace_.clear();
+    projectSubosInstalled_.clear();
+    projectSubosConfigured_.clear();
+    projectSubosHostFacts_.clear();
+    projectSubosAliases_.clear();
+    projectIndexRepos_.clear();
+    projectResourceServers_.clear();
+    projectState_.clear();
+
+    if (!explicitDeclaration_.empty()) projectState_ = explicitState_;
+    if (const auto dir = project_to_act_on_(); !dir.empty()) load_project_config_from_dir_(dir);
 }
 
 [[nodiscard]] const std::filesystem::path& Config::project_dir() {

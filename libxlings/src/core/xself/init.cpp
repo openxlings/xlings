@@ -40,6 +40,7 @@ import xlings.core.entry_binary;
 import xlings.core.home_identity;
 import xlings.core.home;
 import xlings.core.subos.root;
+import xlings.core.subos.environment;
 import xlings.core.utils;
 import xlings.core.version_order;
 import xlings.core.xim.extract;
@@ -1465,13 +1466,22 @@ ShimSyncSummary sync_shim_tables() {
                     command = std::move(*named);
                 }
             }
+            std::optional<nlohmann::json> table;
             if (due) {
-                auto table = view::content::table(home, name, dir, inProcess ? std::string("rootfs") : *presenter);
-                if (!table) {
-                    summary.root_error = std::format("subos '{}' was not presented: {}", name, table.error());
+                auto made = view::content::table(home, name, dir, inProcess ? std::string("rootfs") : *presenter);
+                if (!made) {
+                    summary.root_error = std::format("subos '{}' was not presented: {}", name, made.error());
                     log::error("{}", summary.root_error);
                     return summary;
                 }
+                table = std::move(*made);
+                // What goes into the store and is selected by nobody changes nothing a program here sees, but where
+                // xlings enters the root and shows it the payloads one by one: no generation is made of it (design
+                // 2026-12-30 D323).
+                due = !(xim::selection_kept()
+                        && view::present::shows_the_same(dir, *table, !subos::environment::left_to_owner(home, name).value_or(false)));
+            }
+            if (due) {
                 auto generation = inProcess ? view::present::present_root(dir, *table)
                                             : view::present::present(dir, *table, *command);
                 if (!generation) {

@@ -38,6 +38,10 @@ std::expected<Command, std::string> command_of(const fs::path& home, std::string
 
 // The generation in effect (0: none yet).
 int current(const fs::path& scope_dir);
+// Whether the generation in effect shows its programs what `table` would: the same programs and links, and where the
+// store is shown payload by payload (`by_payload`: xlings enters it), the same of those. The scope's record of its
+// packages may still differ, by a version that is there and selected by nobody.
+bool shows_the_same(const fs::path& scope_dir, const nlohmann::json& table, bool by_payload);
 
 // One change of a scope presented by `command`: generation current()+1 of `table`, the presenter
 // run on it. The new generation's number, or why the presenter failed (the previous generation is

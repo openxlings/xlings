@@ -175,8 +175,10 @@ std::expected<std::optional<fs::path>, std::string> read_system_layer() {
     // A user's view inside a Luban system: the store below it is the one the
     // system's root names, whatever that store's own marker says -- a machine
     // on a person's computer reads that person's home (design 2026-10-21 §3.0).
+    // The same for the home a sandbox shows, which has no such record: it is the one read here.
     if (std::error_code ec; !layer.empty())
-        if (const auto record = luban::subos::situation::root_record(); record && fs::equivalent(record->home, layer, ec))
+        if (const auto s = luban::subos::situation::measure(layer);
+            s.place != luban::subos::situation::Place::Host && fs::equivalent(s.system_home, layer, ec))
             return std::optional<fs::path>{fs::canonical(layer, ec)};
     if (layer.empty()) {
         if (luban::platform::on_windows()) layer = program_data() / "xlings" / "home";
@@ -189,6 +191,18 @@ std::expected<std::optional<fs::path>, std::string> read_system_layer() {
     auto canonical = fs::canonical(layer, ec);
     if (ec) return std::unexpected(layer.string() + ": " + ec.message());
     return std::optional<fs::path>{std::move(canonical)};
+}
+
+fs::path viewed_from(const fs::path& own) {
+    namespace where = luban::subos::situation;
+    const auto record = where::root_record();
+    const fs::path below = record ? record->home
+        : env_or_empty("XLINGS_SUBOS_MODE") == "sandbox" ? fs::path(env_or_empty("XLINGS_HOME")) : fs::path{};
+    std::error_code ec;
+    if (below.empty() || !fs::is_directory(below, ec) || fs::equivalent(own, below, ec)) return {};
+    if (!fs::equivalent(own, fs::path(luban::platform::get_home_dir()) / ".xlings", ec)) return {};
+    const auto s = where::measure(below);
+    return s.who == where::Who::User || s.store == where::Store::Shared ? below : fs::path{};
 }
 
 std::optional<fs::path> system_layer() {
@@ -281,12 +295,43 @@ std::expected<nlohmann::json, std::string> read_json_for_update(const fs::path& 
     return j;
 }
 
-bool is_read_only_command(std::span<const std::string_view> argv) {
-    // The options every command takes may stand before it (`--agent list`).
+namespace {
+
+// `argv` from its command on: the options every command takes may stand before it (`--agent list`).
+std::span<const std::string_view> from_the_command_(std::span<const std::string_view> argv) {
     static constexpr std::array<std::string_view, 7> general{
         "-y", "--yes", "--agent", "--verbose", "-q", "--quiet", "--ui-mode"};
     while (argv.size() > 1 && std::ranges::find(general, argv[0]) != general.end())
         argv = argv.subspan(argv[0] == "--ui-mode" && argv.size() > 2 ? 2 : 1);
+    return argv;
+}
+
+}  // namespace
+
+bool changes_where_it_stands(std::span<const std::string_view> argv) {
+    argv = from_the_command_(argv);
+    if (argv.empty()) return false;
+    static constexpr std::array<std::string_view, 4> changes{"install", "remove", "update", "use"};
+    if (!std::ranges::contains(changes, argv[0])) return false;
+    static constexpr std::array<std::string_view, 6> elsewhere{"-g", "--global", "--system", "--subos", "--all-subos", "--unused"};
+    std::size_t named = 0;
+    for (const auto word : argv.subspan(1)) {
+        const auto option = word.substr(0, word.find('='));
+        if (std::ranges::contains(elsewhere, option) || option == "--older-than" || option == "--help" || option == "-h") return false;
+        if (word.starts_with('-')) continue;
+        ++named;
+        const auto package = word.substr(0, word.find('@'));
+        const auto colon = package.rfind(':');
+        if ((colon == std::string_view::npos ? package : package.substr(colon + 1)) == "xlings") return false;
+    }
+    // `update` alone is of the index; `use` of a program alone shows its versions.
+    if (argv[0] == "update") return named > 0;
+    if (argv[0] == "use") return named > 1;
+    return true;
+}
+
+bool is_read_only_command(std::span<const std::string_view> argv) {
+    argv = from_the_command_(argv);
     if (argv.empty()) return true;
     const auto first = argv[0];
     static constexpr std::array<std::string_view, 12> reads{

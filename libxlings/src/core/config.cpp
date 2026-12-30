@@ -187,6 +187,10 @@ bool& reads_only_() {
     static bool v = false;
     return v;
 }
+bool& changes_where_it_stands_() {
+    static bool v = false;
+    return v;
+}
 std::optional<std::pair<System, std::optional<std::filesystem::path>>>& system_selection_() {
     static std::optional<std::pair<System, std::optional<std::filesystem::path>>> v;
     return v;
@@ -289,6 +293,8 @@ void Config::enter_system_home_() {
 }
 
 void Config::command_reads_only(bool readsOnly) { reads_only_() = readsOnly; }
+void Config::command_changes_where_it_stands(bool changes) { changes_where_it_stands_() = changes; }
+bool Config::changes_a_project() { return changes_where_it_stands_() && has_project_config(); }
 
 std::expected<void, std::string> Config::start_own_home() {
     namespace fs = std::filesystem;
@@ -316,8 +322,12 @@ std::expected<void, std::string> Config::start_own_home() {
     // block as broken.
     const auto manifest = luban::subos::HomeView{p.homeDir}.instance("default") / ".xlings.json";
     if (!fs::exists(manifest, ec)) {
-        auto theirs = nlohmann::json::parse(
-            luban::platform::read_file_to_string((luban::subos::HomeView{p.systemLayer}.instance("default") / ".xlings.json").string()), nullptr, false);
+        // The instance this is a view in; a sandbox shows no other of the home.
+        const auto below = [&](const std::string& name) { return luban::subos::HomeView{p.systemLayer}.instance(name) / ".xlings.json"; };
+        const auto instance = system_instance();
+        const auto described = !instance.empty() && fs::exists(below(instance), ec) ? below(instance) : below("default");
+        auto theirs = fs::exists(described, ec)
+            ? nlohmann::json::parse(luban::platform::read_file_to_string(described.string()), nullptr, false) : nlohmann::json();
         auto view = nlohmann::json::object();
         view["workspace"] = nlohmann::json::object();
         if (theirs.is_object() && theirs.contains("subos_info")) view["subos_info"] = theirs["subos_info"];
@@ -370,6 +380,7 @@ std::vector<IndexRepo> Config::default_global_index_repos_(const std::string& mi
 }
 
 bool Config::inside_root() { return inside_root_(); }
+bool Config::inside_a_boundary() { return inside_root_() || utils::get_env_or_default("XLINGS_SUBOS_MODE") == "sandbox"; }
 
 [[nodiscard]] std::string Config::declared_index_repo_url(std::string_view name) {
     if (name != DEFAULT_INDEX_REPO_NAME) return {};
@@ -867,6 +878,13 @@ Config::Config() {
     // Reached by another name, the home is still the one it was created as
     // (home_identity::own_name): what this run writes for later names it so.
     paths_.homeDir = home_identity::own_name(paths_.homeDir);
+    // A view has a SubOS of its own: the instance this process is in is the layer below's, and is kept as that.
+    const auto leave_the_instance_below_ = [&] {
+        for (const auto* name : {"XLINGS_ROOT_INSTANCE", "XLINGS_ACTIVE_SUBOS"}) {
+            if (systemInstance_.empty()) systemInstance_ = utils::get_env_or_default(name);
+            xlings::utils::unset_env(name);
+        }
+    };
     // Inside a Luban system its home is root's. A regular user's xlings has
     // its own, ~/.xlings, with the system's as the layer below it
     // (deployment R, SubOS design part 2 §5; design 2026-10-16 L §8): an
@@ -874,9 +892,16 @@ Config::Config() {
     // everyone. Not in a sandbox (the broker installs into the system there),
     // and not for a shim, which runs what its owner home placed.
     // Who that is, and where, is the situation's (design 2026-10-21 §3.0).
+    // A project is a view too, whoever changes it: its state is in its own directory, and the home it takes its
+    // packages from is read-only here (design 2026-12-30 D321).
+    const auto keeps_a_view = [&] {
+        namespace where = luban::subos::situation;
+        const auto s = where::measure(paths_.homeDir);
+        return s.who == where::Who::User
+               || (s.store == where::Store::Shared && changes_where_it_stands_() && !project_to_act_on_().empty());
+    };
     if (std::error_code lec; paths_.homeSource != home::Source::Anchored && fs::is_directory(paths_.homeDir, lec)
-        && luban::subos::situation::measure(paths_.homeDir).who == luban::subos::situation::Who::User
-        && !luban::platform::can_write(paths_.homeDir)) {
+        && keeps_a_view() && !luban::platform::can_write(paths_.homeDir)) {
         const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings";
         // A command that only reads, by a user with no home of their own yet,
         // reads the system's as it is: no ~/.xlings made, nothing said.
@@ -892,26 +917,20 @@ Config::Config() {
             // What it and the xlings it starts act on is this home, not the
             // system's subos and runtime.
             xlings::utils::set_env("XLINGS_HOME", own.string());
-            systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            xlings::utils::unset_env("XLINGS_ROOT_INSTANCE");
+            leave_the_instance_below_();
         }
     }
     // A shim of a user's own view (part 2 J48): anchored at their ~/.xlings,
     // it runs what they chose there -- the system's home the layer below, its
     // subos their own -- as their xlings does. It read the system's subos and
     // ran the system's choice (or none).
-    if (std::error_code lec; paths_.homeSource == home::Source::Anchored && paths_.systemLayer.empty()) {
-        const auto own = fs::path(luban::platform::get_home_dir()) / ".xlings";
-        if (auto record = root_record_(); record && fs::is_directory(record->home, lec)
-            && fs::equivalent(own, paths_.homeDir, lec) && !fs::equivalent(own, record->home, lec)
-            && luban::subos::situation::measure(record->home).who == luban::subos::situation::Who::User) {
-            paths_.systemLayer = record->home;
+    if (paths_.homeSource == home::Source::Anchored && paths_.systemLayer.empty())
+        if (auto below = home::viewed_from(paths_.homeDir); !below.empty()) {
+            paths_.systemLayer = std::move(below);
             if (utils::get_env_or_default("XLINGS_SYSTEM_LAYER").empty())
                 xlings::utils::set_env("XLINGS_SYSTEM_LAYER", paths_.systemLayer.string());
-            systemInstance_ = utils::get_env_or_default("XLINGS_ROOT_INSTANCE");
-            xlings::utils::unset_env("XLINGS_ROOT_INSTANCE");
+            leave_the_instance_below_();
         }
-    }
 
     enter_system_home_();
 

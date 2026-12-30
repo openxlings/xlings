@@ -395,7 +395,7 @@ std::expected<std::optional<luban::subos::policy::Policy>, std::string> policy()
 // policy.
 std::expected<std::optional<luban::subos::policy::Policy>, std::string> read_policy() {
     auto p = policy();
-    if (p && *p && Config::inside_root())
+    if (p && *p && Config::inside_a_boundary())
         p->reset();
     return p;
 }
@@ -1038,7 +1038,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // what it declared.
         // An image cannot ask the kernel for Landlock, nor fence itself: it asks for the fence, the door
         // that starts the worker puts it up, and a worker nobody fenced refuses to run (worker_main).
-        const bool fence = luban::platform::on_linux() && layer_only && Config::inside_root() &&
+        const bool fence = luban::platform::on_linux() && layer_only && Config::inside_a_boundary() &&
                            !(capabilities.bwrap && capabilities.bwrap->usable) &&
                            (capabilities.landlock_abi >= 1 || mcpplibs::os::is_openkal);
         if (fence) {

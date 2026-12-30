@@ -40,6 +40,7 @@ import xlings.core.xim.overlay;
 // derived in two places" often enough to not add another.
 import luban.subos.manifest;
 import luban.subos.door;
+import luban.subos.broker;
 import luban.subos.home_view;
 import xlings.core.log;
 import xlings.core.update_notice;
@@ -788,7 +789,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         std::error_code ec;
         if (!std::filesystem::equivalent(paths.systemLayer, paths.homeDir, ec)) {
             auto physical = home::domain_producer_source::persisted_home(paths.systemLayer);
-            auto system = physical ? home::layers::read_source_snapshot(*physical)
+            auto system = physical ? home::layers::read_source_snapshot(*physical, Config::system_instance())
                                    : std::expected<home::layers::Snapshot, std::string>(std::unexpected(physical.error()));
             if (!system) {
                 stream.emit(ErrorEvent{.code = ErrorCode::NotFound,
@@ -843,11 +844,21 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                       && !stamped_incomplete(payload)))
                     missing.push_back(m.canonicalName + "@" + m.version);
             }
-            if (provided.size() == requestedMatches.size()) {
+            // A project takes even what the system provides: the version it declares is its own once it is set up there.
+            if (provided.size() == requestedMatches.size() && !Config::changes_a_project()) {
                 for (const auto i : provided)
                     log::result("{} {} is provided by the system; another version: `xlings install {}@<version>`",
                                 requestedMatches[i].name, requestedMatches[i].version, requestedMatches[i].name);
                 return 0;
+            }
+            // Where the store is this computer's, read-only here, its broker adds to it, as the policy's `fetch` says
+            // (design 2026-12-30 D322).
+            const auto here = luban::subos::situation::measure(paths.systemLayer);
+            if (!missing.empty() && here.who == luban::subos::situation::Who::Admin && here.store == luban::subos::situation::Store::Shared) {
+                std::vector<std::string> asked{"__store-add"};
+                asked.append_range(missing);
+                if (const int rc = luban::subos::broker::forward(asked); rc != 0) return rc;
+                missing.clear();
             }
             if (!missing.empty()) {
                 std::string list;
@@ -1163,6 +1174,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             if (useAfterInstall)
                 log::changed(std::format("{}@{} is in the store{}", m.canonicalName, m.version, scope_said),
                              std::format("{}@{} installed{}", m.canonicalName, m.version, scope_said), "nothing to download");
+            else if (selection_kept())
+                log::result("{}@{} is in the store", m.canonicalName, m.version);
             else
                 log::result("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
         }

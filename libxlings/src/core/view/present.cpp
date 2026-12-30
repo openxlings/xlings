@@ -100,6 +100,17 @@ int current(const fs::path& scope_dir) {
     try { return std::stoi(*text); } catch (...) { return 0; }
 }
 
+bool shows_the_same(const fs::path& scope_dir, const nlohmann::json& table, bool by_payload) {
+    const auto number = current(scope_dir);
+    if (number == 0) return false;
+    const auto text = luban::platform::read_file(content_dir_(scope_dir) / std::format("{}.json", number));
+    if (!text) return false;
+    const auto shown = nlohmann::json::parse(*text, nullptr, false);
+    if (!shown.is_object()) return false;
+    const auto same = [&](const char* part) { return shown.value(part, nlohmann::json()) == table.value(part, nlohmann::json()); };
+    return same("programs") && same("links") && (!by_payload || same("view"));
+}
+
 namespace {
 
 // The number of the next generation: after every one that is kept, not after the one in effect. A

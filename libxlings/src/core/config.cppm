@@ -231,6 +231,13 @@ public:
     // nothing announced (design 2026-10-19 §19, F18).
     static void command_reads_only(bool readsOnly);
 
+    // The command changes the packages of the SubOS it stands in (home::changes_where_it_stands): said with the above.
+    // In a project under a home that is read-only here, it writes the project's part itself, from a view of that home
+    // (design 2026-12-30 D321).
+    static void command_changes_where_it_stands(bool changes);
+    // This command is such a one, and the project it changes is found: what goes to the broker is asked of this.
+    [[nodiscard]] static bool changes_a_project();
+
     // A system user's own home -- a view of the system's (`paths().
     // systemLayer`; design 2026-10-20 §4): its own settings (mirror, lang);
     // the index and the store it reads are the system's. Nothing is replaced
@@ -259,6 +266,9 @@ public:
     // XLINGS_ROOT_INSTANCE, or recorded in /etc/xlings/usr (which a regular
     // user's environment, without the variable, still has).
     [[nodiscard]] static bool inside_root();
+    // Inside such a system or in a sandbox: a boundary is around this process already, and what it may start in one
+    // of its own is what that leaves.
+    [[nodiscard]] static bool inside_a_boundary();
 
 private:
     static std::optional<std::filesystem::path>& home_override_();
@@ -557,6 +567,8 @@ private:
     void tell_project_(const std::string& dir);
     void load_project_config_from_dir_(const std::filesystem::path& dir);
 
+    // The directory of the project this process stands in, or is told of; empty where there is none.
+    [[nodiscard]] std::filesystem::path project_to_act_on_() const;
     void load_project_config_();
 
     // The three lazily-loaded layers of home state.

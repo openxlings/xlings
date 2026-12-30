@@ -33,6 +33,7 @@ export namespace xlings::xim {
 // An install that selects nothing, for the command families that reach the core (the interface's
 // "keepSelection"); defined with the installer.
 using xlings::xim::keeping_selection;
+using xlings::xim::selection_kept;
 
 // `CallerBuilds` is for a caller that rebuilds the catalog itself as its next
 // step (`update`, which forces a rebuild after syncing). The first access

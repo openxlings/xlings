@@ -451,6 +451,8 @@ int run_install_(EventStream& stream, std::span<const std::string> targets, bool
 // The scope, with the indexes to read a bare package name by.
 Declaring naming_(Declaring d) {
     d.full_name = xim::full_name;
+    // Selected by nobody here, it is in no SubOS: a payload its asker uses by its version.
+    if (xim::selection_kept()) d.phrase = "in the store";
     return d;
 }
 
@@ -689,7 +691,8 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
     const auto cls = luban::subos::broker::classify(words, active ? active : s.system);
     std::string line;
     for (const auto& w : words) line += " " + w;
-    switch (where::route(s, cls.touch)) {
+    const auto scope = Config::changes_a_project() ? where::Scope::Project : where::Scope::Environment;
+    switch (where::route(s, cls.touch, scope)) {
         case where::Way::Here:
             return -1;
         case where::Way::Broker: {
@@ -926,29 +929,15 @@ int dispatch_(int argc, char* argv[]) {
                 log::error("__store-add writes the system's store: the administrator's (sudo)");
                 return 77;
             }
-            std::vector<std::string> words{argv[0], "install", "-y"};
+            // Into the store and no declaration: whose it is, is written by who asked.
+            std::vector<std::string> words{argv[0], "install", "-y", "--no-declare"};
             for (int k = i + 1; k < argc; ++k) words.emplace_back(argv[k]);
             std::vector<char*> forwarded;
             for (auto& w : words) forwarded.push_back(w.data());
             forwarded.push_back(nullptr);
-            // Into the store for a user, not in use for everyone (part 2 J33):
-            // the version is the system's (registered), what this install made
-            // active where nothing was is taken back -- the user's view uses it.
-            const auto before = Config::workspace();
-            const int rc = dispatch_(static_cast<int>(words.size()), forwarded.data());
-            if (rc != 0) return rc;
-            Config::reload_state();
-            auto& active = Config::workspace_mut();
-            std::size_t taken = 0;
-            for (auto it = active.begin(); it != active.end();) {
-                if (!before.contains(it->first)) { it = active.erase(it); ++taken; }
-                else ++it;
-            }
-            if (taken > 0) {
-                Config::save_workspace();
-                if (const auto synced = xself::sync_shim_tables(); !synced.root_error.empty()) return 1;
-            }
-            return 0;
+            // Into the store for who asked, not in use for everyone (part 2 J33): the version is the system's
+            // (registered), and what the system runs is what it ran.
+            return xim::keeping_selection([&] { return dispatch_(static_cast<int>(words.size()), forwarded.data()); });
         }
         break;
     }

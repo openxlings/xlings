@@ -1205,6 +1205,15 @@ HOSTDOOR-CONFINE-START
 # exact sudo command
 LUBAN-USER-VIEW
 
+# a project in an environment whose home is read-only (a sandbox, a system over this computer's store) is a view
+# of that home: install, use and remove write the project's own state from inside and leave the SubOS's
+# selections and declaration as they are, the versions the store lacks are asked of the broker by their
+# names under the policy's `fetch`, and a package of an index the project names is not fetched outside
+PROJECT-IS-A-VIEW
+# __store-add registers a version and selects none: no declaration names it, and a system whose
+# programs, links and view of the store are the same gets no new generation
+STORE-ADD-SELECTS-NOTHING
+
 # inside a Luban system, in a sandbox and a machine alike, the current subos is the system itself;
 # an explicit XLINGS_ACTIVE_SUBOS still wins
 LUBAN-CURRENT-SYSTEM

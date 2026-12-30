@@ -306,6 +306,13 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
         return owner;
     }
 
+    // A person's view of the home this environment shows is the owner of its shims whatever it holds itself: what it
+    // does not know the home below does, and dispatch in the view reads both.
+    if (owner && !home::viewed_from(*owner).empty()) {
+        log::debug("shim home: owner={}, a view", owner->string());
+        return owner;
+    }
+
     // hop 2: env XLINGS_HOME — DEPRECATED compat fallback ("borrowing").
     if (!envHome.empty() && !same(owner.value_or(fs::path{}), envHome)
         && home_knows_program(envHome, program)) {

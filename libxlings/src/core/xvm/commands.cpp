@@ -941,7 +941,7 @@ collect_version_candidates_(const std::string& target, bool all) {
     std::optional<home::layers::Snapshot> system;
     if (const auto& p = Config::paths(); !p.systemLayer.empty())
         if (auto physical = home::domain_producer_source::persisted_home(p.systemLayer))
-            if (auto snap = home::layers::read_source_snapshot(*physical); snap && has_target(snap->versions, target))
+            if (auto snap = home::layers::read_source_snapshot(*physical, Config::system_instance()); snap && has_target(snap->versions, target))
                 system = std::move(*snap);
     if (system && !has_target(db, target)) {
         VersionCandidates out;
