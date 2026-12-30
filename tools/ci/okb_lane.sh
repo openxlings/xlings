@@ -37,6 +37,13 @@ echo "program under test: $XLINGS_BIN (runner $runner)"
 version="$(PATH="$XLINGS_TEST_RUNNER_DIR:$PATH" "$XLINGS_BIN" --version 2>&1)" || true
 echo "$version"
 grep -q '^xlings ' <<<"$version" || { echo "::error::the package's launcher did not answer --version"; exit 1; }
+# The launcher starts the image by the package's own entry, whose loader is this commit's. A release's `.okb` is started by
+# the runner a home has, and a runner refuses an image that names an operation of openkal it does not have, unless the
+# image names it weakly: 2026.12.29.2 was refused by every okrun of before openkal 0.27.4.
+arch="$(uname -m)"; [[ "$arch" == arm64 ]] && arch=aarch64
+version="$("$runner" "$pkg/lib/$arch/xlings.oke" --version 2>&1)" || true
+echo "the image alone: $version"
+grep -q '^xlings ' <<<"$version" || { echo "::error::the $arch image does not start under $runner"; exit 1; }
 # Only here is a home's entry the door and a shim a hard link to it: the upgrade of such a home (#800).
 promised=(); [[ "$windows" == 1 ]] && promised=(--pass Upgrade.EveryShimStartsTheNewEntry)
 python3 tools/ci/tests.py run --out "$out" --caps "$caps" ${promised[@]+"${promised[@]}"} -- --set e2e "$@"

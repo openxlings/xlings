@@ -136,7 +136,9 @@ function uninstall() return true end
     const auto elapsed = std::chrono::steady_clock::now() - start;
     expect(lt(elapsed, std::chrono::seconds(30))) << "the hung child was never killed\n" << fix.transcript();
     expect(ne(fix.exit_code, 0)) << fix.transcript();
-    expect(static_cast<bool>(hc::has_nocase(fix.transcript(), "timed out"))) << fix.transcript();
+    // What the child said is in a file of its own: with it a child that ended by itself says why.
+    expect(static_cast<bool>(hc::has_nocase(fix.transcript(), "timed out")))
+        << fix.transcript() << "\n--- logs/doctor/other.log\n" << tk::read_file(home.dir() / "logs/doctor/other.log");
     expect(static_cast<bool>(hc::has(fix.transcript(), "other"))) << fix.transcript();
     expect(static_cast<bool>(hc::verified_by(home).empty()));
 }};
