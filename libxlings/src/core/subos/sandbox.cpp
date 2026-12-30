@@ -991,14 +991,11 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 return kFail;
             }
         }
-        // What openkal does not give is had with bwrap, which the index has: fetched once, for a start that asks
-        // for it. Where it cannot be had or cannot start, what is lacking is said below.
-        const auto cured_by_bwrap = [&] {
-            const auto& unmet = compiled ? compiled->degraded : compiled.error().missing;
-            return !host_caps.bwrap && !request.preferred &&
-                   std::ranges::any_of(unmet, [](const auto& u) { return u.fix == "xlings install bwrap"; });
-        };
-        if (cured_by_bwrap() && !backend_target_unavailable_() && ports.install_backend("bwrap")) {
+        // What the back end that was taken does not give and a package of the index does: fetched once, for a start that
+        // asks for it. Where it cannot be had or cannot start, what is lacking is said below.
+        const auto package = request.preferred ? std::nullopt
+                                               : luban::subos::backend::package_that_gives(compiled ? compiled->degraded : compiled.error().missing);
+        if (package && !backend_target_unavailable_() && ports.install_backend(*package)) {
             host_caps = luban::subos::caps::probe(home, ports);
             compiled = luban::subos::backend::compile(pol, home, host_caps, request);
         }
