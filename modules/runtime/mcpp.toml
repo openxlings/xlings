@@ -18,4 +18,4 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-luban.runtime = { git = "https://github.com/luban-os/base.git", rev = "66011e0d6cef571607ff51bbd8899c1c856e6f42" }   # the cancellation token
+luban.runtime = { git = "https://github.com/luban-os/base.git", rev = "a6313bd299ed93141c82565c21dfaf6e0eb7b716" }   # the cancellation token

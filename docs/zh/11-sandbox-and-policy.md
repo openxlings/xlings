@@ -199,7 +199,8 @@ xlings subos report dev --json        # per-session summary
 | **proot** | ptrace | 文件系统视图 | 安全边界 | `--sandbox proot`，或前两者都不能启动时 |
 | **home 重定向** | 环境变量 | home | 其余（advisory） | macOS、Windows |
 
-选取能守住所要求内容的最轻的一个，从不在未说明时改用较弱的。后端给不了的项：`dev` 下降级并说明原因；`private` 与 `locked` 下拒绝进入（125），逐项列出缺什么、怎么修。
+选取能守住所要求内容的最轻的一个，从不在未说明时改用较弱的。第一次需要 bwrap 的启动从索引取得它，其他情形不会。
+应当经过代理的流量，在不能经过代理时拒绝。后端给不了的项：`dev` 下降级并说明原因；`private` 与 `locked` 下拒绝进入（125），逐项列出缺什么、怎么修。
 
 宿主视图（openkal、bwrap、proot）呈现 `/usr`，以及按宿主实际解析位置呈现的 `/bin`、`/sbin`、`/lib*`：usr-merge 的宿主上是指向
 `/usr` 的链接，非 usr-merge 的宿主上是它们自己的目录（Alpine 的 `/lib`、openSUSE Leap 15 的 `/lib64`）。

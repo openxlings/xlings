@@ -56,6 +56,14 @@ luban::subos::caps::Caps host(int which) {
     case 2:   // nothing
         c.pasta_missing = "/dev/net/tun is missing on this host";
         break;
+    case 5:   // openkal holds a program, and nothing else is here
+        c.openkal = true;
+        c.pasta_missing = "pasta (passt) is not installed";
+        break;
+    case 6:   // openkal beside everything of case 0
+        c = host(0);
+        c.openkal = true;
+        break;
     case 3: c.platform = "macos"; break;
     default: c.platform = "windows"; break;
     }
@@ -205,6 +213,15 @@ std::vector<Case> cases() {
             for (int net = 0; net != 4; ++net)
                 for (int grants = 0; grants != 3; ++grants)
                     add("C", preset, 0, h, 0, net, grants, grants * 3, grants == 1, false);
+    // E: where openkal holds a program: which of what is asked it holds itself, what goes to bwrap beside it, and
+    // what is refused where that is not here.
+    for (int h = 5; h != 7; ++h)
+        for (int preset = 0; preset != 4; ++preset)
+            for (int net = 0; net != 4; ++net)
+                for (int storage = 0; storage != 3; ++storage)
+                    add("E", preset, 0, h, storage, net, (preset + net) % 3, (preset + net + storage) % 6, storage == 1, false);
+    add("E", 1, 0, 5, 0, 0, 0, 0, false, true);
+    add("E", 1, 0, 6, 0, 0, 0, 0, false, true);
     return out;
 }
 

@@ -102,6 +102,22 @@ $ xlings subos use box
 | 钩子在自己的家目录中、下面没有系统层 | 在进程内运行，日志记为 `agreed` |
 | 钩子下面有系统层或只读的载荷 | 必须是 `kernel`，守不住则安装失败并写明（现有行为） |
 
+### 所有者的接口（EB5，待与 luban 核对）
+
+所有者启动的是系统自己的家目录中的 xlings，因此家目录由被启动的程序确定；实例在每次调用中以 `subos` 写明，不取自环境变量。五个动作中有两个已经可用。
+
+| 动作 | 动词 | 状态 |
+|---|---|---|
+| 一次改变之前的计划 | `plan_install` 增加 `subos`、`remove`、`update`；答以 `change_plan`：`base`（计划所依据的代）、`packages`（每项的 `identity`、`from`、`to`、`action`、下载与占用的字节数）、`foreign`（不是由所有者安装的，写明由谁） | 待做：现在的 `install_plan` 只列出要安装的节点 |
+| 准备一代而不生效 | `prepare_generation`：输入与 `install_packages` 相同，另有 `remove`；答以 `generation {number, base, state: "prepared"}`。载荷与新的一代都已写好，`root` 与 `content/current` 不变 | 待做 |
+| 采用或放弃 | `take_generation {subos, number}`：在一步中生效；`base` 已不是当前代时拒绝，并给出两者的编号。`drop_generation {subos, number}`：移除准备好的一代；已生效的一代不能放弃，只能回滚 | 待做 |
+| 不可回收的代 | `keep_generation {subos, number, keep}`；`environment_info` 列出每一代的 `number`、`created`、`reason`、`state`、`kept` | 待做 |
+| 目录中携带的包 | `install_packages` 与 `prepare_generation` 的 `bundle`：`download_packages` 写成的目录 | 已有；`prepare_generation` 沿用 |
+| 进度与取消 | 现有的进度事件；标准输入上的 `{"action":"cancel"}`。准备中被取消的一代与放弃的一代留下的相同：没有 | 已有；取消之后的状态待核对 |
+| 锁的持有者 | 等待与拒绝时写明 `holder {pid, command, since}` | 待做（D303） |
+
+钩子在所有者给出的环境中运行，因为 xlings 就在其中；接口不为它另设字段。拒绝沿用 `error` 的 `code`、`message`、`hint`：何处、什么、怎样改正。
+
 ## 5. 稳定性
 
 - 改动前先计划：`ContentPort` 的计划与后端的计划都是纯函数，拒绝发生在任何写入之前。

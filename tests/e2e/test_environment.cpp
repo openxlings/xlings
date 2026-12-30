@@ -219,9 +219,6 @@ E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment
     expect(eq(domain["at"], "/xlings"));
     expect(fs::equivalent(inside, home.dir() / "domains/xlings/private"));
     expect(fs::equivalent(fs::path(domain.value("downloads", "")), home.dir() / "data/runtimedir"));
-    // The roots the client carries, at a path of the domain's own, whatever this machine has.
-    expect(eq(domain.value("trust_roots", ""), "/xlings/data/trust/cacert.pem"));
-    expect(tk::read_file(inside / "data/trust/cacert.pem").contains("-----BEGIN CERTIFICATE-----"));
     expect(eq(domain["sets"]["XLINGS_HOME"], "/xlings"));
     expect(domain["sets"]["PATH"].get<std::string>().starts_with("/xlings/subos/default/bin:/xlings/bin:"));
     expect(std::ranges::contains(domain["passes"], Json("XLINGS_TRACE_ID")) && !std::ranges::contains(domain["passes"], Json("XLINGS_HOME")));

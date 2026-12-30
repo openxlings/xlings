@@ -230,6 +230,8 @@ others warn.
 | **home redirect** | environment variables | the home | the rest (advisory) | macOS, Windows |
 
 The lightest one that holds what is asked is taken, and never a weaker one without a word.
+bwrap is fetched from the index by the first start that needs it, and by nothing else. What was to
+go through a proxy is refused where there is none to go through.
 What a backend cannot give is degraded with a reason under `dev`, and refused
 (125) under `private` and `locked`, item by item with the fix.
 

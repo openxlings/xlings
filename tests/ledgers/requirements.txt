@@ -335,6 +335,12 @@ COMPAT-UNDECLARED
 PLAT-HINT
 # subos status prints the probed capability matrix
 PLAT-STATUS-MATRIX
+# what is made for one session in the instance's run directory goes with it, however it ends; what a
+# killed one left goes with the next start
+SES-LEAVES-NOTHING
+# where the back end that holds a program does not give what a policy must have (a proxy, storage in memory),
+# the program is not started without it
+SUBOS-PROXY-CLOSED
 # self doctor --isolation diagnoses; --fix installs, as root, what makes sandboxes: openkal's helper, and a
 # copy of a bwrap that is here; the restriction stays on
 DOC-ISOLATION

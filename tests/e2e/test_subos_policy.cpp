@@ -97,6 +97,23 @@ E2E SubosPolicyE2E__APolicyThisVersionCannotEnforceIsRefused{"SubosPolicyE2E.APo
     expect(ne(r.transcript().find("vpn"), std::string::npos)) << r.transcript();
 }};
 
+// Where openkal alone holds a program (the home's own tools are looked for, and it has no bwrap), what openkal
+// does not give is refused before the program starts: a program told of a proxy never reaches the network past it.
+E2E SubosPolicyE2E__WhatOpenkalDoesNotGiveIsNeverLeftOut{"SubosPolicyE2E.WhatOpenkalDoesNotGiveIsNeverLeftOut", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-PROXY-CLOSED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("openkal-alone");
+    expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
+    const std::map<std::string, std::string> home_only{{"XLINGS_TOOLS_SEARCH", "home"}};
+    const auto host = nlohmann::json::parse(home.xlings({"self", "doctor", "--isolation", "--json"}, home_only).out, nullptr, false);
+    if (!host.is_object() || !host["openkal"]["usable"].get<bool>()) skip("openkal holds no program here");
+    if (!host["bwrap"].empty()) skip("this home has a bwrap");
+    auto entered = home.xlings({"subos", "exec", "box", "--sandbox", "--", "/bin/echo", "ENTERED"}, home_only);
+    expect(eq(entered.exit_code, 0)) << entered.transcript();
+    auto proxied = home.xlings({"subos", "exec", "box", "--sandbox", "--net", "proxy", "--proxy", "socks5h://127.0.0.1:9", "--", "/bin/echo", "ENTERED"}, home_only);
+    expect(ne(proxied.exit_code, 0)) << proxied.transcript();
+    expect(!proxied.out.contains("ENTERED")) << proxied.transcript();
+    expect(proxied.transcript().contains("xlings install bwrap")) << proxied.transcript();
+}};
+
 E2E SubosPolicyE2E__OnlyTheOwnerOutsideChangesThePolicy{"SubosPolicyE2E.OnlyTheOwnerOutsideChangesThePolicy", tag{"area:subos"}, tag{"medium"}, clause{"POL-DECIDE"}, clause{"EXIT-13"}, cap::xlings_bin, [] {
     Box box;
     auto r = box.home.xlings({"subos", "config", "box", "--net", "host"},
