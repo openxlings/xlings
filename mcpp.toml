@@ -35,6 +35,10 @@ extra-inputs = ["docs/res/xlings.exe.manifest"]
 
 # The trust roots this program carries for a machine that has none (design 2026-12-30, D309): build.mcpp makes
 # the module xlings.trust_roots of this payload. The package is data alone; the index offers it to Linux.
+# This package's alone: beside a [workspace.xlings], what [xlings] states reaches no member by its position, which mcpp
+# refuses under --strict, and whoever builds on libxlings is asked for nothing.
+[workspace.xlings]
+
 [xlings.workspace]
 "xim:ca-certificates" = { linux = "2026.03.19" }
 
