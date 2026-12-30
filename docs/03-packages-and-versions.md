@@ -228,9 +228,9 @@ damaged SubOS is repaired with `--reconfig` or `xlings self doctor --fix`.
 ### A newer packaging of the same version
 
 A recipe raises a version's `revision` when what it installs changes and the
-upstream version does not. `xlings install` of that version, by its name,
-replaces the payload with the new packaging; a failed replacement leaves the
-previous payload in place. Nothing replaces a payload behind the user's back: a
+upstream version does not. `xlings install` and `xlings update` of the package,
+by its name, replace the payload with the new packaging; a failed replacement
+leaves the previous payload in place. Nothing replaces a payload behind the user's back: a
 dependency of what is installed, and a program that only uses the package
 (`xlings interface payload_status`, mcpp's builds), keep the installed payload
 while it is *usable* — complete, and at or above the version entry's `floor`,

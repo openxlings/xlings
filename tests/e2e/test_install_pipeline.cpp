@@ -349,9 +349,17 @@ E2E InstallPipeline__ADependencyIsKeptWhileItsFloorAllowsIt{"InstallPipeline.ADe
     r = shop.install({"fixture:lib"});
     expect(eq(r.exit_code, 0)) << r.transcript();
     expect(eq(shop.revision("lib"), 2)) << r.transcript();
-    // Below the floor, it is not usable, for whoever needs it.
-    shop.offer("lib", {.entry = "{ revision = 3, floor = 3 }"});
-    r = shop.install({"fixture:other"});
+    // An update asks for it by its name too, and says what it brought.
+    shop.offer("lib", {.entry = "{ revision = 3, floor = 1 }"});
+    r = shop.home.xlings({"update", "fixture:lib", "-y"});
     expect(eq(r.exit_code, 0)) << r.transcript();
     expect(eq(shop.revision("lib"), 3)) << r.transcript();
+    expect(r.transcript().contains("fixture:lib@1.0.0 from revision 2 to 3")) << r.transcript();
+    r = shop.home.xlings({"update", "fixture:lib", "-y"});
+    expect(r.transcript().contains("already the latest")) << r.transcript();
+    // Below the floor, it is not usable, for whoever needs it.
+    shop.offer("lib", {.entry = "{ revision = 4, floor = 4 }"});
+    r = shop.install({"fixture:other"});
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(eq(shop.revision("lib"), 4)) << r.transcript();
 }};

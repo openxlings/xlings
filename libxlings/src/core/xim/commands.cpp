@@ -1231,6 +1231,16 @@ std::string index_summary_(const SyncReport& report) {
     return line.empty() ? "no index is configured" : line;
 }
 
+// The packaging of what is installed, where the index has a later one of the same version.
+std::optional<RevisionVerdict> packaged_again_(PackageCatalog& catalog, const PackageMatch& match) {
+    const auto package = catalog.load_package(match);
+    const auto* entry = package ? find_entry(*package, detect_platform(), match.version) : nullptr;
+    if (!entry) return std::nullopt;
+    const auto store = match.storeRoot.empty() ? Config::paths().dataDir / "xpkgs" : match.storeRoot;
+    auto verdict = payload_revision_verdict(store / package_store_name(match.namespaceName, match.name) / match.version, entry->revision, entry->floor);
+    return verdict.stale ? std::optional(std::move(verdict)) : std::nullopt;
+}
+
 nlohmann::json index_report_json_(const SyncReport& report, bool fresh, long long ageSeconds) {
     nlohmann::json repos = nlohmann::json::array();
     for (const auto& r : report.repos) {
@@ -1419,21 +1429,23 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
         return 0;
     }
 
-    if (currentActive == latest) {
+    // The version in use may have been packaged again since: asked for by its name, it is brought as an install brings it.
+    const auto packaged = currentActive == latest ? packaged_again_(catalog, *match) : std::nullopt;
+    if (currentActive == latest && !packaged) {
         log::result("{}@{} is already the latest{}", match->canonicalName, currentActive,
                      following.empty() ? std::string{} : " " + following);
         return 0;
     }
+    const auto what = packaged ? std::format("{}@{} from revision {} to {}", match->canonicalName, latest, packaged->recorded, packaged->recipe)
+                               : std::format("{} from {} to {}", match->canonicalName, currentActive, latest);
 
     if (!yes) {
         int rc = 0;
         if (!confirmed_or_refused_(
                 stream, "confirm_update",
-                std::format("Upgrade {} from {} to {} ?",
-                            match->canonicalName, currentActive, latest),
+                std::format("Upgrade {} ?", what),
                 "y",
-                std::format("upgrade {} from {} to {}",
-                            match->canonicalName, currentActive, latest),
+                std::format("upgrade {}", what),
                 WhenNobodyCanAnswer::Proceed, &rc)) {
             return rc;
         }
@@ -1462,8 +1474,13 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     summaryPayload["name"] = match->canonicalName;
     summaryPayload["from"] = currentActive;
     summaryPayload["to"]   = latest;
+    if (packaged) summaryPayload["revision"] = {{"from", packaged->recorded}, {"to", packaged->recipe}};   // 1.27
     stream.emit(DataEvent{"update_summary", summaryPayload.dump()});
 
+    if (packaged) {
+        log::changed(std::format("upgraded {}", what), std::format("{}@{} in use", match->canonicalName, latest), {});
+        return 0;
+    }
     // A payload that was already in the store was not upgraded by this
     // command; only the active version moved, and the line says exactly that
     // after "is in the store".

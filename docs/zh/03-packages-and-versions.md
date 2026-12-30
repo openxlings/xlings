@@ -187,7 +187,7 @@ SubOS 被弄坏时用 `--reconfig` 或 `xlings self doctor --fix` 修复。
 
 ### 同一版本的新打包
 
-上游版本不变、配方安装的内容变了时，配方提高该版本的 `revision`。按名字 `xlings install` 这个版本时，载荷替换为新打包；
+上游版本不变、配方安装的内容变了时，配方提高该版本的 `revision`。按名字 `xlings install` 或 `xlings update` 这个包时，载荷替换为新打包；
 替换失败时原载荷保留。没有任何操作会在用户背后替换载荷：所装的包的依赖，以及只使用这个包的程序（`xlings interface
 payload_status`、mcpp 的构建），在载荷*可用*时继续用它。可用指载荷完整，且修订号不低于版本项的 `floor`；只有新修订
 修复了所有已装载荷都有的缺陷时，配方才提高 `floor`。索引中的修订与已装的不同时，`xlings info <包>` 显示两者。
