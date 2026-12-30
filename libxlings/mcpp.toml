@@ -13,7 +13,7 @@
 [package]
 namespace = "xlings"
 name      = "libxlings"
-version   = "2026.12.29.2"
+version   = "2026.12.30.1"
 description = "The package manager of xlings as a library"
 license   = "Apache-2.0"
 repo      = "https://github.com/openxlings/xlings"
@@ -38,24 +38,24 @@ cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }
-luban.git      = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }     # a repository read in this process: no git on the machine
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }
+luban.git      = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }     # a repository read in this process: no git on the machine
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }
 xlings.home     = { path = "../modules/home" }
 xlings.entry = { path = "../apps/entry" }
 xlings.i18n     = { path = "../modules/i18n" }
 xlings.runtime  = { path = "../modules/runtime" }
 xlings.terminal = { path = "../modules/terminal" }   # which frontend speaks
-mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "ba7a0ea3cc529adbb3d922d045212a1ef5ec7c2d" }   # the symbols and the lock of the terminal for the log
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }      # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }    # one event model, one journal
-luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }    # archives written in process
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "1dbb9444e4becac35a8055c528803fbaaf8571b9" }       # one problem, one object: its text and record
+mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "bae905c835acfa135f224b6c49343bf11d8a3dfe" }   # the symbols and the lock of the terminal for the log
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }      # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }    # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }    # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "2859f737f3639e830a5b90379c35170f4c41bc01" }       # one problem, one object: its text and record
 xlings.subos    = { path = "../modules/subos" }
 compat.libarchive = "3.8.7"
 # xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.
