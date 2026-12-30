@@ -4,6 +4,8 @@ module xlings.core.subos;
 import luban.subos.roles;
 import xlings.core.subos.root;
 import std;
+import xlings.core.subos.environment;
+import luban.subos.boundary;
 import xlings.core.owner_commands;
 import xlings.core.config;
 import xlings.core.view.declaration;
@@ -168,6 +170,9 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
         stream.emit(ErrorEvent{.code = ErrorCode::Internal, .message = at.error(), .recoverable = true});
         return 125;
     }
+    if (args.size() > 2 && args[0] == "subos" && std::ranges::contains(std::array<std::string_view, 3>{"exec", "use", "start"}, args[1]))
+        environment::record({.instance = args[2], .kind = args[1] == "start" ? "session" : "command", .backend = b.carrier,
+                             .held = luban::subos::boundary::separate()});
     std::map<std::string, std::string> env;
     for (const auto* k : {"XLINGS_AGENT_MODE", "XLINGS_NON_INTERACTIVE", "XLINGS_TRACE", "XLINGS_TRACE_ID", "XLINGS_ACTOR", "XLINGS_OPS_PARENT", "NO_COLOR", "TERM", "LANG"})
         if (const char* v = std::getenv(k)) env[k] = v;

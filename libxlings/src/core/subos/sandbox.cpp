@@ -1,6 +1,8 @@
 module xlings.core.subos.sandbox;
 
 import std;
+import xlings.core.subos.environment;
+import luban.subos.boundary;
 import luban.sha.sha256;
 import xlings.core.subos.sessions;
 import xlings.core.owner_commands;
@@ -1043,6 +1045,10 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         const auto backend_name = std::string(luban::subos::spec::to_string(sb.backend));
         log::debug("sandbox backend: {} storage: {}", backend_name, storage_to_string_(storage));
         const auto digest = spec_digest_(sb, request, pol);
+        const auto started = [&](std::string_view kind) {
+            environment::record({.instance = name, .kind = kind, .backend = backend_name,
+                                 .asked = std::string(luban::subos::policy::to_string(pol.preset)), .held = luban::subos::boundary::of(sb)});
+        };
 
         // One session per instance (design §12.1): a running one is JOINED --
         // same /tmp, processes and network as the terminal that started it.
@@ -1070,6 +1076,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             }
             payload["backend"] = backend_name;
             payload["joined"] = live->id;
+            started("joined");
             if (opts.announce) stream.emit(DataEvent{"subos_entering", payload.dump()});
             std::fflush(nullptr);
             if (request.interactive && cmd.empty() && !opts.started_for_this)
@@ -1085,6 +1092,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         payload["shell"] = request.shell;
         if (!edition.empty()) payload["edition"] = edition;
         payload["storage"] = storage_to_string_(storage);
+        started(opts.detached ? "session" : cmd.empty() && opts.argv.empty() ? "shell" : "command");
         if (opts.announce) stream.emit(DataEvent{"subos_entering", payload.dump()});
         std::fflush(nullptr);
 
@@ -1197,6 +1205,9 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
         }
         if (pol.preset != luban::subos::policy::Preset::Legacy) report_degraded_(*compiled);
         payload["backend"] = "home-redirect";
+        environment::record({.instance = name, .kind = cmd.empty() && opts.argv.empty() ? "shell" : "command",
+                             .backend = "home-redirect", .asked = std::string(luban::subos::policy::to_string(pol.preset)),
+                             .held = luban::subos::boundary::of(*compiled)});
         if (opts.announce) stream.emit(DataEvent{"subos_entering", payload.dump()});
         std::fflush(nullptr);
         for (const auto& [k, v] : compiled->env) xlings::utils::set_env(k, v);
@@ -1233,6 +1244,7 @@ nlohmann::json preview(const std::string& name, const luban::subos::policy::Poli
     if (compiled) {
         out["enters"] = true;
         out["spec"] = compiled->describe();
+        out["boundary"] = luban::subos::boundary::to_json(luban::subos::boundary::of(*compiled));
     } else {
         out["enters"] = false;
         out["missing"] = nlohmann::json::array();
@@ -1509,6 +1521,7 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
     const bool wsl_ready = std::ranges::any_of(report["carriers"], [](const nlohmann::json& c) {
         return c["name"] == "wsl2" && c["supported"].get<bool>();
     });
+    report["boundary"] = luban::subos::boundary::to_json(luban::subos::boundary::best(host_caps));
     const bool ok = host_caps.platform == "linux"
         ? host_caps.bwrap && host_caps.bwrap->usable &&
               (host_caps.bwrap->disable_userns_fails.empty() || !restricted)
@@ -1517,38 +1530,40 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
 
     auto print = [&] {
         if (json) { std::println(std::cout, "{}", report.dump()); return; }
-        log::report("isolation on this host ({})", report["platform"].get<std::string>());
-        if (report.contains("sysctl"))
-            for (auto it = report["sysctl"].begin(); it != report["sysctl"].end(); ++it)
-                log::report("  {:<46} {}", it.key(), it.value().get<std::string>());
-        if (report.contains("apparmor_label")) {
-            const auto label = report["apparmor_label"].get<std::string>();
-            log::report("  {:<46} {}", "apparmor label of this process", label);
-            if (label != "unconfined")
-                log::report("    (inherited from what started it: a shell started normally is "
-                                        "`unconfined`, and the probes below may differ there)");
+        const bool all = log::get_level() == log::Level::Debug;
+        auto fields = environment::rows(report["boundary"]);
+        auto& boundary = fields[0];
+        boundary["label"] = "can hold";
+        boundary["alert"] = !ok;
+        // Which tool gives it, and which one cannot, with what its probe said.
+        for (const auto& b : report.value("bwrap", nlohmann::json::array()))
+            if (all || !b["usable"].get<bool>() || b["path"] == report["backend"].value("path", nlohmann::json()))
+                fields.push_back({{"label", "bwrap"}, {"value", std::format("{} ({}): {}", b["path"].get<std::string>(), b["source"].get<std::string>(), b["probe"].get<std::string>())},
+                                  {"alert", !b["usable"].get<bool>()}});
+        if (report.contains("bwrap") && report["bwrap"].empty()) fields.push_back({{"label", "bwrap"}, {"value", "none here"}, {"alert", true}});
+        if (report["backend"].is_object() && report["backend"]["name"] == "proot")
+            fields.push_back({{"label", "proot"}, {"value", report["backend"]["path"].get<std::string>() + ": shows a program its files, and holds nothing"}});
+        fields.push_back({{"label", "net nat"}, {"value", report["pasta"]}, {"alert", !host_caps.pasta}});
+        // What the answer rests on: always where this host is not ready, else for whoever asks for all of it.
+        auto grounds = nlohmann::json::array();
+        if (all || !ok) {
+            const auto settings = report.value("sysctl", nlohmann::json::object());
+            for (auto it = settings.begin(); it != settings.end(); ++it) grounds.push_back({{"label", it.key()}, {"value", it.value()}});
+            if (const auto label = report.value("apparmor_label", ""); !label.empty())
+                grounds.push_back({{"label", "AppArmor label"},
+                                   {"value", label == "unconfined" ? label : label + ", inherited from what started this: a shell started normally may get another answer"}});
         }
-        if (report.contains("bwrap")) {
-            if (report["bwrap"].empty()) log::report("  bwrap: none found");
-            for (auto& b : report["bwrap"])
-                log::report("  bwrap {:<10} {} -- {}", b["source"].get<std::string>(),
-                             b["path"].get<std::string>(), b["probe"].get<std::string>());
-        }
-        log::report("  backend: {}", report["backend"].is_null() ? std::string("none")
-            : report["backend"]["name"].get<std::string>() + " " + report["backend"]["path"].get<std::string>());
-        log::report("  pasta (net=nat): {}", report["pasta"].get<std::string>());
-        for (auto& g : report["gates"])
-            log::report("    {:<14} {}", g["gate"].get<std::string>(),
-                         g["supported"].get<bool>() ? g["enforced"].get<std::string>() : "no -- " + g["reason"].get<std::string>());
+        auto next = nlohmann::json::array();
+        if (!ok) next.push_back({{"command", "xlings self doctor --isolation --fix"},
+                                 {"why", luban::platform::on_windows() ? "once, as administrator: WSL from the index and the Virtual Machine Platform"
+                                                                       : "once, with sudo: a root-owned bwrap with a narrow AppArmor profile"}});
+        if (!all) next.push_back({{"command", "xlings self doctor --isolation --verbose"}, {"why", "what holds each part here"}});
+        stream.emit(DataEvent{"info_panel", nlohmann::json{{"title", "isolation on this host"},
+                                                           {"fields", std::move(fields)}, {"extra_fields", std::move(grounds)}, {"next", std::move(next)}}.dump()});
+        if (all) stream.emit(DataEvent{"table", environment::parts(report["gates"]).dump()});
     };
     print();
-    if (ok || !fix) {
-        if (!ok && !json)
-            log::report("  fix: xlings self doctor --isolation --fix   {}",
-                         luban::platform::on_windows() ? "(once, administrator: WSL from the index and the Virtual Machine Platform)"
-                                              : "(one sudo: a root-owned bwrap with a narrow AppArmor profile)");
-        return ok ? 0 : 1;
-    }
+    if (ok || !fix) return ok ? 0 : 1;
 
     if (luban::platform::on_linux()) {
         return repair_isolation_(home, ports, candidates, yes, stream,

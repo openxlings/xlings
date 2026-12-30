@@ -37,7 +37,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.23 | (next) | added: `install_packages` takes `keepSelection`: the payload, its version record and its configuration, and no version selected in the scope, not even the first of a program, for a client that uses payloads by path (feature `install_keep_selection`; mcpp design 2026-12-18 §5.13) |
 | 1.24 | (next) | added: `install_declared` makes the project's SubOS (`XLINGS_PROJECT_DIR`, `XLINGS_PROJECT_SUBOS`) what its `xlings.toml` and the files it is built on declare, with the versions their locks keep, and writes neither file; a lock that does not satisfy the declaration is `scope.lock_stale` (feature `install_declared`; [xlings-lock](xlings-lock.md) XL-9); `init_home` takes `bundle`, whose index snapshots answer what the creation asks of an index (feature `home_create_bundle`; mcpp design 2026-12-18 §5.7) |
 | 1.25 | 2026.12.25.1 | added: `download_progress`'s `files[].cached`: the file was in the download cache or in an archive directory and nothing was fetched, so a share of bytes counts without it (§6.3.2) |
-| 1.26 | 2026.12.29.2 | added: `register` progress events, and `extract` events of archives extracted before the home is locked (§6.1.2); `install_summary.timing`; `install_plan.kept` (feature `install_stages`) |
+| 1.26 | 2026.12.29.2 | added: `register` progress events, and `extract` events of archives extracted before the home is locked (§6.1.2); `install_summary.timing`; `install_plan.kept` (feature `install_stages`); `domain_prepare` and its record `domain` (feature `domain_prepare`; §7.9); `subos new --owner` reads `enters` (feature `subos_enters`; [Roots](../12-roots-and-generations.md)) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -759,6 +759,26 @@ directory with neither `.xlings-index-version` nor `.xlings-index-snapshot`): th
 record says `kept` and why. An index the home does not configure is
 `E_NOT_FOUND`. `index_status`'s `checked_seconds_ago` is absent when the home has
 never checked its indexes; one check asks every index.
+
+### 7.9 The home of a system that its owner enters (1.26, 2026.12.29.2)
+
+A system has a home of its own at a path of its own (`/xlings`). What is in that home is xlings';
+who starts programs in it may be the system's owner. `domain_prepare {"at": "/xlings"}` makes the
+home, or brings the client, the package sources, the index and what was read of it up to those of
+the home it is called on, and emits one `domain` record. It starts nothing and records no system.
+
+| Field | Meaning |
+|---|---|
+| `home` | where the home lies on this machine |
+| `at` | the path it is to be found at inside |
+| `downloads` | a directory to be found at `<at>/data/runtimedir`, shared because an archive is checked wherever it came from; absent when it is not shared |
+| `sets` | the variables a program in it is given, of an environment otherwise cleared |
+| `passes` | the names passed on where the caller has them |
+
+The owner then starts `<at>/bin/xlings` in an environment of its own, with its `/` as the new
+system's, and every verb for the system goes to that client. A machine whose own home is at `at`
+is refused: its packages are shared through a view that exists only while xlings starts the
+program itself.
 
 ### 7.1 Capabilities that need the user's confirmation (2026.9.26.1+)
 

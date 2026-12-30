@@ -189,6 +189,14 @@ public:
     auto execute(Params params, EventStream& stream) -> Result override;
 };
 
+// The home of the systems at one prefix, prepared for whoever starts programs in it (design
+// 2026-12-30 D306): the record `domain`.
+class DomainPrepare : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class SystemStatus : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

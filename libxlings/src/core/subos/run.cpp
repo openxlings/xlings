@@ -3,6 +3,8 @@
 module xlings.core.subos;
 
 import std;
+import xlings.core.subos.environment;
+import luban.subos.instance;
 import xlings.core.subos.sessions;
 import xlings.core.config;
 import xlings.core.home_config;
@@ -225,6 +227,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             emit_candidates_(stream, resolved, name);
             return fail("no SubOS named '" + name + "'", "xlings subos list");
         }
+        if (entered_by_owner_(name, stream)) return luban::subos::session::kExitSetup;
     }
 
     if (!temp) {
@@ -270,6 +273,7 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
             utils::get_env_or_default("PATH"), p.homeDir, bin_dir));
         use_detail_::apply_subos_env_(name);
         for (auto& [k, v] : env) xlings::utils::set_env(k, v);
+        environment::record({.instance = name, .kind = "command", .backend = "none"});
         luban::journal::append(home_view().logs_dir(name) / "events.ndjson", luban::journal::Event{
             .kind = luban::journal::Kind::Ops,
             .fields = {{"event", "exec"}, {"instance", name}, {"mode", "shell"},
@@ -340,6 +344,7 @@ int run_start_(int argc, char* argv[], EventStream& stream,
     auto resolved = resolve_use_name_(name, stream);
     if (resolved.selected.empty()) return resolved.exitCode;
     name = resolved.selected;
+    if (auto answered = entered_by_owner_(name, stream)) return *answered;
     std::vector<std::string> domainArgs{"subos", "start"};
     domainArgs.insert(domainArgs.end(), argv + 3, argv + argc);
     domainArgs[nameIndex - 1] = name;

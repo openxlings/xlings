@@ -47,6 +47,7 @@ std::vector<Field> fields_(const json& list, bool terminal) {
         else if (!terminal && notable && mark == Mark::None) mark = Mark::Next;   // plain text has no weight to say it with
         const bool command = terminal && mark == Mark::Next;
         out.push_back({.label = text, .value = {{value, command ? Role::Accent : Role::Plain, notable, command}}, .mark = mark});
+        if (const auto remark = value_(f.value("remark", "")); !remark.empty()) out.back().remark = {{remark, Role::Muted}};
     }
     return out;
 }
@@ -197,7 +198,11 @@ void show_panel_(const json& j) {
     const Fields block{.title = std::move(heading),
                        .groups = {fields_(j.value("fields", json::array()), room.terminal),
                                   fields_(j.value("extra_fields", json::array()), room.terminal)}};
-    screen::write(Stream::Out, screen::Kind::Fields, draw(block, room));
+    auto text = draw(block, room);
+    Next next;
+    for (const auto& c : j.value("next", json::array())) next.push_back({c.value("command", ""), c.value("why", "")});
+    if (!next.empty()) text += "\n" + draw(Message{.next = std::move(next)}, room);
+    screen::write(Stream::Out, screen::Kind::Fields, text);
 }
 
 // Rows of a package, what qualifies it, its description. No title: the command just typed says it.

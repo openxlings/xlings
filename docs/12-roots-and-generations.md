@@ -15,8 +15,10 @@ which versions, installed and configured. Its owner (Luban) decides what the
 root is and runs its life: its rollback, its images and its boot. The tree of the
 root -- its generations of `/usr`, its `/etc` -- is made by the program that
 changes the content, in process, with the root format of base's SubOS service
-(`luban.subos.service`). The owner file (`instance.json`: `kind`, `owner`) is
-written when the root is made; it names no program to run.
+(`luban.subos.service`). The owner file (`instance.json`: `kind`, `owner`, `enters`) is
+written when the root is made; it names no program to run. Presenting starts no
+program: the links, `/etc` and the library cache of the loader are written from
+the content, also on a machine that could not enter the root.
 
 ```bash
 luban new box --edition core                 # a root; luban hands xlings its owner file
@@ -28,6 +30,11 @@ xlings subos status box                       # the generation, the history, nam
 
 `xlings subos new <name> --rootfs` requires `--owner <json>` declaring `"kind":"rootfs"`;
 without it the command refuses (`subos.luban_tier`) and names the owner's command.
+
+`"enters": "owner"` states that the owner starts programs in the root, by means of
+its own. Making such a root asks nothing of this machine, and `subos use`, `start`
+and `exec` answer with the owner's command. Without the key xlings enters it, and a
+machine that needs a one-time setup for that is asked before anything is fetched.
 
 | Part | What |
 |---|---|

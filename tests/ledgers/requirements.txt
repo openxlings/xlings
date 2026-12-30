@@ -368,6 +368,17 @@ PERF-ROOT-ENTRY
 # subos new --sandbox declares the isolation once; entries need no flag; a fork inherits its
 # source's
 POL-DECLARE-AT-NEW
+# an instance whose owner file states `"enters": "owner"` is not entered by xlings: making it asks nothing
+# of this host, and each command that would start a program in it names its owner's
+SUBOS-ENTERED-BY
+# every start in an environment -- a shell, a command, a session, a package's hooks -- is one line of the
+# operation's journal: the instance, the boundary in its word, what the kernel holds, what is held otherwise
+SUBOS-START-RECORDED
+# a content table has the fields of opensubos chapter 3 and no other, and base reads what xlings writes
+CONTENT-TABLE-FORMAT
+# domain_prepare makes a system's home and says what a program in it is given; it starts nothing, and a record
+# left of a system that is gone is taken away without starting anything
+DOMAIN-PREPARE
 # subos doctor: per instance, the policy, entry on this host, the policy package, sessions
 SUBOS-DOCTOR
 

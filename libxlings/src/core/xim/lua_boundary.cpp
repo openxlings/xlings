@@ -1,5 +1,7 @@
 module xlings.core.xim.lua_boundary;
 import std;
+import xlings.core.subos.environment;
+import luban.subos.boundary;
 import xlings.core.utils;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
@@ -414,6 +416,8 @@ std::expected<bool, std::string> needs_layer_boundary(const std::string& provide
 using luban::subos::door::worker::AuditState;
 struct Worker {
     fs::path scratch;
+    std::string backend;
+    luban::subos::boundary::Held held;
     fs::path payload;
     fs::path shadow_parent;
     fs::path recipe_logs;
@@ -1249,6 +1253,8 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             // platform path, still an external worker with no in-process fallback.
             log::warn("Lua worker isolation is advisory on {}", capabilities.platform);
         }
+        w->backend = std::string(luban::subos::spec::to_string(sandbox.backend));
+        w->held = luban::subos::boundary::of(sandbox);
         auto env = luban::subos::backend::provider::process_env(sandbox, inherited);
         env.erase("XLINGS_BROKER_SOCKET");
         env.erase("XLINGS_SUBOS_MODE");
@@ -1374,6 +1380,12 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
     auto p = policy();
     if (!p)
         return std::unexpected(p.error());
+    // How the package's hooks are held is recorded whether they succeed or not (D297).
+    const auto recorded = [&](std::string_view backend, luban::subos::boundary::Held held) {
+        subos::environment::record({.instance = Config::paths().activeSubos, .kind = "hook", .subject = package.stem().string(),
+                                    .backend = std::string(backend), .asked = *p ? std::string(luban::subos::policy::to_string((*p)->preset)) : std::string{},
+                                    .held = std::move(held)});
+    };
     const auto runtime = hook_runtime_();
     if (runtime_note)
         *runtime_note = hook_runtime_note_(runtime, {});
@@ -1381,8 +1393,10 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
     // worker that has it (#724 §4.1 (b)); where none can start, as before,
     // and a failure says so.
     const bool for_runtime = !*p && !readonly_payload && !runtime.mounts.empty();
-    if (!*p && !readonly_payload && !for_runtime)
+    if (!*p && !readonly_payload && !for_runtime) {
+        recorded("none", {});
         return in_process(package, context);
+    }
     const bool layer_only = !*p;
     if (readonly_payload || for_runtime) {
         if (!*p)
@@ -1399,10 +1413,12 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
         log::debug("hook runtime: no worker for {} ({}); the hook runs here", package.string(), worker.error());
         if (runtime_note)
             *runtime_note = hook_runtime_note_(runtime, worker.error());
+        recorded("none", luban::subos::boundary::agreed(worker.error()));
         return in_process(package, context);
     }
     if (!worker)
         return std::unexpected(worker.error());
+    recorded((*worker)->backend, (*worker)->held);
     if (!context.install_file.empty()) {
         const auto private_file = (*worker)->scratch / context.install_file.filename();
         if (auto copied = mcpplibs::os::fs::copy_file(context.install_file, private_file, false); !copied)

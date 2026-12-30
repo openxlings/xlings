@@ -6,6 +6,8 @@ module xlings.core.subos;
 import luban.subos.roles;
 import xlings.core.subos.root;
 import std;
+import xlings.core.subos.environment;
+import luban.subos.instance;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.core.home_health;
@@ -776,7 +778,7 @@ fs::path resolve_base_package_(const std::string& fromSpec, EventStream& stream)
 int new_from(const std::string& name, const fs::path& customDir,
                     sandbox::StorageMode storage, const std::string& imageSize,
                     const std::string& fromSpec, const std::string& runtime,
-                    bool yes, EventStream& stream) {
+                    bool yes, EventStream& stream, luban::subos::instance::Enters enters) {
     auto& p = Config::paths();
 
     fs::path baseDir;
@@ -835,7 +837,8 @@ int new_from(const std::string& name, const fs::path& customDir,
                                    .hint = "an edition built for this machine"});
             return 1;
         }
-        if (!manifest.is_discarded() && manifest.is_object() && manifest.value("subos_kind", "") == "rootfs")
+        if (!manifest.is_discarded() && manifest.is_object() && manifest.value("subos_kind", "") == "rootfs"
+            && enters == luban::subos::instance::Enters::Content)
             if (auto r = sandbox::prepare_root_host(yes, stream); r != 0) return r;
     }
 

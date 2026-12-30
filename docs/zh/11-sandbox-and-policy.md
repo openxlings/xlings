@@ -17,6 +17,26 @@ Linux 上沙箱是真正的边界（bwrap：文件系统、进程、网络、身
 任何预设都看不到宿主 home、其他实例和审计日志。环境变量清空，只保留基础变量和代理变量；
 `--env-pass NAME` 再放行一个。
 
+## 如何守住
+
+预设所要求的内容以三种方式之一守住，在每个系统上用同样的词：
+
+| 边界 | 其中的程序 |
+|---|---|
+| `agreed` | 被告知哪些文件、程序与网络属于自己；没有东西阻止它越过 |
+| `kernel` | 找不到其他文件，看不到也不能结束外面的程序，网络恰为所要求的：由它与本机共用的内核守住 |
+| `separate` | 运行在自己的内核上（[13](13-subos-on-macos-and-windows.md)） |
+
+较强的词只在全部成立时使用。`agreed` 的环境中由内核守住的部分（Landlock 之下的写入）写在这个词旁边；
+所要求而以其他方式守住的每一项也写在旁边，并给出得到它的方法。要求边界的策略（`--sandbox=private`、`locked`）
+在得不到边界的机器上于启动任何程序之前被拒绝。
+
+```bash
+xlings subos status work              # the boundary here, and what was asked and is held otherwise
+xlings subos status work --verbose    # what holds each part
+xlings self log <trace>               # each start: a shell, a command, a package's hooks
+```
+
 ## 在沙箱里运行 agent
 
 Agent 改代码、装依赖、跑测试，但不应该碰到你的 home、SSH 密钥和其他项目：

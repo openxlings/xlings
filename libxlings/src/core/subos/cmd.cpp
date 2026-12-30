@@ -4,6 +4,8 @@ import luban.subos.roles;
 import xlings.core.subos.root;
 import xlings.core.home.prefix_domain;
 import std;
+import xlings.core.subos.environment;
+import luban.subos.instance;
 import xlings.core.subos.sessions;
 import xlings.core.owner_commands;
 import xlings.core.view.envs;
@@ -667,6 +669,7 @@ int use_spawn_shell(const std::string& name, EventStream& stream, bool sandbox, 
     // `set` leaves it alone. `prepend` still contributes, since composing is
     // what prepend means.
     use_detail_::apply_subos_env_(name);
+    environment::record({.instance = name, .kind = cmd.empty() ? "shell" : "command", .backend = "none"});
 
     nlohmann::json payload;
     payload["name"] = name;
@@ -789,6 +792,7 @@ int use_enter_project_(const std::string& cmd, EventStream& stream) {
     stream.emit(DataEvent{"subos_entering", payload.dump()});
     std::cout.flush();
     std::cerr.flush();
+    environment::record({.instance = name, .kind = cmd.empty() ? "shell" : "command", .backend = "none"});
     return xlings::subos::shell::run(cmd);
 }
 
@@ -1306,6 +1310,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         if (rootfs && (!owner.is_object() || owner.value("kind", std::string{}) != "rootfs"))
             return luban_tier_(stream, std::format("'{}' would be a root, and a root is made by its owner", name),
                                owner::command("new", name, fromSpec.empty() ? std::string{} : " --xpkg " + fromSpec));
+        const auto enters = luban::subos::instance::entered_by(owner);
+        if (!enters) { usageError("--owner: " + enters.error()); return 1; }
         if (abi != "native" && abi != "linux") { usageError("--abi expects native or linux"); return 1; }
         const auto platformName = std::string(luban::subos::caps::platform_name());
         if (abi == "linux" && platformName == "linux") abi = "native";
@@ -1447,7 +1453,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         }
         // A root is checked for before it costs a download (`--rootfs`; a
         // template that declares one is checked once it is read, in new_from).
-        if (rootfs && fromSpec.empty())
+        // One its owner enters is entered by means xlings does not know: nothing is asked of this host.
+        if (rootfs && fromSpec.empty() && *enters == luban::subos::instance::Enters::Content)
             if (auto r = sandbox::prepare_root_host(yesGiven, stream); r != 0) return r;
         // "created" is said once, last: after the root and what it declares
         // are in place. Said first, it was followed by the template chain and
@@ -1465,7 +1472,7 @@ int run(int argc, char* argv[], EventStream& stream) {
             stream.emit(e);
         });
         const int rc = !fromSpec.empty()
-            ? new_from(name, {}, storage, imageSize, fromSpec, runtime, yesGiven, made)
+            ? new_from(name, {}, storage, imageSize, fromSpec, runtime, yesGiven, made, *enters)
             : create(name, {}, storage, imageSize, runtime, yesGiven, "-y", made);
         if (rc != 0) return rc;
         if (owner.is_object() && !owner.empty())
@@ -1651,6 +1658,7 @@ int run(int argc, char* argv[], EventStream& stream) {
         auto resolved = resolve_use_name_(name, stream);
         if (resolved.selected.empty()) return resolved.exitCode;
         name = std::move(resolved.selected);
+        if (auto answered = entered_by_owner_(name, stream)) return *answered;
 
         std::vector<std::string> domainArgs{"subos", "use"};
         domainArgs.insert(domainArgs.end(), argv + 3, argv + argc);

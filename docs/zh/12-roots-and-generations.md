@@ -10,7 +10,8 @@ SubOS 可以**作为 `/`** 呈现：它的 `/usr` 是包 payload 的视图，`/e
 
 根属于它的所有者。xlings 拥有它的内容——有哪些包、什么版本、安装与配置。所有者（Luban）决定根是什么并管理它的生命周期：
 回滚、镜像与启动。根的目录树——`/usr` 的各代、`/etc`——由改动内容的程序在进程内用 base 的 SubOS 服务
-（`luban.subos.service`）的根格式生成。所有者文件（`instance.json`：`kind`、`owner`）在根创建时写入，不指明任何要运行的程序。
+（`luban.subos.service`）的根格式生成。所有者文件（`instance.json`：`kind`、`owner`、`enters`）在根创建时写入，不指明任何要运行的程序。
+呈现不启动任何程序：链接、`/etc` 与加载器的库缓存由内容写出，在不能进入这个根的机器上也是如此。
 
 ```bash
 luban new box --edition core                 # a root; luban hands xlings its owner file
@@ -21,6 +22,9 @@ xlings subos status box                       # the generation, the history, nam
 ```
 
 `xlings subos new <name> --rootfs` 需要声明 `"kind":"rootfs"` 的 `--owner <json>`；缺少时命令拒绝执行（`subos.luban_tier`）并给出所有者的命令。
+
+`"enters": "owner"` 说明由所有者以自己的方式在根中启动程序。制作这样的根不向本机询问任何事情，`subos use`、`start`、`exec`
+给出所有者的命令。没有这个键时由 xlings 进入，需要一次性设置的机器在下载任何东西之前被询问。
 
 | 部分 | 内容 |
 |---|---|

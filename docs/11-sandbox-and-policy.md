@@ -20,6 +20,29 @@ Neither preset sees the host's home, the other instances, or the audit logs.
 The environment is emptied except a base set and the proxy variables;
 `--env-pass NAME` lets one more through.
 
+## How it is held
+
+What a preset asks for is held in one of three ways, by the same words on every
+system:
+
+| Boundary | A program in it |
+|---|---|
+| `agreed` | is told which files, programs and network are its own; nothing stops it from leaving them |
+| `kernel` | finds no other file, sees and ends no program outside, and has the network that was asked for: the kernel it shares with this machine holds it |
+| `separate` | runs on a kernel of its own ([13](13-subos-on-macos-and-windows.md)) |
+
+The stronger word is said only where all of it holds. What the kernel holds of an
+`agreed` environment -- its writes, under Landlock -- is named beside the word, and so is
+everything that was asked for and is held otherwise, with the way to have it. A policy
+that requires the boundary (`--sandbox=private`, `locked`) is refused where it cannot
+be had, before anything starts.
+
+```bash
+xlings subos status work              # the boundary here, and what was asked and is held otherwise
+xlings subos status work --verbose    # what holds each part
+xlings self log <trace>               # each start: a shell, a command, a package's hooks
+```
+
 ## An agent in a sandbox
 
 An agent edits code, installs dependencies and runs tests, and should not reach
