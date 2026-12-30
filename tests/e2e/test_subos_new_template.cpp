@@ -103,7 +103,8 @@ E2E SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs
     created.out = std::regex_replace(created.out, std::regex("\x1b\\[[0-9;]*m"), "");
     expect(fatal(!static_cast<bool>(created.timed_out))) << "subos new did not finish:\n" << created.transcript();
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
-    expect(eq(count(created.out, "fixture:hello@1.0.0"), 1u))
+    // By its last word: an install that takes a moment is drawn in the rows of its progress too.
+    expect(eq(count(created.out, "fixture:hello@1.0.0 installed"), 1u))
         << "one plan: the declared packages; the templates are plumbing\n" << created.out;
     expect(eq(count(created.out, "t-base@1.0.0"), 1u)) << "a template is no package that was installed\n" << created.out;
     expect(eq(count(created.out, "still resolves to"), 0u)) << created.out;
