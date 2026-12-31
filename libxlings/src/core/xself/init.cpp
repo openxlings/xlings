@@ -1460,7 +1460,7 @@ ShimSyncSummary sync_shim_tables() {
         if (inProcess || *presenter != view::present::kOverlay) {
             luban::journal::Timed presentTimed("present " + name, std::format("presenting '{}'", name));
             std::optional<view::present::Command> command;
-            bool due = true;
+            bool due = !(inProcess && view::present::asked().as_it_is);
             if (!inProcess) {
                 auto named = view::present::command_of(home, *presenter, dir);
                 if (!named && view::present::current(dir) == 0) {

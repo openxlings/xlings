@@ -70,8 +70,8 @@ struct Published {
         host.put("xim-index-pointers.json", Json{{"indexes", pointers}}.dump());
     }
     // `extra` configured by the home itself, beside the main index that declares it.
-    void configure(bool extra, std::string base = {}) {
-        if (base.empty()) base = host.url();
+    void configure(bool extra, Json base = nullptr) {
+        if (base.is_null()) base = host.url();
         const std::string url = "https://index.invalid/xim-pkgindex.git";
         auto repos = Json::array({{{"name", std::string(kMain)}, {"url", url}}});
         if (extra) repos.push_back({{"name", "extra"}, {"url", "https://index.invalid/xim-pkgindex-extra.git"}});
@@ -210,9 +210,26 @@ E2E IndexRefresh__AnUnknownNameIsAnsweredWithoutTheNetwork{"IndexRefresh.AnUnkno
     expect(le(took, 21)) << unknown.transcript();
     expect(says_(unknown, "no-such-name-here")) << unknown.transcript();
     expect(says_(unknown, silent.host() + " did not answer")) << unknown.transcript();
+    // Nor is anything asked once a package of it is there: the lock records the index that was used.
+    const auto asked = silent.connections();
     const auto known = p->home.xlings({"install", "tool", "-y"});
     expect(eq(known.exit_code, 0)) << known.transcript();
-    expect(!says_(known, "did not answer")) << known.transcript();
+    expect(eq(silent.connections(), asked)) << known.transcript();
+    expect(tk::read_file(p->home.dir() / "subos/default/xlings.lock").contains(std::string(kMain) + "@one"));
+}};
+
+// Two hosts of an index, the first of which says nothing: the second is asked beside it, and its answer is taken.
+E2E IndexRefresh__AnotherHostIsAskedBesideASilentOne{"IndexRefresh.AnotherHostIsAskedBesideASilentOne", tag{"area:xim"}, clause{"ROUTE-BOUND"}, cap::xlings_bin, [] {
+    const auto p = published_("refresh-beside");
+    const Silent silent;
+    p->configure(false, Json{{"GLOBAL", silent.url()}, {"CN", p->host.url()}});
+    const auto begun = std::chrono::steady_clock::now();
+    const auto update = p->home.xlings({"update"});
+    const auto took = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - begun).count();
+    expect(eq(update.exit_code, 0)) << update.transcript();
+    expect(eq(p->snapshot(), "two")) << update.transcript();
+    expect(eq(silent.connections(), 1)) << update.transcript();
+    expect(lt(took, 9)) << "the first host's ten seconds are not waited out\n" << update.transcript();
 }};
 
 // An index is the same one by the address of whichever region: an entry written where one address was in use configures

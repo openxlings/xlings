@@ -472,17 +472,6 @@ void set_install_words_(const std::string& scope, bool follows, std::map<std::st
     xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins), .by_name = std::move(by_name)});
 }
 
-// The index a package came from, with the snapshot this home has of it (what the lock records).
-std::string index_label_(std::string_view ns) {
-    static const auto sources = xim::collect_index_sources();
-    for (const auto& s : sources)
-        if (s.name == ns) {
-            const auto& snapshot = s.installed.empty() ? s.current : s.installed;
-            return snapshot.empty() ? s.name : s.name + "@" + snapshot;
-        }
-    return std::string(ns);
-}
-
 void emit_declaration_(EventStream& stream, const nlohmann::json& record) {
     stream.emit(DataEvent{"declaration", record.dump()});
 }
@@ -528,7 +517,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                 rc = install_declaring_(naming_(declaring_project_(cur, no_declare)), targets, /*edit_declaration=*/false, locked,
                                         &declared->settings["workspace"],
                                         [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
-                                        set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                        set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                         verbose_());
             // The declaration changes how programs run only through `install` (design 2026-12-11
             // §5.7, D3): its [envs] are taken now, and named (with -v, their values).
@@ -618,7 +607,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
             rc = install_declaring_(naming_(declaring_(false, "", no_declare, false)), targets, /*edit_declaration=*/false, locked,
                                     &declared->settings["workspace"],
                                     [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
-                                    set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                    set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                     verbose_());
         else
             log::println("subos {} declares no packages", Config::global_subos_dir().filename().string());
@@ -1641,7 +1630,7 @@ int dispatch_(int argc, char* argv[]) {
         const std::string subos(args.value("subos").value_or(""));
         const int rc = install_declaring_(naming_(declaring_(global, subos, noDeclare, false)), targets, /*edit_declaration=*/true, false, nullptr,
                                   [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, global, useAfter, reconfig, out); },
-                                  set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                  set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                   verbose_());
         if (rc == 0 && !global && !xlingsOfHome && (subos.empty() || Config::names_project_subos(subos))) note_shell_elsewhere_(targets);
         return rc;
@@ -1784,7 +1773,7 @@ int dispatch_(int argc, char* argv[]) {
                     const std::vector<std::string> moved{to};
                     return install_declaring_(d, moved, edit, false, nullptr,
                                               [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, choice->serves, false, out); },
-                                              set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                              set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                               verbose_(), target);
                 });
             }

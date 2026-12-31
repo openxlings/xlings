@@ -56,8 +56,10 @@ never cloned again.
 
 ```
 the candidates: the region's servers (the chosen one first), then those of the other regions
-  -> ordered by measured latency
-  -> each candidate in turn (any failure, HTTP 404 included, tries the next)
+  -> the artefact's ordered by measured latency; the pointer's as they are
+  -> each candidate in turn (any failure, HTTP 404 included, tries the next);
+     one of another host beside it where it has said nothing for 3 s, and the
+     first that gives the file is taken
   -> the pointer -> the artefact it names, verified by sha256
   -> unpacked and swapped in atomically (data/xim-pkgindex)
   -> where no candidate gave the artefact: each once more, two seconds later

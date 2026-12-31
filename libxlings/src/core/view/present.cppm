@@ -62,6 +62,7 @@ std::expected<Shown, std::string> present_root(const fs::path& scope_dir, const 
 // Said for one command: who asks for the generation, why, and whether it is left to them to take it.
 struct Asked {
     bool prepare_alone { false };
+    bool as_it_is { false };       // the generation in effect was just taken: it is what was asked for, and none is made after it
     std::string reason, by;
 };
 void asked(Asked how);

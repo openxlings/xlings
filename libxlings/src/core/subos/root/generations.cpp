@@ -348,7 +348,10 @@ int take_generation(const std::string& name, int number, int expected, EventStre
     write_stated_(home, *dir, number);
     if (auto followed = subos_root::follow_generation(home, *dir); !followed) { error_(stream, followed.error(), {}, ErrorCode::Internal); return 1; }
     Config::reload_state();
-    if (const auto sync = xself::sync_shim_tables(); !sync.root_error.empty()) return 1;
+    view::present::asked({.as_it_is = true});
+    const auto sync = xself::sync_shim_tables();
+    view::present::asked({});
+    if (!sync.root_error.empty()) return 1;
     if (!environment::left_to_owner(home, name).value_or(false)) (void)sv::collect(*dir);
     (void)xim::retention::release();
     stream.emit(DataEvent{"generation", json{{"name", name}, {"number", number}, {"base", sv::generations_of(*dir).previous}, {"state", "current"},

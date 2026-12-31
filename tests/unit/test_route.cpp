@@ -96,6 +96,46 @@ UTest Route__WhatHasComeIsSaidAsATransferLasts{"Route.WhatHasComeIsSaidAsATransf
     expect(lines.front().contains("receiving from b.example, 5.0 MB, 30 s")) << lines.front();
 }};
 
+// One file and its sources: another host is asked beside one that says nothing, and the first that gives it is taken.
+UTest Route__ASilentSourceIsNotWaitedOut{"Route.ASilentSourceIsNotWaitedOut", clause{"ROUTE-BOUND"}, [] {
+    adaptive::reset_for_tests();
+    std::mutex mutex;
+    std::vector<std::size_t> asked;
+    const auto source = [&](std::size_t i, route::Transfer& transfer, auto&& ends) {
+        { const std::scoped_lock lock(mutex); asked.push_back(i); }
+        return ends(transfer);
+    };
+    const auto silent = [](route::Transfer& t) { t.over.wait(false); return route::Given{"cancelled"}; };
+    const auto gives = [](route::Transfer&) { return route::Given{}; };
+    const auto lacks = [](route::Transfer&) { return route::Given{"HTTP 404"}; };
+
+    // Two addresses of the silent host: the second is not asked while the first is waited for.
+    const std::vector<std::string> urls{"https://a.example/v1/x", "https://a.example/latest/x", "https://b.example/x"};
+    const auto first = route::first_of(urls, [&](std::size_t i, route::Transfer& t) { return i == 2 ? source(i, t, gives) : source(i, t, silent); }, 1ms);
+    expect(fatal(first.has_value())) << first.error();
+    expect(eq(*first, 2u));
+    expect(eq(asked, std::vector<std::size_t>{0, 2}));
+    expect(adaptive::gave_no_answer("https://a.example/other").has_value());
+    expect(!adaptive::gave_no_answer("https://b.example/other"));
+
+    // Nobody is asked beside one that answers: a failure passes to the next, and the last failure is told.
+    adaptive::reset_for_tests();
+    asked.clear();
+    const auto none = route::first_of(urls, [&](std::size_t i, route::Transfer& t) { return source(i, t, lacks); });
+    expect(fatal(!none.has_value()));
+    expect(eq(none.error(), "HTTP 404"));
+    expect(eq(asked, std::vector<std::size_t>{0, 1, 2}));
+
+    // This machine is the cause: no other source is asked.
+    asked.clear();
+    const auto local = route::first_of(urls, [&](std::size_t i, route::Transfer& t) {
+        return source(i, t, [](route::Transfer&) { return route::Given{"no space left", true}; });
+    });
+    expect(!local.has_value() && local.error() == "no space left");
+    expect(eq(asked.size(), 1u));
+    adaptive::reset_for_tests();
+}};
+
 // What holds a hook refuses a write by its mounts or by its rules, and either is told from a place nobody here may write.
 UTest HookHold__ARefusedWriteIsKnownByItsPlace{"HookHold.ARefusedWriteIsKnownByItsPlace", clause{"HOOK-BOUNDARY"}, [] {
     using xlings::xim::hook_hold::refused_write;

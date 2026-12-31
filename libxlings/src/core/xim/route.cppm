@@ -52,10 +52,26 @@ std::chrono::milliseconds within(std::chrono::milliseconds bound);
 
 // Holds `opts`, whose callbacks are set, to one route's bounds, and leaves out its sources whose host gave no answer
 // before; what is said of them where none is left. `say`: a wait is said (`Wait`), which a download with a row of its
-// own does itself.
-std::expected<void, std::string> take(luban::http::DownloadOptions& opts, bool say);
+// own does itself. `came` becomes true with the first byte.
+std::expected<void, std::string> take(luban::http::DownloadOptions& opts, bool say, std::atomic<bool>* came = nullptr);
 
 // The same for a transfer that is not one of HTTP files (git): whether the host of `url` takes a connection.
 std::expected<void, std::string> reach(const std::string& url);
+
+// What a source gave: `error` is empty where its file is here. `local`: this machine is the cause, and no other source helps.
+struct Given {
+    std::string error;
+    bool local { false };
+};
+// A transfer of `first_of`. It says when something has come, and ends when another was taken.
+struct Transfer {
+    std::atomic<bool> came { false };
+    const std::atomic<bool>& over;
+};
+// The first of `sources`, which are of one file, that gives it: asked in turn, one of another host as well where those
+// asked have said nothing for `next`. The others are ended, and a host that said nothing until then is a silent one.
+// Its place in `sources`; else why the last one asked did not give it.
+std::expected<std::size_t, std::string> first_of(std::span<const std::string> sources, const std::function<Given(std::size_t, Transfer&)>& ask,
+                                                 std::chrono::milliseconds next = std::chrono::seconds(3));
 
 }  // namespace xlings::xim::route

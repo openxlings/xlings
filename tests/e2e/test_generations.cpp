@@ -187,6 +187,28 @@ E2E Generations__OneMadeFromAnotherIsRefusedAndACommandMakesOne{"Generations.One
     expect(eq(box.ask("drop_generation", {{"number", now}}).records.at("generation_refused").value("why", ""), "in_effect"));
 }};
 
+// The generation asked for is the one in effect afterwards, whatever became of the home around the system meanwhile; and
+// one command is one generation where another system was made beside it.
+E2E Generations__GoingBackEndsAtTheGenerationAskedFor{"Generations.GoingBackEndsAtTheGenerationAskedFor", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-GEN-PREPARED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    System box("generations-back");
+    box.install("xim:fixture-tool@1.0.0");
+    const int first = box.now();
+    const auto beside = xlings::test::new_root(box.home, "beside", {}, {});
+    expect(fatal(eq(beside.exit_code, 0))) << beside.transcript();
+    box.install("xim:fixture-data@1.0.0");
+    const int second = box.now();
+    expect(eq(second, first + 1));
+    expect(fatal(eq(box.home.xlings({"config", "--mirror", "CN"}).exit_code, 0)));
+
+    const auto numbers = rf::generations(box.dir);
+    for (const auto& [to, from] : {std::pair{first, second}, {second, first}, {first, second}}) {
+        const auto taken = box.ask("take_generation", {{"number", to}, {"expected", from}});
+        expect(eq(taken.exit_code, 0)) << taken.transcript;
+        expect(eq(box.now(), to));
+        expect(eq(rf::generations(box.dir), numbers)) << "one was made on the way";
+    }
+}};
+
 E2E Generations__AFailedChangeLeavesWhatWasInEffect{"Generations.AFailedChangeLeavesWhatWasInEffect", tag{"area:subos"}, tag{"medium"}, clause{"ROOT-GEN-PREPARED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     System box("generations-failed");
     box.install("xim:fixture-tool@1.0.0");

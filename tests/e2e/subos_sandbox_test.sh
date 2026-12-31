@@ -207,7 +207,7 @@ log "  ✓ host \$HOME unaffected; file landed in <subos>/home/$USER/"
 # home the own-path bind IS ~/.xlings, which is why the remapped form went
 # unnoticed until an isolated XLINGS_HOME was used.
 log "S8: xlings home is shared at its own absolute path, one spelling"
-out_xl="$(echo 'echo "XH=$XLINGS_HOME"; echo "P1=${PATH%%:*}"; ls "$XLINGS_HOME/" 2>&1 | tr "\n" " "; echo MARKER; exit' | \
+out_xl="$(echo 'echo "XH=$XLINGS_HOME"; echo "P=$PATH"; ls "$XLINGS_HOME/" 2>&1 | tr "\n" " "; echo MARKER; exit' | \
   ( cd /tmp && env -i HOME="$HOME" USER="$USER" SHELL=/bin/sh \
       PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" \
       timeout 10 "$XLINGS_BIN" subos use mybox --sandbox ) 2>&1 || true)"
@@ -215,8 +215,9 @@ abs_home="$(cd "$HOME_DIR" && pwd)"
 echo "$out_xl" | grep -q "XH=$abs_home" \
   || fail "S8: XLINGS_HOME inside is not the host home path (expected $abs_home):
 $out_xl"
-echo "$out_xl" | grep -q "P1=$abs_home/subos/" \
-  || fail "S8: PATH[0] is spelled differently from XLINGS_HOME — a shim will
+# First what the person installs in here, a view of their own beneath their directory; then the home's, by its spelling.
+echo "$out_xl" | grep -q "P=[^:]*/\.xlings/subos/current/bin:$abs_home/subos/" \
+  || fail "S8: the home's commands are spelled differently in PATH from XLINGS_HOME — a shim will
 read that as two homes and warn about a conflict with itself:
 $out_xl"
 echo "$out_xl" | grep -q "subos" \
@@ -309,9 +310,9 @@ out_path="$(echo 'echo "PATH:$PATH"; exit' | \
       PATH=/usr/bin:/bin XLINGS_HOME="$HOME_DIR" \
       timeout 10 "$XLINGS_BIN" subos use mybox --sandbox ) 2>&1 || true)"
 expect_bin="$(cd "$HOME_DIR" && pwd)/subos/mybox/bin"
-echo "$out_path" | grep -q "PATH:$expect_bin:" \
-  || fail "S12: PATH's first segment is not this home's subos bin
-  expected first: $expect_bin
+echo "$out_path" | grep -q "PATH:[^:]*/\.xlings/subos/current/bin:$expect_bin:" \
+  || fail "S12: PATH does not begin with the person's view and this home's subos bin
+  expected after the view: $expect_bin
 $out_path"
 log "  ✓ PATH starts with $expect_bin"
 

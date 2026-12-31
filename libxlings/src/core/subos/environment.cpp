@@ -40,16 +40,18 @@ std::vector<std::string> names_in_(const fs::path& at) {
 
 std::vector<std::string> systems_kept(const fs::path& home) {
     std::set<std::string> names;
+    const luban::subos::HomeView own{home};
+    const auto has_an_entry = [&](const std::string& name) { std::error_code ec; return fs::is_directory(own.instance(name), ec); };
     for (const auto& domain : names_in_(home / "domains")) {
         const luban::subos::HomeView view{home / "domains" / domain / "private"};
         for (auto& name : names_in_(view.subos_root()))
-            if (subos_root::read_kind(view.home, name) == luban::subos::roles::Kind::Rootfs) names.insert(std::move(name));
+            if (!has_an_entry(name) && subos_root::read_kind(view.home, name) == luban::subos::roles::Kind::Rootfs) names.insert(std::move(name));
     }
     return names | std::ranges::to<std::vector>();
 }
 
 std::optional<ErrorEvent> kept_by_owner(const fs::path& home, std::string_view name, std::string_view verb, std::string_view inside) {
-    if (std::error_code ec; fs::is_directory(luban::subos::HomeView{home}.instance(name), ec) || !std::ranges::contains(systems_kept(home), name)) return std::nullopt;
+    if (!std::ranges::contains(systems_kept(home), name)) return std::nullopt;
     const auto there = owner::command(verb, name, inside.empty() ? "" : std::format(" -- {}", inside));
     return ErrorEvent{.code = ErrorCode::NotFound, .message = std::format("'{}' is a system, and systems are {}'s: nothing was done", name, owner::program()),
                       .recoverable = true, .hint = there, .summary = std::format("{} is a system, which {} keeps", name, owner::program()),
