@@ -105,7 +105,8 @@ cat > "$HOME_DIR/.xlings.json" <<EOF
 EOF
 printf '{}\n' > "$HOME_DIR/data/xim-index-repos/xim-indexrepos.json"
 
-x() { ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
+# The uninstall hook leaves its marker beside the home, which no recipe is for: the boundary is off.
+x() { ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOOK_BOUNDARY=off \
         XLINGS_HOME="$HOME_DIR" "$BIN" "$@" ) }
 
 x self init >/dev/null 2>&1 || true

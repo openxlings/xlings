@@ -45,6 +45,7 @@ package = {
     spec = "1",
     name = "gcc",
     description = "Delegating provider that intentionally registers no gcc version",
+    hook_access = {"user"},   -- its marker is in the directory the command is given in
     authors = {"xlings-ci"},
     licenses = {"MIT"},
     type = "package",

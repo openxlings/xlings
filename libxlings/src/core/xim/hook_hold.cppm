@@ -44,7 +44,9 @@ std::map<std::string, std::string> environment(const Hooks& hooks, std::map<std:
 // What was added to that home directory, by name: what a hook meant to leave there is not there.
 std::set<std::string> added_at_home(const fs::path& scratch);
 
-// The line of a hook's output that says a write was refused; empty: there is none.
+// The line of a hook's output that says the boundary refused a write; empty: there is none. A boundary of mounts says
+// that the place is read-only, one of rules that permission is denied; a place this process, which is held by neither,
+// may not write itself was not refused by the boundary.
 std::string refused_write(std::string_view output);
 
 }  // namespace xlings::xim::hook_hold

@@ -146,12 +146,43 @@ std::set<std::string> added_at_home(const fs::path& scratch) {
     return out;
 }
 
+namespace {
+
+// The place a message is about: the last absolute path in it (`<recipe>:11: <path>: Permission denied`,
+// `EACCES: permission denied, mkdir '<path>'`).
+std::optional<fs::path> place_in_(std::string_view line) {
+    constexpr std::string_view kBetween = " \t'\"`", kAfter = ":,;.)";
+    std::optional<fs::path> last;
+    for (std::size_t at = 0; at < line.size();) {
+        const auto end = std::min(line.find_first_of(kBetween, at), line.size());
+        auto word = line.substr(at, end - at);
+        while (!word.empty() && kAfter.contains(word.back())) word.remove_suffix(1);
+        if (const fs::path path{std::u8string(word.begin(), word.end())}; path.is_absolute()) last = path;
+        at = end + 1;
+    }
+    return last;
+}
+
+bool may_write_(fs::path place) {
+    std::error_code ec;
+    while (place.has_relative_path() && !fs::exists(place, ec)) place = place.parent_path();
+    return luban::platform::can_write(place);
+}
+
+}  // namespace
+
 std::string refused_write(std::string_view output) {
+    constexpr std::array<std::string_view, 3> kReadOnly{"read-only file system", "read only file system", "erofs"};
+    constexpr std::array<std::string_view, 5> kDenied{"permission denied", "eacces", "operation not permitted", "eperm", "access is denied"};
     std::istringstream lines{std::string(output)};
     for (std::string line; std::getline(lines, line);) {
         auto lower = line;
         std::ranges::transform(lower, lower.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
-        if (lower.contains("read-only file system") || lower.contains("read only file system") || lower.contains("erofs")) return line;
+        const auto says = [&](std::string_view word) { return lower.contains(word); };
+        const bool readOnly = std::ranges::any_of(kReadOnly, says);
+        if (!readOnly && std::ranges::none_of(kDenied, says)) continue;
+        const auto place = place_in_(line);
+        if (place ? may_write_(*place) : readOnly) return line;
     }
     return {};
 }

@@ -106,7 +106,7 @@ rm -f "$VENDOR_DIR"/* "$VENDOR_DIR"/.wiring
 OUT="$(info_output)"
 log "── no vendors ──"
 printf '%s\n' "$OUT" | sed 's/^/    /'
-assert_contains "$OUT" "software rendering" "an empty vendor dir is called what it is"
+assert_contains "$OUT" "draws in software" "an empty vendor dir is called what it is"
 if printf '%s\n' "$OUT" | grep -q "nvidia"; then
   fail "a vendor was reported for a subos that has none"
 fi

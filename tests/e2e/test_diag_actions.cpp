@@ -784,9 +784,6 @@ function config()
 end
 )LUA", version, tk::xlings_binary().string()));
     with_index_(home, index);
-    // The entry an installed xlings replaces: the home's own.
-    fs::create_directories(home.dir() / "bin");
-    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto r = home.xlings({"install", std::format("xlings@{}", version), "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
 }

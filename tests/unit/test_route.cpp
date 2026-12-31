@@ -1,6 +1,7 @@
 // What one route may take (design 2026-12-31 D336 to D338), and whether a held start has room for what it is given.
 import std;
 import luban.http;
+import luban.platform;
 import luban.subos.spec;
 import luban.testkit;
 import xlings.core.log;
@@ -93,6 +94,22 @@ UTest Route__WhatHasComeIsSaidAsATransferLasts{"Route.WhatHasComeIsSaidAsATransf
     xlings::log::set_sink({});
     expect(fatal(eq(lines.size(), 1u)));
     expect(lines.front().contains("receiving from b.example, 5.0 MB, 30 s")) << lines.front();
+}};
+
+// What holds a hook refuses a write by its mounts or by its rules, and either is told from a place nobody here may write.
+UTest HookHold__ARefusedWriteIsKnownByItsPlace{"HookHold.ARefusedWriteIsKnownByItsPlace", clause{"HOOK-BOUNDARY"}, [] {
+    using xlings::xim::hook_hold::refused_write;
+    const auto here = (std::filesystem::temp_directory_path() / "no-such-directory" / "file").string();
+    const auto recipe = std::string("/usr/index/pkgs/s/stray.lua:11: ");
+    for (const auto& line : {recipe + here + ": Permission denied", recipe + here + ": Read-only file system",
+                             "mkdir: cannot create directory '" + here + "': Permission denied",
+                             "Error: EACCES: permission denied, open '" + here + "'"})
+        expect(eq(refused_write("before\n" + line + "\nafter"), line));
+    expect(eq(refused_write("touch: here: Read-only file system"), "touch: here: Read-only file system"));
+    expect(eq(refused_write("touch: here: Permission denied"), "")) << "it may be anyone's refusal";
+    expect(eq(refused_write(here + ": No such file or directory"), ""));
+    if (const std::filesystem::path root = std::filesystem::temp_directory_path().root_path(); !luban::platform::can_write(root))
+        expect(eq(refused_write(recipe + (root / "no-such-directory").string() + ": Permission denied"), "")) << "the person may not write it either";
 }};
 
 UTest HookHold__ARootWithoutTheDirectoryHasNoRoom{"HookHold.ARootWithoutTheDirectoryHasNoRoom", clause{"HOOK-BOUNDARY"}, [] {
