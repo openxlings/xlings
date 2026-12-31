@@ -1416,6 +1416,7 @@ INDEX-ASKED-AGAIN
 # a host that does not answer has ten seconds for all its attempts, is not asked again in the command, and is
 # named with the time it had; the wait is said while it lasts
 ROUTE-BOUND
+SUBINDEX-ANY-REGION
 
 # a name the index here lacks is answered within twenty seconds where no newer index can be had, with the
 # hosts that did not answer

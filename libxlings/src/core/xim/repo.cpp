@@ -503,6 +503,20 @@ std::string declared_sub_index_url(std::string_view name) {
     return {};
 }
 
+namespace {
+
+// Whether `url` is where the default index says `name` is: in the region in use, or in another, so that an entry
+// written where one address was in use is the same index where another is.
+bool is_declared_address_(std::string_view name, std::string_view url) {
+    return std::ranges::any_of(std::array<std::string, 3>{Config::mirror(), "GLOBAL", "CN"}, [&](const std::string& region) {
+        return !region.empty() && std::ranges::any_of(detail_::discover_sub_repos_(main_repo_dir(), region), [&](const IndexRepo& declared) {
+            return declared.name == name && url_matches_declared_source(url, declared.url);
+        });
+    });
+}
+
+}  // namespace
+
 IndexEntryKind classify_index_entry(const IndexRepo& repo) {
     if (repo.name == Config::DEFAULT_INDEX_REPO_NAME) return IndexEntryKind::Independent;
     // Each snapshot of a bundle is its own tree, whatever the home's default
@@ -510,7 +524,7 @@ IndexEntryKind classify_index_entry(const IndexRepo& repo) {
     if (Config::index_snapshots_in_use()) return IndexEntryKind::Independent;
     const auto declared = declared_sub_index_url(repo.name);
     if (declared.empty()) return IndexEntryKind::Independent;
-    return url_matches_declared_source(repo.url, declared)
+    return is_declared_address_(repo.name, repo.url)
         ? IndexEntryKind::DeclaredSubIndex
         : IndexEntryKind::NameCollision;
 }
@@ -540,9 +554,8 @@ bool artifact_is_declared_for(const IndexRepo& repo, bool projectScope) {
     // A local tree is served by the filesystem, not by a pointer.
     if (Config::is_local_repo_source(repo, projectScope)) return false;
 
-    auto declared = Config::declared_index_repo_url(repo.name);
-    if (declared.empty()) declared = declared_sub_index_url(repo.name);
-    return url_matches_declared_source(repo.url, declared);
+    if (const auto declared = Config::declared_index_repo_url(repo.name); !declared.empty()) return url_matches_declared_source(repo.url, declared);
+    return is_declared_address_(repo.name, repo.url);
 }
 
 // How long after every source was asked for an archive each is asked once more.

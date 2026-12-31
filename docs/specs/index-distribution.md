@@ -103,7 +103,8 @@ answered, so one that cannot be had and was not asked for does not send every co
 | an existing **git** main index (an old checkout, a fixture) | stays git |
 | a sub-index the user added, overrode, or points at `file://` | git / a local link |
 
-A default sub-index is recognised by "**in the Lua defaults, with the same URL**",
+A default sub-index is recognised by "**in the Lua defaults, with the same URL**"
+(of any region the file states, whichever the mirror is: `SUBINDEX-ANY-REGION`),
 not by "absent from the JSON" — every sync writes the defaults back to
 `xim-indexrepos.json`.
 

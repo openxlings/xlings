@@ -212,3 +212,29 @@ E2E IndexRefresh__AnUnknownNameIsAnsweredWithoutTheNetwork{"IndexRefresh.AnUnkno
     expect(eq(known.exit_code, 0)) << known.transcript();
     expect(!says_(known, "did not answer")) << known.transcript();
 }};
+
+// An index is the same one by the address of whichever region: an entry written where one address was in use configures
+// it where the mirror is another, and is no second repository under its name.
+E2E IndexRefresh__AnIndexIsKnownByTheAddressOfAnyRegion{"IndexRefresh.AnIndexIsKnownByTheAddressOfAnyRegion", tag{"area:xim"}, clause{"SUBINDEX-ANY-REGION"}, cap::xlings_bin, [] {
+    auto home = tk::Home::isolated("index-regions");
+    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    const auto main = home.dir() / "data" / xlings::Config::DEFAULT_INDEX_REPO_DIR;
+    fs::create_directories(main / "pkgs");
+    tk::write_file(main / "xim-indexrepos.lua", R"LUA(xim_indexrepos = {
+    ["more"] = {
+        ["GLOBAL"] = "https://global.invalid/x/more.git",
+        ["CN"] = "https://region.invalid/x/more.git",
+    },
+}
+)LUA");
+    for (const std::string mirror : {"GLOBAL", "CN"}) {
+        expect(fatal(eq(home.xlings({"config", "--mirror", mirror}).exit_code, 0)));
+        for (const std::string at : {"https://global.invalid/x/more.git", "https://region.invalid/x/more"}) {
+            const auto r = home.xlings({"config", "--index-repo", "more:" + at});
+            expect(eq(r.exit_code, 0)) << mirror << r.transcript();
+            expect(r.transcript().contains("stays a sub-index")) << mirror << r.transcript();
+        }
+        const auto other = home.xlings({"config", "--index-repo", "more:https://other.invalid/x/more.git"});
+        expect(eq(other.exit_code, 1)) << mirror << other.transcript();
+    }
+}};
