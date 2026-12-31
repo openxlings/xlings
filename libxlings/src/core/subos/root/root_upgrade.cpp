@@ -65,8 +65,6 @@ namespace {
 
 std::optional<EditionChain> chain_of_(const std::string& ref, EventStream& stream) {
     EditionChain c;
-    std::map<std::string, std::string> by_key;
-    std::vector<std::string> order;
     std::vector<nlohmann::json> manifests;
     for (std::string from = ref; !from.empty();) {
         if (c.templates.size() > 8) {
@@ -81,16 +79,7 @@ std::optional<EditionChain> chain_of_(const std::string& ref, EventStream& strea
         manifests.push_back(read_json_(dir / ".xlings.json"));
         from = manifests.back().value("from", std::string());
     }
-    for (auto it = manifests.rbegin(); it != manifests.rend(); ++it)   // bottom first
-        for (auto& p : it->value("packages", nlohmann::json::array())) {
-            if (!p.is_string()) continue;
-            const auto key = package_key_(p.get<std::string>());
-            if (!by_key.contains(key)) order.push_back(key);
-            by_key[key] = p.get<std::string>();
-        }
-    for (auto& k : order) c.packages.push_back(by_key[k]);
-    for (const auto& m : manifests)
-        if (auto p = m.find("policy"); p != m.end() && p->is_string()) { c.policy = p->get<std::string>(); break; }
+    c.declared = declared_of_(manifests);
     return c;
 }
 
@@ -109,14 +98,14 @@ int plan_from_(const std::string& ref, EventStream& stream) {
     for (const auto& [resolved, dir] : chain->templates)
         layers.push_back({{"ref", resolved}, {"index", xim::index_repo_of(resolved).value_or("")},
                           {"manifest", read_json_(dir / ".xlings.json")}});
-    nlohmann::json plan{{"layers", layers}, {"packages", chain->packages}};
-    if (!chain->policy.empty()) plan["policy"] = chain->policy;
+    nlohmann::json plan{{"layers", layers}, {"packages", chain->declared.packages}};
+    if (!chain->declared.policy.empty()) plan["policy"] = chain->declared.policy;
     stream.emit(DataEvent{"subos_plan", plan.dump()});
     for (const auto& l : layers)
         log::info("{}{}", l.value("ref", std::string{}),
                   l.value("index", std::string{}).empty() ? std::string{} : "  (" + l.value("index", std::string{}) + ")");
-    log::info("{} package(s){}; nothing was made", chain->packages.size(),
-              chain->policy.empty() ? std::string{} : ", policy " + chain->policy);
+    log::info("{} package(s){}; nothing was made", chain->declared.packages.size(),
+              chain->declared.policy.empty() ? std::string{} : ", policy " + chain->declared.policy);
     return 0;
 }
 
@@ -136,7 +125,10 @@ std::expected<Upgrade, int> plan_upgrade_(const std::string& name, const std::st
         error_(stream, std::move(why), std::move(hint));
         return std::unexpected(1);
     };
-    const auto now = luban::subos::edition::read(read_json_(luban::subos::HomeView{home}.instance_file(name)));
+    // A system that is of no edition yet takes the one that is named in full, all of it new.
+    auto now = luban::subos::edition::read(read_json_(luban::subos::HomeView{home}.instance_file(name)));
+    const auto kind = subos_root::read_kind(home, name);
+    if (!now && kind && *kind == luban::subos::roles::Kind::Rootfs && to.find(':') != std::string::npos) now.emplace().brought.emplace();
     if (!now)
         return refused(std::format("'{}' has no edition to upgrade from: it was not made from one, or was made "
                                    "before xlings recorded it (2026.10.11.1)", name),
@@ -151,7 +143,7 @@ std::expected<Upgrade, int> plan_upgrade_(const std::string& name, const std::st
     if (!chain) return std::unexpected(1);
     const auto& top = chain->templates.front();
     const auto manifest = read_json_(top.payload / ".xlings.json");
-    if (successor && luban::subos::edition::split(to).first != key) {
+    if (successor && !key.empty() && luban::subos::edition::split(to).first != key) {
         // Only a package that says it replaces this one, in the same index: a
         // package elsewhere cannot take another's systems over.
         bool named = false;
@@ -174,7 +166,7 @@ std::expected<Upgrade, int> plan_upgrade_(const std::string& name, const std::st
     // An unpinned package (an agent) follows the index's newest: compared
     // as that version, so one already at it is not an upgrade.
     std::vector<std::string> declared;
-    for (const auto& spec : chain->packages) {
+    for (const auto& spec : chain->declared.packages) {
         if (spec.find('@') == std::string::npos)
             if (auto v = xim::index_version_of(spec, xim::CatalogAccess::LocalOnly)) {
                 declared.push_back(spec + "@" + *v);
@@ -200,9 +192,9 @@ std::expected<Upgrade, int> plan_upgrade_(const std::string& name, const std::st
     up.plan = luban::subos::edition::plan(up.record, declared, up.configured);
 
     // The policy: applied when it allows nothing more than the one in force.
-    if (!chain->policy.empty() && chain->policy != now->policy) {
+    if (!chain->declared.policy.empty() && chain->declared.policy != now->policy) {
         auto current = luban::subos::policy_store::read(luban::subos::HomeView{home}, name);
-        auto next = select_policy_package_(chain->policy, /*upgrade=*/false);
+        auto next = select_policy_package_(chain->declared.policy, /*upgrade=*/false);
         if (!next) { error_(stream, next.error().second); return std::unexpected(next.error().first); }
         const auto base = current && *current ? **current : luban::subos::policy::legacy();
         up.loosened = luban::subos::policy::loosened(base, *next);
@@ -223,8 +215,8 @@ std::expected<Upgrade, int> plan_upgrade_(const std::string& name, const std::st
     auto& kept = data["keep"] = nlohmann::json::array();
     for (const auto& s : up.plan.kept) kept.push_back({{"key", s.key}, {"from", s.from}, {"edition", s.to}});
     for (const auto& k : up.plan.dropped) kept.push_back({{"key", k}, {"dropped", true}});
-    if (!up.chain.policy.empty() && up.chain.policy != now->policy)
-        data["policy"] = {{"from", now->policy}, {"to", up.chain.policy}, {"applied", up.applies_policy}, {"loosened", up.loosened}};
+    if (!up.chain.declared.policy.empty() && up.chain.declared.policy != now->policy)
+        data["policy"] = {{"from", now->policy}, {"to", up.chain.declared.policy}, {"applied", up.applies_policy}, {"loosened", up.loosened}};
     stream.emit(DataEvent{"subos_upgrade_plan", data.dump()});
     return up;
 }
@@ -235,7 +227,8 @@ int make_upgrade_(const Upgrade& up, EventStream& stream, const UsageError& usag
     const auto dir = luban::subos::HomeView{home}.instance(name);
     const auto file = luban::subos::HomeView{home}.instance_file(name);
     auto instance = read_json_(file);
-    if (const auto now = luban::subos::edition::read(instance); !now || now->ref != up.now.ref || configured_keys_(home, name) != up.configured) {
+    const auto now = luban::subos::edition::read(instance);
+    if ((now ? now->ref : std::string()) != up.now.ref || configured_keys_(home, name) != up.configured) {
         error_(stream, std::format("'{}' was changed meanwhile; nothing of the upgrade was made", name), std::format("xlings subos upgrade {}", name));
         return 1;
     }
@@ -269,7 +262,7 @@ int make_upgrade_(const Upgrade& up, EventStream& stream, const UsageError& usag
 
     if (const int rc = install_edition_(up, stream); rc != 0) return rc;
     if (up.applies_policy) {
-        std::vector<std::string> words{"xlings", "subos", "config", name, "--sandbox", up.chain.policy};
+        std::vector<std::string> words{"xlings", "subos", "config", name, "--sandbox", up.chain.declared.policy};
         std::vector<char*> args;
         for (auto& w : words) args.push_back(w.data());
         args.push_back(nullptr);
@@ -277,7 +270,7 @@ int make_upgrade_(const Upgrade& up, EventStream& stream, const UsageError& usag
     }
     // The record: what the edition brought now, as installed.
     luban::subos::edition::Record record{.ref = up.ref(), .chain = {}, .packages = {},
-                                         .policy = up.applies_policy || up.now.policy.empty() ? up.chain.policy : up.now.policy,
+                                         .policy = up.applies_policy || up.now.policy.empty() ? up.chain.declared.policy : up.now.policy,
                                          .brought = up.record.brought};
     // What it moved on from stays installed: the edition's, not the user's.
     for (const auto& s : up.plan.upgrade) {
@@ -290,7 +283,7 @@ int make_upgrade_(const Upgrade& up, EventStream& stream, const UsageError& usag
     }
     record.index = xim::index_repo_of(record.ref).value_or(up.now.index);
     const auto configured = configured_keys_(home, name);
-    for (const auto& spec : up.chain.packages) {
+    for (const auto& spec : up.chain.declared.packages) {
         const auto k = luban::subos::edition::split(spec).first;
         const auto is_it = [&](const luban::subos::edition::Step& s) { return s.key == k; };
         // The user's version of a package they moved is theirs: the record
@@ -312,6 +305,7 @@ int make_upgrade_(const Upgrade& up, EventStream& stream, const UsageError& usag
         record.packages[k] = std::move(brought);
     }
     instance = read_json_(file);
+    up.chain.declared.tell(instance);
     instance["edition"] = luban::subos::edition::to_json(record);
     if (auto w = write_json_(file, instance); !w) { error_(stream, w.error(), {}, ErrorCode::Internal); return 1; }
     return 0;

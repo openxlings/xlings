@@ -241,17 +241,19 @@ nlohmann::json declared_by_template_(const nlohmann::json& manifest) {
     return out;
 }
 
+// What the owner file of a system says of its edition: the record of it, and what its template declares.
+constexpr std::array<std::string_view, 4> kOfEdition{"edition", "init", "root_abi", "boot"};
+
 void put_edition_(const fs::path& home, const fs::path& dir, const nlohmann::json& given) {
     if (!given.is_object()) return;
     const auto owner = luban::subos::HomeView{home}.instance_file(dir.filename().string());
     if (auto instance = read_json(owner); instance && instance->is_object()) {
-        const auto edition = given.value("edition", nlohmann::json());
-        const auto was = instance->value("edition", nlohmann::json());
-        if (edition != was) {
-            if (edition.is_null()) instance->erase("edition");
-            else (*instance)["edition"] = edition;
-            luban::platform::write_file_atomic(owner.string(), instance->dump(2) + "\n");
+        const auto before = *instance;
+        for (const auto key : kOfEdition) {
+            if (const auto it = given.find(key); it != given.end()) (*instance)[std::string(key)] = *it;
+            else instance->erase(std::string(key));
         }
+        if (*instance != before) luban::platform::write_file_atomic(owner.string(), instance->dump(2) + "\n");
     }
     const auto file = dir / ".xlings.json";
     if (auto manifest = read_json(file); manifest && manifest->is_object()) {
@@ -268,8 +270,9 @@ void put_edition_(const fs::path& home, const fs::path& dir, const nlohmann::jso
 
 nlohmann::json edition_of(const fs::path& home, const fs::path& dir) {
     nlohmann::json out{{"template", nlohmann::json::object()}};
-    if (const auto instance = read_json(luban::subos::HomeView{home}.instance_file(dir.filename().string())); instance && instance->contains("edition"))
-        out["edition"] = (*instance)["edition"];
+    if (const auto instance = read_json(luban::subos::HomeView{home}.instance_file(dir.filename().string())); instance && instance->is_object())
+        for (const auto key : kOfEdition)
+            if (const auto it = instance->find(key); it != instance->end()) out[std::string(key)] = *it;
     if (const auto manifest = read_json(dir / ".xlings.json"); manifest && manifest->is_object()) out["template"] = declared_by_template_(*manifest);
     return out;
 }

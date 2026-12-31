@@ -253,6 +253,31 @@ std::vector<std::string> configured_keys_(const fs::path& home, const std::strin
     return out;
 }
 
+// What a root made from a subos-type xpkg is (design part 2 §9): its
+// template's `subos_kind`, the `packages` it declares, its `boot` -- merged
+// down its `from` chain (luban-desktop from luban-core from luban-tiny), the
+// upper template winning a package or a file both carry.
+struct Declared {
+    bool rootfs { false };
+    std::vector<std::string> packages;
+    std::string init;
+    // What its payloads are built for (Luban design §A5): an architecture,
+    // a kernel ABI, a libc family and its floor -- no libc is assumed.
+    nlohmann::json abi = nlohmann::json::object();
+    // The kernel a machine of it boots, and the least one its userland
+    // needs (§A6) -- hints for an image, never installed into the root.
+    nlohmann::json boot = nlohmann::json::object();
+    // The edition layer (Luban design part 2 §3.2): the templates below the
+    // top one, as their `from` named them, and the policy the chain declares.
+    std::vector<std::string> chain;
+    std::vector<std::string> chain_index;   // the index each was resolved in
+    std::string policy;
+
+    void tell(nlohmann::json& instance) const;   // its init, ABI and boot, in the owner file of an instance
+};
+// Of a template's manifest and those of its `from` chain, top first.
+Declared declared_of_(std::span<const nlohmann::json> manifests);
+
 // A template's manifest and the `from` chain below it, as refs and manifests, top first: read, never copied anywhere.
 struct Template {
     std::string ref;
@@ -260,8 +285,7 @@ struct Template {
 };
 struct EditionChain {
     std::vector<Template> templates;
-    std::vector<std::string> packages;                          // merged, as declared
-    std::string policy;
+    Declared declared;
 };
 
 // What the move of an environment to another edition comes to, read before the home is locked: the templates are here

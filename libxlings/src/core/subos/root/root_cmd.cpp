@@ -99,28 +99,6 @@ bool role_allows_at_(const fs::path& home, luban::subos::roles::Op op, const std
 
 namespace {
 
-
-// What a root made from a subos-type xpkg is (design part 2 §9): its
-// template's `subos_kind`, the `packages` it declares, its `boot` -- merged
-// down its `from` chain (luban-desktop from luban-core from luban-tiny), the
-// upper template winning a package or a file both carry.
-struct Declared {
-    bool rootfs { false };
-    std::vector<std::string> packages;
-    std::string init;
-    // What its payloads are built for (Luban design §A5): an architecture,
-    // a kernel ABI, a libc family and its floor -- no libc is assumed.
-    nlohmann::json abi = nlohmann::json::object();
-    // The kernel a machine of it boots, and the least one its userland
-    // needs (§A6) -- hints for an image, never installed into the root.
-    nlohmann::json boot = nlohmann::json::object();
-    // The edition layer (Luban design part 2 §3.2): the templates below the
-    // top one, as their `from` named them, and the policy the chain declares.
-    std::vector<std::string> chain;
-    std::vector<std::string> chain_index;   // the index each was resolved in
-    std::string policy;
-};
-
 // An `abi` as an object, or the triple it abbreviates ("x86_64-linux-gnu").
 nlohmann::json abi_of_(const nlohmann::json& v) {
     if (v.is_object()) return v;
@@ -153,6 +131,41 @@ std::optional<std::string> abi_refusal_(const nlohmann::json& abi) {
     return std::nullopt;
 }
 
+}  // namespace
+
+Declared rootcmd_::declared_of_(std::span<const nlohmann::json> manifests) {
+    Declared d;
+    for (const auto& m : manifests)   // the top-most declaration wins
+        if (auto p = m.find("policy"); p != m.end() && p->is_string()) { d.policy = p->get<std::string>(); break; }
+    std::map<std::string, std::string> by_key;
+    std::vector<std::string> order;
+    for (const auto& m : manifests | std::views::reverse) {   // bottom first
+        if (m.value("subos_kind", std::string()) == "rootfs") d.rootfs = true;
+        for (const auto& p : m.value("packages", nlohmann::json::array())) {
+            if (!p.is_string()) continue;
+            const auto key = package_key_(p.get<std::string>());
+            if (!by_key.contains(key)) order.push_back(key);
+            by_key[key] = p.get<std::string>();
+        }
+        if (auto b = m.find("boot"); b != m.end() && b->is_object()) {
+            if (auto init = b->value("init", std::string()); !init.empty()) d.init = init;
+            for (const auto* k : {"kernel", "kernel_min", "profile", "virt"})
+                if (b->contains(k) && (*b)[k].is_string()) d.boot[k] = (*b)[k];
+        }
+        if (auto a = m.find("abi"); a != m.end()) d.abi = abi_of_(*a);
+    }
+    for (auto& k : order) d.packages.push_back(by_key[k]);
+    return d;
+}
+
+void rootcmd_::Declared::tell(nlohmann::json& instance) const {
+    if (!init.empty()) instance["init"] = init;
+    if (!abi.empty()) instance["root_abi"] = abi;
+    if (!boot.empty()) instance["boot"] = boot;
+}
+
+namespace {
+
 std::optional<Declared> declared_by_template_(const fs::path& instance, EventStream& stream) {
     Declared d;
     std::vector<nlohmann::json> chain{read_json_(instance / ".xlings.json")};
@@ -181,27 +194,10 @@ std::optional<Declared> declared_by_template_(const fs::path& instance, EventStr
         chain.push_back(read_json_(dir / ".xlings.json"));
         from = chain.back().value("from", std::string());
     }
-    for (const auto& m : chain)   // the top-most declaration wins
-        if (auto p = m.find("policy"); p != m.end() && p->is_string()) { d.policy = p->get<std::string>(); break; }
-    std::map<std::string, std::string> by_key;
-    std::vector<std::string> order;
-    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {   // bottom first
-        if (it->value("subos_kind", std::string()) == "rootfs") d.rootfs = true;
-        for (auto& p : it->value("packages", nlohmann::json::array())) {
-            if (!p.is_string()) continue;
-            const auto key = package_key_(p.get<std::string>());
-            if (!by_key.contains(key)) order.push_back(key);
-            by_key[key] = p.get<std::string>();
-        }
-        if (auto b = it->find("boot"); b != it->end() && b->is_object()) {
-            if (auto init = b->value("init", std::string()); !init.empty()) d.init = init;
-            for (const auto* k : {"kernel", "kernel_min", "profile", "virt"})
-                if (b->contains(k) && (*b)[k].is_string()) d.boot[k] = (*b)[k];
-        }
-        if (auto a = it->find("abi"); a != it->end()) d.abi = abi_of_(*a);
-    }
-    for (auto& k : order) d.packages.push_back(by_key[k]);
-    return d;
+    auto declared = declared_of_(chain);
+    declared.chain = std::move(d.chain);
+    declared.chain_index = std::move(d.chain_index);
+    return declared;
 }
 
 }  // namespace
@@ -653,9 +649,7 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
     if (declared && (!declared->init.empty() || !declared->abi.empty() || !declared->boot.empty())) {
         const auto file = luban::subos::HomeView{home}.instance_file(name);
         auto j = read_json_(file);
-        if (!declared->init.empty()) j["init"] = declared->init;
-        if (!declared->abi.empty()) j["root_abi"] = declared->abi;
-        if (!declared->boot.empty()) j["boot"] = declared->boot;
+        declared->tell(j);
         if (auto written = write_json_(file, j); !written) {
             error_(stream, written.error(), {}, ErrorCode::Internal);
             return 1;

@@ -423,6 +423,28 @@ end
     expect(fatal(eq(tried.exit_code, 0))) << tried.transcript();
     expect(eq(unpinned(), at_first));
 
+    // A system that is of none takes its first the same way: prepared, tried, taken, and gone back from.
+    const auto bare = home.xlings({"subos", "new", "first", "--rootfs", "--owner", xlings::test::root_owner()}, env);
+    expect(fatal(eq(bare.exit_code, 0))) << bare.transcript();
+    const auto ask = [&](const std::string& capability, const Json& call) {
+        const auto run = home.xlings({"interface", capability, "--args", call.dump()}, env);
+        expect(fatal(eq(run.exit_code, 0))) << run.transcript();
+    };
+    const auto first = [&] { return Json::parse(tk::read_file(home.dir() / "config/subos/first/instance.json")); };
+    const auto at = [&] { return luban::subos::rootfs::current(home.dir() / "subos/first").value_or(0); };
+    const int empty = at();
+    ask("prepare_generation", {{"subos", "first"}, {"change", {{"edition", "fixture:ed@2.0.0"}}}});
+    expect(!first().contains("edition")) << first().dump();
+    expect(eq(at(), empty));
+    ask("take_generation", {{"subos", "first"}, {"number", empty + 1}, {"expected", empty}});
+    expect(eq(first()["edition"].value("ref", ""), "fixture:ed@2.0.0")) << first().dump();
+    expect(eq(first()["edition"]["packages"]["fixture:tool"], "2.0.0")) << first().dump();
+    expect(eq(first()["root_abi"].value("arch", ""), host)) << first().dump();
+    expect(fs::exists(fs::symlink_status(home.dir() / "subos/first/root/usr/bin/tool")));
+    ask("take_generation", {{"subos", "first"}, {"number", empty}, {"expected", empty + 1}});
+    expect(!first().contains("edition") && !first().contains("root_abi")) << first().dump();
+    expect(!fs::exists(fs::symlink_status(home.dir() / "subos/first/root/usr/bin/tool")));
+
     // An environment not made from an edition says so.
     expect(fatal(eq(home.xlings({"subos", "new", "plain"}, env).exit_code, 0)));
     auto none = home.xlings({"subos", "upgrade", "plain"}, env);

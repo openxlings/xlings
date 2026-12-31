@@ -331,7 +331,9 @@ int upgrade_system_(const Upgrade& up, EventStream& stream, const UsageError& us
     const int base = luban::subos::rootfs::current(*dir).value_or(0);
     const auto made = made_aside_(up.name, *dir, {}, "edition " + up.ref(), [&](EventStream& said) { return edition_step_(up, said, usageError); }, stream);
     if (made.rc != 0 || made.number == 0) return made.rc;
-    return take_generation(up.name, made.number, base, stream);
+    const int rc = take_generation(up.name, made.number, base, stream);
+    if (rc != 0) (void)sv::drop(*dir, made.number);
+    return rc;
 }
 
 int take_generation(const std::string& name, int number, int expected, EventStream& stream) {

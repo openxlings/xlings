@@ -1737,11 +1737,10 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
 
     // The versions this one is bound to come first on the PATH its program starts with (design
     // 2026-12-14, E4): the caller's PATH does not decide them.
-    if (const auto view = bound_view(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings())) {
-        const auto existing = utils::get_env_or_default("PATH");
-        xlings::utils::set_env("PATH", existing.empty() ? view->string()
-                                                                   : view->string() + luban::platform::path_separator() + existing);
-    }
+    auto path = utils::get_env_or_default("PATH");
+    const auto bound = bound_path(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings());
+    for (const auto& dir : bound | std::views::reverse) path = path.empty() ? dir.string() : dir.string() + luban::platform::path_separator() + path;
+    if (!bound.empty()) xlings::utils::set_env("PATH", path);
 
     // Increment shim depth before exec so child processes see it
     xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));

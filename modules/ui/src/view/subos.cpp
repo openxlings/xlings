@@ -145,7 +145,8 @@ void show_subos_removed_(const json& j) {
 // `subos upgrade`: what the edition moves, adds and leaves.
 void show_subos_upgrade_(const json& j) {
     const auto name = j.value("name", "");
-    show_line(Stream::Out, std::format("{}: {} -> {}", name, j.value("from", ""), j.value("to", "")));
+    const auto from = j.value("from", "");   // empty: its first edition
+    show_line(Stream::Out, std::format("{}: {}{}", name, from.empty() ? from : from + " -> ", j.value("to", "")));
     Rows plan{.columns = {{Overflow::Keep}, {Overflow::Wrap}}};
     const auto add = [&](std::string_view what, std::string text) { plan.rows.push_back({.cells = {{{std::string(what), Role::Muted}}, {{std::move(text)}}}}); };
     for (const auto& r : j.value("upgrade", json::array()))

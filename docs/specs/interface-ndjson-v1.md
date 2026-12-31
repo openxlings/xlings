@@ -807,8 +807,8 @@ tries what it is given before it is in effect.
 - **`change`** is `{"install": [..], "remove": [..], "update": [..], "edition": ".."}`. The four are
   given together where they belong together, and the result is one generation. `"update": ["*"]` is
   every package that no other one was installed with, except those the edition brought: they move
-  with `edition`, the edition to move to. The first generation of a system is a change that names
-  its edition.
+  with `edition`, the edition to move to (`<version>` of its own, or `<ns>:<name>[@<version>]`). A
+  system made without one (`subos new <name> --rootfs --owner ..`) takes its first the same way.
 - **What is fetched** is fetched before the home is locked: other commands of the home do not wait
   for it, and what was fetched for a change that fails is there for the next one.
 - **An edition** is part of its generation: going back to a generation goes back to the edition it
