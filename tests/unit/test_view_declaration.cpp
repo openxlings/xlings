@@ -108,6 +108,8 @@ no_degrade = true
 UTest ViewDeclaration__WhatItCannotReadIsNamedWithItsLine{"ViewDeclaration.WhatItCannotReadIsNamedWithItsLine", tag{"area:scope"}, clause{"SCOPE-LEGACY-FILE"}, [] {
     using view::Declares;
     refused_("[dependencies]\nmcpp = \n", Declares::Project, "xlings.toml:2");               // not TOML: its line
+    // The shortest texts a parser may read past its tokens on: refused like any other, with their line.
+    for (const auto* text : {"[}", "[[[", "m=[}", "e=\"\"\n[."}) refused_(text, Declares::Project, "is not TOML");
     refused_("[dependencies]\nnode = { solaris = \"1\" }\n", Declares::Project, "platform 'solaris' is not linux, macosx, windows or default");
     refused_("[dependencies]\nnode = { linux = \"1\", path = \"x\" }\n", Declares::Project, "names a SubOS by");
     refused_("[dependencies]\ngcc = \">=\"\n", Declares::Project, "is not a version or a constraint");

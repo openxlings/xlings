@@ -11,6 +11,6 @@ kind = "lib"
 [dependencies]
 nlohmann.json = "3.12.0"
 mcpplibs.mtest = "0.11.6"
-luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
-luban.subos = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
+luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }
+luban.subos = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }

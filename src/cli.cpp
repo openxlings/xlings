@@ -104,6 +104,8 @@ std::vector<completion::Candidate> completion_live_values_(
             for (auto value : {"auto", "cli", "tui"}) add(value);
         } else if (option == "--icons") {
             for (auto value : {"auto", "line", "block", "ascii"}) add(value);
+        } else if (option == "--hook-boundary") {
+            for (auto value : {"held", "off"}) add(value);
         } else if (option == "--interactive" || option == "--update-notice") {
             for (auto value : {"true", "false"}) add(value);
         } else if (option == "--storage") {
@@ -344,17 +346,27 @@ std::optional<int> run_in_domain_(const std::string& name, const std::vector<std
     return *rc;
 }
 
+// Whether the SubOS `--subos` names is there; where it is not, that is said, and for a system of its owner's with
+// the same command in it: `command` without the option that names it, and without the confirmation.
+bool named_subos_there_(EventStream& stream, const std::string& name, const std::vector<std::string>& command) {
+    if (!name.empty() && std::filesystem::is_directory(Config::subos_dir(name))) return true;
+    std::string inside = "xlings";
+    for (std::size_t i = 0; i < command.size(); ++i) {
+        if (command[i] == "--subos") ++i;
+        else if (command[i] != "-y") inside += " " + command[i];
+    }
+    subos::say_absent(name, stream, inside);
+    return false;
+}
+
 // `--subos <name>` (design §9): the command acts on that SubOS, set the way `subos runtime` does -- the
 // override recomputes the cached paths, the variable is what the activation path re-reads. The project's own
 // (`--subos _` inside a project) is where a command already acts. `command` is the same command for a Luban
 // system in a prefix domain, which answers where it lives (part 3 §3.4): in its domain's store, at its paths.
 // nullopt: the command goes on here; else its exit code.
-std::optional<int> act_on_subos_(const std::string& name, const std::vector<std::string>& command) {
+std::optional<int> act_on_subos_(EventStream& stream, const std::string& name, const std::vector<std::string>& command) {
     if (Config::names_project_subos(name)) return std::nullopt;
-    if (name.empty() || !std::filesystem::is_directory(Config::subos_dir(name))) {
-        log::error("no subos named '{}' (xlings subos list)", name);
-        return 1;
-    }
+    if (!named_subos_there_(stream, name, command)) return 1;
     if (auto rc = run_in_domain_(name, command)) return rc;
     luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
     (void)Config::set_active_subos_override(name);
@@ -451,22 +463,13 @@ int run_install_(EventStream& stream, std::span<const std::string> targets, bool
 // The scope, with the indexes to read a bare package name by.
 Declaring naming_(Declaring d) {
     d.full_name = xim::full_name;
+    // Selected by nobody here, it is in no SubOS: a payload its asker uses by its version.
+    if (xim::selection_kept()) d.phrase = "in the store";
     return d;
 }
 
-void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins) {
-    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins)});
-}
-
-// The index a package came from, with the snapshot this home has of it (what the lock records).
-std::string index_label_(std::string_view ns) {
-    static const auto sources = xim::collect_index_sources();
-    for (const auto& s : sources)
-        if (s.name == ns) {
-            const auto& snapshot = s.installed.empty() ? s.current : s.installed;
-            return snapshot.empty() ? s.name : s.name + "@" + snapshot;
-        }
-    return std::string(ns);
+void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins, std::set<std::string> by_name) {
+    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins), .by_name = std::move(by_name)});
 }
 
 void emit_declaration_(EventStream& stream, const nlohmann::json& record) {
@@ -514,7 +517,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                 rc = install_declaring_(naming_(declaring_project_(cur, no_declare)), targets, /*edit_declaration=*/false, locked,
                                         &declared->settings["workspace"],
                                         [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
-                                        set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                        set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                         verbose_());
             // The declaration changes how programs run only through `install` (design 2026-12-11
             // §5.7, D3): its [envs] are taken now, and named (with -v, their values).
@@ -604,7 +607,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
             rc = install_declaring_(naming_(declaring_(false, "", no_declare, false)), targets, /*edit_declaration=*/false, locked,
                                     &declared->settings["workspace"],
                                     [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, true, false, true, reconfig, out); },
-                                    set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                    set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                     verbose_());
         else
             log::println("subos {} declares no packages", Config::global_subos_dir().filename().string());
@@ -635,7 +638,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
 // library until that support exists.
 std::vector<std::string> inject_omitted_values_(int argc, char* argv[]) {
     static constexpr std::string_view kOptional[] = {
-        "--lang", "--mirror", "--ui-mode", "--theme", "--icons", "--interactive", "--update-notice",
+        "--lang", "--mirror", "--ui-mode", "--theme", "--icons", "--hook-boundary", "--interactive", "--update-notice",
     };
     std::vector<std::string> out;
     out.reserve(static_cast<std::size_t>(argc) + 2);
@@ -689,7 +692,8 @@ int route_(const std::vector<std::string>& words, int argc, char* argv[]) {
     const auto cls = luban::subos::broker::classify(words, active ? active : s.system);
     std::string line;
     for (const auto& w : words) line += " " + w;
-    switch (where::route(s, cls.touch)) {
+    const auto scope = Config::changes_a_project() ? where::Scope::Project : where::Scope::Environment;
+    switch (where::route(s, cls.touch, scope)) {
         case where::Way::Here:
             return -1;
         case where::Way::Broker: {
@@ -926,29 +930,15 @@ int dispatch_(int argc, char* argv[]) {
                 log::error("__store-add writes the system's store: the administrator's (sudo)");
                 return 77;
             }
-            std::vector<std::string> words{argv[0], "install", "-y"};
+            // Into the store and no declaration: whose it is, is written by who asked.
+            std::vector<std::string> words{argv[0], "install", "-y", "--no-declare"};
             for (int k = i + 1; k < argc; ++k) words.emplace_back(argv[k]);
             std::vector<char*> forwarded;
             for (auto& w : words) forwarded.push_back(w.data());
             forwarded.push_back(nullptr);
-            // Into the store for a user, not in use for everyone (part 2 J33):
-            // the version is the system's (registered), what this install made
-            // active where nothing was is taken back -- the user's view uses it.
-            const auto before = Config::workspace();
-            const int rc = dispatch_(static_cast<int>(words.size()), forwarded.data());
-            if (rc != 0) return rc;
-            Config::reload_state();
-            auto& active = Config::workspace_mut();
-            std::size_t taken = 0;
-            for (auto it = active.begin(); it != active.end();) {
-                if (!before.contains(it->first)) { it = active.erase(it); ++taken; }
-                else ++it;
-            }
-            if (taken > 0) {
-                Config::save_workspace();
-                if (const auto synced = xself::sync_shim_tables(); !synced.root_error.empty()) return 1;
-            }
-            return 0;
+            // Into the store for who asked, not in use for everyone (part 2 J33): the version is the system's
+            // (registered), and what the system runs is what it ran.
+            return xim::keeping_selection([&] { return dispatch_(static_cast<int>(words.size()), forwarded.data()); });
         }
         break;
     }
@@ -984,27 +974,6 @@ int dispatch_(int argc, char* argv[]) {
         helpArgv.push_back(nullptr);
         argc = static_cast<int>(helpWords.size());
         argv = helpArgv.data();
-    }
-
-    // A root's or a machine's operation is Luban's (convergence design §5.4): said before the parse
-    // can call it unknown, with the luban command that does it (`subos.luban_tier`).
-    if (argc >= 3 && std::string_view(argv[1]) == "subos") {
-        const std::string_view sub = argv[2];
-        if (sub == "boot" || sub == "rollback" || sub == "export") {
-            std::string rest;
-            for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
-            std::vector<diag::Action> ways{{"with luban", sub == "export"
-                                                ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
-                                                : owner::command(sub, {}, rest)}};
-            if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / std::string(owner::program()), ec))
-                ways.push_back({"install luban first", "xlings install " + std::string(owner::program())});
-            diag::emit({.code = "subos.luban_tier",
-                        .summary = sub == "boot" ? "a machine's boot entries are Luban's"
-                                   : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"
-                                   : "an image of a root is Luban's: it writes the root around the system home xlings gives it",
-                        .actions = std::move(ways)});
-            return 1;
-        }
     }
 
     // Where xlings's own words end: at `--`, or after the word that fills a
@@ -1044,10 +1013,36 @@ int dispatch_(int argc, char* argv[]) {
     install_front_();
     (void)resolve_frontend_(uiModeFlag, agent_mode, false);
 
+    // A root's or a machine's operation is Luban's (convergence design §5.4): said before the parse
+    // can call it unknown, with the luban command that does it (`subos.luban_tier`).
+    if (argc >= 3 && std::string_view(argv[1]) == "subos") {
+        const std::string_view sub = argv[2];
+        if (sub == "boot" || sub == "rollback" || sub == "export") {
+            std::string rest;
+            for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
+            std::vector<diag::Action> ways;
+            if (sub == "boot") {   // what a machine starts from is written: a drive, or an image
+                const std::string name = argc > 3 && argv[3][0] != '-' ? argv[3] : "<name>";
+                ways = {{"a drive, with luban", owner::command("write", name, " <device>")}, {"an image, with luban", owner::command("export", name, " <file>.iso")}};
+            } else {
+                ways = {{"with luban", sub == "export" ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
+                                                       : owner::command(sub, {}, rest)}};
+            }
+            if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / std::string(owner::program()), ec))
+                ways.push_back({"install luban first", "xlings install " + std::string(owner::program())});
+            diag::emit({.code = "subos.luban_tier",
+                        .summary = sub == "boot" ? "what a machine starts from is Luban's: it writes a root onto a drive or into an image"
+                                   : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"
+                                   : "an image of a root is Luban's: it writes the root around the system home xlings gives it",
+                        .actions = std::move(ways)});
+            return 1;
+        }
+    }
+
     // Answered before the home is read (design 2026-11-27 §22.3 item 3): a
     // usage error (with the closest name and the help to read, exit 2) and
     // the agent's sheet. The declared tree is the parser's (xlings.cli.cmdline).
-    // Plumbing (`subos __boot`) is in no declaration, and is not checked here:
+    // Plumbing (`subos __restore`) is in no declaration, and is not checked here:
     // a command word in `__`, not a value (`index use __mine 1.0`).
     const bool plumbingWords = [&] {
         std::vector<std::string_view> path;
@@ -1603,7 +1598,7 @@ int dispatch_(int argc, char* argv[]) {
             if (reconfig) forwarded.push_back("--reconfig");
             if (args.is_flag_set("use")) forwarded.push_back("--use");
             if (!from.empty()) forwarded.insert(forwarded.end(), {"--from", from});
-            if (auto rc = act_on_subos_(name, forwarded)) return *rc;
+            if (auto rc = act_on_subos_(stream, name, forwarded)) return *rc;
         }
         if (!from.empty()) {
             if (auto used = xim::use_bundle(from); !used) {
@@ -1635,7 +1630,7 @@ int dispatch_(int argc, char* argv[]) {
         const std::string subos(args.value("subos").value_or(""));
         const int rc = install_declaring_(naming_(declaring_(global, subos, noDeclare, false)), targets, /*edit_declaration=*/true, false, nullptr,
                                   [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, global, useAfter, reconfig, out); },
-                                  set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                  set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                   verbose_());
         if (rc == 0 && !global && !xlingsOfHome && (subos.empty() || Config::names_project_subos(subos))) note_shell_elsewhere_(targets);
         return rc;
@@ -1725,6 +1720,7 @@ int dispatch_(int argc, char* argv[]) {
             if (yes) forwarded.push_back("-y");
             if (force) forwarded.push_back("--force");
             if (all) forwarded.push_back("--all");
+            if (!Config::names_project_subos(*named) && !named_subos_there_(stream, std::string(*named), forwarded)) return 1;
             if (auto rc = run_in_domain_(std::string(*named), forwarded)) return *rc;
         } else if (args.is_flag_set("all-subos")) {
             subosScope = "*";
@@ -1777,7 +1773,7 @@ int dispatch_(int argc, char* argv[]) {
                     const std::vector<std::string> moved{to};
                     return install_declaring_(d, moved, edit, false, nullptr,
                                               [&](std::span<const std::string> asked, std::vector<InstalledTarget>& out) { return run_install_(stream, asked, yes, false, choice->serves, false, out); },
-                                              set_install_words_, index_label_, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
+                                              set_install_words_, xim::index_here, [&](const nlohmann::json& r) { emit_declaration_(stream, r); },
                                               verbose_(), target);
                 });
             }
@@ -1810,7 +1806,7 @@ int dispatch_(int argc, char* argv[]) {
             if (!filter.empty()) same.push_back(filter);
             same.insert(same.end(), {"--subos", std::string(*named)});
             if (args.is_flag_set("json")) same.push_back("--json");
-            if (auto rc = act_on_subos_(std::string(*named), same)) return *rc;
+            if (auto rc = act_on_subos_(stream, std::string(*named), same)) return *rc;
         }
         return xim::cmd_list(filter, stream, show_all);
     };

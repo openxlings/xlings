@@ -94,6 +94,7 @@ E2E DoctorRemovedNotReinstalled__AFixThatCouldNotPutAPackageBackFails{"DoctorRem
         auto text = tk::read_file(file);
         for (auto at = text.find("@MARKER@"); at != std::string::npos; at = text.find("@MARKER@"))
             text.replace(at, 8, marker.generic_string());
+        text.insert(text.find("xpm = "), "hook_access = { \"user\" }, ");   // the marker is the person's
         tk::write_file(file, text);
         std::error_code ec;
         fs::remove(hc::index_of(home) / ".xlings-index-cache.json", ec);

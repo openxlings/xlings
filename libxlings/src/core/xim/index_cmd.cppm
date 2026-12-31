@@ -43,6 +43,10 @@ struct IndexSourceView {
 // fetched at all) -- absent is a real answer here, not a failure.
 std::string installed_index_version(const std::filesystem::path& repoDir);
 
+// `<name>@<version>` of the index `name` as it is here: what a lock records of the index a package came from. Read from
+// the tree alone, since what was published meanwhile is not what was used; the name where the tree says no version.
+std::string index_here(std::string_view name);
+
 // Read every configured index source and resolve what this client would pick.
 // Never throws and never fails the command: a source whose pointer cannot be
 // read is reported as such, because "I could not look" and "there is nothing"

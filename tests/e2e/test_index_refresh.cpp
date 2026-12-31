@@ -3,12 +3,13 @@
 // `update` ends with 1 where an index that was asked for -- the main one, one the home configures -- was not
 // refreshed; one the main index declares comes along, and is told of.
 import luban.testkit;
-import luban.platform;
 import std;
 import nlohmann.json;
 import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
+import xlings.test.support.home_contract;
+import xlings.test.support.publisher;
 
 import mcpplibs.mtest;
 
@@ -17,75 +18,16 @@ using namespace std::chrono_literals;
 namespace cap = luban::testkit::cap;
 namespace tk = luban::testkit;
 namespace fs = std::filesystem;
+namespace hc = home_contract;
 namespace xim = xlings::xim;
 using Json = nlohmann::json;
+using xlings::test::support::Publisher;
+using xlings::test::support::kAlways;
+using xlings::test::support::Silent;
 
 namespace {
 
 constexpr std::string_view kMain = xlings::Config::DEFAULT_INDEX_REPO_NAME;
-constexpr int kAlways = std::numeric_limits<int>::max();
-
-// The host the indexes are published on: the files put on it, and a number of requests for one answered 503 first.
-class Publisher {
-public:
-    Publisher() {
-        auto listener = luban::platform::LoopbackListener::open();
-        if (!listener) throw std::runtime_error(listener.error());
-        listener_ = std::move(*listener);
-        port_ = listener_.port();
-        thread_ = std::jthread([this](std::stop_token stop) {
-            while (!stop.stop_requested())
-                if (auto client = listener_.accept(20ms); client && *client) answer_(**client);
-        });
-    }
-    std::string url() const { return std::format("http://127.0.0.1:{}", port_); }
-    void put(const std::string& name, std::string body) {
-        const std::scoped_lock lock(mutex_);
-        files_[name] = std::move(body);
-    }
-    // The next `times` requests for a name that begins so are answered 503.
-    void refuse(std::string prefix, int times) {
-        const std::scoped_lock lock(mutex_);
-        refused_ = std::move(prefix);
-        times_ = times;
-    }
-
-private:
-    void answer_(luban::platform::TcpStream& client) {
-        std::string request;
-        std::array<char, 2048> buffer{};
-        for (const auto until = std::chrono::steady_clock::now() + 5s;
-             request.find("\r\n\r\n") == std::string::npos && std::chrono::steady_clock::now() < until;) {
-            const auto got = client.poll_receive(buffer, 50ms);
-            if (!got || (*got && **got == 0)) return;
-            if (*got) request.append(buffer.data(), **got);
-        }
-        const auto from = request.find(" /") + 2, to = request.find(' ', from);
-        if (from < 2 || to == std::string::npos) return;
-        const auto [status, body] = file_(request.substr(from, to - from));
-        const auto head = std::format("HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, body.size());
-        (void)client.send_all(head, 5s);
-        if (!request.starts_with("HEAD ")) (void)client.send_all(body, 5s);
-    }
-    std::pair<std::string, std::string> file_(const std::string& name) {
-        const std::scoped_lock lock(mutex_);
-        if (times_ > 0 && !refused_.empty() && name.starts_with(refused_)) {
-            if (times_ != kAlways) --times_;
-            return {"503 Service Unavailable", "later"};
-        }
-        const auto it = files_.find(name);
-        return it == files_.end() ? std::pair{std::string("404 Not Found"), std::string("no")} : std::pair{std::string("200 OK"), it->second};
-    }
-
-    std::mutex mutex_;
-    std::map<std::string, std::string> files_;
-    std::string refused_;
-    int times_ { 0 };
-    luban::platform::LoopbackListener listener_;
-    std::uint16_t port_ { 0 };
-    std::jthread thread_;
-};
-
 std::string recipe_(std::string_view name) {
     return std::format(R"LUA(
 package = {{ spec = '1', name = '{0}', type = 'package', archs = {{ 'x86_64', 'aarch64' }},
@@ -128,11 +70,12 @@ struct Published {
         host.put("xim-index-pointers.json", Json{{"indexes", pointers}}.dump());
     }
     // `extra` configured by the home itself, beside the main index that declares it.
-    void configure(bool extra) {
+    void configure(bool extra, Json base = nullptr) {
+        if (base.is_null()) base = host.url();
         const std::string url = "https://index.invalid/xim-pkgindex.git";
         auto repos = Json::array({{{"name", std::string(kMain)}, {"url", url}}});
         if (extra) repos.push_back({{"name", "extra"}, {"url", "https://index.invalid/xim-pkgindex-extra.git"}});
-        const Json config = {{"mirror", "GLOBAL"}, {"index_repos", repos}, {"xim", {{"index-repo", url}, {"index-base", host.url()}}}};
+        const Json config = {{"mirror", "GLOBAL"}, {"index_repos", repos}, {"xim", {{"index-repo", url}, {"index-base", base}}}};
         tk::write_file(home.dir() / ".xlings.json", config.dump());
     }
     fs::path data() const { return home.dir() / "data"; }
@@ -234,4 +177,80 @@ E2E IndexRefresh__SelfUpdateAsksForTheMainIndex{"IndexRefresh.SelfUpdateAsksForT
     const auto main = p->home.xlings({"self", "update", "--check"});
     expect(eq(main.exit_code, 1)) << main.transcript();
     expect(says_(main, "xim not refreshed (")) << main.transcript();
+}};
+
+// A host that takes the connection and says nothing: it is waited for once in a command, however many indexes it
+// has, and the wait is said while it lasts.
+E2E IndexRefresh__AHostThatDoesNotAnswerIsWaitedForOnce{"IndexRefresh.AHostThatDoesNotAnswerIsWaitedForOnce", tag{"area:xim"}, clause{"ROUTE-BOUND"}, cap::xlings_bin, [] {
+    const auto p = published_("refresh-silent", true);
+    const Silent silent;
+    p->configure(true, silent.url());
+    const auto begun = std::chrono::steady_clock::now();
+    const auto update = p->home.xlings({"update"}, {{"XLINGS_INDEX_HTTP_TIMEOUT", "3:5"}});
+    const auto took = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - begun).count();
+    expect(eq(update.exit_code, 1)) << update.transcript();
+    expect(says_(update, silent.host() + " did not answer in 3 s")) << update.transcript();
+    expect(says_(update, "waiting for " + silent.host())) << update.transcript();
+    expect(says_(update, "xim, extra not refreshed (")) << "one line for one reason\n" << update.transcript();
+    expect(eq(silent.connections(), 1)) << update.transcript();
+    expect(lt(took, 15)) << update.transcript();
+    expect(eq(p->snapshot(), "one"));
+}};
+
+// A name the index here does not have is looked for in a newer one, for twenty seconds at most, and then answered
+// from what is here; a name it has is not looked for elsewhere.
+E2E IndexRefresh__AnUnknownNameIsAnsweredWithoutTheNetwork{"IndexRefresh.AnUnknownNameIsAnsweredWithoutTheNetwork", tag{"area:xim"}, clause{"ANSWER-FIRST"}, cap::xlings_bin, [] {
+    const auto p = published_("refresh-unknown");
+    const Silent silent;
+    p->configure(false, silent.url());
+    const auto begun = std::chrono::steady_clock::now();
+    const auto unknown = p->home.xlings({"install", "no-such-name-here", "-y"});
+    const auto took = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - begun).count();
+    expect(eq(unknown.exit_code, 1)) << unknown.transcript();
+    expect(le(took, 21)) << unknown.transcript();
+    expect(says_(unknown, "no-such-name-here")) << unknown.transcript();
+    expect(says_(unknown, silent.host() + " did not answer")) << unknown.transcript();
+    // Nor is anything asked once a package of it is there: the lock records the index that was used.
+    const auto asked = silent.connections();
+    const auto known = p->home.xlings({"install", "tool", "-y"});
+    expect(eq(known.exit_code, 0)) << known.transcript();
+    expect(eq(silent.connections(), asked)) << known.transcript();
+    expect(tk::read_file(p->home.dir() / "subos/default/xlings.lock").contains(std::string(kMain) + "@one"));
+}};
+
+// Two hosts of an index, the first of which says nothing: the second is asked beside it, and its answer is taken.
+E2E IndexRefresh__AnotherHostIsAskedBesideASilentOne{"IndexRefresh.AnotherHostIsAskedBesideASilentOne", tag{"area:xim"}, clause{"ROUTE-BOUND"}, cap::xlings_bin, [] {
+    const auto p = published_("refresh-beside");
+    const Silent silent;
+    p->configure(false, Json{{"GLOBAL", silent.url()}, {"CN", p->host.url()}});
+    const auto begun = std::chrono::steady_clock::now();
+    const auto update = p->home.xlings({"update"});
+    const auto took = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - begun).count();
+    expect(eq(update.exit_code, 0)) << update.transcript();
+    expect(eq(p->snapshot(), "two")) << update.transcript();
+    expect(eq(silent.connections(), 1)) << update.transcript();
+    expect(lt(took, 9)) << "the first host's ten seconds are not waited out\n" << update.transcript();
+}};
+
+// An index is the same one by the address of whichever region: an entry written where one address was in use configures
+// it where the mirror is another, and is no second repository under its name.
+E2E IndexRefresh__AnIndexIsKnownByTheAddressOfAnyRegion{"IndexRefresh.AnIndexIsKnownByTheAddressOfAnyRegion", tag{"area:xim"}, clause{"SUBINDEX-ANY-REGION"}, cap::xlings_bin, [] {
+    auto home = hc::seeded("index-regions", {});   // an index of its own: the shared one is a link in every home
+    tk::write_file(hc::index_of(home) / "xim-indexrepos.lua", R"LUA(xim_indexrepos = {
+    ["more"] = {
+        ["GLOBAL"] = "https://global.invalid/x/more.git",
+        ["CN"] = "https://region.invalid/x/more.git",
+    },
+}
+)LUA");
+    for (const std::string mirror : {"GLOBAL", "CN"}) {
+        expect(fatal(eq(home.xlings({"config", "--mirror", mirror}).exit_code, 0)));
+        for (const std::string at : {"https://global.invalid/x/more.git", "https://region.invalid/x/more"}) {
+            const auto r = home.xlings({"config", "--index-repo", "more:" + at});
+            expect(eq(r.exit_code, 0)) << mirror << r.transcript();
+            expect(r.transcript().contains("stays a sub-index")) << mirror << r.transcript();
+        }
+        const auto other = home.xlings({"config", "--index-repo", "more:https://other.invalid/x/more.git"});
+        expect(eq(other.exit_code, 1)) << mirror << other.transcript();
+    }
 }};

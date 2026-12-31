@@ -7,6 +7,7 @@ import std;
 import mcpplibs.os;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.home_config;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
@@ -20,6 +21,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import luban.okelf;
 import xlings.core.subos.root;
+import xlings.core.subos.environment;
 import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
@@ -75,6 +77,13 @@ void error_(EventStream& stream, std::string message, std::string hint = {},
 bool exists_(const std::string& name) {
     std::error_code ec;
     return !name.empty() && fs::is_directory(luban::subos::HomeView{home_dir_()}.instance(name), ec);
+}
+
+// The same, and where it is not there that is said: what there is, or whose it is. `inside`: environment::absent.
+bool present_(const std::string& name, EventStream& stream, std::string_view inside = {}) {
+    if (exists_(name)) return true;
+    stream.emit(environment::absent(home_dir_(), name, inside));
+    return false;
 }
 
 std::string read_text_(const fs::path& p) {
@@ -234,5 +243,65 @@ std::string package_key_(std::string spec) {
     if (auto colon = spec.rfind(':'); colon != std::string::npos) spec = spec.substr(colon + 1);
     return spec;
 }
+
+// The packages an environment has, as "<ns>:<name>@<version>", whether or not one put a program on PATH.
+std::vector<std::string> configured_keys_(const fs::path& home, const std::string& name) {
+    const auto selection = subos_selection(home, luban::subos::HomeView{home}.instance(name));
+    std::vector<std::string> out;
+    if (selection && *selection)
+        for (const auto& [package, _] : (**selection).configured) out.push_back(package);
+    return out;
+}
+
+// What a root made from a subos-type xpkg is (design part 2 §9): its
+// template's `subos_kind`, the `packages` it declares, its `boot` -- merged
+// down its `from` chain (luban-desktop from luban-core from luban-tiny), the
+// upper template winning a package or a file both carry.
+struct Declared {
+    bool rootfs { false };
+    std::vector<std::string> packages;
+    std::string init;
+    // What its payloads are built for (Luban design §A5): an architecture,
+    // a kernel ABI, a libc family and its floor -- no libc is assumed.
+    nlohmann::json abi = nlohmann::json::object();
+    // The kernel a machine of it boots, and the least one its userland
+    // needs (§A6) -- hints for an image, never installed into the root.
+    nlohmann::json boot = nlohmann::json::object();
+    // The edition layer (Luban design part 2 §3.2): the templates below the
+    // top one, as their `from` named them, and the policy the chain declares.
+    std::vector<std::string> chain;
+    std::vector<std::string> chain_index;   // the index each was resolved in
+    std::string policy;
+
+    void tell(nlohmann::json& instance) const;   // its init, ABI and boot, in the owner file of an instance
+};
+// Of a template's manifest and those of its `from` chain, top first.
+Declared declared_of_(std::span<const nlohmann::json> manifests);
+
+// A template's manifest and the `from` chain below it, as refs and manifests, top first: read, never copied anywhere.
+struct Template {
+    std::string ref;
+    fs::path payload;
+};
+struct EditionChain {
+    std::vector<Template> templates;
+    Declared declared;
+};
+
+// What the move of an environment to another edition comes to, read before the home is locked: the templates are here
+// and nothing else was changed.
+struct Upgrade {
+    std::string name;
+    luban::subos::edition::Record now;      // as it is written
+    luban::subos::edition::Record record;   // the same, with what an earlier xlings did not write
+    std::vector<std::string> configured;    // the packages it was planned from
+    EditionChain chain {};
+    luban::subos::edition::Plan plan {};
+    std::vector<std::string> loosened {};   // what the edition's policy would allow and the one in force does not
+    bool applies_policy { false };
+
+    const std::string& ref() const { return chain.templates.front().ref; }
+    bool nothing() const { return plan.empty() && ref() == now.ref && !applies_policy; }
+};
 
 }  // namespace xlings::subos::rootcmd_

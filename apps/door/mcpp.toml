@@ -40,10 +40,10 @@ mcpplibs.os         = "0.4.27"
 mcpplibs.openkal-run = { version = "0.10.5", features = ["program"] }
 nlohmann.json       = "3.12.0"
 xlings.entry        = { path = "../entry" }
-luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
-luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
-luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
-luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "43b909b6eeddb90b4816907ee36b71c72a9ebbb1" }
+luban.platform      = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }
+luban.hostdoor      = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }
+luban.hostdoor-host = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }
+luban.subos         = { git = "https://github.com/luban-os/base.git", rev = "d3e59c5c05b58bb6b17e4209d48d9ff97f090deb" }
 
 # The door is the bundle's runner on Linux: the image it runs marks what it copies and unpacks as
 # programs, and publishes by second names, through the door's openkal, which claims both on NFS and

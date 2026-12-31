@@ -77,7 +77,10 @@ UTest DomainEntry__RefusesUnknownOrModifiedEntriesAndUnmarkedSources{"DomainEntr
     tk::write_file(proof, before);
     tk::write_file(entry, tk::read_file(first));
     tk::write_file(next, "foreign executable");
-    expect(!static_cast<bool>(producer::refresh_entry(*selected, next)));
+    const auto foreign = producer::refresh_entry(*selected, next);
+    expect(fatal(!foreign.has_value()));
+    // The refusal says what sets a home up: the file met here is mostly the script of an unpacked release.
+    expect(foreign.error().contains("`xlings self install`")) << foreign.error();
     expect(eq(tk::read_file(entry), tk::read_file(first)));
     expect(eq(tk::read_file(proof), before));
     tk::write_file(proof, "{invalid");
@@ -210,4 +213,41 @@ UTest DomainEntry__CarriesTheProgramsAnOlderArchivePlacedBesideTheEntry{"DomainE
     std::vector<std::string> placed;
     for (const auto& item : fs::directory_iterator(bareDomain->physicalHome / "bin")) placed.push_back(item.path().filename().string());
     expect(eq(placed, std::vector<std::string>{"xlings"}));
+}};
+
+// An index the owner reads from a directory of theirs is a link in their home, and that directory is not there inside.
+UTest DomainEntry__AnIndexTheOwnerLinksIsCarriedAsItsFiles{"DomainEntry.AnIndexTheOwnerLinksIsCarriedAsItsFiles", tag{"area:home"}, clause{"DOM-INDEX-CARRIED"}, except{mcpplibs::mtest::platform::windows}, [] {
+    if constexpr (tk::is_windows) skip("private domains use POSIX namespaces");
+    auto home = tk::Home::isolated("domain-entry-index");
+    auto selected = domain::resolve(home.dir(), "/xlings", home.root() / "absent-system");
+    expect(fatal(static_cast<bool>(selected))) << selected.error();
+    const auto client = client_(home.root() / "client", "2026.10.7.1");
+    const auto mine = home.root() / "my-index", extension = home.root() / "my-extension";
+    tk::write_file(mine / "pkgs/d/demo.lua", "demo 1");
+    tk::write_file(mine / ".git/objects/pack", "history");
+    tk::write_file(extension / "pkgs/e/extra.lua", "extra");
+    fs::create_directories(home.dir() / "data/xim-index-repos");
+    fs::create_directory_symlink(mine, home.dir() / "data/xim-pkgindex");
+    fs::create_directory_symlink(extension, home.dir() / "data/xim-index-repos/ext");
+    const auto carried = selected->physicalHome / "data/xim-pkgindex";
+    const auto prepared = [&] {
+        const auto done = producer::prepare(*selected, client);
+        expect(fatal(done.has_value())) << done.error();
+    };
+    prepared();
+    expect(fatal(!fs::is_symlink(carried) && fs::is_directory(carried)));
+    expect(eq(tk::read_file(carried / "pkgs/d/demo.lua"), "demo 1"));
+    expect(!fs::exists(carried / ".git"));
+    expect(eq(tk::read_file(selected->physicalHome / "data/xim-index-repos/ext/pkgs/e/extra.lua"), "extra"));
+
+    // It says no version, and is followed all the same; a link made inside is no way to write to the owner's.
+    tk::write_file(mine / "pkgs/d/demo.lua", "demo 2");
+    fs::remove_all(carried);
+    fs::create_directory_symlink(mine, carried);
+    fs::remove(home.dir() / "data/xim-index-repos/ext");
+    prepared();
+    expect(!fs::is_symlink(carried));
+    expect(eq(tk::read_file(carried / "pkgs/d/demo.lua"), "demo 2"));
+    expect(eq(tk::read_file(mine / ".git/objects/pack"), "history"));
+    expect(!fs::exists(selected->physicalHome / "data/xim-index-repos/ext"));
 }};

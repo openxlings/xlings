@@ -153,7 +153,9 @@ std::string plain_(const Line& line) {
         case Form::Failed:  return glyph::mark(glyph::failed, line.text);
         case Form::Caution: return glyph::mark(glyph::warn, line.text);
         case Form::Current: return glyph::mark(glyph::active, line.text);
-        case Form::Pulse:   return std::format("  … {}", line.text);
+        case Form::Pulse:
+            return line.since ? std::format("  … {}, {} s", line.text, std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - *line.since).count())
+                              : std::format("  … {}", line.text);
         case Form::Step:    return std::format("  [{}/{}] {} {}", line.step, line.of, line.note, line.text);
         case Form::Next:    return line.note.empty() ? std::format("  {} {}", glyph::remedy, line.text)
                                                      : std::format("  {}: {}", line.note, line.text);
@@ -195,6 +197,10 @@ void record(Level level, std::string_view plain, const std::function<bool()>& sh
 
 void status(Form form, std::string_view text, std::string_view note) {
     if (gLevel_ <= Level::Info) say_({.form = form, .text = text, .note = note}, "[status] ");
+}
+
+void waiting(std::string_view text, std::string_view brief, std::chrono::steady_clock::time_point since) {
+    if (gLevel_ <= Level::Info) say_({.form = Form::Pulse, .text = text, .note = brief, .since = since}, "[status] ");
 }
 
 void changed(std::string_view plain, std::string_view now, std::string_view remark, Form form) {

@@ -29,6 +29,17 @@ std::string installed_index_version(const std::filesystem::path& repoDir) {
     } catch (...) { return {}; }
 }
 
+std::string index_here(std::string_view name) {
+    for (const auto& repo : Config::global_index_repos()) {
+        if (repo.name != name) continue;
+        const auto dir = effective_repo_dir(repo, false);
+        auto version = installed_index_version(dir);
+        if (version.empty()) version = get_repo_revision_label(dir);
+        if (!version.empty()) return std::format("{}@{}", name, version);
+    }
+    return std::string(name);
+}
+
 std::vector<IndexSourceView> collect_index_sources() {
     std::vector<IndexSourceView> views;
     for (const auto& repo : Config::global_index_repos()) {

@@ -10,6 +10,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 
 | Code | Level | Meaning | Ways out |
 |---|---|---|---|
+| `cli.bad_hook_boundary` | error | the value given to --hook-boundary is neither `held` nor `off` | set one: `xlings config --hook-boundary held` |
 | `cli.bad_icons` | error | the value given to --icons is not an icon set | set one: `xlings config --icons auto` |
 | `cli.bad_index_ttl` | error | the value given to --index-ttl is not a number of seconds | set one: `xlings config --index-ttl 600` |
 | `cli.bad_interactive` | error | the value given to --interactive is not true or false | set one: `xlings config --interactive false` |
@@ -53,6 +54,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 | `xim.namespace_priority` | note | a name several indexes provide was taken from the one ranked first | pick the other: `xlings install {package}` |
 | `xim.overlay_identical` | note | a local recipe is the same as its index's; nothing was added | install it: `xlings install {package}` |
 | `xim.overlay_refused` | error | a local recipe is not added | install the index's: `xlings install {package}` |
+| `xim.project_index_in_view` | error | in a sandbox or a system over this computer's store, a package of an index the project names itself: its recipes are not run outside, where the store is written | outside, in the project's directory: `xlings install` (elsewhere) |
 | `xim.remove_absent` | warn | the package is not installed in this subos; nothing to remove | see what is here: `xlings list`<br>remove it there: `xlings remove {package} --subos {subos}`<br>remove it everywhere: `xlings remove {package} --all-subos` |
 | `xim.remove_system` | warn | a user of a system asked to remove what the system provides | remove it for every user: `sudo xlings remove {package}` (elsewhere) |
 | `xim.subos_absent` | error | the subos named does not exist; nothing was installed | see the subos there are: `xlings subos list`<br>make it: `xlings subos new {subos}` |
@@ -61,6 +63,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 | `xim.uninstall_recipe_unavailable` | note | no index has the package's recipe; it was removed directly | — |
 | `xself.kept_existing` | note | nobody could answer, so `self install` kept the existing data and subos | to replace them, run it where you can answer: `xlings self install` (elsewhere) |
 | `xself.needs_confirmation` | error | `self install` would overwrite an installation, and nobody can answer | run it where you can answer: `xlings self install` (elsewhere) |
+| `xself.no_release_here` | error | `self install` was started from a program that is in no release package | make a home with this program, in the directory XLINGS_HOME names: `xlings self init` |
 | `xvm.constraint_unsatisfied` | error | a constraint (a declared one, or one typed after `@`) that no version of an existing package meets; nothing changed | fetch the newest index: `xlings update`<br>take the newest: `xlings install {package}@{version}` |
 | `xvm.no_active_version` | error | a program is installed in this subos, and no version of it is active | pick one: `xlings use {program} {version}` |
 | `xvm.not_in_subos` | error, warn | a program is not installed in this subos | set this project up: `xlings install`<br>set this SubOS up: `xlings install`<br>use it there: `cd {directory}` (elsewhere)<br>or install here: `xlings install -g {package}`<br>or find the package: `xlings search {program}`<br>install it here: `xlings install {package}`<br>find the package that provides it: `xlings search {program}`<br>see every subos: `xlings use {program} --all` |

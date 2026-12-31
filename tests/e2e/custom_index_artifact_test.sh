@@ -157,15 +157,16 @@ pass "F: a broken preferred region falls to the next region, not to git"
 # what G pins instead is that BOTH declared bases are attempted before git --
 # the thing that did not happen, and the only thing that separates #598 from
 # its fix. Before it, a chain of two produced exactly one attempt.
+# Two hosts: one that does not answer is not asked a second time in a command, for another address of it either.
 make_pointer custom1
-fresh_home g "{\"name\":\"custom1\",\"url\":\"$LOCAL_SRC\",\"artifact\":{\"CN\":\"https://127.0.0.1:1/cnidx\",\"GLOBAL\":\"https://127.0.0.1:1/glidx\"},\"source\":\"auto\"}"
+fresh_home g "{\"name\":\"custom1\",\"url\":\"$LOCAL_SRC\",\"artifact\":{\"CN\":\"https://127.0.0.1:1/cnidx\",\"GLOBAL\":\"https://127.0.0.1:2/glidx\"},\"source\":\"auto\"}"
 prefer_cn "$XLINGS_HOME/.xlings.json"
 "$XLINGS_BIN" update --verbose >"$WORK/g.log" 2>&1 || { cat "$WORK/g.log" >&2; fail "G: update failed"; }
 grep -q "2 sources tried" "$WORK/g.log" \
   || { cat "$WORK/g.log" >&2; fail "G: the second region's base was never attempted"; }
 grep -q "127.0.0.1:1/cnidx/cnidx-pointers.json" "$WORK/g.log" \
   || { cat "$WORK/g.log" >&2; fail "G: preferred region URL not attempted"; }
-grep -q "127.0.0.1:1/glidx/glidx-pointers.json" "$WORK/g.log" \
+grep -q "127.0.0.1:2/glidx/glidx-pointers.json" "$WORK/g.log" \
   || { cat "$WORK/g.log" >&2; fail "G: fallback region URL not attempted"; }
 # Both unreachable -> git/local, as before. The chain changes WHEN git is
 # reached, never WHETHER it still is.

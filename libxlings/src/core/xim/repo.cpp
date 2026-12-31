@@ -10,6 +10,7 @@ import xlings.core.xvm.lock;
 import xlings.core.utils;
 import xlings.core.mirror;
 import xlings.core.xim.indexfetch;
+import xlings.core.xim.route;
 import luban.http;
 
 namespace xlings::xim {
@@ -277,7 +278,30 @@ std::string first_line_(std::string_view text) { return std::string(text.substr(
 
 }  // namespace
 
-std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force) {
+namespace {
+
+// The bytes of a repository, to whoever shows them, or said by the wait for its host.
+std::function<void(double, double)> told_(route::Wait& wait, const BytesProgress& onBytes, std::string label) {
+    return [&wait, &onBytes, label = std::move(label)](double total, double now) {
+        if (!onBytes) return wait.had(now);
+        if (now > 0) wait.came();
+        onBytes(label, total, now);
+    };
+}
+
+std::atomic<std::chrono::steady_clock::rep>& refreshed_() {
+    static std::atomic<std::chrono::steady_clock::rep> at{0};
+    return at;
+}
+
+}  // namespace
+
+bool refreshed_just_now() {
+    const std::chrono::steady_clock::time_point at{std::chrono::steady_clock::duration(refreshed_().load())};
+    return refreshed_().load() != 0 && std::chrono::steady_clock::now() - at < std::chrono::seconds(60);
+}
+
+std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force, const BytesProgress& onBytes) {
     namespace fs = std::filesystem;
 
     if (!fs::exists(localDir / ".git")) {
@@ -303,23 +327,19 @@ std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir
         for (std::size_t i = 0; i < urls.size(); ++i) {
             log::debug("cloning index repo attempt {}/{}: {}",
                        i + 1, urls.size(), urls[i]);
-            // A firewalled host (github from a network that blocks it, common in
-            // CN and on Termux) is found out by a short TCP connect and skipped:
-            // git has no connect timeout (~127 s of the system's), and the
-            // library's own is for a server that is slow, not for one of several
-            // that is not there.
-            constexpr int kReachMs = 3000;
-            if (!is_local_repo_url(urls[i])
-                && !std::isfinite(luban::http::probe_latency(urls[i], kReachMs))) {
-                log::debug("index repo host unreachable within {}ms, skipping: {}",
-                           kReachMs, urls[i]);
-                lastErr = "host unreachable: " + urls[i];
-                continue;
-            }
+            // A host that is not there (github from a network that blocks it) is found out by a TCP
+            // connect, within a route's bound and once in a command: git has no connect timeout of
+            // its own (~127 s of the system's).
+            if (!is_local_repo_url(urls[i]))
+                if (const auto there = route::reach(urls[i]); !there) {
+                    lastErr = there.error();
+                    continue;
+                }
             // One of several that carries nothing is not waited for as an only one is: a mirror that took the
             // connection and stayed silent held a first `self init` for minutes.
-            const auto idle = urls.size() > 1 ? std::optional(std::chrono::milliseconds(20'000)) : std::nullopt;
-            const auto cloned = git_source::clone(urls[i], tmpDir, { .idle = idle });
+            const auto idle = urls.size() > 1 ? std::optional(std::chrono::milliseconds(route::kIdle)) : std::nullopt;
+            route::Wait wait(urls[i]);
+            const auto cloned = git_source::clone(urls[i], tmpDir, { .progress = told_(wait, onBytes, localDir.filename().string()), .idle = idle });
             if (cloned) {
                 if (i > 0)
                     log::info("[mirror] index repo fallback succeeded via {}", urls[i]);
@@ -359,12 +379,11 @@ std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir
     }
 
     log::debug("updating index repo: {}", localDir.filename().string());
-    // Same fast-fail as the clone path. The copy there is stays valid and serves.
-    if (!is_local_repo_url(url)
-        && !std::isfinite(luban::http::probe_latency(url, 3000))) {
-        return std::unexpected(std::format("{} could not be reached", url));
-    }
-    if (const auto updated = git_source::update(localDir, url); !updated) {
+    // As for a clone. The copy there is stays valid and serves.
+    if (!is_local_repo_url(url))
+        if (auto there = route::reach(url); !there) return there;
+    route::Wait wait(url);
+    if (const auto updated = git_source::update(localDir, url, { .progress = told_(wait, onBytes, localDir.filename().string()) }); !updated) {
         return std::unexpected(std::format("{} could not be pulled: {}", url, first_line_(updated.error())));
     }
 
@@ -509,6 +528,20 @@ std::string declared_sub_index_url(std::string_view name) {
     return {};
 }
 
+namespace {
+
+// Whether `url` is where the default index says `name` is: in the region in use, or in another, so that an entry
+// written where one address was in use is the same index where another is.
+bool is_declared_address_(std::string_view name, std::string_view url) {
+    return std::ranges::any_of(std::array<std::string, 3>{Config::mirror(), "GLOBAL", "CN"}, [&](const std::string& region) {
+        return !region.empty() && std::ranges::any_of(detail_::discover_sub_repos_(main_repo_dir(), region), [&](const IndexRepo& declared) {
+            return declared.name == name && url_matches_declared_source(url, declared.url);
+        });
+    });
+}
+
+}  // namespace
+
 IndexEntryKind classify_index_entry(const IndexRepo& repo) {
     if (repo.name == Config::DEFAULT_INDEX_REPO_NAME) return IndexEntryKind::Independent;
     // Each snapshot of a bundle is its own tree, whatever the home's default
@@ -516,7 +549,7 @@ IndexEntryKind classify_index_entry(const IndexRepo& repo) {
     if (Config::index_snapshots_in_use()) return IndexEntryKind::Independent;
     const auto declared = declared_sub_index_url(repo.name);
     if (declared.empty()) return IndexEntryKind::Independent;
-    return url_matches_declared_source(repo.url, declared)
+    return is_declared_address_(repo.name, repo.url)
         ? IndexEntryKind::DeclaredSubIndex
         : IndexEntryKind::NameCollision;
 }
@@ -546,9 +579,8 @@ bool artifact_is_declared_for(const IndexRepo& repo, bool projectScope) {
     // A local tree is served by the filesystem, not by a pointer.
     if (Config::is_local_repo_source(repo, projectScope)) return false;
 
-    auto declared = Config::declared_index_repo_url(repo.name);
-    if (declared.empty()) declared = declared_sub_index_url(repo.name);
-    return url_matches_declared_source(repo.url, declared);
+    if (const auto declared = Config::declared_index_repo_url(repo.name); !declared.empty()) return url_matches_declared_source(repo.url, declared);
+    return is_declared_address_(repo.name, repo.url);
 }
 
 // How long after every source was asked for an archive each is asked once more.
@@ -604,7 +636,7 @@ RepoOutcome sync_one_repo(const IndexRepo& repo,
         auto& ferr = archiveFailure;
         IndexFetchFacts facts;
         if (alone) {
-            ferr = std::string("no network (") + down + ")";
+            ferr = std::string("no network: ") + down;
         } else if (select_manifest(pointers, key, custom.has_value())) {
             const auto fetch = [&] {
                 facts = {};
@@ -618,6 +650,8 @@ RepoOutcome sync_one_repo(const IndexRepo& repo,
                 std::this_thread::sleep_for(kAgainAfter);
                 ok = fetch();
             }
+        } else if (offline()) {   // the pointer was asked for just now
+            ferr = std::string("no network: ") + down;
         } else {
             // Say how many bases were declared only when there IS a chain.
             // A repo entitled through the official pointer declares none of
@@ -659,9 +693,9 @@ RepoOutcome sync_one_repo(const IndexRepo& repo,
     auto url = detail_::sync_repo_url_(repo.url, mirror);
     // The network is not there (the pointer could not be reached): a clone
     // would fail the same way, and bootstrap git to do it first.
-    if (offline() && url.find("://") != std::string::npos) return failed(std::string("no network (") + down + ")");
+    if (offline() && url.find("://") != std::string::npos) return failed(std::string("no network: ") + down);
     // An index that comes as an archive is told of by why the archive was not taken: that is what brings it up to date.
-    if (const auto done = sync_repo(repoDir, url, force); !done)
+    if (const auto done = sync_repo(repoDir, url, force, onBytesProgress); !done)
         return failed(keeps_snapshot_(repoDir) && !archiveFailure.empty() ? archiveFailure : done.error());
     return synced();
 }
@@ -687,6 +721,9 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     auto mirror = Config::mirror();
 
     auto mainDir = main_repo_dir();
+    struct Refreshed {
+        ~Refreshed() { refreshed_() = std::chrono::steady_clock::now().time_since_epoch().count(); }
+    } const refreshed;
 
     // What each index did: the caller's to tell, or this function's where the caller takes no report.
     SyncReport done;
@@ -721,11 +758,15 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
             catch (...) { /* unparsable: keep the default rather than fail */ }
         }
     }
+    // Whoever asked for the refresh may have less time for it (route::Until), and says so itself.
+    const auto given = route::end();
+    if (given && (!refreshBounded || *given < refreshStart + std::chrono::seconds(refreshBudgetSec))) refreshBounded = false;
     const auto deadline = refreshBounded ? refreshStart + std::chrono::seconds(refreshBudgetSec)
-                                         : std::chrono::steady_clock::time_point::max();
+                                         : given.value_or(std::chrono::steady_clock::time_point::max());
+    std::optional<route::Until> until;
+    if (refreshBounded) until.emplace(deadline);
     int skippedForDeadline = 0;
     auto pastDeadline = [&]() -> bool {
-        if (!refreshBounded) return false;
         return std::chrono::steady_clock::now() >= deadline;
     };
     struct DeadlineReport {

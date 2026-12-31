@@ -1,7 +1,7 @@
-// The program that links libxlings is also the worker a package's hook runs in when the hook is
-// fenced: an environment with a policy, a borrowed payload, or a root without the runtime its
-// loader names (design 2026-11-21-issue-724 §4.1). The library starts this program again with the
-// worker's arguments; the first line of `main` hands such a start to `run` when `claims` says so.
+// The program that links libxlings is also the worker a package's hooks run in, held to what they are for (design
+// 2026-12-31 D334), or to an environment's policy. The library starts this program again with the worker's arguments;
+// the first line of `main` hands such a start to `run` when `claims` says so. In a program that never asks `claims`
+// hooks run in the program itself, held by nothing, and the record of their start says so.
 export module libxlings.worker;
 
 import std;

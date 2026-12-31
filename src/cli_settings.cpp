@@ -230,7 +230,7 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
     // A setting the home's xlings.toml declares comes before the one this would write (XT-3, XT-7):
     // written, it would not take effect, so nothing is.
     for (const auto& [flag, key] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-             {"lang", "lang"}, {"mirror", "mirror"}, {"ui-mode", "uiMode"}, {"theme", "theme"}, {"icons", "icons"}, {"interactive", "tui"}}) {
+             {"lang", "lang"}, {"mirror", "mirror"}, {"ui-mode", "uiMode"}, {"theme", "theme"}, {"icons", "icons"}, {"hook-boundary", "hook_boundary"}, {"interactive", "tui"}}) {
         if (!args.value(flag)) continue;
         if (const auto file = Config::home_declares(key)) {
             diag::emit({
@@ -433,6 +433,35 @@ int cmd_config_(const mcpplibs::cmdline::ParsedArgs& args, EventStream& stream) 
         const bool on = (value == "true");
         edits.push_back([on](nlohmann::json& j) { j["tui"]["interactive"] = on; });
         settings.push_back(std::format("tui.interactive = {}", value));
+    }
+
+    // --hook-boundary <WORD>: whether the hooks of packages are held to what they are for (D343).
+    if (auto boundary = args.value("hook-boundary")) {
+        std::string value(*boundary);
+        if (value == kValueOmitted) {
+            int rc = 0;
+            auto picked = choose_setting_value_(stream, {
+                .key = "hook-boundary", .label = "what hooks may write",
+                .values = { "held", "off" },
+                .current = Config::hook_boundary().empty() ? "held" : Config::hook_boundary(),
+            }, &rc);
+            if (!picked) return rc;
+            value = *picked;
+        }
+        if (value != "held" && value != "off") {
+            diag::emit({
+                .code    = "cli.bad_hook_boundary",
+                .summary = std::format("'{}' is neither held nor off", value),
+                .facts   = { { "held", "a package's hooks write what they are for, and nothing else" },
+                             { "off", "they write what you may write" },
+                             { "for one command", "XLINGS_HOOK_BOUNDARY=off in front of it" } },
+                .actions = { { "set one", "xlings config --hook-boundary held" } },
+                .nothingChanged = true,
+            });
+            return 2;
+        }
+        edits.push_back([value](nlohmann::json& j) { j["hook_boundary"] = value; });
+        settings.push_back(std::format("hook_boundary = {}", value));
     }
 
     // --update-notice <BOOL>: the line that names a newer xlings at the end of

@@ -27,7 +27,7 @@ UTest BuildPaths__ABuildMachinePathIsFoundAndThisHomesAreNot{"BuildPaths.ABuildM
     tk::write_file(payload / "lib" / "pkgconfig" / "probe.pc",
                    "prefix=/tmp/build-1234/probe\nlibdir=${prefix}/lib\nLibs: -L${libdir} -lprobe\n");
     tk::write_file(payload / "lib" / "pkgconfig" / "ok.pc",
-                   "prefix=" + payload.generic_string() + "\nLibs: -L" + payload.generic_string() + "/lib\n");
+                   "prefix=" + payload.generic_string() + "\nURL: https://probe.org/home\nLibs: -L" + payload.generic_string() + "/lib\n");
     tk::write_file(payload / "lib" / "libprobe.la", "libdir='/usr/lib'\ndependency_libs=' -L/usr/lib64'\n");
 
     const auto report = bp::scan(payload, {home.dir()});

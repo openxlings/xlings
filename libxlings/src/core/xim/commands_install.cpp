@@ -31,6 +31,8 @@ import xlings.core.xim.inventory;
 import xlings.core.xim.repo;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
+import xlings.core.xim.route;
+import xlings.core.mirror.adaptive;
 import xlings.core.xim.installer;
 import xlings.core.xself.init;
 import xlings.core.xim.overlay;
@@ -40,6 +42,7 @@ import xlings.core.xim.overlay;
 // derived in two places" often enough to not add another.
 import luban.subos.manifest;
 import luban.subos.door;
+import luban.subos.broker;
 import luban.subos.home_view;
 import xlings.core.log;
 import xlings.core.update_notice;
@@ -83,6 +86,8 @@ namespace xlings::xim {
 namespace subosmf = luban::subos::manifest;
 
 namespace {
+
+constexpr std::chrono::seconds kBeforeAnAnswer{20};
 
 // A constraint no version of an existing package meets (design 2026-12-15 D128): the newest ones there are,
 // the index they are of, and the two ways on. False when the target is no constraint on a package of the index.
@@ -184,6 +189,38 @@ struct Nesting_ {
     Nesting_(const Nesting_&) = delete;
     [[nodiscard]] static bool nested() { return depth > 1; }
 };
+
+namespace {
+
+// What was fetched before the home was locked, by one install or for the installs of one change (FetchAhead).
+struct Fetching {
+    std::set<std::string> agreed;   // the packages shown, and agreed to
+    Fetched archives;
+    Unpacking unpacking;            // what it extracted is moved from it, and what is left goes with it
+};
+std::unique_ptr<Fetching>& ahead_() {
+    static std::unique_ptr<Fetching> one;
+    return one;
+}
+bool gFetchingAlone = false;
+
+}  // namespace
+
+FetchAhead::FetchAhead() : outermost_(!ahead_()) {
+    if (outermost_) ahead_() = std::make_unique<Fetching>();
+}
+FetchAhead::~FetchAhead() {
+    if (outermost_) ahead_().reset();
+}
+bool FetchAhead::fetching() { return gFetchingAlone; }
+int FetchAhead::fetch(const std::function<int()>& steps) {
+    if (!outermost_) return fetching() ? steps() : 0;
+    struct Alone {
+        Alone() { gFetchingAlone = true; }
+        ~Alone() { gFetchingAlone = false; }
+    } alone;
+    return steps();
+}
 
 int install_(std::span<const std::string> targets, bool yes, bool noDeps,
              EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel,
@@ -494,7 +531,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // writes it and not for what a source answers. This first resolution decides only what to fetch, and what
     // to ask before fetching it; the one under the lock resolves again and is what is installed. An archive
     // only that one needs is fetched there.
-    std::set<std::string> agreed;   // the packages shown here, and agreed to
+    Fetching own;
+    auto& [agreed, fetched, unpacking] = ahead_() ? *ahead_() : own;
     // An extraction's progress reaches the interface at every percent; the terminal gets a line on the hook heartbeat's
     // cadence (after 10 s, then every 30 s), so a short extraction prints nothing.
     struct ExtractClock { std::chrono::steady_clock::time_point start, next; };
@@ -510,8 +548,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         log::pulse("{} {} ({}s)", what, message, std::chrono::duration_cast<std::chrono::seconds>(now - clock.start).count());
         clock.next = now + std::chrono::seconds(30);
     };
-    Fetched fetched;
-    Unpacking unpacking;   // what it extracted is moved from it, and what is left goes with it
     // A view inside a Luban system installs nothing of its own; a home that cannot be read is the lock's to say.
     if (!dryRun && !Nesting_::nested() && Config::paths().systemLayer.empty()
             && home_health::healthy(Config::paths().homeDir)) {
@@ -540,8 +576,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 resolve_targets_();
                 first = resolve(catalog, pinned, platform, subos_version_of_, host_architecture(), reconfig);
             }
-            const auto tasks = first && !first->has_errors()
+            auto tasks = first && !first->has_errors()
                 ? Installer(catalog).archives_to_fetch(*first, dlConfig) : std::vector<DownloadTask>{};
+            std::erase_if(tasks, [&](const DownloadTask& task) { return fetched.contains(task.name); });
             if (!tasks.empty()) {
                 show_plan_(*first);
                 if (int rc = 0; !yes && !proceeds_(rc)) {
@@ -552,7 +589,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     }
                     return rc;
                 }
-                agreed = pending_keys_(*first);
+                agreed.insert_range(pending_keys_(*first));
                 luban::journal::Timed fetchTimed("fetch (before the state lock)");
                 std::mutex unpackedMutex;
                 std::map<std::string, Unpacked> unpacked;
@@ -585,6 +622,25 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
     }
 
+    if (FetchAhead::fetching()) return 0;
+
+    // A project's own index is a file of the project, which whoever works in here writes: its recipes are not run
+    // outside, where the store is written (design 2026-12-30 D322).
+    if (!Config::paths().systemLayer.empty())
+        for (const auto& target : targetVec)
+            if (const auto colon = target.find(':'); colon != std::string::npos
+                && std::ranges::contains(Config::project_index_repos(), target.substr(0, colon), &IndexRepo::name)) {
+                diag::emit({
+                    .code    = "xim.project_index_in_view",
+                    .summary = std::format("{} is of an index this project names, and it cannot be installed from in here", target),
+                    .source  = Config::display_path(Config::project_manifest_path()),
+                    .facts   = { { "why", "the store is written outside, and the recipes of a project are not run there" } },
+                    .actions = { { "outside, in the project's directory", "xlings install" } },
+                    .nothingChanged = true,
+                });
+                return 1;
+            }
+
     // Everything that writes THIS HOME, and every answer that is acted on, is below this line.
     auto stateLock = Config::begin_change();
     if (!stateLock) {
@@ -616,14 +672,17 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         if (!match && !refreshedForMissing && Config::paths().systemLayer.empty()
                 && !Config::index_snapshots_in_use()
                 && !match.error().contains("ambiguous") && !match.error().contains("could not be read")
-                && index_refresh_cooldown_elapsed()) {
+                && !refreshed_just_now()) {
             refreshedForMissing = true;
             log::pulse("'{}' not in current index; refreshing index...", target);
             // The pointer is read and an index that is current is not fetched again, so this costs a
             // request when nothing was published (design 2026-12-14 D101).
+            // It is a question before the answer, and has twenty seconds in all (design 2026-12-31 D338): a
+            // name typed wrong on a train is answered from the index that is here, with its date and the hosts
+            // that did not answer.
+            const route::Until until(route::Clock::now() + kBeforeAnAnswer);
             SyncReport synced;
             const bool usable = sync_all_repos(true, nullptr, nullptr, &synced);
-            for (const auto& line : synced.trouble()) log::warn("[index] {}", line);
             if (usable) {
                 catalog.rebuild(synced.needs_rebuild());
                 match = catalog.resolve_target(pinned, platform);
@@ -631,6 +690,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     match = catalog.resolve_target(target, platform);
                 }
             }
+            // Hosts that did not answer are part of the answer where the name was not found (not_found_event).
+            if (match || mirror::adaptive::silent_hosts().empty())
+                for (const auto& line : synced.trouble()) log::warn("[index] {}", line);   // warn-ok: the index that is here answers
         }
         if (!match) {
             // The package is there and nothing in it meets the constraint: the newest versions, and the way on.
@@ -788,7 +850,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         std::error_code ec;
         if (!std::filesystem::equivalent(paths.systemLayer, paths.homeDir, ec)) {
             auto physical = home::domain_producer_source::persisted_home(paths.systemLayer);
-            auto system = physical ? home::layers::read_source_snapshot(*physical)
+            auto system = physical ? home::layers::read_source_snapshot(*physical, Config::system_scope())
                                    : std::expected<home::layers::Snapshot, std::string>(std::unexpected(physical.error()));
             if (!system) {
                 stream.emit(ErrorEvent{.code = ErrorCode::NotFound,
@@ -797,13 +859,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                                        .hint = "sudo xlings self doctor"});
                 return 1;
             }
-            // What the system's scope took in, configuration included.
-            const auto configured = [&] {
-                auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(
-                    (luban::subos::HomeView{system->home}.instance(system->scope) / ".xlings.json").string()), nullptr, false);
-                const auto c = doc.is_object() ? doc.value("configured", nlohmann::json::object()) : nlohmann::json::object();
-                return c.is_object() ? c : nlohmann::json::object();
-            }();
             std::vector<std::size_t> provided;
             std::vector<std::string> missing;
             for (std::size_t i = 0; i < requestedMatches.size(); ++i) {
@@ -838,16 +893,26 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     && std::ranges::any_of(installed->second, [&](const std::string& v) {
                            return xvm::version_key_matches(m.version, v) && is_this(xvm::package_of(system->versions, m.name, v));
                        }))
-                    || configured.contains(m.canonicalName + "@" + m.version);
+                    || system->workspace.configured.contains(m.canonicalName + "@" + m.version);
                 if (!(registered && std::filesystem::is_directory(payload, ec) && payload_has_content(payload)
                       && !stamped_incomplete(payload)))
                     missing.push_back(m.canonicalName + "@" + m.version);
             }
-            if (provided.size() == requestedMatches.size()) {
+            // A project takes even what the system provides: the version it declares is its own once it is set up there.
+            if (provided.size() == requestedMatches.size() && !Config::changes_a_project()) {
                 for (const auto i : provided)
                     log::result("{} {} is provided by the system; another version: `xlings install {}@<version>`",
                                 requestedMatches[i].name, requestedMatches[i].version, requestedMatches[i].name);
                 return 0;
+            }
+            // Where the store is this computer's, read-only here, its broker adds to it, as the policy's `fetch` says
+            // (design 2026-12-30 D322).
+            const auto here = luban::subos::situation::measure(paths.systemLayer);
+            if (!missing.empty() && here.who == luban::subos::situation::Who::Admin && here.store == luban::subos::situation::Store::Shared) {
+                std::vector<std::string> asked{"__store-add"};
+                asked.append_range(missing);
+                if (const int rc = luban::subos::broker::forward(asked); rc != 0) return rc;
+                missing.clear();
             }
             if (!missing.empty()) {
                 std::string list;
@@ -1111,9 +1176,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             const bool admitted = declared && xvm::declaration_selects(db, match.name, *declared, key);
             const bool keptOut = declared && !admitted;
             const bool already = !active.empty() && active == key;
-            // The declaration names this version: what is declared is what runs (design 2026-12-11
-            // §5.4), so the selection follows it as a first install's does.
-            const bool declaredHere = admitted && xvm::strip_namespace(*declared) == match.version;
+            // The declaration selects this version, by its name or as the newest its constraint admits (`22`): what is
+            // declared is what runs (design 2026-12-11 §5.4), so the selection follows it as a first install's does. Left
+            // behind, the name declared ran the one version and the package's other programs the other.
+            const bool declaredHere = admitted && (!xvm::names_a_version(*declared) || xvm::strip_namespace(*declared) == match.version);
             if (selection_kept()) {
                 // Asked to select nothing (keepSelection): the payload is used by its path.
             } else if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut && !another
@@ -1163,8 +1229,16 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             if (useAfterInstall)
                 log::changed(std::format("{}@{} is in the store{}", m.canonicalName, m.version, scope_said),
                              std::format("{}@{} installed{}", m.canonicalName, m.version, scope_said), "nothing to download");
-            else
+            else if (selection_kept())
+                log::result("{}@{} is in the store", m.canonicalName, m.version);
+            else {
                 log::result("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
+                // Asked for by name alone, what is here answers; that a newer one exists is not left for the person to find out.
+                if (install_context().by_name.contains(m.name))
+                    if (const auto newest = catalog.resolve_target(m.canonicalName, platform); newest && !newest->version.empty()
+                        && version_order::compare(xvm::strip_namespace(m.version), xvm::strip_namespace(newest->version)) < 0)
+                        log::next(std::format("xlings update {}", m.name), std::format("{} is available", newest->version));
+            }
         }
     }
 
@@ -1389,6 +1463,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         record_report();
         return whole;
     };
+    Fetched ofPlan;   // what else was fetched is another install's
+    for (const auto& key : pending_keys_(plan))
+        if (auto one = fetched.extract(key)) ofPlan.insert(std::move(one));
     auto result = installer.execute(plan, dlConfig, on_status,
         // Process deferred pkgmanager.install()/remove() requests synchronously
         // between install and config hooks so config can access sub-dependencies
@@ -1416,7 +1493,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
             }
         },
-        dlSink, cancel, useAfterInstall, reconfig, std::move(fetched));
+        dlSink, cancel, useAfterInstall, reconfig, std::move(ofPlan));
     if (!adminSteps.empty()) (void)admin_steps::settle(Config::paths().homeDir, std::move(adminSteps), yes, stream);
     for (const auto& [cause, names] : cascades) {
         std::string list;

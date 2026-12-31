@@ -93,7 +93,9 @@ void show_subos_list_(const json& j) {
         print_tip(std::format("this project's SubOSes: {} and {} (xlings subos use <name>)",
                               project->value("default_active", false) ? "the default (this one)" : "the default", names));
     }
-    if (systems > 0) print_tip(std::format("{} Luban system{}: luban ls (or xlings subos list --all)", systems, systems == 1 ? "" : "s"));
+    const auto kept = static_cast<int>(j.value("systems", json::array()).size());
+    if (const int there = systems + kept; there > 0)
+        print_tip(std::format("{} Luban system{}: luban ls{}", there, there == 1 ? "" : "s", systems > 0 ? " (or xlings subos list --all)" : ""));
 }
 
 void show_subos_made_(const json& j, bool forked) {
@@ -143,7 +145,8 @@ void show_subos_removed_(const json& j) {
 // `subos upgrade`: what the edition moves, adds and leaves.
 void show_subos_upgrade_(const json& j) {
     const auto name = j.value("name", "");
-    show_line(Stream::Out, std::format("{}: {} -> {}", name, j.value("from", ""), j.value("to", "")));
+    const auto from = j.value("from", "");   // empty: its first edition
+    show_line(Stream::Out, std::format("{}: {}{}", name, from.empty() ? from : from + " -> ", j.value("to", "")));
     Rows plan{.columns = {{Overflow::Keep}, {Overflow::Wrap}}};
     const auto add = [&](std::string_view what, std::string text) { plan.rows.push_back({.cells = {{{std::string(what), Role::Muted}}, {{std::move(text)}}}}); };
     for (const auto& r : j.value("upgrade", json::array()))

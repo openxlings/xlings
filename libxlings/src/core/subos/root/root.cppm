@@ -47,6 +47,14 @@ luban::subos::rootfs::Inputs inputs(const fs::path& home, const fs::path& subos_
 std::expected<void, std::string> restore_selection(const fs::path& home, const fs::path& dir, const nlohmann::json& workspace,
                                                    const nlohmann::json* facts = nullptr);
 
+// Brings what lies beside a system's generation in effect to it: its /etc and its own directories, and the SubOS's
+// selection, with the form earlier clients read. For a generation that has its facts (design 2026-12-31 D327).
+std::expected<void, std::string> follow_generation(const fs::path& home, const fs::path& dir);
+
+// What a generation holds besides its packages: the edition it is of (the owner file's `edition`) and what its template
+// declares (the SubOS's manifest without the scope's own keys). They go back with it.
+nlohmann::json edition_of(const fs::path& home, const fs::path& dir);
+
 // The packages a generation was built from (its `workspace`), recorded beside
 // it (generations/<N>.workspace.json) so that going back to it stays: the
 // next entry rebuilds the root from them. Restores that record into the

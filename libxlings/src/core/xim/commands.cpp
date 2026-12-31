@@ -32,6 +32,7 @@ import xlings.core.xim.inventory;
 import xlings.core.xim.repo;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
+import xlings.core.mirror.adaptive;
 import xlings.core.xim.installer;
 import xlings.core.xself.init;
 import xlings.core.xim.overlay;
@@ -335,17 +336,6 @@ std::string detect_platform() {
     return Config::system().os;
 }
 
-bool index_refresh_cooldown_elapsed() {
-    using namespace std::chrono;
-    static steady_clock::time_point last{};
-    static bool primed = false;
-    auto now = steady_clock::now();
-    if (primed && now - last < seconds(60)) return false;
-    last = now;
-    primed = true;
-    return true;
-}
-
 int cmd_why(const std::string& target, const std::string& dep,
             EventStream& stream) {
     namespace fs = std::filesystem;
@@ -603,6 +593,11 @@ ErrorEvent not_found_event(const PackageCatalog& catalog, const std::string& tar
     if (facts.regional()) say("from the mirror " + facts.snapshot->mirror);
     if (facts.regional() && !facts.snapshot->frozenSince.empty()) say("which has held it since " + facts.snapshot->frozenSince);
     if (!index.empty()) e.facts.emplace_back("index", index);
+    // What a newer index could not be asked of is part of the answer.
+    if (auto silent = mirror::adaptive::silent_hosts(); !silent.empty()) {
+        e.message += "; " + silent;
+        e.facts.emplace_back("network", std::move(silent));
+    }
     // Each only where it can help: an index just fetched is not fetched again, and a mirror that holds an
     // older one back is left for the publisher's own.
     if (facts.fresh() && facts.regional()) e.next.emplace_back("xlings config --mirror GLOBAL", "take the index from its publisher");
@@ -611,7 +606,7 @@ ErrorEvent not_found_event(const PackageCatalog& catalog, const std::string& tar
 }
 
 int cmd_install_step(std::span<const std::string> targets, std::string_view subos,
-                     EventStream& stream, bool plumbing) {
+                     EventStream& stream, bool plumbing, bool use) {
     struct Quiet {
         bool saved = gNodeLinesQuiet;
         explicit Quiet(bool on) { gNodeLinesQuiet = gNodeLinesQuiet || on; }
@@ -636,7 +631,8 @@ int cmd_install_step(std::span<const std::string> targets, std::string_view subo
         xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", std::string(subos));
         prevOverride = Config::set_active_subos_override(std::string(subos));
     }
-    const int rc = cmd_install(targets, /*yes=*/true, /*noDeps=*/false, step);
+    const int rc = cmd_install(targets, /*yes=*/true, /*noDeps=*/false, step, /*forceGlobal=*/false, /*cancel=*/nullptr,
+                               /*dryRun=*/false, /*useAfterInstall=*/use);
     if (scoped) {
         (void)Config::set_active_subos_override(prevOverride);
         xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", prevEnv);
@@ -761,6 +757,8 @@ int cmd_install(std::span<const std::string> targets, bool yes, bool noDeps, Eve
     // -g is the shell's scope for the whole of the command (design 2026-12-27 D232): the names and versions asked
     // for, what is downloaded, the plan, and the answer at the end are read in one scope.
     const GlobalScope_ scope(forceGlobal);
+    if (FetchAhead::fetching())
+        return install_(targets, yes, noDeps, stream, forceGlobal, cancel, dryRun, useAfterInstall, reconfig, nullptr);
     // What served each program before: an install makes its version serve a program nothing served,
     // and with --use every program it registered (design 2026-11-27 §6.2).
     const auto before = Config::effective_workspace();
@@ -1452,7 +1450,7 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     auto rc = cmd_install(installTargets, /*yes=*/true, /*noDeps=*/false, stream,
                           /*forceGlobal=*/false, /*cancel=*/nullptr,
                           /*dryRun=*/false, /*useAfterInstall=*/serves, &inStore);
-    if (rc != 0) return rc;
+    if (rc != 0 || FetchAhead::fetching()) return rc;
     // The install asked for a version, which ends an alias; this one moved
     // along it, and goes on doing so.
     if (!following.empty()) {

@@ -100,11 +100,18 @@ nlohmann::json read_system_config();
 // (XLINGS_HOME) that declares `upstreams` borrows through them and has none.
 std::optional<fs::path> system_layer();
 std::expected<std::optional<fs::path>, std::string> read_system_layer();
+// The home `own` is a person's view of, where this process stands in an environment that shows one: the home a system's
+// root records, or the one a sandbox shows. `own` is then ~/.xlings; the person is a user of that system, or the store
+// is read-only here (design 2026-10-20 §4; 2026-12-30 D321). Empty where `own` is a home like any other.
+fs::path viewed_from(const fs::path& own);
 // Whether this home publishes its store to readers outside its own scopes.
 std::expected<bool, std::string> shares_store(const fs::path& home);
 
 // For read-only commands only: the commands an unknown-layout home allows.
 bool is_read_only_command(std::span<const std::string_view> argv);
+// Whether the command changes the packages of the SubOS it stands in, a project's where it stands in one: an install, a
+// removal, an update of a package or a choice that names no other place. xlings itself is the home's, never a SubOS's.
+bool changes_where_it_stands(std::span<const std::string_view> argv);
 
 // The writer rule (design §25 "schema"): read a JSON document in order to
 // update it. A missing file is a new, empty document. A file that exists and

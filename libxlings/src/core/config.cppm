@@ -16,7 +16,7 @@ import xlings.core.system;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2026.12.30.1";
+    static constexpr std::string_view VERSION = "2026.12.31.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -231,6 +231,13 @@ public:
     // nothing announced (design 2026-10-19 §19, F18).
     static void command_reads_only(bool readsOnly);
 
+    // The command changes the packages of the SubOS it stands in (home::changes_where_it_stands): said with the above.
+    // In a project under a home that is read-only here, it writes the project's part itself, from a view of that home
+    // (design 2026-12-30 D321).
+    static void command_changes_where_it_stands(bool changes);
+    // This command is such a one, and the project it changes is found: what goes to the broker is asked of this.
+    [[nodiscard]] static bool changes_a_project();
+
     // A system user's own home -- a view of the system's (`paths().
     // systemLayer`; design 2026-10-20 §4): its own settings (mirror, lang);
     // the index and the store it reads are the system's. Nothing is replaced
@@ -259,6 +266,9 @@ public:
     // XLINGS_ROOT_INSTANCE, or recorded in /etc/xlings/usr (which a regular
     // user's environment, without the variable, still has).
     [[nodiscard]] static bool inside_root();
+    // Inside such a system or in a sandbox: a boundary is around this process already, and what it may start in one
+    // of its own is what that leaves.
+    [[nodiscard]] static bool inside_a_boundary();
 
 private:
     static std::optional<std::filesystem::path>& home_override_();
@@ -267,6 +277,7 @@ private:
     PathInfo paths_;
     std::string mirror_;
     bool mirrorDeclaredAbove_ = false;   // a declaration above the home's .xlings.json sets it
+    std::string hookBoundary_;            // the setting `hook_boundary`: `held`, `off`, or empty (held)
     std::filesystem::path runnerEntry_;   // the runner the home's names start through; empty: the xlings program
     // xim.index-base override, as a preference chain (#598); empty = default
     // xlings-res. Two layers, read by index_bases(): the project's wins when
@@ -396,6 +407,7 @@ private:
     };
     std::map<std::string, EnvironmentDeclaration> environmentDeclarations_;
     [[nodiscard]] const EnvironmentDeclaration& environment_declaration_(const std::filesystem::path& environment);
+    [[nodiscard]] const xvm::Workspace& environment_choices_(const std::filesystem::path& environment);
     // The home environment this command's scope reads: the one it acts on, or the project's base.
     [[nodiscard]] std::optional<view::Layer> environment_layer_() const;
     mutable std::mutex resourceServerMutex_;
@@ -547,6 +559,7 @@ private:
 
     void update_effective_paths_();
     void read_runner_entry_(const nlohmann::json& json);
+    void read_hook_boundary_(const nlohmann::json& json);
 
     Config();
 
@@ -557,6 +570,8 @@ private:
     void tell_project_(const std::string& dir);
     void load_project_config_from_dir_(const std::filesystem::path& dir);
 
+    // The directory of the project this process stands in, or is told of; empty where there is none.
+    [[nodiscard]] std::filesystem::path project_to_act_on_() const;
     void load_project_config_();
 
     // The three lazily-loaded layers of home state.
@@ -715,6 +730,9 @@ public:
 
     // The icon set a person chose over the theme's; "auto" or empty: the theme's.
     [[nodiscard]] static const std::string& icons();
+    // Whether the hooks of packages are held to what they are for (xim.hook_hold): of the home's settings alone, so
+    // that no project turns it off for whoever enters it.
+    [[nodiscard]] static const std::string& hook_boundary();
 
     // The theme file `theme()` points at, or empty for the built-in default.
     //
@@ -1170,6 +1188,9 @@ public:
     // The Luban system this runs inside, by its instance name -- for a user's
     // view too, whose own subos is its own (empty outside a system).
     [[nodiscard]] static std::string system_instance();
+    // The SubOS of the home below whose packages a view reads: the instance above where that home has it, else empty,
+    // for that home's own answer (home::layers::read_source_snapshot).
+    [[nodiscard]] static std::string system_scope();
 
     static std::vector<std::string> list_subos_names();
 

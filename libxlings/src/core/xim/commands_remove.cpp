@@ -154,6 +154,22 @@ struct IsTarget_ {
 
 }  // namespace
 
+std::vector<std::string> needed_by_none(PackageCatalog& catalog) {
+    std::set<std::string> here, needed;
+    for (const auto& rec : collect_inventory(catalog, /*allSubos=*/false)) {
+        here.insert(rec.canonicalName);
+        const auto match = catalog.resolve_target(rec.canonicalName + "@" + rec.version, detect_platform());
+        if (!match) continue;
+        const auto text = luban::platform::read_file(match->storeRoot / package_store_name(match->namespaceName, match->name) / match->version / ".xlings-resolution.json");
+        const auto record = nlohmann::json::parse(text.value_or(""), nullptr, false);
+        for (const auto& one : record.is_object() ? record.value("deps", nlohmann::json::array()) : nlohmann::json::array())
+            if (const auto name = one.is_object() ? one.value("name", std::string{}) : std::string{}; name != rec.canonicalName) needed.insert(name);
+    }
+    std::vector<std::string> out;
+    std::ranges::set_difference(here, needed, std::back_inserter(out));
+    return out;
+}
+
 std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
                                             std::string_view targetBare,
                                             std::string_view targetCanonical) {
@@ -946,7 +962,7 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
                     // remove, for everyone (design 2026-10-20 §4.3).
                     if (const auto& paths = Config::paths(); !paths.systemLayer.empty())
                         if (auto physical = home::domain_producer_source::persisted_home(paths.systemLayer))
-                            if (auto system = home::layers::read_source_snapshot(*physical);
+                            if (auto system = home::layers::read_source_snapshot(*physical, Config::system_scope());
                                 system && system->workspace.active.contains(bareName)) {
                                 diag::emit({
                                     .level   = diag::Level::Warn,

@@ -191,6 +191,32 @@ public:
 
 // The home of the systems at one prefix, prepared for whoever starts programs in it (design
 // 2026-12-30 D306): the record `domain`.
+// A system's generations (design 2026-12-31 §3.2): the next one made and not in effect, taken, dropped, kept.
+class PrepareGeneration : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+    auto execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result override;
+};
+
+class TakeGeneration : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+class DropGeneration : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
+class KeepGeneration : public Capability {
+public:
+    auto spec() const -> CapabilitySpec override;
+    auto execute(Params params, EventStream& stream) -> Result override;
+};
+
 class DomainPrepare : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;
@@ -237,7 +263,7 @@ public:
 // Any `xlings subos` subcommand, its events on the stream (protocol 1.9):
 // what a frontend that renders SubOS operations itself (luban) runs instead of
 // the terminal command. The argv is validated against the command tree as the
-// terminal's is; plumbing names (`__boot`, `__export`) are accepted.
+// terminal's is; plumbing names (`__restore`, `__export-home`) are accepted.
 class SubosCommand : public Capability {
 public:
     auto spec() const -> CapabilitySpec override;

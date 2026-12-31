@@ -21,12 +21,13 @@ constexpr std::array<std::string_view, 9> kTables{
 
 // The keys of `[xlings]` (a person's settings, the home's file only), and the key `.xlings.json`
 // gives each.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 8> kSettings{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kSettings{{
     {"mirror", "mirror"},
     {"lang", "lang"},
     {"ui_mode", "uiMode"},
     {"theme", "theme"},
     {"icons", "icons"},
+    {"hook_boundary", "hook_boundary"},
     {"tui", "tui"},
     {"resource_servers", "XLINGS_RES"},
     {"default_index", "xim"},

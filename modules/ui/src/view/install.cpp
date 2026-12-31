@@ -150,7 +150,9 @@ void show_downloads_(const json& j) {
         item.total = d.total;
         item.have = d.finished && d.success ? d.total : d.have;
         item.state = d.finished ? (d.success ? Fetched : Failed) : d.started ? Fetching : Waiting;
-        item.doing = item.state == Fetching ? d.host : "";
+        const auto asked = item.state == Fetching ? d.host : "";
+        if (item.doing != asked) item.since = Clock::now();
+        item.doing = asked;
         item.cached = d.cached;
         run.work.failed = run.work.failed || item.state == Failed;
     }

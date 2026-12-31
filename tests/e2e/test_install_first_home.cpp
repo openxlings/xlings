@@ -94,3 +94,40 @@ function config() xvm.add("{0}", {{ bindir = "{1}" }}) return true end
 
     expect(static_cast<bool>(shell_files_(source.root()) == before)) << "an install wrote a shell file";
 }};
+
+// `self init` ends with a home that runs what is installed in it: the program that made it is there.
+E2E InstallFirstHome__AHomeThatIsMadeHasItsProgram{"InstallFirstHome.AHomeThatIsMadeHasItsProgram", tag{"area:xself"}, clause{"INSTALL-FIRST-HOME"}, cap::xlings_bin, [] {
+    const auto from = hc::seeded("first-program", {});
+    const auto home = from.root() / "new";
+    tk::write_file(home / ".xlings.json", tk::read_file(from.dir() / ".xlings.json"));   // its index is of this machine
+    const std::map<std::string, std::string> at{{"XLINGS_HOME", home.string()}};
+    const auto made = from.xlings({"self", "init"}, at);
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    const auto program = home / "bin" / (tk::is_windows ? "xlings.exe" : "xlings");
+    expect(fatal(static_cast<bool>(fs::exists(program)))) << made.transcript();
+    tk::RunOptions run;
+    run.argv = {program.string(), "--version"};
+    run.env = from.env();
+    run.env["XLINGS_HOME"] = home.string();
+    run.cwd = from.root();
+    run.timeout = 60s;
+    const auto ran = tk::run(run);
+    expect(eq(ran.exit_code, 0)) << ran.transcript();
+    // Made again, it is as it is.
+    const auto again = from.xlings({"self", "init"}, at);
+    expect(eq(again.exit_code, 0)) << again.transcript();
+}};
+
+// A home that is not there yet but for the index it is to use: the index comes in the same command, so a name that is
+// not in it is answered from it, and nothing of the new home is told as unreadable.
+E2E InstallFirstHome__ANameThatIsNotInTheIndexIsAnsweredAtOnce{"InstallFirstHome.ANameThatIsNotInTheIndexIsAnsweredAtOnce", tag{"area:xim"}, clause{"ANSWER-FIRST"}, cap::xlings_bin, [] {
+    auto source = hc::seeded("first-answer", {});
+    const auto home = source.root() / "new-home";
+    tk::write_file(home / ".xlings.json", tk::read_file(source.dir() / ".xlings.json"));
+    const auto r = source.xlings({"install", "xim:no-such-package", "-y"}, {{"XLINGS_HOME", home.string()}});
+    expect(eq(r.exit_code, 1)) << r.transcript();
+    expect(hc::has(r.transcript(), "fetching the package index (first run)")) << r.transcript();
+    expect(hc::has(r.transcript(), "'xim:no-such-package' not found")) << r.transcript();
+    expect(!hc::has(r.transcript(), "refreshing index")) << r.transcript();
+    expect(!hc::has(r.transcript(), "not rebuilt")) << r.transcript();
+}};

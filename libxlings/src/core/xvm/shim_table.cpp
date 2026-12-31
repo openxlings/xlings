@@ -437,9 +437,8 @@ void write_shim_records(const std::filesystem::path& subos_dir,
         for (const auto& e : ctx.envs)
             r.envs.push_back({e.name, e.value, e.op, e.source});
 
-        if (const auto view = bound_view(ctx.home_dir, payload_root_of(expand_path(data->path, home)),
-                                         ctx.bindings))
-            r.path_prefix.push_back(view->string());
+        for (const auto& dir : bound_path(ctx.home_dir, payload_root_of(expand_path(data->path, home)), ctx.bindings))
+            r.path_prefix.push_back(dir.string());
         r.path_prefix.push_back(file.parent_path().string());
         r.path_prefix.push_back((subos_dir / "bin").string());
         write_record(r);

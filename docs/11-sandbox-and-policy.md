@@ -43,6 +43,27 @@ xlings subos status work --verbose    # what holds each part
 xlings self log <trace>               # each start: a shell, a command, a package's hooks
 ```
 
+### The hooks of a package
+
+A package is installed by its recipe's hooks. Since 2026.12.31.1 they are held to their work on every
+system: they read this machine and use its network, and write the package's own directory in
+the store, the content of the SubOS or project they configure, their log and a temporary
+directory. No program outside is theirs to reach. The boundary is `agreed`, with its writes and
+programs held by the kernel where it can hold them (`xlings self log` shows it for each start).
+
+A recipe that writes a person's own files, or does an administrator's work, says so
+(`hook_access`, [30](30-authoring-a-package.md)). A hook that is refused a write fails and names the
+path, with the command that does without the boundary once. A person turns it off; a project and
+a recipe cannot:
+
+```bash
+XLINGS_HOOK_BOUNDARY=off xlings install some-package     # for one command
+xlings config --hook-boundary off                        # for this home; `held` again
+```
+
+What must be held stays held: a payload that belongs to another home, and the recipes of a home
+over a system's.
+
 ## An agent in a sandbox
 
 An agent edits code, installs dependencies and runs tests, and should not reach
@@ -148,6 +169,14 @@ xlings subos config dev --fetch ask      # auto (default) / ask / deny
 xlings subos requests dev                # outside: what waits
 xlings subos approve dev r1a2b3c         # or deny
 ```
+
+In the directory of a project these commands are the project's, as outside: they
+write its `xlings.toml`, `xlings.lock` and `.xlings/` from inside, and the SubOS's own
+packages and declaration stay as they are. Outside is asked for the versions the store
+lacks and for nothing else, under the same `fetch`. A package of an index that the
+project's own `xlings.toml` names is refused inside (`xim.project_index_in_view`): the
+file is writable there, and its recipes do not run outside. Install such a project
+outside.
 
 What only the owner can do (`self update`, changing a policy, another instance,
 switching the xlings version) exits 13 inside, with the command to run outside.

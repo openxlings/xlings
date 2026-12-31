@@ -13,7 +13,9 @@ export namespace xlings::environment_ops {
 // Record `environment_info` of the environment `name` (empty: the one in force): `environment`,
 // `dir` (its root, which a build targets as its sysroot), `bin`, `runtime` ("glibc@2.44.3"),
 // `variables` (each `binding`, and its `set` / `prepend` declarations), and `description`, the
-// environment's whole `subos_info` block; `note` says why an environment does not describe itself.
+// environment's whole `subos_info` block; `note` says why an environment does not describe itself. A system's
+// `generations`: `current`, `previous` (what it was made from) and `all`, each with its `number`, `base`, `state`
+// (prepared, current, earlier), `created`, `reason`, `kept` and `asked_by`.
 // An environment the home does not have is not found.
 int cmd_info(std::string_view name, EventStream& stream);
 
@@ -40,6 +42,7 @@ module :private;
 import nlohmann.json;
 import luban.platform;
 import luban.subos.home_view;
+import luban.subos.service.generation;
 import xlings.core.config;
 import xlings.core.home_config;
 
@@ -74,6 +77,16 @@ int cmd_info(std::string_view name, EventStream& stream) {
         record["note"] = !text ? std::format("{} cannot be read, so the environment cannot say what it runs", manifest.string())
                                : std::format("{} has no subos_info block; `xlings self doctor --fix` run in this "
                                              "environment describes it", manifest.string());
+    }
+    // A system's: which is in effect, what it was made from, and every other that is there.
+    if (const auto all = luban::subos::service::generations_of(dir); !all.all.empty()) {
+        record["generations"] = {{"current", all.current}, {"previous", all.previous}, {"all", nlohmann::json::array()}};
+        for (const auto& one : all.all) {
+            nlohmann::json row{{"number", one.number}, {"base", one.base}, {"state", luban::subos::service::word(one.state)},
+                               {"created", one.created}, {"reason", one.reason}, {"kept", one.kept}};
+            if (!one.asked_by.empty()) row["asked_by"] = one.asked_by;
+            record["generations"]["all"].push_back(std::move(row));
+        }
     }
     stream.emit(DataEvent{"environment_info", record.dump()});
     return 0;

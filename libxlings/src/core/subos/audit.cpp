@@ -4,6 +4,7 @@ module xlings.core.subos;
 
 import std;
 import xlings.core.subos.sessions;
+import xlings.core.subos.environment;
 import xlings.core.config;
 import xlings.core.home_config;
 import nlohmann.json;
@@ -419,6 +420,11 @@ int run_log_(int argc, char* argv[], EventStream& stream,
     };
     std::vector<nlohmann::json> shown;
     for (auto& e : events_of_(name)) if (keep(e)) shown.push_back(std::move(e));
+    // What is recorded of a SubOS stays when it is removed: a name with neither is nobody's.
+    if (std::error_code none; !fs::is_directory(home_view().instance(name), none) && !fs::is_directory(home_view().logs_dir(name), none)) {
+        stream.emit(environment::absent(Config::paths().homeDir, name));
+        return 1;
+    }
     const auto from = shown.size() > limit ? shown.size() - limit : 0;
     for (auto i = from; i < shown.size(); ++i) print(shown[i]);
     if (!follow) return 0;

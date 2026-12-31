@@ -31,7 +31,7 @@ xlings subos remove work -y
   SubOS and its home directory (the user's files).
 - A root (`--rootfs`) is its owner's: `new --rootfs` needs `--owner <json>`, the owner file its
   owner wrote; making, rollback, export and boot of a Luban root are
-  `luban new|rollback|export|boot` (`subos.luban_tier` names the command).
+  `luban new|rollback|export|write` (`subos.luban_tier` names the command).
 - In a project, `list` also names the project's own SubOSes (`xlings.<name>.toml`, built on `xlings.toml`),
   `info <name>` says which files one is built on, and `remove <name>` refuses it: the file is the project's.
 - `list --all` lists the Luban systems too; `doctor --fix` reinstalls a policy package whose payload is missing.

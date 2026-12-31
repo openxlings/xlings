@@ -367,6 +367,7 @@ int main(int argc, char* argv[]) {
         } else {
             std::vector<std::string_view> words(argv + 1, argv + argc);
             xlings::Config::command_reads_only(xlings::home::is_read_only_command(words));
+            xlings::Config::command_changes_where_it_stands(xlings::home::changes_where_it_stands(words));
         }
 
         auto& p = xlings::Config::paths();

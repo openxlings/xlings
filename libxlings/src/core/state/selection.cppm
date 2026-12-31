@@ -14,6 +14,7 @@ export module xlings.core.state.selection;
 
 import std;
 import nlohmann.json;
+import xlings.core.state.release;
 import xlings.core.xvm.types;
 
 export namespace xlings::state {
@@ -59,6 +60,20 @@ std::expected<xvm::SubosWorkspace, std::string> decode(const nlohmann::json& doc
 
 // Where a SubOS's selection is, and the file earlier clients have it in.
 fs::path selection_file(const fs::path& subos);
+// The file that says what is in effect. A system's generation has its selection beside it (design 2026-12-31 D324), and
+// `selection_file` says the same but while a change is made, and after one that was interrupted or only prepared:
+// who changes the system reads its own, and everyone else the generation's.
+fs::path selection_in_effect(const fs::path& subos);
+// Said by whoever changes the system: `selection_file` is what it reads from here on, and what it starts reads too.
+void changing(const fs::path& subos, bool on);
+bool changing(const fs::path& subos);
+inline constexpr std::string_view kWithinAnother = "XLINGS_ROUTES_TOGETHER";
+// What the file says of the selection, without what it notes for earlier clients: the facts of a generation.
+nlohmann::json selection_document(const fs::path& subos);
+// The releases a selection names: those it has, and those it only configured.
+std::set<ReleaseId> releases_in(const nlohmann::json& selection);
+// Makes `selection_file` what a generation has.
+void put_selection_document(const fs::path& subos, const nlohmann::json& document);
 
 // The selection of a SubOS; nothing where the SubOS has none, an error where it cannot be read. The records are asked
 // for only when it takes them.

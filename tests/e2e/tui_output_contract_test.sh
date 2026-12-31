@@ -103,7 +103,7 @@ from common import plain, cols, read_stdin
 limit = int(sys.argv[1])
 text = plain(read_stdin().decode("utf-8", "replace"))
 words = lambda l: [w for w in l.split() if len(w) > 1 or w.isalnum()]
-bad = [(cols(l), l) for l in text.split("\n") if cols(l) > limit and len(words(l)) != 1 and not l.startswith(" ⠕  xlings ")]
+bad = [(cols(l), l) for l in text.split("\n") if cols(l) > limit and len(words(l)) != 1 and not l.removeprefix(" ⠕  ").lstrip().startswith("xlings ")]
 if bad:
     w, l = bad[0]
     print(f"{len(bad)} line(s) exceed {limit} columns; first is {w}: {l!r}")

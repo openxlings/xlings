@@ -14,6 +14,7 @@ import luban.platform;
 import xlings.core.xim.trust;
 import xlings.core.xim.downloader;
 import xlings.core.xim.extract;
+import xlings.core.xim.route;
 import xlings.core.version_order;
 
 namespace xlings::xim {
@@ -36,91 +37,117 @@ std::string lower_hex_(std::string s) {
     return s;
 }
 
+// One candidate of an index's file, into `file`.
+struct Wanted {
+    std::string sha256;               // empty: nothing to compare it with
+    int connectSec { 0 }, maxSec { 0 };
+    BytesProgress onProgress;
+    std::string label;
+};
+route::Given fetch_one_(const std::string& url, const std::filesystem::path& file, const Wanted& want, route::Transfer& transfer) {
+    luban::http::DownloadOptions opts;
+    opts.destFile = file;
+    opts.urls = { url };        // one URL per call: we own the fallthrough
+    opts.retryCount = 1;        // breadth over depth; don't hammer a 404
+    // Bound small index resources even if a peer sends a slow trickle.
+    opts.totalTimeoutSec = 120;
+    opts.isCancelled = [&transfer] { return transfer.over.load(); };
+    opts.onUrlAttemptFailed = [](const std::string& failed, const std::string& e) {
+        // Demote a host that stalled / served bad bytes / timed out / gave no
+        // response so later fetches this session skip it. Do NOT penalize on
+        // plain 404/401: the asset is just absent on that mirror (e.g. gitcode
+        // 404s .json) — the host is fine for other assets.
+        if (e.find("404") == std::string::npos && e.find("401") == std::string::npos)
+            mirror::adaptive::penalize_host(failed);
+    };
+    if (!want.sha256.empty()) {
+        opts.onVerify = [&](const std::string& source) -> std::string {
+            auto digest = luban::sha256::hex_file(file);
+            if (digest && *digest == want.sha256) return {};
+            return std::format("sha256 mismatch (source {}): got {}, want {}",
+                               source, digest ? *digest : "<unreadable>", want.sha256);
+        };
+    }
+    if (want.onProgress) opts.onProgress = [&](double total, double now) { want.onProgress(want.label, total, now); };
+    if (const auto taken = route::take(opts, /*say=*/true, &transfer.came); !taken) return { taken.error() };
+    if (want.connectSec > 0) opts.connectTimeoutSec = want.connectSec;
+    if (want.maxSec > 0)     opts.maxTimeSec        = want.maxSec;
+    // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
+    // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
+    state_download_bounds(opts);
+    take_loopback(opts);
+    auto r = luban::http::download_file(opts);
+    if (r.success) return {};
+    // The next candidate writes to the same disk.
+    route::Given given{ mirror::adaptive::gave_no_answer(url).value_or(r.error.empty() ? "failed: " + url : r.error),
+                        r.failure == luban::http::FailureKind::Local };
+    log::debug("[index] candidate failed ({}): {}", url, given.error);
+    return given;
+}
+
 // Download the first working candidate URL into destFile, trying each candidate
 // explicitly and continuing past ANY failure — including HTTP 404. This differs
 // from tinyhttps::download_file's internal candidate loop, which treats 404 as a
 // definitive not-found and stops (correct for a single authoritative asset, but
 // wrong for index mirrors: one server 404ing must fall through to the next, e.g.
 // gitcode 404 -> github). When wantSha256 is set, a candidate is accepted only
-// if its bytes match. Returns empty string on success, else the last error.
+// if its bytes match. Where the one asked says nothing, another host is asked
+// beside it (route::first_of). `as_declared`: whoever stated the candidates stated
+// their order. Returns empty string on success, else the last error.
 std::string download_candidates_(std::vector<std::string> urls,
                                  const std::filesystem::path& destFile,
                                  std::string_view wantSha256,
-                                 BytesProgress onProgress = nullptr) {
+                                 BytesProgress onProgress = nullptr,
+                                 bool as_declared = false) {
     if (urls.empty()) return "no candidate URLs";
     // Nothing to verify a server against: no candidate can answer (xlings#780).
     if (std::ranges::any_of(urls, [](const std::string& u) { return u.starts_with("https://"); }))
         if (auto why = trust::missing(); !why.empty()) return why;
     // With a pinned sha256, mirrors may race ahead of the authoritative URL;
-    // without one (the manifest pointer), keep the authoritative server first.
-    urls = mirror::adaptive::reorder(std::move(urls), !wantSha256.empty());
+    // without one (the manifest pointer), the authoritative server is asked first
+    // and nothing is measured: a silent host is found out by asking it.
+    if (!wantSha256.empty() && !as_declared) urls = mirror::adaptive::reorder(std::move(urls), true);
 
     // #599: the index is small and there is always another candidate, so it
     // gets tighter bounds than a package payload. The shipped defaults (30 s
     // connect / 600 s per attempt) meant one host that completed a handshake
-    // and then went silent could hold a candidate for ten minutes -- and the
-    // list below is walked one host at a time.
+    // and then went silent could hold a candidate for ten minutes.
     // XLINGS_INDEX_HTTP_TIMEOUT=<connectSec>:<maxSec>, or `off` for the
     // download defaults.
-    int connectSec = 10, maxSec = 120;
+    Wanted want{ .sha256 = lower_hex_(std::string(wantSha256)), .connectSec = 0, .maxSec = 120,   // 0: a route's own
+                 .onProgress = nullptr, .label = destFile.filename().string() };
+    // Two transfers may come at once; what they say is told by one at a time.
+    std::mutex telling;
+    if (onProgress) want.onProgress = [&](std::string_view label, double total, double now) {
+        const std::scoped_lock one(telling);
+        onProgress(label, total, now);
+    };
     if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_HTTP_TIMEOUT"); e && *e) {
         std::string v = e;
-        if (v == "off") { connectSec = 0; maxSec = 0; }
+        if (v == "off") want.maxSec = 0;
         else if (auto colon = v.find(':'); colon != std::string::npos) {
             try {
                 auto c = std::stoi(v.substr(0, colon));
                 auto m = std::stoi(v.substr(colon + 1));
-                if (c > 0) connectSec = c;
-                if (m > 0) maxSec = m;
+                if (c > 0) want.connectSec = c;
+                if (m > 0) want.maxSec = m;
             } catch (...) { /* unparsable: keep the index defaults */ }
         }
     }
 
-    std::string want = wantSha256.empty() ? std::string{} : lower_hex_(std::string(wantSha256));
-    std::string lastErr;
-    for (const auto& u : urls) {
-        luban::http::DownloadOptions opts;
-        opts.destFile = destFile;
-        opts.urls = { u };          // one URL per call: we own the fallthrough
-        opts.retryCount = 1;        // breadth over depth; don't hammer a 404
-        if (connectSec > 0) opts.connectTimeoutSec = connectSec;
-        if (maxSec > 0)     opts.maxTimeSec        = maxSec;
-        // The download bounds the program stated (XLINGS_DOWNLOAD_*), as a package's
-        // download takes them: the transfer reads no variable itself (mcpp#1115 W4).
-        state_download_bounds(opts);
-        take_loopback(opts);
-        // Bound small index resources even if a peer sends a slow trickle.
-        opts.totalTimeoutSec = 120;
-        opts.onUrlAttemptFailed = [](const std::string& url, const std::string& e) {
-            // Demote a host that stalled / served bad bytes / timed out / gave no
-            // response so later fetches this session skip it. Do NOT penalize on
-            // plain 404/401: the asset is just absent on that mirror (e.g. gitcode
-            // 404s .json) — the host is fine for other assets.
-            if (e.find("404") == std::string::npos && e.find("401") == std::string::npos)
-                mirror::adaptive::penalize_host(url);
-        };
-        if (!want.empty()) {
-            opts.onVerify = [destFile, want](const std::string& url) -> std::string {
-                auto digest = luban::sha256::hex_file(destFile);
-                if (digest && *digest == want) return {};
-                return std::format("sha256 mismatch (source {}): got {}, want {}",
-                                   url, digest ? *digest : "<unreadable>", want);
-            };
-        }
-        if (onProgress) {
-            opts.onProgress = [onProgress, label = destFile.filename().string()]
-                              (double total, double now) {
-                onProgress(label, total, now);
-            };
-        }
-        auto r = luban::http::download_file(opts);
-        if (r.success) return {};
-        lastErr = r.error.empty() ? ("failed: " + u) : r.error;
-        log::debug("[index] candidate failed ({}): {}", u, lastErr);
-        // The next candidate writes to the same disk.
-        if (r.failure == luban::http::FailureKind::Local) return lastErr;
-    }
-    return lastErr.empty() ? "all candidates failed" : lastErr;
+    // Each has a file of its own, since two may be under way; the one that is taken becomes destFile.
+    const auto file_of = [&](std::size_t i) {
+        auto file = destFile;
+        file += std::format(".{}", i);
+        return file;
+    };
+    const auto taken = route::first_of(urls, [&](std::size_t i, route::Transfer& transfer) { return fetch_one_(urls[i], file_of(i), want, transfer); });
+    std::error_code ec;
+    if (taken) std::filesystem::rename(file_of(*taken), destFile, ec);
+    const auto unplaced = ec;
+    for (std::size_t i = 0; i < urls.size(); ++i) std::filesystem::remove(file_of(i), ec);
+    if (!taken) return taken.error().empty() ? "all candidates failed" : taken.error();
+    return unplaced ? std::format("cannot write {}: {}", destFile.string(), unplaced.message()) : std::string{};
 }
 
 // The pointer file a base serves. Derived from the base's own last path
@@ -186,11 +213,14 @@ std::string obtain_file(const std::string& filename, std::vector<std::string> re
     // order and one failing continues to the next. No adaptive reorder across
     // them: the user said which comes first.
     std::string lastErr;
-    for (const auto& e : b.entries) {
-        const std::string& name = e.filename.empty() ? filename : e.filename;
-        auto err = e.local ? copy_local_(*e.local, name)
-                           : download_candidates_({ e.base + "/" + name }, dest, wantSha,
-                                                  onProgress);
+    const auto name_in = [&](const BaseOverride::Entry& e) { return e.filename.empty() ? filename : e.filename; };
+    const auto both_remote = [](const BaseOverride::Entry& one, const BaseOverride::Entry& next) { return !one.local && !next.local; };
+    for (const auto group : b.entries | std::views::chunk_by(both_remote)) {
+        const auto& first = group.front();
+        auto err = first.local ? copy_local_(*first.local, name_in(first))
+                               : download_candidates_(group | std::views::transform([&](const auto& e) { return e.base + "/" + name_in(e); })
+                                                            | std::ranges::to<std::vector<std::string>>(),
+                                                      dest, wantSha, onProgress, /*as_declared=*/true);
         if (err.empty()) return {};
         lastErr = err;
     }
@@ -529,13 +559,10 @@ std::vector<std::string> index_asset_urls(std::string_view filename,
         for (auto& tag : tags) add(buildFor(server, tag));
     };
     addServer(selected);
-    for (auto& server : Config::resource_servers(mirror)) addServer(server);
-    // Always include GLOBAL (github) servers as fallback for the index — even
-    // under CN. Unlike package binaries (where the regional mirror is
-    // authoritative), the index must stay reachable if the regional mirror
-    // lacks the asset; combined with 404-fallthrough this gives CN: gitcode ->
-    // github -> github proxies.
-    for (auto& server : Config::resource_servers("GLOBAL")) addServer(server);
+    // The region's servers, then those of the others: one file by its digest, wherever it comes from, and an
+    // index stays reachable where the region's own do not answer or lack it (CN: gitcode -> github; GLOBAL:
+    // github -> gitcode).
+    for (auto& server : Config::resource_servers_with_cross_region(mirror)) addServer(server);
 
     // NB: deliberately NO github-proxy expansion (ghfast/ghproxy/kkgithub) for
     // the index. Those proxies are often TCP-reachable but don't actually serve
@@ -598,8 +625,7 @@ std::vector<std::string> index_pointer_urls(std::string_view filename,
     auto selected = Config::resource_server(mirror);
     const std::string file{filename};
     if (!selected.empty()) add(rawFor(selected, repo, file));
-    for (auto& s : Config::resource_servers(mirror))   add(rawFor(s, repo, file));
-    for (auto& s : Config::resource_servers("GLOBAL")) add(rawFor(s, repo, file));
+    for (auto& s : Config::resource_servers_with_cross_region(mirror)) add(rawFor(s, repo, file));
     return urls;
 }
 
@@ -655,8 +681,10 @@ const std::map<std::string, IndexManifest>& load_index_pointers(std::string_view
         // 2026-10-19 §27.4, F25).
         const bool down = err.find("Connection failed") != std::string::npos || err.find("resolve") != std::string::npos
                           || err.find("timed out") != std::string::npos
+                          || err.find("did not answer") != std::string::npos || err.find("could not be reached") != std::string::npos
                           || err.find("Network is unreachable") != std::string::npos;
-        if (down) xlings::utils::set_env("XLINGS_NET_UNREACHABLE", err.substr(0, 200));
+        const auto silent = mirror::adaptive::silent_hosts();
+        if (down) xlings::utils::set_env("XLINGS_NET_UNREACHABLE", (silent.empty() ? err : silent).substr(0, 200));
         if (down) log::debug("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         else log::warn("[index] pointer fetch failed ({} source{} tried): {}", attempts, attempts == 1 ? "" : "s", err);
         return cache;
@@ -821,13 +849,13 @@ bool fetch_index_artifact(const std::filesystem::path& destIndexDir,
               onProgress(key, total, now);
           })
         : BytesProgress{};
-    if (auto e = detail_::obtain_file(snapshot.artifact_name,
-                    index_asset_urls(snapshot.artifact_name, mirrorKey,
-                                     snapshot.index_version, custom),
-                    artifactFile, snapshot.artifact_sha256, forced,
+    const auto urls = index_asset_urls(snapshot.artifact_name, mirrorKey, snapshot.index_version, custom);
+    if (auto e = detail_::obtain_file(snapshot.artifact_name, urls, artifactFile, snapshot.artifact_sha256, forced,
                     relabelled); !e.empty()) {
         err = std::format("the archive could not be fetched: {}", e);
-        if (facts) facts->notReceived = true;
+        // Hosts that gave no answer are not asked a second time.
+        const auto silent = [](const std::string& url) { return mirror::adaptive::gave_no_answer(url).has_value(); };
+        if (facts) facts->notReceived = urls.empty() || !std::ranges::all_of(urls, silent);
         return false;
     }
     if (facts) {

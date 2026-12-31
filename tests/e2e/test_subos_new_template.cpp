@@ -8,6 +8,8 @@
 // resolves to subos:0.1.0 -- `xlings use` to switch": the same version, under
 // its namespaced key.
 import luban.testkit;
+import luban.subos.rootfs;
+import luban.subos.service.generation;
 import xlings.test.support.presenter;
 import std;
 import nlohmann.json;
@@ -103,7 +105,8 @@ E2E SubosNewTemplate__AtATerminalTheChainAndItsPackagesAreOnePlanAndNothingHangs
     created.out = std::regex_replace(created.out, std::regex("\x1b\\[[0-9;]*m"), "");
     expect(fatal(!static_cast<bool>(created.timed_out))) << "subos new did not finish:\n" << created.transcript();
     expect(fatal(eq(created.exit_code, 0))) << created.transcript();
-    expect(eq(count(created.out, "fixture:hello@1.0.0"), 1u))
+    // By its last word: an install that takes a moment is drawn in the rows of its progress too.
+    expect(eq(count(created.out, "fixture:hello@1.0.0 installed"), 1u))
         << "one plan: the declared packages; the templates are plumbing\n" << created.out;
     expect(eq(count(created.out, "t-base@1.0.0"), 1u)) << "a template is no package that was installed\n" << created.out;
     expect(eq(count(created.out, "still resolves to"), 0u)) << created.out;
@@ -225,10 +228,27 @@ end
     plain("lib", {"1.0.0", "2.0.0"});
     plain("old", {"1.0.0"});
     plain("added", {"1.0.0"});
+    // A program, whose name in the system is the version its edition has.
+    tk::write_file(repo / "pkgs/t/tool.lua", R"LUA(
+package = { spec = '1', name = 'tool', archs = {'x86_64', 'aarch64'}, xpm = { linux = { ['1.0.0'] = {}, ['2.0.0'] = {} } } }
+import('xim.libxpkg.pkginfo')
+import('xim.libxpkg.xvm')
+function install()
+    local dir = pkginfo.install_dir()
+    os.mkdir(path.join(dir, 'bin'))
+    io.writefile(path.join(dir, 'bin', 'tool'), '#!/bin/sh\necho tool ' .. pkginfo.version() .. '\n')
+    return true
+end
+function config() xvm.add('tool', { bindir = path.join(pkginfo.install_dir(), 'bin') }) return true end
+)LUA");
+    const auto tool = [&] {
+        std::error_code none;
+        return fs::weakly_canonical(home.dir() / "subos/u/root/usr/bin/tool", none).parent_path().parent_path().filename().string();
+    };
     const Json v1{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"},
-                  {"packages", {"fixture:lib@1.0.0", "fixture:old@1.0.0"}}, {"workspace", Json::object()}};
+                  {"packages", {"fixture:lib@1.0.0", "fixture:old@1.0.0", "fixture:tool@1.0.0"}}, {"workspace", Json::object()}};
     const Json v2{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"},
-                  {"packages", {"fixture:lib@2.0.0", "fixture:added@1.0.0"}}, {"workspace", Json::object()}};
+                  {"packages", {"fixture:lib@2.0.0", "fixture:added@1.0.0", "fixture:tool@2.0.0"}}, {"workspace", Json::object()}};
     // The edition, in the versions given (the last is its newest).
     auto edition = [&](const std::vector<std::pair<std::string, Json>>& versions) {
         std::string xpm, manifests;
@@ -256,6 +276,7 @@ end
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
     auto record = [&] { return Json::parse(tk::read_file(home.dir() / "config/subos/u/instance.json"))["edition"]; };
     expect(eq(record()["ref"], "fixture:ed@1.0.0"));
+    expect(eq(tool(), "1.0.0"));
 
     // The plan: lib follows the edition, added comes, old stays (said).
     auto dry = home.xlings({"subos", "upgrade", "u", "--dry-run"}, env);
@@ -277,6 +298,7 @@ end
     expect(eq(record()["ref"], "fixture:ed@2.0.0")) << record().dump();
     expect(eq(record()["packages"]["fixture:lib"], "2.0.0")) << record().dump();
     expect(eq(record()["packages"]["fixture:added"], "1.0.0")) << record().dump();
+    expect(eq(tool(), "2.0.0")) << "what the edition moved to is what runs";
     expect(static_cast<bool>(fs::exists(home.dir() / "data/xpkgs/fixture-x-old/1.0.0"))) << "dropped by the edition, kept here";
     expect(ne(tk::read_file(home.dir() / "subos/u/usr/share/factory/etc/motd").find("ed 2.0.0"), std::string::npos))
         << "the edition's files are the new one's";
@@ -289,7 +311,7 @@ end
     // edition brought before -- not a version the user chose.
     plain("lib", {"1.0.0", "2.0.0", "3.0.0"});
     const Json v3{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"},
-                  {"packages", {"fixture:lib@3.0.0", "fixture:added@1.0.0"}}, {"workspace", Json::object()}};
+                  {"packages", {"fixture:lib@3.0.0", "fixture:added@1.0.0", "fixture:tool@2.0.0"}}, {"workspace", Json::object()}};
     edition({{"1.0.0", v1}, {"2.0.0", v2}, {"3.0.0", v3}});
     auto second = home.xlings({"subos", "upgrade", "u", "--dry-run"}, env);
     expect(fatal(eq(second.exit_code, 0))) << second.transcript();
@@ -306,6 +328,82 @@ end
     expect(eq(record()["packages"]["fixture:lib"], "3.0.0")) << record().dump();
     expect(eq(record()["brought"]["fixture:lib"], Json::array({"1.0.0", "2.0.0"}))) << record().dump();
 
+    // Prepared alone, as the owner of a system asks for it: the edition's record, its files and its packages are those in
+    // effect until the generation is taken, and are the next one's then; one that is dropped leaves nothing.
+    const Json v4{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"},
+                  {"packages", {"fixture:lib@1.0.0", "fixture:added@1.0.0", "fixture:hello@1.0.0", "fixture:tool@1.0.0"}}, {"workspace", Json::object()}};
+    edition({{"1.0.0", v1}, {"2.0.0", v2}, {"3.0.0", v3}, {"4.0.0", v4}});
+    std::string said;
+    const auto asked = [&](const std::string& capability, Json call) {
+        call["subos"] = "u";
+        const auto run = home.xlings({"interface", capability, "--args", call.dump()}, env);
+        said = run.transcript();
+        expect(fatal(eq(run.exit_code, 0))) << run.transcript();
+        std::istringstream lines(run.out);
+        Json last;
+        for (std::string text; std::getline(lines, text);)
+            if (const auto line = Json::parse(text, nullptr, false); line.is_object() && line.value("dataKind", "") == "generation")
+                last = line["payload"].is_string() ? Json::parse(line["payload"].get<std::string>()) : line["payload"];
+        return last;
+    };
+    const auto motd = [&](const fs::path& usr) { return tk::read_file(usr / "share/factory/etc/motd"); };
+    const auto settings = [&] { return tk::read_file(home.dir() / "config/subos/u/instance.json") + tk::read_file(home.dir() / "subos/u/xlings.toml"); };
+    const auto was = settings();
+    for (const bool taken : {false, true}) {
+        const auto next = asked("prepare_generation", {{"change", {{"edition", "4.0.0"}}}, {"asked_by", "luban upgrade"}, {"reason", "edition 4.0.0"}});
+        expect(fatal(eq(next.value("state", ""), "prepared"))) << next.dump();
+        expect(eq(settings(), was));
+        expect(ne(motd(home.dir() / "subos/u/root/usr").find("ed 3.0.0"), std::string::npos)) << motd(home.dir() / "subos/u/root/usr");
+        expect(ne(motd(next.value("usr", std::string{})).find("ed 4.0.0"), std::string::npos)) << motd(next.value("usr", std::string{}));
+        expect(std::ranges::contains(next["packages"], Json("fixture:hello"), [](const Json& row) { return row["package"]; })) << next.dump();
+        if (!taken) {
+            (void)asked("drop_generation", {{"number", next["number"]}});
+            expect(eq(settings(), was));
+            continue;
+        }
+        (void)asked("take_generation", {{"number", next["number"]}, {"expected", next["base"]}});
+        expect(eq(record()["ref"], "fixture:ed@4.0.0")) << record().dump();
+        expect(eq(record()["packages"]["fixture:lib"], "1.0.0")) << record().dump();
+        expect(eq(tool(), "1.0.0")) << "an edition may go back a version";
+        expect(ne(motd(home.dir() / "subos/u/root/usr").find("ed 4.0.0"), std::string::npos)) << motd(home.dir() / "subos/u/root/usr");
+        expect(ne(home.xlings({"subos", "upgrade", "u", "--dry-run"}, env).out.find("up to date"), std::string::npos));
+    }
+
+    // One that fails leaves the system as it was, what it did before it failed included; made again, it goes through.
+    plain("broken", {"1.0.0"});
+    const auto recipe = tk::read_file(repo / "pkgs/b/broken.lua");
+    tk::write_file(repo / "pkgs/b/broken.lua", std::regex_replace(recipe, std::regex("function install\\(\\)"), "function install()\n    do return false end"));
+    const Json v5{{"subos_kind", "rootfs"}, {"abi", host + "-linux-gnu"},
+                  {"packages", {"fixture:lib@3.0.0", "fixture:added@1.0.0", "fixture:tool@2.0.0", "fixture:broken@1.0.0"}}, {"workspace", Json::object()}};
+    edition({{"1.0.0", v1}, {"2.0.0", v2}, {"3.0.0", v3}, {"4.0.0", v4}, {"5.0.0", v5}});
+    const auto at_four = settings();
+    const auto generation = [&] { return luban::subos::rootfs::current(home.dir() / "subos/u").value_or(0); };
+    const int four = generation();
+    const auto failed = home.xlings({"subos", "upgrade", "u", "-y"}, env);
+    expect(ne(failed.exit_code, 0)) << failed.transcript();
+    expect(ne(failed.transcript().find("'u' is as it was"), std::string::npos)) << failed.transcript();
+    expect(eq(generation(), four));
+    expect(eq(settings(), at_four));
+    expect(eq(tool(), "1.0.0"));
+    expect(ne(tk::read_file(home.dir() / "subos/u/usr/share/factory/etc/motd").find("ed 4.0.0"), std::string::npos)) << "the files of the edition that failed";
+    tk::write_file(repo / "pkgs/b/broken.lua", recipe);
+    const auto through = home.xlings({"subos", "upgrade", "u", "-y"}, env);
+    expect(fatal(eq(through.exit_code, 0))) << through.transcript();
+    expect(eq(record()["ref"], "fixture:ed@5.0.0")) << record().dump();
+    expect(eq(tool(), "2.0.0"));
+    expect(eq(luban::subos::service::generations_of(home.dir() / "subos/u").previous, four)) << "one upgrade is one generation";
+
+    // Every package that is the person's is brought up to date; those of the edition move with it.
+    plain("mine", {"1.0.0"});
+    expect(fatal(eq(home.xlings({"install", "fixture:mine", "--subos", "u", "-y"}, env).exit_code, 0)));
+    plain("mine", {"1.0.0", "2.0.0"});
+    plain("lib", {"1.0.0", "2.0.0", "3.0.0", "4.0.0"});
+    const auto all = asked("prepare_generation", {{"change", {{"update", {"*"}}}}});
+    expect(fatal(eq(all["packages"].size(), 1u))) << all.dump() << said;
+    expect(eq(all["packages"][0]["package"], "fixture:mine")) << all.dump();
+    expect(eq(all["packages"][0]["to"], "2.0.0")) << all.dump();
+    (void)asked("drop_generation", {{"number", all["number"]}});
+
     // An unpinned package (an agent) is at the index's newest when made:
     // not an upgrade until the index has a newer one.
     tk::write_file(repo / "pkgs/u/unpinned.lua", template_recipe("unpinned",
@@ -316,6 +414,36 @@ end
     auto current = home.xlings({"subos", "upgrade", "un", "--dry-run"}, env);
     expect(fatal(eq(current.exit_code, 0))) << current.transcript();
     expect(ne(current.out.find("up to date"), std::string::npos)) << current.transcript();
+
+    // Its first generation knows its edition: what comes of a change that is not taken is the record it had.
+    const auto unpinned = [&] { return tk::read_file(home.dir() / "config/subos/un/instance.json"); };
+    const auto at_first = unpinned();
+    expect(at_first.contains("fixture:unpinned@1.0.0")) << at_first;
+    const auto tried = home.xlings({"interface", "prepare_generation", "--args", R"({"subos":"un","change":{"install":["fixture:hello@1.0.0"]}})"}, env);
+    expect(fatal(eq(tried.exit_code, 0))) << tried.transcript();
+    expect(eq(unpinned(), at_first));
+
+    // A system that is of none takes its first the same way: prepared, tried, taken, and gone back from.
+    const auto bare = home.xlings({"subos", "new", "first", "--rootfs", "--owner", xlings::test::root_owner()}, env);
+    expect(fatal(eq(bare.exit_code, 0))) << bare.transcript();
+    const auto ask = [&](const std::string& capability, const Json& call) {
+        const auto run = home.xlings({"interface", capability, "--args", call.dump()}, env);
+        expect(fatal(eq(run.exit_code, 0))) << run.transcript();
+    };
+    const auto first = [&] { return Json::parse(tk::read_file(home.dir() / "config/subos/first/instance.json")); };
+    const auto at = [&] { return luban::subos::rootfs::current(home.dir() / "subos/first").value_or(0); };
+    const int empty = at();
+    ask("prepare_generation", {{"subos", "first"}, {"change", {{"edition", "fixture:ed@2.0.0"}}}});
+    expect(!first().contains("edition")) << first().dump();
+    expect(eq(at(), empty));
+    ask("take_generation", {{"subos", "first"}, {"number", empty + 1}, {"expected", empty}});
+    expect(eq(first()["edition"].value("ref", ""), "fixture:ed@2.0.0")) << first().dump();
+    expect(eq(first()["edition"]["packages"]["fixture:tool"], "2.0.0")) << first().dump();
+    expect(eq(first()["root_abi"].value("arch", ""), host)) << first().dump();
+    expect(fs::exists(fs::symlink_status(home.dir() / "subos/first/root/usr/bin/tool")));
+    ask("take_generation", {{"subos", "first"}, {"number", empty}, {"expected", empty + 1}});
+    expect(!first().contains("edition") && !first().contains("root_abi")) << first().dump();
+    expect(!fs::exists(fs::symlink_status(home.dir() / "subos/first/root/usr/bin/tool")));
 
     // An environment not made from an edition says so.
     expect(fatal(eq(home.xlings({"subos", "new", "plain"}, env).exit_code, 0)));

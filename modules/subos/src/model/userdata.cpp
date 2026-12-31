@@ -54,6 +54,15 @@ std::string describe(const Census& c) {
     return out;
 }
 
+std::string question(std::string_view name, const Census& c) {
+    const auto counted = [](std::uintmax_t n) { return n == 1 ? std::string("1 file") : std::format("{} files", n); };
+    std::string held;
+    if (c.home.files > 0) held = std::format("the {} ({}) in its home", counted(c.home.files), luban::journal::destructive::human_bytes(c.home.bytes));
+    if (c.otherFiles > 0) held += std::format("{}{} beside it", held.empty() ? "" : " and ", counted(c.otherFiles));
+    if (held.empty()) return std::format("Remove SubOS {}?", name);
+    return std::format("Remove SubOS {}, with {}? {} cannot be brought back", name, held, c.home.files + c.otherFiles == 1 ? "It" : "They");
+}
+
 std::optional<std::filesystem::path>
 mount_under_in(std::string_view mountinfo, const std::filesystem::path& dir) {
     std::istringstream in{std::string(mountinfo)};

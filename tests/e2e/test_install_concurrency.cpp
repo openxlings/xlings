@@ -3,6 +3,7 @@
 import luban.testkit;
 import luban.platform;
 import xlings.test.support.home_contract;
+import xlings.test.support.presenter;
 import luban.sha.sha256;
 import std;
 
@@ -150,6 +151,31 @@ E2E InstallConcurrency__AnInstallEndsWhileAnotherWaitsForItsSource{"InstallConcu
     const auto& one = first.join();
     expect(eq(one.exit_code, 0)) << one.transcript();
     expect(installed_(home, "slow")) << one.transcript();
+}};
+
+// A change of a system is several steps, and what each of them fetches is fetched before the home is taken for all.
+E2E InstallConcurrency__AnInstallEndsWhileAGenerationIsFetched{"InstallConcurrency.AnInstallEndsWhileAGenerationIsFetched", tag{"area:xim"}, clause{"INSTALL-FETCH-UNLOCKED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    Source slow(archive_()), other(archive_()), quick(archive_());
+    quick.open();
+    other.open();
+    auto home = hc::seeded("install-prepared", {{"slow", recipe_("slow", slow.url("slow-1.0.0.bin"))}, {"other", recipe_("other", other.url("other-1.0.0.bin"))},
+                                                {"quick", recipe_("quick", quick.url("quick-1.0.0.bin"))}});
+    const auto made = xlings::test::new_root(home, "box");
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    Running first(home, {"interface", "prepare_generation", "--args", R"({"subos":"box","change":{"install":["xim:other@1.0.0","xim:slow@1.0.0"]}})"});
+    expect(fatal(slow.asked(30s))) << "the change never asked its source";
+
+    const auto second = home.xlings({"install", "quick", "-y"}, {{"XLINGS_LOCK_TIMEOUT", "20"}}, 60s);
+    expect(eq(second.exit_code, 0)) << second.transcript();
+    expect(installed_(home, "quick")) << second.transcript();
+    expect(!first.ended.load()) << "the change ended before its source answered";
+
+    slow.open();
+    const auto& one = first.join();
+    expect(eq(one.exit_code, 0)) << one.transcript();
+    expect(one.out.contains("prepared")) << one.transcript();
+    expect(installed_(home, "slow") && installed_(home, "other")) << one.transcript();
+    expect(eq(slow.requests(), 1)) << "what was fetched was fetched again";
 }};
 
 E2E InstallConcurrency__TwoInstallsOfOnePackageFetchItsArchiveOnce{"InstallConcurrency.TwoInstallsOfOnePackageFetchItsArchiveOnce", tag{"area:xim"}, clause{"INSTALL-FETCH-UNLOCKED"}, cap::xlings_bin, [] {

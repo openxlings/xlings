@@ -343,6 +343,16 @@ E2E VersionGraph__AnInstalledVersionInstalledAgainRuns{"VersionGraph.AnInstalled
             << "after installing " << version << "; the declaration: " << tk::read_file(declaration);
     }
 
+    // Asked for by a constraint, the version it admits runs as one asked for by its name does.
+    install("2");
+    expect(eq(runs(), std::string("dep 2.0.0\n"))) << tk::read_file(declaration);
+    install("1");
+    expect(eq(runs(), std::string("dep 1.0.0\n"))) << tk::read_file(declaration);
+    expect(tk::read_file(declaration).contains("\"1\"")) << tk::read_file(declaration);
+    const auto followed = s->home.xlings({"self", "doctor"});
+    expect(!followed.transcript().contains("the selection has not followed")) << followed.transcript();
+    install("1.0.0");
+
     // A declaration the selection does not follow: named, with the `use` that answers it.
     auto text = tk::read_file(declaration);
     const auto at = text.find("\"1.0.0\"");

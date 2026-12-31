@@ -134,7 +134,7 @@ void bring_project_forward_() {
         std::vector<diag::Fact> facts;
         if (key == "projectScope")
             facts.push_back({ "instead", "a list of tools that is not a project is a home SubOS's file: <home>/subos/<name>/xlings.toml" });
-        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "icons", "tui", "XLINGS_RES", "xim"}.contains(key))
+        else if (std::set<std::string>{"mirror", "lang", "uiMode", "theme", "icons", "hook_boundary", "tui", "XLINGS_RES", "xim"}.contains(key))
             facts.push_back({ "instead", "a person's setting: `xlings config`, or [xlings] in the home's xlings.toml" });
         diag::emit({
             .level   = diag::Level::Note,
@@ -765,6 +765,10 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         if (const int refused = declaration_writable_(d, targets); refused >= 0) return refused;
     // A package the declaration already constrains, named without a version, is installed as the declaration says.
     std::vector<std::string> asked(targets.begin(), targets.end());
+    std::set<std::string> by_name;
+    if (edit_declaration)
+        for (const auto& t : asked)
+            if (spelled_(t).constraint.empty()) by_name.insert(spelled_(t).name);
     if (d.active && edit_declaration)
         for (auto& t : asked)
             if (spelled_(t).constraint.empty())
@@ -776,7 +780,7 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         const auto spelled = spelled_(t);
         if (edit_declaration && view::valid_constraint(spelled.constraint)) moving.push_back(id_of_(d, spelled));
     }
-    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, moving) : std::map<std::string, std::string>{});
+    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, moving) : std::map<std::string, std::string>{}, std::move(by_name));
     if (d.active && edit_declaration) {
         // What each package will be declared as: a constraint typed after `@`; else whatever the install resolves.
         std::map<std::string, std::string> pending;
@@ -801,7 +805,7 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
     std::vector<InstalledTarget> installed;
     ui::forget_place();
     const int rc = run(asked, installed);
-    set_context({}, false, {});
+    set_context({}, false, {}, {});
     Config::set_declaring({});
     // The conclusion leaves its closing blank row to the declaration line that follows it.
     const bool concluded = std::ranges::any_of(installed, [](const InstalledTarget& t) { return t.status == "installed"; });

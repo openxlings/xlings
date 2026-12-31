@@ -65,6 +65,7 @@ The entry `bin/xlings` and the shims read the file the same way and say nothing.
 | `uiMode` | `string` | the front end: `"auto"` (default) / `"cli"` / `"tui"` ([diagnostics](diagnostics.md), §7) |
 | `theme` | `string` | a **path reference** to a colour theme, or a shipped theme's name ([themes](themes.md)) |
 | `icons` | `string` | the icon set: `"auto"` (default, the theme's) / `"line"` / `"block"` / `"ascii"` ([terminal output](terminal-output.md), §4) *(2026.12.22.2+)* |
+| `hook_boundary` | `string` | `held` (the default) or `off`: whether the hooks of a package are held to what they are for (2026.12.31.1, `HOOK-BOUNDARY`; [xpkg](xpkg.md) §3.8). A person's setting: a project's file that names it is refused |
 | `tui` | `object` | the tui front end's own settings; for now only `interactive` (bool, default `false`) |
 | `hintsSeen` | `array` | the one-time hints already shown; maintained by xlings |
 | `activeSubos` | `string` | the active global SubOS |
@@ -426,8 +427,9 @@ it at a fork and official artefacts no longer land in your directory.
 | Variable | Default | Effect |
 |---|---|---|
 | `XLINGS_UPDATE_TIMEOUT` | `300` (s) | the budget of one refresh; past it the remaining sources are **skipped and reported** (local copies stay). `off` disables |
-| `XLINGS_INDEX_HTTP_TIMEOUT` | `10:120` | the index's HTTP `<connect s>:<per attempt s>`; tighter than package downloads because indexes are small and there is always another candidate. `off` uses the download defaults |
+| `XLINGS_INDEX_HTTP_TIMEOUT` | `10:120` | the index's HTTP `<connect s>:<per attempt s>`; an attempt is shorter than a package's because indexes are small and there is always another candidate. `off` uses the download defaults |
 | `XLINGS_GIT_NETWORK_TIMEOUT` | `60` (s) | how long a connection to a repository may carry nothing. For the machine's git it sets `GIT_HTTP_LOW_SPEED_TIME` (with `GIT_HTTP_LOW_SPEED_LIMIT=1000`); **a value the operator set is kept**. `off` sets no bound |
+| `XLINGS_HOOK_BOUNDARY` | the setting `hook_boundary` | `held` or `off`, for one command |
 | `XLINGS_COMPACT_GIT_BIN` | none | a git that reads every repository, in the place of the library xlings reads them with ([index distribution](index-distribution.md) §6) |
 | `XLINGS_DOWNLOAD_LOW_SPEED` | `10240:15` | the stall watchdog `<bytes>:<s>`; `off` disables |
 

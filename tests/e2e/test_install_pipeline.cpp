@@ -248,7 +248,8 @@ E2E InstallPipeline__ACommandThatWasKilledIsCompletedByTheNext{"InstallPipeline.
     shop.offer("first");
     shop.offer("killer", {.config = "os.exec('kill -9 $PPID')"});
     shop.offer("next");
-    auto r = shop.install({"fixture:first", "fixture:killer"});
+    // Held, a hook ends nothing but itself; this one is to end the command it runs in.
+    auto r = shop.home.xlings({"install", "fixture:first", "fixture:killer", "-y"}, {{"XLINGS_HOOK_BOUNDARY", "off"}});
     expect(ne(r.exit_code, 0)) << r.transcript();
     expect(fatal(fs::exists(shop.home.dir() / "state/pending.json"))) << r.transcript();
     // What it registered is there for whoever reads, and what earlier clients read is not written yet.

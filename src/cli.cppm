@@ -73,7 +73,8 @@ int declaration_writable_(const Declaring& d, std::span<const std::string> targe
 // requested package; `set_context` tells the install the words for its conclusion and the versions to keep;
 // `emit` sends the `declaration` record. -1: not applicable; else the exit code.
 using RunInstall = std::function<int(std::span<const std::string> targets, std::vector<InstalledTarget>&)>;
-using SetContext = std::function<void(const std::string& scope, bool declaration_follows, std::map<std::string, std::string> pins)>;
+using SetContext = std::function<void(const std::string& scope, bool declaration_follows, std::map<std::string, std::string> pins,
+                                      std::set<std::string> by_name)>;
 using EmitRecord = std::function<void(const nlohmann::json&)>;
 int install_declaring_(const Declaring& d, std::span<const std::string> targets, bool edit_declaration, bool locked,
                        const nlohmann::json* workspace, const RunInstall& run, const SetContext& set_context,

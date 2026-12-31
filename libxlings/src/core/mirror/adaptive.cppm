@@ -38,6 +38,15 @@ export double host_latency(const std::string& url, const ProbeFn& probe = {});
 // unreachable one for the rest of this process.
 export void penalize_host(const std::string& url);
 
+// A host that was waited for in vain is not asked again in this command (design 2026-12-31 D336), and this is what is
+// said of it instead, `github.com did not answer in 10 s`; nothing for one that was not given up. One that has given
+// something in this command is not given up by a wait: it is slower than others from then on, no more.
+export void unanswered(const std::string& url, double seconds);
+export void answered(const std::string& url);
+export std::optional<std::string> gave_no_answer(const std::string& url);
+// All of them, `github.com did not answer in 10 s; gitcode.com could not be reached`.
+export std::string silent_hosts();
+
 // Test hook: drop all cached latencies.
 export void reset_for_tests();
 

@@ -1205,6 +1205,15 @@ HOSTDOOR-CONFINE-START
 # exact sudo command
 LUBAN-USER-VIEW
 
+# a project in an environment whose home is read-only (a sandbox, a system over this computer's store) is a view
+# of that home: install, use and remove write the project's own state from inside and leave the SubOS's
+# selections and declaration as they are, the versions the store lacks are asked of the broker by their
+# names under the policy's `fetch`, and a package of an index the project names is not fetched outside
+PROJECT-IS-A-VIEW
+# __store-add registers a version and selects none: no declaration names it, and a system whose
+# programs, links and view of the store are the same gets no new generation
+STORE-ADD-SELECTS-NOTHING
+
 # inside a Luban system, in a sandbox and a machine alike, the current subos is the system itself;
 # an explicit XLINGS_ACTIVE_SUBOS still wins
 LUBAN-CURRENT-SYSTEM
@@ -1404,6 +1413,15 @@ INDEX-NOT-REFRESHED
 # time limit
 INDEX-ASKED-AGAIN
 
+# a host that does not answer has ten seconds for all its attempts, is not asked again in the command, and is
+# named with the time it had; the wait is said while it lasts
+ROUTE-BOUND
+SUBINDEX-ANY-REGION
+
+# a name the index here lacks is answered within twenty seconds where no newer index can be had, with the
+# hosts that did not answer
+ANSWER-FIRST
+
 # the foreground of a terminal is the caller's before, while and after a program its shim starts (#812)
 SHIM-FOREGROUND
 
@@ -1465,3 +1483,19 @@ INSTALL-UNPACK-FIRST
 # a payload whose revision is not below its recipe's floor is usable: as a dependency it is kept, asked for by name it
 # is brought up to date (D275)
 REVISION-USABLE
+
+# a hook writes the package's own directory, what it configures, its log and a temporary directory; a recipe
+# says what more it needs, a person turns it off, and a project does not
+HOOK-BOUNDARY
+
+# a file a hook asks for by its digest comes from the cache or from the address that gives it, and one with
+# another digest fails the call
+HOOK-DOWNLOAD
+
+# a new program of a system that finds a library by the list of libraries alone is named, with the run it
+# starts from
+RUN-STARTS-LATER
+
+# a change of a system is one generation, whole before it is in effect; nothing in effect changes while it is made,
+# and it is taken only where the generation the caller expects is in effect
+ROOT-GEN-PREPARED

@@ -117,7 +117,7 @@ UTest SubosSpec__LegacyBwrapArgvIsTheOldOnePlusTheS0Fixes{"SubosSpec.LegacyBwrap
     expect(eq(pv::bwrap_argv(*spec), expected));
     expect(static_cast<bool>(spec->clear_env));       // S0: an allow-list, not inheritance
     expect(eq(spec->env.at("HOME"), "/home/u"));
-    expect(eq(spec->env.at("PATH"), "/h/subos/box/bin:/h/bin:/usr/local/bin:/usr/bin:/bin:/run/xlings"));
+    expect(eq(spec->env.at("PATH"), "/home/u/.xlings/subos/current/bin:/h/subos/box/bin:/h/bin:/usr/local/bin:/usr/bin:/bin:/run/xlings"));
     expect(eq(spec->env.at("XLINGS_SUBOS_MODE"), "sandbox"));
 }};
 

@@ -41,6 +41,20 @@ workspace），由根的呈现者把它变成根。呈现者提交 `/usr` 的新
 根在进程内呈现，不启动任何其他产品的程序。所有者文件指名了呈现者（`instance.json` 的 `presenter`）时，是为子系统不认识的视图
 留下的扩展点：改为对实例目录运行包用 `presents = { <名字> = ... }` 声明的命令；没有已安装的包声明的呈现者被拒绝。旧版 luban 做的根把 `luban` 写作呈现者；这个名字按子系统自己的呈现者读，这样的根照常被呈现。
 
+`xlings install`、`remove`、`use` 一步完成制作与采用一代。一代的 `/usr`、内容表与选择属于同一个编号，由一个指向决定哪一代在效：
+中断的命令留下的是原来的一代。先试用再决定的所有者，先准备一代，再采用它（[接口](../specs/interface-ndjson-v1.md) §7.10，2026.12.31.1）。
+
+在效的是那一代，不是声明。回滚之后 `xlings list` 列出那一代的包，并在旁边列出只在声明中的包，给出两个方向的命令：
+
+```text
+  ◆ xim:fish@4.9.3      not in effect · declared  Friendly interactive shell
+  bring what is declared and not in effect into it: xlings install xim:fish@4.9.3
+  declare it no longer: xlings remove xim:fish@4.9.3
+```
+
+`xlings subos upgrade` 把根换到另一个 edition，结果是一代：它的包、文件与 edition 的记录。随 edition 移动的包接替上一版本
+提供的程序；用户自己换过版本的包仍归用户。失败时根保持原样，已下载的内容留给下一次。
+
 ## 回滚、导出与启动
 
 这些属于呈现者（Luban：[环境](https://github.com/luban-os/luban/blob/main/docs/zh/03-environments.md)、
@@ -53,10 +67,10 @@ luban rollback box                      # back one: only the pointer moves
 luban rollback box --to 3
 luban export box box.tar.gz             # docker import / podman import / wsl --import
 luban export box box.iso                # a live ISO: the root in memory
-luban boot box                          # the machine's next boot
+luban write box /dev/sdb                # over that whole drive: a machine starts from it
 ```
 
-回滚切换代，并让 xlings 恢复该代记录的包（`subos __restore`）。导出携带 xlings 为它写出的系统 home（`subos __export-home`）：
+回滚把指向移到较早的一代，它所选的包随之恢复。导出携带 xlings 为它写出的系统 home（`subos __export-home`）：
 实例成为镜像里默认的 SubOS，带上闭包里的每个 payload 和静态的 xlings。`xlings subos rollback`、`export`、`boot` 给出对应的 luban 命令。
 
 ## 域：镜像里的 home 在哪里
@@ -64,8 +78,9 @@ luban boot box                          # the machine's next boot
 Linux 上普通用户可以指定镜像将来的 home 路径（`--domain`）：xlings 在用户拥有的私有 namespace 里构建，
 把包装在这个逻辑路径上，数据保存在用户自己的 home 里。这需要可用的 bwrap 和 user namespace。
 
-`luban new` 都这样建系统：里面的 home 是 `/xlings`，不与本机的 SubOS 共享 payload；本机上的 `xlings subos list`
-用一行统计这些系统（`--all` 列出全部）。在某个系统里，它自己的 xlings 只看得到它和它的视图，看不到同一个域里的其他系统。
+`luban new` 都这样建系统：里面的 home 是 `/xlings`，不与本机的 SubOS 共享 payload。系统归 Luban 管：本机上的
+`xlings subos list` 用一行统计它们，`luban ls` 列出全部；用 xlings 的命令点名某个系统时不改动任何东西，而是给出对应的 `luban` 命令
+（`luban enter box -- xlings install jq`）。在某个系统里，它自己的 xlings 只看得到它和它的视图，看不到同一个域里的其他系统。
 系统在自己的 generation 里带着自己的运行时（`usr/lib/xlings-abi`），里面看到的是 `/xlings/abi`：两个用不同 glibc 的系统共享同样的 payload。
 
 ## 自己的发行版

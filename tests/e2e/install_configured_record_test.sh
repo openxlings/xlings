@@ -48,7 +48,8 @@ XLINGS_BIN="$(find_xlings_bin)"
 RUN_IN() {
   local subos="$1"; shift
   xlings_args_ "$@"
-  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
+  # The hooks count their runs beside the home, which no recipe is for: the boundary is off.
+  ( cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin XLINGS_HOOK_BOUNDARY=off \
       XLINGS_HOME="$HOME_DIR" XLINGS_ACTIVE_SUBOS="$subos" \
       XLINGS_NON_INTERACTIVE=1 \
       "$XLINGS_BIN" "${XLINGS_ARGS[@]}" )

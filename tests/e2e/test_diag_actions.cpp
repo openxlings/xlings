@@ -302,6 +302,7 @@ E2E DiagActions__Settings{"DiagActions.Settings", tag{"area:cli"}, clause{"DIAG-
     setting({"config", "--ui-mode", "nonsense"}, "cli.bad_ui_mode");
     setting({"config", "--theme", "no-such-theme"}, "cli.bad_theme");
     setting({"config", "--icons", "no-such-set"}, "cli.bad_icons");
+    setting({"config", "--hook-boundary", "sometimes"}, "cli.bad_hook_boundary");
     setting({"config", "--lang"}, "cli.setting_needs_value");
     // What the ways set is what the home has now.
     const auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"), nullptr, false);
@@ -744,6 +745,11 @@ E2E DiagActions__SystemView{"DiagActions.SystemView", tag{"area:subos"}, clause{
     s.env["XLINGS_ROOT_INSTANCE"] = "default";
     const auto r = s.run({"remove", "fixture-tool"});
     s.take(s.raised(r, "xim.remove_system"));
+    // A project there that names an index of its own.
+    const auto project = home.root() / "project";
+    tk::write_file(project / "xlings.toml", "[dependencies]\n\"own:mine\" = \"1.0.0\"\n\n[[index]]\nname = \"own\"\nurl = \"index\"\n");
+    s.cwd = project;
+    s.take_in(project, s.raised(s.run({"install", "-y"}), "xim.project_index_in_view"));
     fs::permissions(system, fs::perms::owner_write, fs::perm_options::add);
     s.done();
 }};
@@ -778,9 +784,6 @@ function config()
 end
 )LUA", version, tk::xlings_binary().string()));
     with_index_(home, index);
-    // The entry an installed xlings replaces: the home's own.
-    fs::create_directories(home.dir() / "bin");
-    tk::place_entry(home.dir() / "bin" / "xlings");
     const auto r = home.xlings({"install", std::format("xlings@{}", version), "-y"});
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
 }
@@ -861,6 +864,14 @@ E2E DiagActions__SelfInstall{"DiagActions.SelfInstall", tag{"area:self"}, tag{"m
     tk::RunOptions older = same;
     older.argv[0] = package("2026.1.1.1").string();
     s.take(s.raised(tk::run(older), "xself.needs_confirmation"));
+    // A program by itself, as a package's payload has it.
+    const auto bare = home.root() / "payload" / "bin" / "xlings";
+    fs::create_directories(bare.parent_path());
+    tk::place_entry(bare);
+    tk::RunOptions alone = same;
+    alone.argv[0] = bare.string();
+    alone.cwd = home.root();
+    s.take(s.raised(tk::run(alone), "xself.no_release_here"));
     s.done();
 }};
 

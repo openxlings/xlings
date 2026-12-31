@@ -26,12 +26,8 @@ std::string bare_name(std::string_view name) {
 bool is_program(const fs::directory_entry& entry) {
     std::error_code ec;
     const auto status = fs::status(entry.path(), ec);   // through a link: what a start would run
-    if (ec || !fs::is_regular_file(status)) return false;
-    if (luban::platform::on_windows()) {
-        const auto ext = entry.path().extension().string();
-        return ext == ".exe" || ext == ".cmd" || ext == ".bat" || ext == ".com";
-    }
-    return (status.permissions() & (fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec)) != fs::perms::none;
+    return !ec && fs::is_regular_file(status)
+        && (status.permissions() & (fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec)) != fs::perms::none;
 }
 
 std::string hex_of(std::string_view text) {
@@ -70,40 +66,35 @@ bound_bin_dirs(const nlohmann::json& record, const std::map<std::string, std::st
     return out;
 }
 
-std::optional<fs::path>
-bound_view(const fs::path& home, const fs::path& payload, const std::map<std::string, std::string>& bindings) {
+std::vector<fs::path>
+bound_path(const fs::path& home, const fs::path& payload, const std::map<std::string, std::string>& bindings) {
     std::error_code ec;
     const auto file = payload / ".xlings-resolution.json";
-    if (!fs::is_regular_file(file, ec)) return std::nullopt;
+    if (!fs::is_regular_file(file, ec)) return {};
     std::ifstream in(file);
     const auto record = nlohmann::json::parse(in, nullptr, false);
-    const auto dirs = bound_bin_dirs(record, bindings);
-    if (dirs.empty()) return std::nullopt;
+    auto dirs = bound_bin_dirs(record, bindings);
+    if (dirs.empty() || luban::platform::on_windows()) return dirs;
 
     // The view is named for what it holds: the same bound versions, the same directory.
     std::string identity;
     for (const auto& dir : dirs) identity += dir.generic_string() + "\n";
     const auto view = home / "data" / "bound" / hex_of(identity);
-    if (fs::is_regular_file(view / ".complete", ec)) return view / "bin";
+    if (fs::is_regular_file(view / ".complete", ec)) return {view / "bin"};
 
     // Made beside it and renamed in, so a start that finds a directory finds a whole one.
     const auto staging = home / "data" / "bound" / (hex_of(identity) + ".making-" + std::to_string(luban::platform::get_pid()));
     fs::remove_all(staging, ec);
     fs::create_directories(staging / "bin", ec);
-    if (ec) return std::nullopt;
+    if (ec) return {};
     for (const auto& dir : dirs) {
         std::error_code walk;
         for (fs::directory_iterator it(dir, walk); !walk && it != fs::directory_iterator(); it.increment(walk)) {
             if (!is_program(*it)) continue;
             const auto name = it->path().filename();
             if (fs::exists(fs::symlink_status(staging / "bin" / name, ec))) continue;   // the first dependency has the name
-            if (luban::platform::on_windows()) {
-                // No link without a privilege: a hard link, else a copy.
-                if (!luban::platform::place_file(it->path(), staging / "bin" / name)) { fs::remove_all(staging, ec); return std::nullopt; }
-            } else {
-                fs::create_symlink(it->path(), staging / "bin" / name, ec);
-                if (ec) { fs::remove_all(staging, ec); return std::nullopt; }
-            }
+            fs::create_symlink(it->path(), staging / "bin" / name, ec);
+            if (ec) { fs::remove_all(staging, ec); return {}; }
         }
     }
     std::ofstream(staging / ".complete") << identity;
@@ -111,9 +102,9 @@ bound_view(const fs::path& home, const fs::path& payload, const std::map<std::st
     if (ec) {
         // Another start made it first: its directory is as whole as this one.
         fs::remove_all(staging, ec);
-        if (!fs::is_regular_file(view / ".complete", ec)) return std::nullopt;
+        if (!fs::is_regular_file(view / ".complete", ec)) return {};
     }
-    return view / "bin";
+    return {view / "bin"};
 }
 
 }  // namespace xlings::xvm

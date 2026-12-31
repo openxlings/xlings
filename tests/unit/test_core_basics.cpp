@@ -240,17 +240,27 @@ UTest I18nTest__TranslateFormat{"I18nTest.TranslateFormat", [] {
 // ============================================================
 // log tests
 // ============================================================
+// The level is the program's: the cases after this one find it as it was.
+struct LevelKept {
+    xlings::log::Level before { xlings::log::get_level() };
+    ~LevelKept() { xlings::log::set_level(before); }
+};
+
 UTest LogTest__SetLevelByString{"LogTest.SetLevelByString", [] {
-    // Should not crash
-    xlings::log::set_level("debug");
-    xlings::log::set_level("info");
-    xlings::log::set_level("warn");
-    xlings::log::set_level("error");
+    using xlings::log::Level;
+    const LevelKept kept;
+    for (const auto& [name, level] : {std::pair{"debug", Level::Debug}, {"info", Level::Info}, {"warn", Level::Warn}, {"error", Level::Error}}) {
+        xlings::log::set_level(name);
+        expect(xlings::log::get_level() == level) << name;
+    }
 }};
 
 UTest LogTest__SetLevelByEnum{"LogTest.SetLevelByEnum", [] {
+    const LevelKept kept;
     xlings::log::set_level(xlings::log::Level::Debug);
+    expect(xlings::log::get_level() == xlings::log::Level::Debug);
     xlings::log::set_level(xlings::log::Level::Error);
+    expect(xlings::log::get_level() == xlings::log::Level::Error);
 }};
 
 UTest LogTest__SetAndClearContext{"LogTest.SetAndClearContext", [] {
@@ -264,6 +274,7 @@ UTest LogTest__LogToFile{"LogTest.LogToFile", [] {
     // Remove if exists
     fs::remove(tmpFile);
 
+    const LevelKept kept;
     xlings::log::set_level(xlings::log::Level::Debug);
     xlings::log::set_file(tmpFile);
     xlings::log::info("test message {}", 42);
@@ -289,7 +300,6 @@ UTest LogTest__LogToFile{"LogTest.LogToFile", [] {
     expect(ne(content.find("[error]"), std::string::npos));    // error prefix
 
     fs::remove(tmpFile);
-    xlings::log::set_level(xlings::log::Level::Info);
 }};
 
 // ============================================================

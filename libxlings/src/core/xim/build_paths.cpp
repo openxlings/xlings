@@ -67,6 +67,11 @@ std::vector<std::string> paths_in_text(std::string_view text) {
         while (end < text.size() && text[end] != ' ' && text[end] != '\'' && text[end] != '"'
                && text[end] != '\n' && text[end] != '\t' && text[end] != ':' && text[end] != '\r')
             ++end;
+        // `https://freetype.org`: an address, whose path is no machine's.
+        if (before == ':' && text.substr(i, 2) == "//" && i >= 2 && std::isalpha(static_cast<unsigned char>(text[i - 2]))) {
+            i = end;
+            continue;
+        }
         out.emplace_back(text.substr(i, end - i));
         i = end;
     }

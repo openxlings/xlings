@@ -88,7 +88,8 @@ namespace xlings::interface {
 // and was not fetched.
 // 1.26 (additive; design 2026-12-29 §9): the `progress` phase `register`, `extract` before the home is locked,
 // `install_summary`'s `timing`, `install_plan`'s `kept` (feature `install_stages`).
-export constexpr const char* kProtocolVersion = "1.26";
+// 1.27 (additive; design 2026-12-31 §3.2): the generations of a system, prepared and taken apart; `in_effect` of a package.
+export constexpr const char* kProtocolVersion = "1.27";
 
 // The handshake in opencaps' words (registry: openlifa/opencaps SPEC.md §5): what this xlings
 // provides, each name at the highest level it has, and what it needs of the program that drives

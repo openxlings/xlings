@@ -4,6 +4,7 @@ import std;
 import xlings.compat.git;
 import xlings.core.log;
 import xlings.core.utils;
+import xlings.core.xim.route;
 import xlings.core.xim.trust;
 import luban.git;
 import luban.platform;
@@ -20,9 +21,11 @@ namespace machine = xlings::compat::git;
 class Stop {
 public:
     explicit Stop(luban::runtime::CancellationToken* cancel) {
-        if (cancel == nullptr) return;
-        watching_ = std::jthread([this, cancel](std::stop_token over) {
-            while (!over.stop_requested() && cancel->is_active()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const auto end = route::end();
+        if (cancel == nullptr && !end) return;
+        watching_ = std::jthread([this, cancel, end](std::stop_token over) {
+            const auto late = [&] { return end && route::Clock::now() >= *end; };
+            while (!over.stop_requested() && (!cancel || cancel->is_active()) && !late()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
             if (!over.stop_requested()) source_.request_stop();
         });
     }

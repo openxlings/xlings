@@ -133,12 +133,16 @@ struct SyncReport {
     }
     // Each index that was not refreshed, with why, as it is told.
     [[nodiscard]] std::vector<std::string> trouble() const {
-        std::vector<std::string> out;
+        std::vector<std::pair<std::string, std::string>> alike;   // what is said, of whom: one line for one reason
         for (const auto& r : repos) {
-            if (r.state == RepoOutcome::State::Failed) out.push_back(std::format("{} not refreshed ({})", r.name, r.reason));
-            if (r.state == RepoOutcome::State::Skipped) out.push_back(std::format("{} kept ({})", r.name, r.reason));
+            const bool failed = r.state == RepoOutcome::State::Failed;
+            if (!failed && r.state != RepoOutcome::State::Skipped) continue;
+            auto what = std::format("{} ({})", failed ? "not refreshed" : "kept", r.reason);
+            const auto it = std::ranges::find(alike, what, &std::pair<std::string, std::string>::first);
+            if (it == alike.end()) alike.emplace_back(std::move(what), r.name);
+            else it->second += ", " + r.name;
         }
-        return out;
+        return alike | std::views::transform([](const auto& one) { return one.second + " " + one.first; }) | std::ranges::to<std::vector>();
     }
 };
 
@@ -177,9 +181,15 @@ RepoOutcome sync_one_repo(const IndexRepo& repo,
 bool is_local_repo_url(std::string_view u);
 
 // Sync a single git repository (clone or pull); the error is why it is as it was.
+// `onBytes`: whoever shows a progress; without one, what has come is said as it lasts (route::Wait).
 std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir,
                                            const std::string& url,
-                                           bool force = false);
+                                           bool force = false,
+                                           const BytesProgress& onBytes = nullptr);
+
+// Whether the indexes were refreshed in this process within the last minute, with or without success: a name that is
+// not in them is not looked for by the same refresh again.
+bool refreshed_just_now();
 
 // Extract repo directory name from URL (matches Lua _to_repodir behavior)
 // e.g. "https://github.com/d2learn/xim-pkgindex-d2x.git" -> "xim-pkgindex-d2x"

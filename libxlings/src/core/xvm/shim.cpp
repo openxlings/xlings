@@ -306,6 +306,13 @@ resolve_dispatch_home(const std::string& program, const char* argv0) {
         return owner;
     }
 
+    // A person's view of the home this environment shows is the owner of its shims whatever it holds itself: what it
+    // does not know the home below does, and dispatch in the view reads both.
+    if (owner && !home::viewed_from(*owner).empty()) {
+        log::debug("shim home: owner={}, a view", owner->string());
+        return owner;
+    }
+
     // hop 2: env XLINGS_HOME — DEPRECATED compat fallback ("borrowing").
     if (!envHome.empty() && !same(owner.value_or(fs::path{}), envHome)
         && home_knows_program(envHome, program)) {
@@ -1365,14 +1372,18 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
         // would install the project's other packages and exit 0 having left
         // this exactly as broken as it was.
         const auto origin = Config::version_origin(program_name);
+        // The home may hold the very version, for another SubOS: "not installed" beside a list that names it
+        // reads as a defect. What is missing is this scope's own taking of it, which downloads nothing.
+        const bool inTheHome = !match_version(db, program_name, version).empty();
         diag::Diagnostic d {
             .level   = origin.fromDeclaration ? diag::Level::Warn
                                                   : diag::Level::Error,
             .code    = "xvm.pinned_version_missing",
             .summary = origin.fromDeclaration
-                ? std::format("{}@{} is the version {} asks for, "
-                              "and it is not installed yet",
-                              program_name, version, origin.declarer)
+                ? std::format("{}@{} is the version {} asks for, and {}",
+                              program_name, version, origin.declarer,
+                              inTheHome ? "it is not set up there yet, though the home has it"
+                                        : "it is not installed yet")
                 : std::format("{}@{} is selected here, and no such version "
                               "is installed", program_name, version),
             .source  = origin.source,
@@ -1726,11 +1737,10 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
 
     // The versions this one is bound to come first on the PATH its program starts with (design
     // 2026-12-14, E4): the caller's PATH does not decide them.
-    if (const auto view = bound_view(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings())) {
-        const auto existing = utils::get_env_or_default("PATH");
-        xlings::utils::set_env("PATH", existing.empty() ? view->string()
-                                                                   : view->string() + luban::platform::path_separator() + existing);
-    }
+    auto path = utils::get_env_or_default("PATH");
+    const auto bound = bound_path(Config::paths().homeDir, payload_root_of_(exe_path), Config::bindings());
+    for (const auto& dir : bound | std::views::reverse) path = path.empty() ? dir.string() : dir.string() + luban::platform::path_separator() + path;
+    if (!bound.empty()) xlings::utils::set_env("PATH", path);
 
     // Increment shim depth before exec so child processes see it
     xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));

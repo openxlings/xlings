@@ -62,6 +62,24 @@ declares with `presents = { <name> = ... }` runs on the instance directory
 instead, and a presenter no installed package declares is refused. A root an older luban made names `luban`
 as its presenter; that name is read as the subsystem's own, so such a root keeps being presented.
 
+`xlings install`, `remove` and `use` make a generation and take it in one step. Its `/usr`, its content table and its
+selection belong to one number, and one pointer decides which is in effect: a command that is interrupted leaves the
+one before. An owner that tries a change first has it prepared and takes it afterwards
+([the interface](specs/interface-ndjson-v1.md), §7.10; 2026.12.31.1).
+
+What is in effect is the generation, not the declaration. After a rollback `xlings list` shows the packages of the
+generation, and beside them those that are only declared, with the command for either way:
+
+```text
+  ◆ xim:fish@4.9.3      not in effect · declared  Friendly interactive shell
+  bring what is declared and not in effect into it: xlings install xim:fish@4.9.3
+  declare it no longer: xlings remove xim:fish@4.9.3
+```
+
+`xlings subos upgrade` moves a root to another edition as one generation: its packages, its files and the record of the
+edition. A package that moves serves the programs its version before served; a package the user moved stays theirs. What
+fails leaves the root as it was, and what was fetched is there for the next attempt.
+
 ## Rollback, export and boot
 
 These are the presenter's (Luban: [environments](https://github.com/luban-os/luban/blob/main/docs/03-environments.md),
@@ -74,14 +92,14 @@ luban rollback box                      # back one: only the pointer moves
 luban rollback box --to 3
 luban export box box.tar.gz             # docker import / podman import / wsl --import
 luban export box box.iso                # a live ISO: the root in memory
-luban boot box                          # the machine's next boot
+luban write box /dev/sdb                # over that whole drive: a machine starts from it
 ```
 
-A rollback switches the generation and has xlings restore the packages that
-generation recorded (`subos __restore`). An export carries the system home
+A rollback moves the pointer to an earlier generation, whose selection of packages
+goes with it. An export carries the system home
 xlings writes for it (`subos __export-home`): the instance becomes the image's
 default SubOS, with every payload of its closure and a static xlings.
-`xlings subos rollback`, `export` and `boot` name the luban command.
+`xlings subos rollback`, `export` and `boot` name the luban command that does it.
 
 ## Domains: where the home is inside the image
 
@@ -91,8 +109,10 @@ logical path, and keeps the data in the user's home. This needs a working bwrap
 and user namespaces.
 
 `luban new` makes every Luban system this way: its home is `/xlings` inside,
-it shares no payload with the host's SubOS, and `xlings subos list` on the
-host counts the systems in one line (`--all` lists them). Inside one, its own
+it shares no payload with the host's SubOS. The systems are Luban's: on the host
+`xlings subos list` counts them in one line, `luban ls` lists them, and a command
+of xlings that names one changes nothing and gives the `luban` command for it
+(`luban enter box -- xlings install jq`). Inside one, its own
 xlings sees it and its views, never the domain's other systems. A system
 carries its own runtime in its generation (`usr/lib/xlings-abi`), seen at
 `/xlings/abi`: two systems on two glibc versions share the same payloads.

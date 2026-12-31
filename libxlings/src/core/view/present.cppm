@@ -38,6 +38,10 @@ std::expected<Command, std::string> command_of(const fs::path& home, std::string
 
 // The generation in effect (0: none yet).
 int current(const fs::path& scope_dir);
+// Whether the generation in effect shows its programs what `table` would: the same programs and links, and where the
+// store is shown payload by payload (`by_payload`: xlings enters it), the same of those. The scope's record of its
+// packages may still differ, by a version that is there and selected by nobody.
+bool shows_the_same(const fs::path& scope_dir, const nlohmann::json& table, bool by_payload);
 
 // One change of a scope presented by `command`: generation current()+1 of `table`, the presenter
 // run on it. The new generation's number, or why the presenter failed (the previous generation is
@@ -45,7 +49,25 @@ int current(const fs::path& scope_dir);
 std::expected<int, std::string> present(const fs::path& scope_dir, const nlohmann::json& table,
                                         const Command& command);
 
-// The same change of a root, presented in process by the subsystem's presenter.
-std::expected<int, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table);
+// The same change of a root, presented in process by the subsystem's presenter: the next generation of it is prepared
+// from `table` and from what the scope says of its packages now, and taken in place of the one it was made from
+// (design 2026-12-31 D328). While `prepare_alone` is on it is only prepared, for whoever tries it first.
+struct Shown {
+    int number { 0 }, base { 0 };
+    bool changed { false };
+    fs::path usr;
+};
+std::expected<Shown, std::string> present_root(const fs::path& scope_dir, const nlohmann::json& table);
+
+// Said for one command: who asks for the generation, why, and whether it is left to them to take it.
+struct Asked {
+    bool prepare_alone { false };
+    bool as_it_is { false };       // the generation in effect was just taken: it is what was asked for, and none is made after it
+    std::string reason, by;
+};
+void asked(Asked how);
+const Asked& asked();
+// The last generation made of a root since then; nothing where none was made.
+const std::optional<Shown>& shown();
 
 }  // namespace xlings::view::present

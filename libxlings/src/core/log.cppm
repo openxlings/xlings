@@ -48,6 +48,7 @@ export struct Line {
     std::string_view text;
     std::string_view note;
     std::size_t step { 0 }, of { 0 };
+    std::optional<std::chrono::steady_clock::time_point> since {};   // of a Pulse: what is waited for began then
     std::string_view shown;        // `text` in a person's words, where programs read `text`; `note` is quiet after it
 };
 
@@ -146,6 +147,10 @@ export template<typename... Args>
 void caution(std::format_string<Args...> fmt, Args&&... args) { status(Form::Caution, std::format(fmt, std::forward<Args>(args)...)); }
 export template<typename... Args>
 void total(std::format_string<Args...> fmt, Args&&... args) { status(Form::Total, std::format(fmt, std::forward<Args>(args)...)); }
+// What is waited for since then: a person's terminal counts the seconds, plain text says how many it has been. A
+// window without room for `text` has `brief`.
+export void waiting(std::string_view text, std::string_view brief, std::chrono::steady_clock::time_point since);
+
 export template<typename... Args>
 void pulse(std::format_string<Args...> fmt, Args&&... args) { status(Form::Pulse, std::format(fmt, std::forward<Args>(args)...)); }
 export void step(std::size_t n, std::size_t of, std::string_view verb, std::string_view what);

@@ -70,6 +70,10 @@ capability::Registry build_registry() {
     reg.register_capability(std::make_unique<UseVersion>());
     reg.register_capability(std::make_unique<ScopeRestore>());
     reg.register_capability(std::make_unique<DomainPrepare>());
+    reg.register_capability(std::make_unique<PrepareGeneration>());
+    reg.register_capability(std::make_unique<TakeGeneration>());
+    reg.register_capability(std::make_unique<DropGeneration>());
+    reg.register_capability(std::make_unique<KeepGeneration>());
     reg.register_capability(std::make_unique<SystemStatus>());
     reg.register_capability(std::make_unique<ListIndexVersions>());
     // sub-OS + env (added 2026-04-26 per interface-api-v1-eval)
@@ -182,8 +186,7 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
     // as they come, cancelled with this call.
     if (const auto name = json.value("subos", std::string{}); !name.empty()) {
         if (!std::filesystem::is_directory(Config::subos_dir(name))) {
-            stream.emit(ErrorEvent{.code = ErrorCode::NotFound, .message = std::format("no subos named '{}'", name),
-                                   .recoverable = false, .hint = "xlings subos list"});
+            subos::say_absent(name, stream);
             return exit_result(1);
         }
         auto scope = home::domain_producer::read_scope(Config::paths().homeDir, name);
@@ -323,8 +326,7 @@ auto RemovePackage::execute(Params params, EventStream& stream) -> Result {
         subosScope = "*";
     } else if (!name.empty()) {
         if (!std::filesystem::is_directory(Config::subos_dir(name))) {
-            stream.emit(ErrorEvent{.code = ErrorCode::NotFound, .message = std::format("no subos named '{}'", name),
-                                   .recoverable = false, .hint = "xlings subos list"});
+            subos::say_absent(name, stream);
             return exit_result(1);
         }
         auto scope = home::domain_producer::read_scope(Config::paths().homeDir, name);
@@ -696,6 +698,126 @@ auto ScopeRestore::execute(Params params, EventStream& stream) -> Result {
     const auto name = json.value("name", "");
     return exit_result(subos::restore_scope(name, source == "content" ? std::optional<int>{generation} : std::nullopt,
                                             source == "record" ? std::optional<int>{generation} : std::nullopt, stream));
+}
+
+namespace {
+
+// A call about one system of the home: made there, where the system lives (its events relayed), or here.
+Result on_system_(std::string_view capability, const nlohmann::json& call, EventStream& stream, const std::function<int(const std::string&)>& here) {
+    const auto name = call.is_object() ? call.value("subos", std::string{}) : std::string{};
+    if (name.empty()) {
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = std::format("{} takes `subos`, the system it is about", capability), .recoverable = false});
+        return exit_result(2);
+    }
+    auto scope = home::domain_producer::read_scope(Config::paths().homeDir, name);
+    if (!scope) {
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = scope.error(), .recoverable = false});
+        return exit_result(1);
+    }
+    if (*scope) {
+        auto rc = subos::relay_capability_((**scope).domain, capability, call, std::nullopt, stream);
+        if (rc) return exit_result(*rc);
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false});
+        return exit_result(1);
+    }
+    return exit_result(here(name));
+}
+
+// A number of a generation the call must give; what is missing is said.
+std::optional<int> number_in_(const nlohmann::json& call, const char* key, int least, std::string_view capability, EventStream& stream) {
+    if (const auto it = call.find(key); it != call.end() && it->is_number_integer() && it->get<int>() >= least) return it->get<int>();
+    stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = std::format("{} takes `{}`, the number of a generation", capability, key), .recoverable = false});
+    return std::nullopt;
+}
+
+}  // namespace
+
+auto PrepareGeneration::spec() const -> CapabilitySpec {
+    return {
+        .name = "prepare_generation",
+        .description = "Make a change of a system's packages as its next generation, whole and not in effect: `root` is where it can be tried, `take_generation` puts it in effect",
+        .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string","description":"The system"},"change":{"type":"object","properties":{"install":{"type":"array","items":{"type":"string"}},"remove":{"type":"array","items":{"type":"string"}},"update":{"type":"array","items":{"type":"string"},"description":"Packages to bring up to date; \"*\": all"},"edition":{"type":"string","description":"The edition to move to: namespace:name[@version]"}}},"asked_by":{"type":"string","description":"Whoever asked for it, in the caller's word"},"reason":{"type":"string"},"bundle":{"type":"string","description":"A directory download_packages wrote"}},"required":["subos","change"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true, .records = {"generation"},
+    };
+}
+
+auto PrepareGeneration::execute(Params params, EventStream& stream) -> Result { return execute(std::move(params), stream, nullptr); }
+
+auto PrepareGeneration::execute(Params params, EventStream& stream, luban::runtime::CancellationToken* cancel) -> Result {
+    const auto call = nlohmann::json::parse(params, nullptr, false);
+    return on_system_("prepare_generation", call, stream, [&](const std::string& name) {
+        const auto asked = call.value("change", nlohmann::json::object());
+        const auto words = [&](const char* key) {
+            std::vector<std::string> out;
+            if (const auto it = asked.find(key); it != asked.end() && it->is_array())
+                for (const auto& one : *it) if (one.is_string()) out.push_back(one.get<std::string>());
+            return out;
+        };
+        const subos::GenerationChange change{.install = words("install"), .remove = words("remove"), .update = words("update"), .edition = asked.value("edition", std::string{})};
+        const auto make = [&] { return subos::prepare_generation(name, change, call.value("asked_by", std::string{}), call.value("reason", std::string{}), stream, cancel); };
+        const auto bundle = call.value("bundle", std::string{});
+        if (bundle.empty()) return make();
+        auto rc = xim::with_bundle(bundle, make);
+        if (rc) return *rc;
+        stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = rc.error(), .recoverable = false, .hint = "a directory written by download_packages"});
+        return 2;
+    });
+}
+
+auto TakeGeneration::spec() const -> CapabilitySpec {
+    return {
+        .name = "take_generation",
+        .description = "Put a generation of a system in effect where `expected` is: a prepared one, or an earlier one to go back to. 0 where none is in effect yet",
+        .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string"},"number":{"type":"integer","minimum":1},"expected":{"type":"integer","minimum":0}},"required":["subos","number","expected"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true, .records = {"generation", "generation_refused"},
+    };
+}
+
+auto TakeGeneration::execute(Params params, EventStream& stream) -> Result {
+    const auto call = nlohmann::json::parse(params, nullptr, false);
+    return on_system_("take_generation", call, stream, [&](const std::string& name) {
+        const auto number = number_in_(call, "number", 1, "take_generation", stream);
+        const auto expected = number ? number_in_(call, "expected", 0, "take_generation", stream) : std::nullopt;
+        return expected ? subos::take_generation(name, *number, *expected, stream) : 2;
+    });
+}
+
+auto DropGeneration::spec() const -> CapabilitySpec {
+    return {
+        .name = "drop_generation",
+        .description = "Remove a generation of a system that is neither in effect nor kept",
+        .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string"},"number":{"type":"integer","minimum":1}},"required":["subos","number"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = true, .records = {"generation", "generation_refused"},
+    };
+}
+
+auto DropGeneration::execute(Params params, EventStream& stream) -> Result {
+    const auto call = nlohmann::json::parse(params, nullptr, false);
+    return on_system_("drop_generation", call, stream, [&](const std::string& name) {
+        const auto number = number_in_(call, "number", 1, "drop_generation", stream);
+        return number ? subos::drop_generation(name, *number, stream) : 2;
+    });
+}
+
+auto KeepGeneration::spec() const -> CapabilitySpec {
+    return {
+        .name = "keep_generation",
+        .description = "Say whether a generation of a system is kept: one that is kept is not dropped",
+        .inputSchema = R"JSON({"type":"object","properties":{"subos":{"type":"string"},"number":{"type":"integer","minimum":1},"keep":{"type":"boolean"}},"required":["subos","number","keep"]})JSON",
+        .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
+        .destructive = false, .records = {"generation", "generation_refused"},
+    };
+}
+
+auto KeepGeneration::execute(Params params, EventStream& stream) -> Result {
+    const auto call = nlohmann::json::parse(params, nullptr, false);
+    return on_system_("keep_generation", call, stream, [&](const std::string& name) {
+        const auto number = number_in_(call, "number", 1, "keep_generation", stream);
+        return number ? subos::keep_generation(name, *number, call.value("keep", true), stream) : 2;
+    });
 }
 
 auto DomainPrepare::spec() const -> CapabilitySpec {

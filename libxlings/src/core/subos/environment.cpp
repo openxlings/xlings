@@ -8,7 +8,10 @@ import luban.subos.home_view;
 import luban.subos.instance;
 import xlings.core.config;
 import xlings.core.owner_commands;
+import xlings.core.subos.root;
+import luban.subos.roles;
 import xlings.core.view.present;
+import xlings.runtime;
 
 namespace xlings::subos::environment {
 
@@ -19,6 +22,52 @@ std::expected<bool, std::string> left_to_owner(const fs::path& home, std::string
     auto stated = luban::subos::instance::read(view, instance, "xlings", "xlings self update").and_then(luban::subos::instance::entered_by);
     if (!stated) return std::unexpected(std::format("{}: {}", view.instance_file(instance).string(), stated.error()));
     return *stated == luban::subos::instance::Enters::Owner;
+}
+
+namespace {
+
+// The names of the directories of `at`, in order; what cannot be read has none.
+std::vector<std::string> names_in_(const fs::path& at) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(at, ec))
+        if (std::error_code no; entry.is_directory(no)) names.push_back(entry.path().filename().string());
+    std::ranges::sort(names);
+    return names;
+}
+
+}  // namespace
+
+std::vector<std::string> systems_kept(const fs::path& home) {
+    std::set<std::string> names;
+    const luban::subos::HomeView own{home};
+    const auto has_an_entry = [&](const std::string& name) { std::error_code ec; return fs::is_directory(own.instance(name), ec); };
+    for (const auto& domain : names_in_(home / "domains")) {
+        const luban::subos::HomeView view{home / "domains" / domain / "private"};
+        for (auto& name : names_in_(view.subos_root()))
+            if (!has_an_entry(name) && subos_root::read_kind(view.home, name) == luban::subos::roles::Kind::Rootfs) names.insert(std::move(name));
+    }
+    return names | std::ranges::to<std::vector>();
+}
+
+std::optional<ErrorEvent> kept_by_owner(const fs::path& home, std::string_view name, std::string_view verb, std::string_view inside) {
+    if (!std::ranges::contains(systems_kept(home), name)) return std::nullopt;
+    const auto there = owner::command(verb, name, inside.empty() ? "" : std::format(" -- {}", inside));
+    return ErrorEvent{.code = ErrorCode::NotFound, .message = std::format("'{}' is a system, and systems are {}'s: nothing was done", name, owner::program()),
+                      .recoverable = true, .hint = there, .summary = std::format("{} is a system, which {} keeps", name, owner::program()),
+                      .next = {{there, verb != "enter" ? "with " + std::string(owner::program()) : inside.empty() ? "go into it" : "the same, in it"}}};
+}
+
+ErrorEvent absent(const fs::path& home, std::string_view name, std::string_view inside) {
+    if (auto kept = kept_by_owner(home, name, "enter", inside)) return *std::move(kept);
+    std::string names;
+    for (const auto& one : names_in_(luban::subos::HomeView{home}.subos_root()))
+        if (one != "current") names += (names.empty() ? "" : ", ") + one;
+    ErrorEvent missing{.code = ErrorCode::NotFound, .message = std::format("subos '{}' not found", name), .recoverable = true,
+                       .hint = names.empty() ? std::format("create it first: xlings subos new {}", name) : "there are: " + names,
+                       .summary = std::format("no SubOS is named {}", name), .next = {{std::format("xlings subos new {}", name), "create it"}}};
+    if (!names.empty()) missing.facts.emplace_back("SubOSes", names);
+    return missing;
 }
 
 std::string said(const Held& held) {

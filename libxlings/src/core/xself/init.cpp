@@ -4,9 +4,12 @@ module xlings.core.xself.init;
 import std;
 import mcpplibs.os;
 import xlings.core.view.present;
+import xlings.core.view.late;
+import luban.subos.rootfs;
 import xlings.core.view.envs;
 import xlings.core.view.content;
 import luban.subos.roles;
+import luban.subos.service.generation;
 import luban.journal;
 import xlings.core.config;
 import xlings.core.system;
@@ -40,6 +43,7 @@ import xlings.core.entry_binary;
 import xlings.core.home_identity;
 import xlings.core.home;
 import xlings.core.subos.root;
+import xlings.core.subos.environment;
 import xlings.core.utils;
 import xlings.core.version_order;
 import xlings.core.xim.extract;
@@ -615,6 +619,12 @@ int cmd_init(const InitOptions& opts) {
             log::info("home: {} (selected by {})", home.string(), locator.string());
         }
     }
+    // A home has the program that runs what is installed in it: this one, where it has none.
+    if (home == p.homeDir)
+        if (const auto placed = ensure_home_entry(); !placed) {
+            log::error("{} is made, and has no xlings program: {}", home.string(), placed.error());
+            return 1;
+        }
     log::result("the home is ready: {}", home.string());
     return 0;
 }
@@ -1321,7 +1331,7 @@ std::multiset<fs::path>& deferred_() {
     static std::multiset<fs::path> scopes;
     return scopes;
 }
-constexpr std::string_view routes_together_env_() { return "XLINGS_ROUTES_TOGETHER"; }
+constexpr std::string_view routes_together_env_() { return state::kWithinAnother; }
 bool within_another_() {
     static const auto home = utils::get_env_or_default(std::string(routes_together_env_()));
     return !home.empty() && home == Config::paths().homeDir.string();
@@ -1419,6 +1429,9 @@ ShimSyncSummary sync_shim_tables() {
         ensure_home_layout(home);
         Config::reload_state();
     }
+    // The same for the default SubOS of a home this command made: there was nothing to read at the start, which is
+    // no workspace that could not be read.
+    if (!Config::global_workspace_observed() && !state::unreadable_file(Config::global_subos_dir())) Config::reload_state();
     // An instance of the home gets each change as a numbered generation of its content table. A
     // root's is presented in process by the subsystem's presenter (opensubos §6.2; design
     // 2026-12-14 D94); an instance whose owner names a presenter (interface B, the extension point)
@@ -1447,7 +1460,7 @@ ShimSyncSummary sync_shim_tables() {
         if (inProcess || *presenter != view::present::kOverlay) {
             luban::journal::Timed presentTimed("present " + name, std::format("presenting '{}'", name));
             std::optional<view::present::Command> command;
-            bool due = true;
+            bool due = !(inProcess && view::present::asked().as_it_is);
             if (!inProcess) {
                 auto named = view::present::command_of(home, *presenter, dir);
                 if (!named && view::present::current(dir) == 0) {
@@ -1465,14 +1478,23 @@ ShimSyncSummary sync_shim_tables() {
                     command = std::move(*named);
                 }
             }
+            std::optional<nlohmann::json> table;
             if (due) {
-                auto table = view::content::table(home, name, dir, inProcess ? std::string("rootfs") : *presenter);
-                if (!table) {
-                    summary.root_error = std::format("subos '{}' was not presented: {}", name, table.error());
+                auto made = view::content::table(home, name, dir, inProcess ? std::string("rootfs") : *presenter);
+                if (!made) {
+                    summary.root_error = std::format("subos '{}' was not presented: {}", name, made.error());
                     log::error("{}", summary.root_error);
                     return summary;
                 }
-                auto generation = inProcess ? view::present::present_root(dir, *table)
+                table = std::move(*made);
+                // What goes into the store and is selected by nobody changes nothing a program here sees, but where
+                // xlings enters the root and shows it the payloads one by one: no generation is made of it (design
+                // 2026-12-30 D323).
+                due = !(xim::selection_kept()
+                        && view::present::shows_the_same(dir, *table, !subos::environment::left_to_owner(home, name).value_or(false)));
+            }
+            if (due) {
+                auto generation = inProcess ? view::present::present_root(dir, *table).transform([](const auto& shown) { return shown.number; })
                                             : view::present::present(dir, *table, *command);
                 if (!generation) {
                     summary.root_error = generation.error();
@@ -1481,9 +1503,17 @@ ShimSyncSummary sync_shim_tables() {
                 }
                 log::debug("subos '{}': generation {} presented by {}", name, *generation,
                            command ? command->package : std::string("the subsystem"));
-                // The presenter keeps the newest generations; what only the pruned ones held is
-                // released now (design part 3 §7.1).
+                // A run of it that goes on finds the new programs, and not by the list they were given.
+                if (const auto& made = view::present::shown(); inProcess && made && made->changed && made->base > 0 && !view::present::asked().prepare_alone)
+                    if (const auto late = view::late::programs(home, luban::subos::rootfs::view_dir(dir, made->base) / "usr", made->usr); !late.empty())
+                        log::info("{}", view::late::said(late, name));
+                // Which generations go is said by whoever enters the system; elsewhere the newest are kept, and what
+                // only the others held is released now (design part 3 §7.1).
+                if (inProcess && !subos::environment::left_to_owner(home, name).value_or(false)) (void)luban::subos::service::collect(dir);
                 (void)xim::retention::release();
+            } else if (inProcess) {
+                if (auto ended = luban::subos::service::end_change(dir); !ended) log::warn("{}", ended.error());
+                state::changing(dir, false);
             }
         }
     }

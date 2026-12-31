@@ -76,6 +76,14 @@ xlings config --remove-xpkg hello
   `uninstall()` 撤销 `config()` 做过而 xlings 不会自己撤销的事。hook 只要不返回 `false`、不报错就是成功。
   载荷保存安装时的 recipe 以及它导入的索引 lib，卸载运行的就是这一份：`uninstall()` 撤销的是它自己那次安装
   做过的事，不管索引那时是什么样。
+- **hook 只写它的工作所需**（2026.12.31.1 起）。xlings 启动一个包的 hook 时，它们可以读取本机、使用网络，能写的是：这个包在 store 中
+  自己的目录，所配置的 SubOS 或项目的内容，自己的日志与临时目录。写到别处由系统拒绝，失败信息写出路径。`HOME` 是一份私有的：
+  个人的顶层文件在其中可读，`config()` 写到那里的内容会被报告而不保留。配置个人文件的 recipe 写明它：`hook_access = { "user" }`
+  （家目录、命令所在的目录、xlings 自己的 `config/`）；工作属于管理员的写 `{ "system" }`，不受限定。新的 recipe 两者都不需要：
+  `xvm.files`、`subos.env` 与 `system.admin_step` 是包影响到更远处的方式。
+- **hook 需要的文件按摘要向 xlings 请求**：`fs.download(url, { sha256 = "<h>" })`，或这样的一个列表，返回各文件的路径。多个文件
+  同时下载，缓存中已有的直接取用，一个地址失败时取另一个地区的，并经过核对。recipe 不启动 `curl`。发行版本身的那一个文件仍是条目的
+  `url`，它在 hook 运行之前已经取得。
 - **命令名就是交给 `xvm.add` 的整个名字**，包括其中的点（`ld.mold`、`python3.12`）。从程序文件名中，xlings 只去掉
   home 所属系统给程序的后缀（Windows 上的 `.exe`）。
 - **包由 `namespace` 与 `name` 确定。** 不写 `namespace` 的包属于索引自身（官方索引中即 `xim:<name>`），不带命名空间的名称

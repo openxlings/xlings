@@ -50,6 +50,7 @@ inline constexpr Entry kEntries[] = {
     { "config.ui_mode",          "ui mode" },
     { "config.theme",            "theme" },
     { "config.icons",            "icons" },
+    { "config.hook_boundary",    "hook boundary" },
     { "config.interactive",      "interactive" },
     { "config.index_repo",       "index-repo" },
     { "config.archives",         "archives" },

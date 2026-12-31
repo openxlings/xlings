@@ -14,6 +14,7 @@ import xlings.core.xim.index;
 import xlings.core.xim.catalog;
 import xlings.core.xim.resolver;
 import xlings.core.xim.downloader;
+import xlings.core.xim.hook_fetch;
 import xlings.core.log;
 import luban.platform;
 import luban.platform.target;
@@ -343,6 +344,7 @@ public:
     HookHeartbeat_& operator=(const HookHeartbeat_&) = delete;
 
 private:
+    std::optional<hook_fetch::Told> told_;   // what the hook downloads is said in its log
     std::mutex mutex_;
     std::condition_variable cv_;
     bool stop_ { false };
