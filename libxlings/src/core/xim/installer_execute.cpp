@@ -1254,7 +1254,6 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     Config::configured_revision(identity),
                     node.revision, Config::scope_versions(),
                     Config::workspace_installed(),
-                    Config::paths().homeDir.string(),
                     node.namespaceName, node.name, node.version,
                     node.hostFacts, Config::host_facts_record(identity));
                 done = verdict.configured;
@@ -1863,7 +1862,6 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             const auto registered = count_ledger_registrations(
                 Config::versions_of_package(node.canonicalName.empty()
                     ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName),
-                Config::paths().homeDir.string(),
                 node.namespaceName, node.name, node.version);
             if (!readOnlyPayload) {
                 write_payload_stamp(ctx.install_dir, node.version, registered,

@@ -1166,6 +1166,11 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
         // from the default command, which is the command people run.
         {
             const auto ledgerIndex = xim::home_ledger(st.db);
+            // The packages each SubOS says it configured: the name of the SubOS, nothing for the one in use.
+            std::map<std::string, std::string> had;
+            for (const auto& identity : Config::configured_identities()) had.emplace(identity, "");
+            for (const auto& other : st.otherSnapshots)
+                for (const auto& [identity, _] : other.workspace.configured) had.emplace(identity, other.name);
             std::error_code sec;
             for (const auto& storeRoot : {Config::global_data_dir() / "xpkgs",
                                           Config::project_data_dir() / "xpkgs"}) {
@@ -1222,6 +1227,26 @@ Scan detect_(const DoctorState& st, const CoordinateProbe& probe,
                                 .payloadDir = verDir.path(),
                             });
                             continue;
+                        }
+                        // A SubOS has it and nothing it registered is recorded: a client from 2026.12.29.2 to
+                        // 2027.1.1.1 wrote another package's program over its record. `install` asks the same.
+                        if (const auto in = had.find(coordinate); in != had.end()) {
+                            const auto state = xim::installation_state(ledgerIndex, ns, name, version, verDir.path());
+                            if (state.is_incomplete()) {
+                                add({
+                                    .kind    = FindingKind::IncompletePayload,
+                                    .level   = FindingLevel::Error,
+                                    .target  = name,
+                                    .version = version,
+                                    .detail  = std::format("{}{}: {}", in->second.empty() ? std::string{}
+                                                               : std::format("[{}] ", in->second), coordinate, state.reason),
+                                    .remedy  = in->second.empty() ? remedy
+                                        : std::format("xlings install --subos {} {}", in->second, coordinate),
+                                    .subos   = in->second.empty() ? std::vector<std::string>{}
+                                                                  : std::vector<std::string>{in->second},
+                                });
+                                continue;
+                            }
                         }
                         if (xim::unverifiable_stamped_payload(
                                 ledgerIndex, ns, name, version,

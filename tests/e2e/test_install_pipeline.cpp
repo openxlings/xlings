@@ -189,6 +189,56 @@ E2E InstallPipeline__AHomeOfAnEarlierClientIsTakenOverAndAnInstallWritesItsOwnRe
     expect(eq(Shop::state(shop.home.dir() / ".xlings.json")["versions"].count("bulk-0"), 1u));
 }};
 
+// A script and the interpreter that runs it: the script's program lies in the interpreter's directory.
+E2E InstallPipeline__AProgramInAnotherPackagesDirectoryLeavesThatOneItsOwn{"InstallPipeline.AProgramInAnotherPackagesDirectoryLeavesThatOneItsOwn", tag{"area:xim"}, clause{"STATE-BY-RELEASE"}, cap::xlings_bin, [] {
+    Shop shop("pipeline-borrowed");
+    shop.offer("interp", {.config = "xvm.add('interp-extra', { bindir = path.join(pkginfo.install_dir(), 'bin'), alias = 'interp' })"});
+    shop.offer("script", {.deps = "'fixture:interp'",
+                          .config = "xvm.add('script-run', { bindir = path.join(pkginfo.dep_install_dir('fixture:interp'), 'bin'), alias = 'interp' })"});
+    const auto has = [&] {
+        std::set<std::string> names;
+        const auto versions = Shop::state(shop.home.dir() / ".xlings.json")["versions"];
+        for (const auto* name : {"interp", "interp-extra", "script", "script-run"})
+            if (versions.contains(name)) names.insert(name);
+        return names;
+    };
+    const std::set<std::string> all{"interp", "interp-extra", "script", "script-run"};
+    auto r = shop.install({"fixture:script"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(has() == all) << tk::read_file(shop.record("interp"));
+    // Again, now that the interpreter is known to have the script's program in its record.
+    r = shop.install({"fixture:script", "--reconfig"});
+    expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+    expect(has() == all) << tk::read_file(shop.record("interp"));
+    r = shop.home.xlings({"self", "doctor"});
+    expect(eq(r.exit_code, 0)) << r.transcript();
+
+    // A home in which an earlier client left the script's program alone in the interpreter's record.
+    // It is named, and an install of the interpreter or of a package that needs it brings its programs back.
+    shop.offer("later", {.deps = "'fixture:interp'"});
+    for (const auto* wanted : {"fixture:interp", "fixture:later"}) {
+        auto record = Shop::state(shop.record("interp"));
+        for (const auto* name : {"interp", "interp-extra"}) record["commands"].erase(name);
+        expect(fatal(record["commands"].contains("script-run"))) << record.dump(1);
+        Shop::state(shop.record("interp"), record);
+        std::error_code ec;
+        fs::remove(shop.data() / "releases.index", ec);
+        r = shop.home.xlings({"self", "doctor"});
+        expect(ne(r.exit_code, 0)) << r.transcript();
+        expect(r.out.contains("xlings install fixture:interp@1.0.0")) << r.transcript();
+        r = shop.install({wanted});
+        expect(eq(r.exit_code, 0)) << r.transcript();
+        expect(has() == all) << wanted << '\n' << tk::read_file(shop.record("interp"));
+        r = shop.home.xlings({"self", "doctor"});
+        expect(eq(r.exit_code, 0)) << r.transcript();
+    }
+
+    // The script goes with what it registered, and nothing of the interpreter's.
+    r = shop.home.xlings({"remove", "fixture:script", "-y"});
+    expect(eq(r.exit_code, 0)) << r.transcript();
+    expect(has() == std::set<std::string>{"interp", "interp-extra"}) << r.transcript();
+}};
+
 E2E InstallPipeline__WhatAnEarlierClientChangedIsTakenOver{"InstallPipeline.WhatAnEarlierClientChangedIsTakenOver", tag{"area:xim"}, clause{"STATE-BY-RELEASE"}, cap::xlings_bin, [] {
     Shop shop("pipeline-alternate");
     for (const auto* name : {"kept", "gone", "late"}) shop.offer(name);

@@ -44,6 +44,12 @@ the store. A byte that is none of `A-Z a-z 0-9 . _ + - ~ =` is written `%XX`.
 A record is written whole: to a temporary file, then renamed. Paths of the home are not in it, so a
 home of another system, and a copy of the home, read the same record.
 
+**A command in another package's directory.** A script that an interpreter runs registers a command whose directory is
+the interpreter's (`meson`, in the payload of `python`). It is in the record of the release whose payload it lies in,
+and its `bindingGroup` names the package that registered it. Such a registration changes the other release's record,
+which is written with everything else it holds. What a package has registered is asked by the provider an entry names,
+and by its payload only where it names none: `meson` being there does not say that the commands of `python` are.
+
 **The index.** `<home>/data/releases.index` is every record in one file, with the modification time of
 the directory. It is a cache: a reader that finds another time, or no file, reads the records. A writer
 removes it before it changes a record and writes it at the end of its command. A record edited in its
@@ -144,3 +150,7 @@ COMPAT(2026.12.29.2 -> drop in 2027.7). A client before 2026.12.29.2 reads the r
   (`<home>/state/releases-exported.json`; `exported` in `packages.json`). Where the file is another one, each
   release is compared with its mark: one that differs is the earlier client's change and is taken over; one that is
   gone is its removal; one without a mark was registered here and is kept.
+
+**Records from 2026.12.29.2 to 2027.1.1.1.** These clients wrote the record of such an interpreter with the script's
+command alone. A SubOS that has the interpreter and finds none of what its installation registered is named by
+`xlings self doctor`, whose `--fix` installs it again, as does an install of it or of a package that needs it.

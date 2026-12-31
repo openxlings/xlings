@@ -14,7 +14,6 @@ import xlings.core.profile;
 namespace xlings::xim {
 
 int count_ledger_registrations(const xvm::VersionDB& db,
-                               const std::string& xlingsHome,
                                std::string_view namespaceName,
                                std::string_view name,
                                std::string_view version) {
@@ -24,16 +23,9 @@ int count_ledger_registrations(const xvm::VersionDB& db,
         .version = std::string(version),
     };
     int count = 0;
-    for (const auto& [target, info] : db) {
-        for (const auto& [versionKey, data] : info.versions) {
-            if (data.path.empty()) continue;
-            const auto expanded = xvm::expand_path(data.path, xlingsHome);
-            if (auto coord = xvm::coordinate_from_payload_path(expanded);
-                coord && *coord == wanted) {
-                ++count;
-            }
-        }
-    }
+    for (const auto& [target, info] : db)
+        for (const auto& [versionKey, data] : info.versions)
+            if (xvm::recorded_owner(data) == wanted) ++count;
     return count;
 }
 
@@ -47,7 +39,6 @@ ConfiguredVerdict configured_verdict(std::optional<int> recordedRevision,
                                      int recipeRevision,
                                      const xvm::VersionDB& db,
                                      const xvm::WorkspaceInstalled& installed,
-                                     const std::string& xlingsHome,
                                      std::string_view namespaceName,
                                      std::string_view name,
                                      std::string_view version,
@@ -65,8 +56,7 @@ ConfiguredVerdict configured_verdict(std::optional<int> recordedRevision,
         return { false, *why };
     }
 
-    // Same ownership test as count_ledger_registrations: the payload path the
-    // installer wrote IS the package identity.
+    // The same question count_ledger_registrations asks: whose registration it is.
     const xvm::InstallCoordinate wanted{
         .ns = std::string(namespaceName),
         .package = std::string(name),
@@ -83,10 +73,7 @@ ConfiguredVerdict configured_verdict(std::optional<int> recordedRevision,
     std::set<std::string> asked;   // the system's records this configuration was made from: one, or two after a `use`
     for (const auto& [target, info] : db) {
         for (const auto& [versionKey, data] : info.versions) {
-            if (data.path.empty()) continue;
-            const auto expanded = xvm::expand_path(data.path, xlingsHome);
-            const auto coord = xvm::coordinate_from_payload_path(expanded);
-            if (!coord || !(*coord == wanted)) continue;
+            if (xvm::recorded_owner(data) != wanted) continue;
             if (!data.sourceHome.empty() && asked.insert(data.sourceRecord).second)
                 if (auto why = home::layers::outdated(data)) return { false, *why };
             if (!claimed(target, versionKey)) {
@@ -196,14 +183,10 @@ namespace xlings::xim {
 
 namespace {
 
-void add_coordinates_(LedgerIndex::Coordinates& out, const xvm::VersionDB& db, const std::string& xlingsHome) {
-    for (const auto& [target, info] : db) {
-        for (const auto& [versionKey, data] : info.versions) {
-            if (data.path.empty()) continue;
-            if (auto coord = xvm::coordinate_from_payload_path(xvm::expand_path(data.path, xlingsHome)))
-                out.insert(std::move(*coord));
-        }
-    }
+void add_coordinates_(LedgerIndex::Coordinates& out, const xvm::VersionDB& db) {
+    for (const auto& [target, info] : db)
+        for (const auto& [versionKey, data] : info.versions)
+            if (auto owner = xvm::recorded_owner(data)) out.insert(std::move(*owner));
 }
 
 }  // namespace
@@ -212,9 +195,8 @@ LedgerIndex::LedgerIndex(const xvm::VersionDB& db, const std::string& xlingsHome
     : others_(std::move(others)) {
     for (const auto& [_, info] : db)
         for (const auto& [__, data] : info.versions) {
-            if (data.path.empty()) continue;
-            auto path = xvm::expand_path(data.path, xlingsHome);
-            if (auto coord = xvm::coordinate_from_payload_path(path)) payloads_[std::move(*coord)].insert(std::move(path));
+            if (auto owner = xvm::recorded_owner(data))
+                payloads_[std::move(*owner)].insert(xvm::expand_path(data.path, xlingsHome));
         }
 }
 
@@ -224,7 +206,7 @@ LedgerIndex home_ledger(const xvm::VersionDB& db) {
         const auto& home = Config::paths().homeDir;
         const auto projects = profile::load_project_snapshots(home, Config::project_places());
         out.allRead = projects.unreadable.empty();
-        for (const auto& project : projects.readable) add_coordinates_(out.registered, project.versions, home.string());
+        for (const auto& project : projects.readable) add_coordinates_(out.registered, project.versions);
         return out;
     });
 }

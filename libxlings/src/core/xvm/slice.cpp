@@ -28,8 +28,10 @@ namespace {
 std::string release_key(const Belongs& of) { return of.package + "@" + of.version; }
 }  // namespace
 
-Neighbours::Neighbours(const VersionDB& db) {
-    for (const auto& [target, info] : db) add(target, info);
+Neighbours::Neighbours(const VersionDB& db) { add(db); }
+
+void Neighbours::add(const VersionDB& part) {
+    for (const auto& [target, info] : part) add(target, info);
 }
 
 void Neighbours::add(const std::string& target, const VInfo& info) {
@@ -59,7 +61,7 @@ std::set<std::string> Neighbours::around(const VersionDB& db, const Change& chan
     auto found = change.targets;
     for (const auto& package : change.packages)
         if (const auto it = packages_.find(normalized_package(package)); it != packages_.end()) found.insert(it->second.begin(), it->second.end());
-    found = whole_(db, std::move(found));
+    found = whole(db, std::move(found));
     // What the change moves leaves its places, or takes them; who else is at one of them has to do with it, and what
     // else that one places has not.
     auto places = change.places;
@@ -68,11 +70,10 @@ std::set<std::string> Neighbours::around(const VersionDB& db, const Change& chan
             for (const auto& [key, data] : it->second.versions)
                 if (auto place = place_of(target, it->second, data); !place.empty()) places.insert(std::move(place));
     for (const auto& place : places) at_place_(place, found);
-    return whole_(db, std::move(found));
+    return whole(db, std::move(found));
 }
 
-// With each target, the rest of the releases it is in.
-std::set<std::string> Neighbours::whole_(const VersionDB& db, std::set<std::string> found) const {
+std::set<std::string> Neighbours::whole(const VersionDB& db, std::set<std::string> found) const {
     std::vector<std::string> next(found.begin(), found.end());
     const auto reach = [&](const std::string& target) {
         if (found.insert(target).second) next.push_back(target);

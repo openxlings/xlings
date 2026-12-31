@@ -1489,6 +1489,7 @@ void Config::put_versions_of(const std::set<std::string>& targets, const xvm::Ve
     if (self.acts_on_project_()) {
         put(self.projectVersions_, self.own_versions_(part));
         put(self.seen_.merged, part);
+        if (self.seen_.neighbours) self.seen_.neighbours->add(part);
         if (!self.projectDir_.empty()) self.write_versions_(/*home=*/false);
     } else {
         const auto home = self.paths_.homeDir;
@@ -1499,7 +1500,11 @@ void Config::put_versions_of(const std::set<std::string>& targets, const xvm::Ve
         };
         const auto before = records(xvm::part_of(self.globalVersions_, targets));
         put(self.globalVersions_, part);
-        const auto after = records(xvm::part_of(self.globalVersions_, targets));
+        // A release that was registered now can have a program in another's directory, and is then in the other's
+        // record as well: a record is written whole, with what the change itself had nothing to do with.
+        if (self.seen_.neighbours) self.seen_.neighbours->add(part);
+        else self.seen_.neighbours.emplace(self.globalVersions_);
+        const auto after = records(xvm::part_of(self.globalVersions_, self.seen_.neighbours->whole(self.globalVersions_, targets)));
         for (const auto& [file, record] : after)
             if (state::record(place, file) != record) state::put(place, file, record);
         for (const auto& [file, record] : before)
@@ -1507,8 +1512,6 @@ void Config::put_versions_of(const std::set<std::string>& targets, const xvm::Ve
         members_changed(home, targets, self.globalVersions_);
         self.stateTimes_ = self.state_times_();
     }
-    if (self.seen_.neighbours)
-        for (const auto& [target, info] : part) self.seen_.neighbours->add(target, info);
 }
 
 // What of the scope's records is the project's own: the rest is the home's, seen through it.
