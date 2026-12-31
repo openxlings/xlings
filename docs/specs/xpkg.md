@@ -183,6 +183,25 @@ starting with a letter, then letters, digits, `-` and `_`.
 | `<system>-<architecture>` | a platform's executable format by its full name: `linux-x86_64`, `linux-arm64`, `macos-arm64`, `windows-x86_64`. `native` is an alias of the full name of the kernel the environment runs on |
 | any other | a format a runner package introduces by declaring it in `runs` (`jar`, `wasm`) |
 
+An okb is started at the image its manifest names as the entry. One that holds
+several programs is a ZIP archive of their images, `<arch>/<name>.oke`:
+`install()` extracts it, and each program is registered at its image.
+
+```lua
+function install()
+    local dir = pkginfo.install_dir()
+    fs.extract(pkginfo.install_file(), dir)
+    fs.remove(path.join(dir, path.filename(pkginfo.install_file())))   -- the archive a host placed
+    return true
+end
+function config()
+    for _, name in ipairs(package.programs) do
+        xvm.add(name, { file = "${arch}/" .. name .. ".oke", format = "ok" })
+    end
+    return true
+end
+```
+
 A runner that declares a full name (`runs = { ["linux-x86_64"] = ... }`)
 starts that platform's programs where the host is another one; where it is
 available is its own platform table's business. A full name that is the host's

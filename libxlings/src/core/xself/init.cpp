@@ -4,6 +4,8 @@ module xlings.core.xself.init;
 import std;
 import mcpplibs.os;
 import xlings.core.view.present;
+import xlings.core.view.late;
+import luban.subos.rootfs;
 import xlings.core.view.envs;
 import xlings.core.view.content;
 import luban.subos.roles;
@@ -1492,6 +1494,10 @@ ShimSyncSummary sync_shim_tables() {
                 }
                 log::debug("subos '{}': generation {} presented by {}", name, *generation,
                            command ? command->package : std::string("the subsystem"));
+                // A run of it that goes on finds the new programs, and not by the list they were given.
+                if (const auto& made = view::present::shown(); inProcess && made && made->changed && made->base > 0 && !view::present::asked().prepare_alone)
+                    if (const auto late = view::late::programs(home, luban::subos::rootfs::view_dir(dir, made->base) / "usr", made->usr); !late.empty())
+                        log::info("{}", view::late::said(late, name));
                 // Which generations go is said by whoever enters the system; elsewhere the newest are kept, and what
                 // only the others held is released now (design part 3 §7.1).
                 if (inProcess && !subos::environment::left_to_owner(home, name).value_or(false)) (void)luban::subos::service::collect(dir);

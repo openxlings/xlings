@@ -658,7 +658,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }
             // Hosts that did not answer are part of the answer where the name was not found (not_found_event).
             if (match || mirror::adaptive::silent_hosts().empty())
-                for (const auto& line : synced.trouble()) log::warn("[index] {}", line);
+                for (const auto& line : synced.trouble()) log::warn("[index] {}", line);   // warn-ok: the index that is here answers
         }
         if (!match) {
             // The package is there and nothing in it meets the constraint: the newest versions, and the way on.

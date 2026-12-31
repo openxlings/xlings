@@ -23,7 +23,7 @@ The explanation of the interface, its rules and its errors is [libxlings](../spe
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
 | `libxlings.store` | The home's store as a whole: collecting what nothing holds, the upstream homes it borrows payloads from and the copies it holds of theirs, and a directory that carries what an install needs to a machine without a network. |
 | `libxlings.versions` | The versions of one program installed in a scope, and which of them serves. |
-| `libxlings.worker` | The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). |
+| `libxlings.worker` | The program that links libxlings is also the worker a package's hooks run in, held to what they are for (design 2026-12-31 D334), or to an environment's policy. |
 | `libxlings` | the whole surface: re-exports every module above |
 
 ## `libxlings.version`
@@ -422,7 +422,7 @@ The versions of one program installed in a scope, and which of them serves. List
 
 ## `libxlings.worker`
 
-The program that links libxlings is also the worker a package's hook runs in when the hook is fenced: an environment with a policy, a borrowed payload, or a root without the runtime its loader names (design 2026-11-21-issue-724 §4.1). The library starts this program again with the worker's arguments; the first line of `main` hands such a start to `run` when `claims` says so.
+The program that links libxlings is also the worker a package's hooks run in, held to what they are for (design 2026-12-31 D334), or to an environment's policy. The library starts this program again with the worker's arguments; the first line of `main` hands such a start to `run` when `claims` says so. In a program that never asks `claims` hooks run in the program itself, held by nothing, and the record of their start says so.
 
 | Name | Kind | Declaration | |
 |---|---|---|---|

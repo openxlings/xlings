@@ -1,12 +1,12 @@
-# NDJSON Interface Protocol v1.19
+# NDJSON Interface Protocol v1.27
 
-> Status: in force; protocol 1.19 since xlings 2026.11.23.1. Implemented in
+> Status: in force; protocol 1.27 since xlings 2026.12.31.1. Implemented in
 > `src/interface.cpp`; `xlings interface --list` is the authoritative schema.
 
 ## 1. Overview
 
 `xlings interface` is the structured API for programs: IDE plugins, CI scripts
-and AI agents talk to xlings over standard IO. The protocol is **1.19**, over NDJSON
+and AI agents talk to xlings over standard IO. The protocol is **1.27**, over NDJSON
 (newline-delimited JSON).
 
 | Protocol | xlings | Change |
@@ -38,6 +38,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.19**, over ND
 | 1.24 | (next) | added: `install_declared` makes the project's SubOS (`XLINGS_PROJECT_DIR`, `XLINGS_PROJECT_SUBOS`) what its `xlings.toml` and the files it is built on declare, with the versions their locks keep, and writes neither file; a lock that does not satisfy the declaration is `scope.lock_stale` (feature `install_declared`; [xlings-lock](xlings-lock.md) XL-9); `init_home` takes `bundle`, whose index snapshots answer what the creation asks of an index (feature `home_create_bundle`; mcpp design 2026-12-18 §5.7) |
 | 1.25 | 2026.12.25.1 | added: `download_progress`'s `files[].cached`: the file was in the download cache or in an archive directory and nothing was fetched, so a share of bytes counts without it (§6.3.2) |
 | 1.26 | 2026.12.29.2 | added: `register` progress events, and `extract` events of archives extracted before the home is locked (§6.1.2); `install_summary.timing`; `install_plan.kept` (feature `install_stages`); `update_summary.revision {from, to}`, where the version in use was packaged again; `domain_prepare` and its record `domain` (feature `domain_prepare`; §7.9); `subos new --owner` reads `enters` (feature `subos_enters`; [Roots](../12-roots-and-generations.md)) |
+| 1.27 | 2026.12.31.1 | added: `prepare_generation`, `take_generation`, `drop_generation` and `keep_generation`, a change of a system's packages made whole and then put in effect, with the records `generation` and `generation_refused`; `environment_info.generations` (feature `generations`; §7.10); `installed_packages`' `in_effect: false`, a package the system's declaration names and the generation in effect does not have |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -788,6 +789,45 @@ system's, and every verb for the system goes to that client. The system a verb i
 to name (`XLINGS_ACTIVE_SUBOS`); it is not in `passes`, for the caller's is a SubOS of another home. A machine whose own home is at `at`
 is refused: its packages are shared through a view that exists only while xlings starts the
 program itself.
+
+### 7.10 The generations of a system (1.27, 2026.12.31.1)
+
+A change of a system's packages is one generation: its `/usr`, its content table and its selection
+belong to one number, and one pointer decides which is in effect. `xlings install` and `remove`
+make a generation and take it at once; these four keep the two apart, so that the owner of a system
+tries what it is given before it is in effect.
+
+| Capability | Input | Record |
+|---|---|---|
+| `prepare_generation` | `subos`, `change`, `asked_by`, `reason`, `bundle` | `generation` with `state: "prepared"`, or `"current"` where the change changes nothing |
+| `take_generation` | `subos`, `number`, `expected` | `generation` with `state: "current"` and `previous`, or `generation_refused` |
+| `drop_generation` | `subos`, `number` | `generation` with `state: "dropped"`, or `generation_refused` |
+| `keep_generation` | `subos`, `number`, `keep` | `generation` with `kept`, or `generation_refused` |
+
+- **`change`** is `{"install": [..], "remove": [..], "update": [..], "edition": ".."}`. The four are
+  given together where they belong together, and the result is one generation. `"update": ["*"]` is
+  every package, `edition` the edition to move to. The first generation of a system is a change
+  that names its edition.
+- **Prepared** is whole: every link, file and record is there, and nothing in effect has changed,
+  the declaration and the lock of the system included. The record's `root` is where the generation
+  can be tried, `usr` its `/usr`, `base` the generation it was made from, and `packages` what
+  differs, `{"package", "from", "to"}`. A change that fails leaves nothing of itself.
+- **`expected`** is required: the generation the caller believes to be in effect (0: none). One made
+  meanwhile is not overwritten: the answer is `generation_refused` with `why: "moved"`, `current`
+  and `expected`, and the change is prepared again. The other reasons are `absent`, `in_effect`,
+  `kept` and `broken`.
+- **Going back** is taking an earlier number. It changes the content; what is written in `/etc`,
+  `/home` and `/var`, and the declaration, stay. `previous` in `environment_info` is the generation
+  the one in effect was made from, not the number before it.
+- **`next_run`** in a prepared generation lists the new programs that find a library by the list of
+  libraries alone (`{"program", "library"}`). A run that goes on keeps the list it began with, so
+  they start from the next run on.
+- **What is kept** is the owner's to say where the system states `"enters": "owner"`; elsewhere
+  xlings keeps the one in effect, the marked ones and the newest five.
+
+`environment_info` of a system adds `generations`:
+`{"current", "previous", "all": [{"number", "base", "state", "created", "reason", "kept", "asked_by"}]}`.
+Clauses `ROOT-GEN-PREPARED`, `RUN-STARTS-LATER`.
 
 ### 7.1 Capabilities that need the user's confirmation (2026.9.26.1+)
 

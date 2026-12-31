@@ -1482,3 +1482,19 @@ INSTALL-UNPACK-FIRST
 # a payload whose revision is not below its recipe's floor is usable: as a dependency it is kept, asked for by name it
 # is brought up to date (D275)
 REVISION-USABLE
+
+# a hook writes the package's own directory, what it configures, its log and a temporary directory; a recipe
+# says what more it needs, a person turns it off, and a project does not
+HOOK-BOUNDARY
+
+# a file a hook asks for by its digest comes from the cache or from the address that gives it, and one with
+# another digest fails the call
+HOOK-DOWNLOAD
+
+# a new program of a system that finds a library by the list of libraries alone is named, with the run it
+# starts from
+RUN-STARTS-LATER
+
+# a change of a system is one generation, whole before it is in effect; nothing in effect changes while it is made,
+# and it is taken only where the generation the caller expects is in effect
+ROOT-GEN-PREPARED

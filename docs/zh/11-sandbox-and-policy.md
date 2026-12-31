@@ -37,6 +37,22 @@ xlings subos status work --verbose    # what holds each part
 xlings self log <trace>               # each start: a shell, a command, a package's hooks
 ```
 
+### 包的 hook
+
+包由它的 recipe 的 hook 安装。2026.12.31.1 起，它们在每个系统上都只限于自己的工作：可以读取本机、使用网络，能写的是这个包在 store 中自己的目录、
+所配置的 SubOS 或项目的内容、日志与一个临时目录；外面的程序不可及。边界是 `agreed`，写入与程序在内核能守住的地方由内核守住
+（`xlings self log` 写出每次启动的情形）。
+
+写个人文件或做管理员工作的 recipe 自己写明（`hook_access`，[30](30-authoring-a-package.md)）。被拒绝写入的 hook 会失败，写出路径，
+并给出只有这一次不用边界的命令。边界只由人关掉，项目与 recipe 不能：
+
+```bash
+XLINGS_HOOK_BOUNDARY=off xlings install some-package     # for one command
+xlings config --hook-boundary off                        # for this home; `held` again
+```
+
+必须守住的情形不受影响：属于另一个 home 的载荷，以及系统 home 之上的 home 的 recipe。
+
 ## 在沙箱里运行 agent
 
 Agent 改代码、装依赖、跑测试，但不应该碰到你的 home、SSH 密钥和其他项目：

@@ -20,6 +20,9 @@ import xlings.core.state.selection;
 import xlings.core.subos.environment;
 import xlings.core.subos.root;
 import xlings.core.view.present;
+import xlings.core.view.declaration;
+import xlings.core.view.scope;
+import xlings.core.view.late;
 import xlings.core.xim.catalog;
 import xlings.core.xim.commands;
 import xlings.core.xim.retention;
@@ -43,7 +46,8 @@ namespace {
 std::vector<fs::path> stated_files_(const fs::path& home, const std::string& name) {
     const luban::subos::HomeView view{home};
     const auto dir = view.instance(name).lexically_relative(home);
-    std::vector<fs::path> out{dir / "xlings.toml", dir / "xlings.lock", dir / ".xlings-resolution.json"};
+    const auto declaration = view::environment_declaration(dir);
+    std::vector<fs::path> out{declaration, view::lock_file(declaration), dir / ".xlings-resolution.json"};
     std::error_code ec;
     const auto settings = view.instance_file(name).parent_path();
     for (fs::directory_iterator it(settings, ec), end; !ec && it != end; it.increment(ec))
@@ -236,6 +240,12 @@ int prepare_generation(const std::string& name, const GenerationChange& change, 
     const auto view = luban::subos::rootfs::view_dir(*dir, number);
     json record{{"name", name}, {"number", number}, {"base", now}, {"state", made ? "prepared" : "current"}, {"root", view.string()},
                 {"usr", (view / "usr").string()}, {"packages", made ? differences_(selection_of(now), selection_of(number)) : json::array()}};
+    // What of it a run that goes on cannot start (view/late.cppm).
+    auto next_run = json::array();
+    if (made)
+        for (const auto& late : view::late::programs(home, luban::subos::rootfs::view_dir(*dir, now) / "usr", view / "usr"))
+            next_run.push_back({{"program", late.name}, {"library", late.library}});
+    if (!next_run.empty()) record["next_run"] = std::move(next_run);
     if (!asked_by.empty()) record["asked_by"] = asked_by;
     stream.emit(DataEvent{"generation", record.dump()});
     return 0;

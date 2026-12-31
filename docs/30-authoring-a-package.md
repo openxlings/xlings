@@ -101,6 +101,23 @@ xlings config --remove-xpkg hello
   recipe as it was installed, with the index libs it imports, and the removal
   runs that copy: `uninstall()` undoes what its own install did, whatever the
   index holds by then.
+- **A hook writes what it is for** (2026.12.31.1+). xlings starts the hooks of a package
+  so that they read the machine and use its network, and write the package's own
+  directory in the store, the content of the SubOS or project they configure,
+  their log and a temporary directory of their own. A write elsewhere is refused by
+  the system, and the failure names the path. `HOME` is a private copy: the
+  person's files at its top are there to read, and what `config()` adds to it is
+  reported and not kept. A recipe that configures the person's own files states it:
+  `hook_access = { "user" }` (the home directory, the directory the command was given
+  in, xlings' own `config/`), or `{ "system" }` for one whose work is an
+  administrator's, which is not held. A new recipe needs neither; `xvm.files`,
+  `subos.env` and `system.admin_step` are how a package reaches further.
+- **A file a hook needs is asked of xlings by its digest**:
+  `fs.download(url, { sha256 = "<h>" })`, or a list of such, gives the paths. The
+  files are fetched several at once, from the cache where they are there, from the
+  other region's address where one fails, and are checked. A recipe starts no
+  `curl`. What is one file of the release stays the entry's `url`, which is fetched
+  before the hook runs.
 - **A command's name is the whole name given to `xvm.add`**, dots included
   (`ld.mold`, `python3.12`). Of a program's file xlings takes off only the
   suffix the home's system gives a program (`.exe` on Windows).

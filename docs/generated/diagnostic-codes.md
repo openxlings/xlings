@@ -10,6 +10,7 @@ Every code a diagnostic of xlings carries ([Diagnostics](../specs/diagnostics.md
 
 | Code | Level | Meaning | Ways out |
 |---|---|---|---|
+| `cli.bad_hook_boundary` | error | the value given to --hook-boundary is neither `held` nor `off` | set one: `xlings config --hook-boundary held` |
 | `cli.bad_icons` | error | the value given to --icons is not an icon set | set one: `xlings config --icons auto` |
 | `cli.bad_index_ttl` | error | the value given to --index-ttl is not a number of seconds | set one: `xlings config --index-ttl 600` |
 | `cli.bad_interactive` | error | the value given to --interactive is not true or false | set one: `xlings config --interactive false` |

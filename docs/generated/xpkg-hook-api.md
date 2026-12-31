@@ -35,6 +35,7 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 | `fs.write(path, text)` | action | the file at path holds text, its parents made | 0.0.68 | — |
 | `fs.chmod(path, mode)` | action | path has the mode: octal digits ("755") or "+x" | 0.0.68 | does nothing on Windows (after checking path exists) |
 | `fs.extract(archive, dir [, { strip = n }])` | action | dir holds the archive's members, the first n components of each path dropped; a member with fewer is an error | 0.0.68 | — |
+| `fs.download(url, { sha256 = h }) -> path, fs.download({ { url = u, sha256 = h }, ... }) -> { path, ... }` | action | the file at path has the digest h, fetched by the host with its cache and its other addresses, several files at once; url is an address or { GLOBAL = u, CN = u }; path is the host's: it is read, copied or extracted, never moved | 0.0.80 | — |
 
 ## `elf` — ELF files: the loader's fields, read and written
 
