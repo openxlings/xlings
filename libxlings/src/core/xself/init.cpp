@@ -619,6 +619,12 @@ int cmd_init(const InitOptions& opts) {
             log::info("home: {} (selected by {})", home.string(), locator.string());
         }
     }
+    // A home has the program that runs what is installed in it: this one, where it has none.
+    if (home == p.homeDir)
+        if (const auto placed = ensure_home_entry(); !placed) {
+            log::error("{} is made, and has no xlings program: {}", home.string(), placed.error());
+            return 1;
+        }
     log::result("the home is ready: {}", home.string());
     return 0;
 }

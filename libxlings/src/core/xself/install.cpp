@@ -567,8 +567,14 @@ int cmd_install(EventStream& stream) {
     warn_root_context_();
     auto srcDir = detect_source_dir();
     if (srcDir.empty()) {
-        log::error("[xlings:self] cannot detect source package directory.");
-        log::error("  run this command from inside a valid xlings release package");
+        diag::emit({
+            .code    = "xself.no_release_here",
+            .summary = "`self install` installs from a release package, and this xlings is not in one",
+            .facts   = { { "this program", utils::native_path_string(luban::platform::get_executable_path()) },
+                         { "release packages", "https://github.com/openxlings/xlings/releases" } },
+            .actions = { { "make a home with this program, in the directory XLINGS_HOME names", "xlings self init" } },
+            .nothingChanged = true,
+        });
         return 1;
     }
 

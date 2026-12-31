@@ -127,6 +127,8 @@ const std::vector<Row>& rows_() {
               {{"to replace them, run it where you can answer", "xlings self install", Elsewhere}}, "DiagActions.SelfInstall" },
             { "xself.needs_confirmation", {Error}, "`self install` would overwrite an installation, and nobody can answer",
               {{"run it where you can answer", "xlings self install", Elsewhere}}, "DiagActions.SelfInstall" },
+            { "xself.no_release_here", {Error}, "`self install` was started from a program that is in no release package",
+              {{"make a home with this program, in the directory XLINGS_HOME names", "xlings self init"}}, "DiagActions.SelfInstall" },
             { "xvm.no_active_version", {Error}, "a program is installed in this subos, and no version of it is active",
               {{"pick one", "xlings use {program} {version}"}}, "DiagActions.Versions" },
             { "xvm.not_in_subos", {Error, Warn}, "a program is not installed in this subos",

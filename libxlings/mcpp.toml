@@ -38,24 +38,24 @@ cxxflags = ["-DLIBARCHIVE_STATIC", "-DUNICODE", "-D_UNICODE"]
 
 [dependencies]
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }
-luban.git      = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }     # a repository read in this process: no git on the machine
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }
+luban.git      = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }     # a repository read in this process: no git on the machine
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }
 xlings.home     = { path = "../modules/home" }
 xlings.entry = { path = "../apps/entry" }
 xlings.i18n     = { path = "../modules/i18n" }
 xlings.runtime  = { path = "../modules/runtime" }
 xlings.terminal = { path = "../modules/terminal" }   # which frontend speaks
 mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "8b9f812dbdecf10e5dfb6fd309a5811428d52024" }   # the symbols and the lock of the terminal for the log
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }      # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }    # one event model, one journal
-luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }    # archives written in process
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "b027893cc90656d60023f0c2d597257edb56c406" }       # one problem, one object: its text and record
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }      # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }    # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }    # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }      # the SubOS subsystem: an instance's model and the one start into a sandbox (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "5b37799f2a9aad7fa1e6650f1980c9abf9f4f2a3" }       # one problem, one object: its text and record
 xlings.subos    = { path = "../modules/subos" }
 compat.libarchive = "3.8.7"
 # xlings.toml, the declaration a person writes (design 2026-12-11 §5.3, V20): read and written by toml++.

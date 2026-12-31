@@ -260,6 +260,8 @@ inline constexpr Entry kEntries[] = {
     { "config.lang",             "语言" },
     { "config.ui_mode",          "界面模式" },
     { "config.theme",            "主题" },
+    { "config.icons",            "图标" },
+    { "config.hook_boundary",    "钩子边界" },
     { "config.interactive",      "交互模式" },
     { "config.index_repo",       "索引仓库" },
     { "config.archives",         "归档目录" },

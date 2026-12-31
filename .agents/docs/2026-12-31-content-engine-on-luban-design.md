@@ -1,6 +1,6 @@
 # 内容引擎：xlings 在 Luban 基础设施之上的架构升级
 
-- 日期：2026-12-31。状态：已定，第一阶段实现中。决策 D324 到 D347，验证 V270 到 V288，任务 EB20 到 EB29。
+- 日期：2026-12-31。状态：已定，第一阶段实现中。决策 D324 到 D349，验证 V270 到 V288，任务 EB20 到 EB29。
 - 关系：完成 `2026-12-30-environment-ownership-and-boundary-design.md` 的 EB5、EB8、EB9 与
   `2026-12-30-host-independence-design.md` 的 EB13、EB15、EB17、EB18，并取代前者第 4 节"所有者的接口"的表。
   两份文件中的不变式、三个边界词与 D293 到 D323 继续有效。
@@ -293,17 +293,17 @@ xlings 是 Luban OS 的包管理器，也在手机上运行。手机的终端与
 
 | 任务 | 内容 | 仓库 | 前提 | 状态 |
 |---|---|---|---|---|
-| EB20 | D324 到 D327、D329、D331：一代的布局、准备、采用、保留；规范并入 opensubos#5 | opensubos、base | — | 本地已实现 |
-| EB21 | D328、D330、D332、D348、D349 与第 3.2 节的接口 | xlings | EB20 | 本地已实现 |
-| EB19 | D321 到 D323、D333：两半的安装 | base、xlings | — | 本地已实现 |
-| EB22 | D334、D343：钩子的请求、默认与开关；`hook_access` 与使用它的 22 个配方 | libxpkg、base、xlings、xim-pkgindex | EB13 | 本地已实现 |
-| EB29 | D344：窄而矮的画面；在 36、40、48 列与 12、24 行上逐条查看常用命令 | cliui、xlings | — | 本地已实现 |
-| EB23 | D336 到 D338、D346：路线的上限与说明；各地区的地址 | tinyhttps、base、xlings、xim-pkgindex | — | 本地已实现；各地区的地址待做 |
-| EB13 | D310、D339、D347：配方不启动宿主的程序；libxpkg #52、#55 | libxpkg、xim-pkgindex | — | 改写已在本地实现；`brew` 与两个 issue 待做 |
-| EB24 | D339：macOS 的五个工具 | xim-pkgindex | — | 配方与构建由 luban 一侧提供，合入同一个 PR |
-| EB25 | D341：两个程序一起的检查 | xim-pkgindex、xlings | — | 待做 |
-| EB26 | D342 与第 11 节的冷启动 | base、xlings | — | 文字的一部分本地已实现 |
-| EB27 | D340：一个 `okb` 中的多个程序 | libxpkg（规范） | — | 本地已实现，两个程序的 `okb` 安装、运行、移除已核对 |
+| EB20 | D324 到 D327、D329、D331：一代的布局、准备、采用、保留；规范并入 opensubos#5 | opensubos、base | — | 已合入：opensubos#5、base#34 |
+| EB21 | D328、D330、D332、D348、D349 与第 3.2 节的接口 | xlings | EB20 | 已实现 |
+| EB19 | D321 到 D323、D333：两半的安装 | base、xlings | — | 已实现 |
+| EB22 | D334、D343：钩子的请求、默认与开关；`hook_access` 与使用它的 22 个配方 | libxpkg、base、xlings、xim-pkgindex | EB13 | 已实现 |
+| EB29 | D344：窄而矮的画面；在 36、40、48 列与 12、24 行上逐条查看常用命令 | cliui、xlings | — | 已实现（cliui 0.3.0） |
+| EB23 | D336 到 D338、D346：路线的上限与说明；各地区的地址 | tinyhttps、base、xlings、xim-pkgindex | — | 已实现：客户端以任一地区的地址认出同一个扩展索引，Gitee 上的镜像随主索引更新。`xim-indexrepos.lua` 中的 CN 地址在索引的最低版本提高到这一版之后才改：较早的客户端按地址比较，会把它报告为重名 |
+| EB13 | D310、D339、D347：配方不启动宿主的程序；libxpkg #52、#55 | libxpkg、xim-pkgindex | — | 已实现：配方改写与检查在 xim-pkgindex#2267，libxpkg 0.0.80 已发布（#52、#55 已关闭） |
+| EB24 | D339：macOS 的五个工具 | xim-pkgindex | — | 已实现：归档在 GitHub 与 GitCode 发布，配方在 xim-pkgindex#2267 |
+| EB25 | D341：两个程序一起的检查 | xim-pkgindex、xlings | — | 已实现：`luban-pair.yml` 与 `pair-check.py`，在 xim-pkgindex#2267 |
+| EB26 | D342 与第 11 节的冷启动 | base、xlings | — | 文字已实现；冷启动见第 11 节 |
+| EB27 | D340：一个 `okb` 中的多个程序 | libxpkg（规范） | — | 已实现，两个程序的 `okb` 安装、运行、移除已核对 |
 | EB28 | luban 使用准备与采用，移除自己写指向的部分；接管没有所有者的系统 | luban | EB21 发布 | 由 luban 一侧实现 |
 | EB17、EB18 | macOS、Windows 的边界 | openkal 系列 | 规范 | 由 openkal 一侧实现；xlings 只更新引用 |
 | EB8、EB9、EB15 | 移除根的旧动词、后端与载体 | xlings、base | EB28 发布；第 5 节的条件 | 第二阶段 |

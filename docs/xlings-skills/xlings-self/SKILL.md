@@ -52,6 +52,7 @@ xlings self config
 ## Refusals
 
 - `xself.needs_confirmation`: `uninstall` with nobody to ask; exit 2.
+- `xself.no_release_here`: `self install` from a program in no release package (a package's payload); `self init` makes a home with it.
 - An administrator step kept by an install is run by `xlings self doctor --fix`.
 
 ## Related

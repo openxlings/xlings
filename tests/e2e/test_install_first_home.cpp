@@ -94,3 +94,25 @@ function config() xvm.add("{0}", {{ bindir = "{1}" }}) return true end
 
     expect(static_cast<bool>(shell_files_(source.root()) == before)) << "an install wrote a shell file";
 }};
+
+// `self init` ends with a home that runs what is installed in it: the program that made it is there.
+E2E InstallFirstHome__AHomeThatIsMadeHasItsProgram{"InstallFirstHome.AHomeThatIsMadeHasItsProgram", tag{"area:xself"}, clause{"INSTALL-FIRST-HOME"}, cap::xlings_bin, [] {
+    const auto from = hc::seeded("first-program", {});
+    const auto home = from.root() / "new";
+    const std::map<std::string, std::string> at{{"XLINGS_HOME", home.string()}};
+    const auto made = from.xlings({"self", "init"}, at);
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    const auto program = home / "bin" / (tk::is_windows ? "xlings.exe" : "xlings");
+    expect(fatal(static_cast<bool>(fs::exists(program)))) << made.transcript();
+    tk::RunOptions run;
+    run.argv = {program.string(), "--version"};
+    run.env = from.env();
+    run.env["XLINGS_HOME"] = home.string();
+    run.cwd = from.root();
+    run.timeout = 60s;
+    const auto ran = tk::run(run);
+    expect(eq(ran.exit_code, 0)) << ran.transcript();
+    // Made again, it is as it is.
+    const auto again = from.xlings({"self", "init"}, at);
+    expect(eq(again.exit_code, 0)) << again.transcript();
+}};

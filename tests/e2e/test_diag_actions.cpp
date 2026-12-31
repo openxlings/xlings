@@ -867,6 +867,14 @@ E2E DiagActions__SelfInstall{"DiagActions.SelfInstall", tag{"area:self"}, tag{"m
     tk::RunOptions older = same;
     older.argv[0] = package("2026.1.1.1").string();
     s.take(s.raised(tk::run(older), "xself.needs_confirmation"));
+    // A program by itself, as a package's payload has it.
+    const auto bare = home.root() / "payload" / "bin" / "xlings";
+    fs::create_directories(bare.parent_path());
+    tk::place_entry(bare);
+    tk::RunOptions alone = same;
+    alone.argv[0] = bare.string();
+    alone.cwd = home.root();
+    s.take(s.raised(tk::run(alone), "xself.no_release_here"));
     s.done();
 }};
 

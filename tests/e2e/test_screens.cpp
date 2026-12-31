@@ -142,8 +142,8 @@ R"(
     installed   2.0.0  1.0.0
     subos       default  work
 
- ⠕  xlings info demo --all
-    all versions, paths and bindings
+    xlings info demo --all
+      all versions, paths and bindings
 )",
 R"(
     xim:demo

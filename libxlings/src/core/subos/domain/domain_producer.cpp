@@ -245,6 +245,10 @@ bool sync_index_(const fs::path& from, const fs::path& to) {
     for (fs::recursive_directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
         const auto rel = it->path().lexically_relative(from);
         const auto name = rel.filename().string();
+        if (rel == ".git") {   // of a directory a person works in: its history is no part of the index
+            it.disable_recursion_pending();
+            continue;
+        }
         if (name == kCache || name.ends_with(".carry")) continue;
         wanted.insert(rel);
         std::error_code e;
@@ -281,25 +285,44 @@ bool sync_index_(const fs::path& from, const fs::path& to) {
     return !ec;
 }
 
-std::expected<void, std::string> carry_owner_index_(const Domain& domain) {
-    std::error_code ec;
-    for (fs::directory_iterator it(domain.ownerHome / "data", ec), end; !ec && it != end; it.increment(ec)) {
-        const auto name = it->path().filename().string();
-        if (!name.starts_with("xim-pkgindex") && name != "xim-index-repos") continue;
-        if (!it->is_directory(ec) || it->is_symlink(ec)) continue;
-        const auto target = domain.physicalHome / "data" / name;
-        if (fs::exists(target, ec)) {
-            // Sub-indexes keep their markers one level down.
-            bool same = index_marker_(it->path()) == index_marker_(target);
-            if (name == "xim-index-repos")
-                for (fs::directory_iterator sub(it->path(), ec), send; same && !ec && sub != send; sub.increment(ec))
-                    if (sub->is_directory(ec))
-                        same = index_marker_(sub->path()) == index_marker_(target / sub->path().filename());
-            if (same) continue;
+// The owner's indexes, by their place below `data`. One the owner reads from a directory of their own is a link there
+// (`linked`), which leads nowhere inside.
+struct OwnerIndex {
+    fs::path from, place;
+    bool linked { false };
+};
+std::vector<OwnerIndex> owner_indexes_(const Domain& domain) {
+    std::vector<OwnerIndex> out;
+    const auto look = [&](const fs::path& place, const std::function<bool(const std::string&)>& is_one) {
+        std::error_code ec;
+        for (fs::directory_iterator it(domain.ownerHome / "data" / place, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code e;
+            const auto name = it->path().filename();
+            if (it->is_directory(e) && is_one(name.string())) out.push_back({it->path(), place / name, it->is_symlink(e)});
         }
-        if (!sync_index_(it->path(), target))
-            return std::unexpected(std::format("cannot carry the index {} into {}", name, domain.physicalHome.string()));
+    };
+    look({}, [](const std::string& name) { return name.starts_with("xim-pkgindex"); });
+    look("xim-index-repos", [](const std::string&) { return true; });
+    return out;
+}
+
+std::expected<void, std::string> carry_owner_index_(const Domain& domain) {
+    std::set<fs::path> places;
+    for (const auto& index : owner_indexes_(domain)) {
+        places.insert(index.place);
+        const auto target = domain.physicalHome / "data" / index.place;
+        std::error_code ec;
+        if (fs::is_symlink(target, ec)) fs::remove(target, ec);   // never written through
+        // A directory of the owner's says no version: what differs in it is found file by file.
+        if (!index.linked && fs::exists(target, ec) && index_marker_(index.from) == index_marker_(target)) continue;
+        if (!sync_index_(index.from, target))
+            return std::unexpected(std::format("cannot carry the index {} into {}", index.place.generic_string(), domain.physicalHome.string()));
     }
+    std::error_code ec;
+    if (places.empty()) return {};
+    for (fs::directory_iterator it(domain.physicalHome / "data/xim-index-repos", ec), end; !ec && it != end; it.increment(ec))
+        if (std::error_code e; !places.contains(fs::path("xim-index-repos") / it->path().filename()))
+            fs::remove_all(it->path(), e);  // subos-remove-all-ok: an extension index the owner no longer has, in the domain's copy
     return {};
 }
 
@@ -319,7 +342,9 @@ void carry_owner_cache_(const fs::path& owner, const fs::path& target, const fs:
     std::ifstream in(owner / cacheName);
     auto cache = nlohmann::json::parse(in, nullptr, false);
     if (!cache.is_object() || !cache.contains("entries") || !cache["entries"].is_object()) return;
-    const auto from = owner.lexically_normal().generic_string(), to = logical.lexically_normal().generic_string();
+    // A linked one's names the directory the link leads to.
+    const auto here = fs::is_symlink(owner, ec) ? fs::weakly_canonical(owner, ec) : owner;
+    const auto from = here.lexically_normal().generic_string(), to = logical.lexically_normal().generic_string();
     for (auto it = cache["entries"].begin(); it != cache["entries"].end(); ++it) {
         auto& entry = it.value();
         if (!entry.is_object()) return;
@@ -341,19 +366,8 @@ void carry_owner_cache_(const fs::path& owner, const fs::path& target, const fs:
 }
 
 void carry_owner_caches_(const Domain& domain) {
-    std::error_code ec;
-    for (fs::directory_iterator it(domain.ownerHome / "data", ec), end; !ec && it != end; it.increment(ec)) {
-        const auto name = it->path().filename().string();
-        if (!it->is_directory(ec) || it->is_symlink(ec)) continue;
-        if (name.starts_with("xim-pkgindex")) {
-            carry_owner_cache_(it->path(), domain.physicalHome / "data" / name, domain.logicalHome / "data" / name);
-        } else if (name == "xim-index-repos") {
-            for (fs::directory_iterator sub(it->path(), ec), send; !ec && sub != send; sub.increment(ec))
-                if (sub->is_directory(ec))
-                    carry_owner_cache_(sub->path(), domain.physicalHome / "data" / name / sub->path().filename(),
-                                       domain.logicalHome / "data" / name / sub->path().filename());
-        }
-    }
+    for (const auto& index : owner_indexes_(domain))
+        carry_owner_cache_(index.from, domain.physicalHome / "data" / index.place, domain.logicalHome / "data" / index.place);
 }
 
 std::expected<void, std::string> prepare(const Domain& domain, const fs::path& entry) {
