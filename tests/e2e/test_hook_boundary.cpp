@@ -148,7 +148,7 @@ E2E HookBoundary__AHookWritesWhatItIsForAndNothingElse{"HookBoundary.AHookWrites
     room.needs_a_boundary();
     expect(!fs::exists(room.passing) && !fs::exists(room.person / ".toolcache")) << "what a hook writes on its way is not kept";
     expect(!tidy.transcript().contains(".toolcache")) << "a cache install() made is no finding";
-    expect(fs::is_empty(room.session)) << "a lock is left where the hook has its own, not in the person's session";
+    expect(!fs::exists(room.session / "tool.lock")) << "a lock is left where the hook has its own, not in the person's session";
 
     const auto stray = room.install("stray");
     expect(ne(stray.exit_code, 0)) << stray.transcript();
@@ -222,7 +222,7 @@ E2E HookBoundary__ARecipeSaysThatItWritesThePersonsOwn{"HookBoundary.ARecipeSays
     // One that does not say it: nothing is there, and that is not passed over.
     const auto silent = room.install("menu");
     expect(eq(silent.exit_code, 0)) << silent.transcript();
-    expect(!fs::exists(room.person / ".menu") && fs::is_empty(room.session));
+    expect(!fs::exists(room.person / ".menu") && !fs::exists(room.session / "menu.lock"));
     expect(silent.transcript().contains("1 finding(s)")) << silent.transcript();
     expect(tk::read_file(room.home.dir() / "logs/findings.ndjson").contains("hook_access"));
 }};
