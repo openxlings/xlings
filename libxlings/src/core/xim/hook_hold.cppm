@@ -32,7 +32,11 @@ struct Hooks {
 };
 
 // Whether the root has a place for each of them: a start covers what is there, and makes no name in a root it reads.
+// Names beside those of a directory of the machine's are such names (a glibc where /lib is another library's).
 bool has_room_for(const std::vector<luban::subos::spec::MountOp>& mounts);
+
+// What was downloaded, put where it is a hook's own: one file, or the tree of a repository.
+std::expected<void, std::string> give(const fs::path& download, const fs::path& to);
 
 // The places of such a start; `own`: an empty directory in none of them that may be written, gone with it.
 std::expected<luban::subos::confine::Within, std::string> within(const Hooks& hooks, const fs::path& own);

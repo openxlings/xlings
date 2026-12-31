@@ -916,21 +916,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select the latest artifact for each lane
-        id: lane-artifacts
+      - name: Fetch the latest run of each lane
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh api --paginate --slurp \
             "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            | python3 tools/ci/select_run_artifacts.py mtest-linux- > "$RUNNER_TEMP/lane-artifact-ids"
-          echo "ids=$(cat "$RUNNER_TEMP/lane-artifact-ids")" >> "$GITHUB_OUTPUT"
-
-      - name: Fetch the runs
-        uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ steps.lane-artifacts.outputs.ids }}
-          path: runs
+            | python3 tools/ci/select_run_artifacts.py mtest-linux- > "$RUNNER_TEMP/lanes"
+          cat "$RUNNER_TEMP/lanes"
+          while read -r id name; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/lane.zip"
+            mkdir -p "runs/$name"
+            python3 -m zipfile -e "$RUNNER_TEMP/lane.zip" "runs/$name"
+          done < "$RUNNER_TEMP/lanes"
 
       - name: The tests' engine
         uses: ./.github/actions/mtest

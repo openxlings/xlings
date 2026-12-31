@@ -1,5 +1,6 @@
 module xlings.core.xim.installer;
 
+import xlings.core.xim.hook_hold;
 import xlings.core.xim.lua_boundary;
 import xlings.core.xim.logical_home;
 import xlings.core.xim.hook_context;
@@ -972,12 +973,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 // One file, or the tree of a repository, is a copy: what the hook does to it is not done to the download,
                 // which the next install takes.
                 if (unpacks) fs::create_hard_link(archive, own, linkEc);
-                if (linkEc) {
-                    std::error_code kindEc;
-                    const auto copied = fs::is_directory(archive, kindEc) ? mcpplibs::os::fs::copy_tree(archive, own)
-                                                                          : mcpplibs::os::fs::copy_file(archive, own);
-                    if (!copied) copyFailure = copied.error().message();
-                }
+                if (linkEc)
+                    if (auto given = hook_hold::give(archive, own); !given) copyFailure = given.error();
                 if (dirEc || !copyFailure.empty()) {
                     const auto why = std::format("cannot prepare the extraction directory {}: {}",
                                                  runtimeDir.string(), dirEc ? dirEc.message() : copyFailure);

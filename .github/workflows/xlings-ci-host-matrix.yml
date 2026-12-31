@@ -64,6 +64,7 @@ jobs:
           smoke='[
             {"leg":"k-ubuntu-2404-restricted","kind":"runner","runner":"ubuntu-24.04","arch":"x86_64"},
             {"leg":"u-fedora","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"fedora:latest","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
+            {"leg":"u-alpine-lib64","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"alpine:3.20","setup":"mkdir /lib64 && bash xlings/tests/e2e/host-matrix/bare.sh"},
             {"leg":"u-alpine","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"alpine:3.20","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"}]'
           full='[
             {"leg":"k-ubuntu-2404-restricted","kind":"runner","runner":"ubuntu-24.04","arch":"x86_64"},
@@ -85,6 +86,7 @@ jobs:
             {"leg":"u-alma-9","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"almalinux:9","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
             {"leg":"u-centos-stream-10","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"quay.io/centos/centos:stream10","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
             {"leg":"u-amazonlinux-2023","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"amazonlinux:2023","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
+            {"leg":"u-alpine-lib64","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"alpine:3.20","setup":"mkdir /lib64 && bash xlings/tests/e2e/host-matrix/bare.sh"},
             {"leg":"u-alpine","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"alpine:3.20","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
             {"leg":"u-leap-15","kind":"container","runner":"ubuntu-24.04","arch":"x86_64","image":"opensuse/leap:15.6","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
             {"leg":"u-debian-12-arm","kind":"container","runner":"ubuntu-24.04-arm","arch":"aarch64","image":"debian:12","setup":"bash xlings/tests/e2e/host-matrix/bare.sh"},
