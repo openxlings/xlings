@@ -253,18 +253,7 @@ UseNameResolution_ resolve_use_name_(std::string_view query,
     }
 
     if (stream.structured()) emit_candidates_(stream, resolution, query);
-    std::string names;
-    for (const auto& candidate : resolution.candidates) names += (names.empty() ? "" : ", ") + candidate.name;
-    ErrorEvent missing{
-        .code = ErrorCode::NotFound,
-        .message = std::format("subos '{}' not found", query),
-        .recoverable = true,
-        .hint = names.empty() ? std::format("create it first: xlings subos new {}", query) : "there are: " + names,
-        .summary = std::format("no SubOS is named {}", query),
-        .next = {{std::format("xlings subos new {}", query), "create it"}},
-    };
-    if (!names.empty()) missing.facts.emplace_back("SubOSes", names);
-    stream.emit(missing);
+    stream.emit(environment::absent(Config::paths().homeDir, query));
     return {.exitCode = 1};
 }
 
@@ -808,11 +797,7 @@ int run_info_(const std::string& name, EventStream& stream) {
     // A project that has installed nothing has no state yet: its environment is still the one the commands act on.
     if (!si && name.empty() && Config::has_project_config()) si = SubosInfo{target, Config::subos_dir(target), true, 0, 0};
     if (!si) {
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::NotFound,
-            .message = "subos '" + target + "' not found",
-            .recoverable = true,
-        });
+        stream.emit(environment::absent(Config::paths().homeDir, target));
         return 1;
     }
     nlohmann::json fieldsJson = nlohmann::json::array();
@@ -1081,6 +1066,16 @@ int run(int argc, char* argv[], EventStream& stream) {
         }
         usageError(detail);
     };
+
+    // What luban has a command of its own for, of a system it keeps; the others go into the system, or say how.
+    static const std::map<std::string, std::string_view, std::less<>> kOwners{
+        {"info", "status"}, {"status", "status"}, {"doctor", "status"}, {"config", "config"}, {"upgrade", "upgrade"}, {"remove", "rm"}};
+    if (const auto verb = kOwners.find(sub); verb != kOwners.end() && argc > 3 && argv[3][0] != '-') {
+        if (auto kept = environment::kept_by_owner(Config::paths().homeDir, argv[3], verb->second)) {
+            stream.emit(*std::move(kept));
+            return 1;
+        }
+    }
 
     // A SubOS on another carrier: its xlings answers there (part 3 §5).
     static const std::set<std::string, std::less<>> kNamed{
@@ -1744,6 +1739,11 @@ int run(int argc, char* argv[], EventStream& stream) {
         if (argc > 4) domainArgs.insert(domainArgs.end(), argv + 4, argv + argc);
         if (auto result = run_domain_operation_(target, domainArgs, stream)) return *result;
         const bool had = xlings::subos::sessions::find(home_view(), target).has_value();
+        // A session outlives the directory it began in: only with neither is there nothing to end.
+        if (std::error_code ec; !had && !fs::is_directory(home_view().instance(target), ec)) {
+            stream.emit(environment::absent(Config::paths().homeDir, target));
+            return 1;
+        }
         if (had && !xlings::subos::sessions::stop(home_view(), target)) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::Internal,
@@ -1821,14 +1821,8 @@ int run(int argc, char* argv[], EventStream& stream) {
         return run_log_(argc, argv, stream, usageError);
     }
     if (sub == "upgrade") return run_upgrade_(argc, argv, stream, usageError, yesGiven);
-    // A machine's boot entries and the images a machine boots are Luban's
-    // (design §2): `luban boot`, `luban export`. Their implementation is here,
-    // reached by luban through the plumbing names `subos __boot` /
-    // `subos __export`; the user-facing spellings say where they went.
-    // A machine's boot entries and the images a machine boots are Luban's
-    // (design §2): `luban boot`, `luban export`, which reach this
-    // implementation through the plumbing names (cli.cpp says where the
-    // user-facing spellings went).
+    // What a machine starts from is Luban's (design §2): `luban write`, `luban export`. cli.cpp says so
+    // for the spellings xlings had; what luban needs of xlings for it is behind the plumbing names below.
     if (sub == "__domain-check") return run_domain_check_(argc, argv, stream, usageError);
     if (sub == "__restore") return run_restore_(argc, argv, stream, usageError);
     if (sub == "__owner-run") return run_owner_run_(argc, argv, stream, usageError);

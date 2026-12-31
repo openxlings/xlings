@@ -40,6 +40,7 @@ import xlings.home.format;
 import luban.subos.broker;
 import luban.subos.policy;
 import xlings.core.subos.sandbox;
+import xlings.core.subos.environment;
 import xlings.capabilities;
 import xlings.agent.text_renderer;
 import xlings.interface;
@@ -346,17 +347,27 @@ std::optional<int> run_in_domain_(const std::string& name, const std::vector<std
     return *rc;
 }
 
+// Whether the SubOS `--subos` names is there; where it is not, that is said, and for a system of its owner's with
+// the same command in it: `command` without the option that names it, and without the confirmation.
+bool named_subos_there_(EventStream& stream, const std::string& name, const std::vector<std::string>& command) {
+    if (!name.empty() && std::filesystem::is_directory(Config::subos_dir(name))) return true;
+    std::string inside = "xlings";
+    for (std::size_t i = 0; i < command.size(); ++i) {
+        if (command[i] == "--subos") ++i;
+        else if (command[i] != "-y") inside += " " + command[i];
+    }
+    stream.emit(subos::environment::absent(Config::paths().homeDir, name, inside));
+    return false;
+}
+
 // `--subos <name>` (design §9): the command acts on that SubOS, set the way `subos runtime` does -- the
 // override recomputes the cached paths, the variable is what the activation path re-reads. The project's own
 // (`--subos _` inside a project) is where a command already acts. `command` is the same command for a Luban
 // system in a prefix domain, which answers where it lives (part 3 §3.4): in its domain's store, at its paths.
 // nullopt: the command goes on here; else its exit code.
-std::optional<int> act_on_subos_(const std::string& name, const std::vector<std::string>& command) {
+std::optional<int> act_on_subos_(EventStream& stream, const std::string& name, const std::vector<std::string>& command) {
     if (Config::names_project_subos(name)) return std::nullopt;
-    if (name.empty() || !std::filesystem::is_directory(Config::subos_dir(name))) {
-        log::error("no subos named '{}' (xlings subos list)", name);
-        return 1;
-    }
+    if (!named_subos_there_(stream, name, command)) return 1;
     if (auto rc = run_in_domain_(name, command)) return rc;
     luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
     (void)Config::set_active_subos_override(name);
@@ -984,13 +995,18 @@ int dispatch_(int argc, char* argv[]) {
         if (sub == "boot" || sub == "rollback" || sub == "export") {
             std::string rest;
             for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
-            std::vector<diag::Action> ways{{"with luban", sub == "export"
-                                                ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
-                                                : owner::command(sub, {}, rest)}};
+            std::vector<diag::Action> ways;
+            if (sub == "boot") {   // what a machine starts from is written: a drive, or an image
+                const std::string name = argc > 3 && argv[3][0] != '-' ? argv[3] : "<name>";
+                ways = {{"a drive, with luban", owner::command("write", name, " <device>")}, {"an image, with luban", owner::command("export", name, " <file>.iso")}};
+            } else {
+                ways = {{"with luban", sub == "export" ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
+                                                       : owner::command(sub, {}, rest)}};
+            }
             if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / std::string(owner::program()), ec))
                 ways.push_back({"install luban first", "xlings install " + std::string(owner::program())});
             diag::emit({.code = "subos.luban_tier",
-                        .summary = sub == "boot" ? "a machine's boot entries are Luban's"
+                        .summary = sub == "boot" ? "what a machine starts from is Luban's: it writes a root onto a drive or into an image"
                                    : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"
                                    : "an image of a root is Luban's: it writes the root around the system home xlings gives it",
                         .actions = std::move(ways)});
@@ -1038,7 +1054,7 @@ int dispatch_(int argc, char* argv[]) {
     // Answered before the home is read (design 2026-11-27 §22.3 item 3): a
     // usage error (with the closest name and the help to read, exit 2) and
     // the agent's sheet. The declared tree is the parser's (xlings.cli.cmdline).
-    // Plumbing (`subos __boot`) is in no declaration, and is not checked here:
+    // Plumbing (`subos __restore`) is in no declaration, and is not checked here:
     // a command word in `__`, not a value (`index use __mine 1.0`).
     const bool plumbingWords = [&] {
         std::vector<std::string_view> path;
@@ -1594,7 +1610,7 @@ int dispatch_(int argc, char* argv[]) {
             if (reconfig) forwarded.push_back("--reconfig");
             if (args.is_flag_set("use")) forwarded.push_back("--use");
             if (!from.empty()) forwarded.insert(forwarded.end(), {"--from", from});
-            if (auto rc = act_on_subos_(name, forwarded)) return *rc;
+            if (auto rc = act_on_subos_(stream, name, forwarded)) return *rc;
         }
         if (!from.empty()) {
             if (auto used = xim::use_bundle(from); !used) {
@@ -1716,6 +1732,7 @@ int dispatch_(int argc, char* argv[]) {
             if (yes) forwarded.push_back("-y");
             if (force) forwarded.push_back("--force");
             if (all) forwarded.push_back("--all");
+            if (!Config::names_project_subos(*named) && !named_subos_there_(stream, std::string(*named), forwarded)) return 1;
             if (auto rc = run_in_domain_(std::string(*named), forwarded)) return *rc;
         } else if (args.is_flag_set("all-subos")) {
             subosScope = "*";
@@ -1801,7 +1818,7 @@ int dispatch_(int argc, char* argv[]) {
             if (!filter.empty()) same.push_back(filter);
             same.insert(same.end(), {"--subos", std::string(*named)});
             if (args.is_flag_set("json")) same.push_back("--json");
-            if (auto rc = act_on_subos_(std::string(*named), same)) return *rc;
+            if (auto rc = act_on_subos_(stream, std::string(*named), same)) return *rc;
         }
         return xim::cmd_list(filter, stream, show_all);
     };

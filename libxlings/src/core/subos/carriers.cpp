@@ -178,7 +178,7 @@ int forward_to_carrier_(const CarrierBinding_& b, std::vector<std::string> args,
         if (const char* v = std::getenv(k)) env[k] = v;
     // The commands that hand over the terminal (the private domain's own
     // exceptions, root_cmd.cpp).
-    static const std::set<std::string_view> kTerminal{"exec", "use", "start", "log", "boot", "__boot", "__broker-serve"};
+    static const std::set<std::string_view> kTerminal{"exec", "use", "start", "log", "__broker-serve"};
     if (!stream.structured() || args.size() < 2 || args[0] != "subos" || kTerminal.contains(args[1]))
         return luban::subos::carrier::terminal(*at, args, env);
     nlohmann::json words = nlohmann::json::array();
@@ -271,6 +271,7 @@ int run_list_(EventStream& stream, bool listAll) {
     // system that is not the one you are in is luban's, said in one line
     // unless --all. Every entry stays in the data.
     payload["all"] = listAll;
+    if (!insideRoot) payload["systems"] = environment::systems_kept(Config::paths().homeDir);
     // The SubOSes of the project this directory is in: its default and the variants beside it (D123).
     if (Config::has_project_config()) {
         nlohmann::json variants = nlohmann::json::array();

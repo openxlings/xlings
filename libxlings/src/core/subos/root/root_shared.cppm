@@ -20,6 +20,7 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import luban.okelf;
 import xlings.core.subos.root;
+import xlings.core.subos.environment;
 import luban.subos.home_view;
 import luban.subos.policy_store;
 import luban.subos.policy;
@@ -75,6 +76,13 @@ void error_(EventStream& stream, std::string message, std::string hint = {},
 bool exists_(const std::string& name) {
     std::error_code ec;
     return !name.empty() && fs::is_directory(luban::subos::HomeView{home_dir_()}.instance(name), ec);
+}
+
+// The same, and where it is not there that is said: what there is, or whose it is. `inside`: environment::absent.
+bool present_(const std::string& name, EventStream& stream, std::string_view inside = {}) {
+    if (exists_(name)) return true;
+    stream.emit(environment::absent(home_dir_(), name, inside));
+    return false;
 }
 
 std::string read_text_(const fs::path& p) {

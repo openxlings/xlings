@@ -4,6 +4,7 @@ module xlings.core.subos;
 
 import luban.subos.roles;
 import xlings.core.subos.root;
+import xlings.core.subos.environment;
 import xlings.core.home.prefix_domain;
 import std;
 import xlings.core.view.envs;
@@ -102,11 +103,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
             stream.emit(LogEvent{LogLevel::info, std::format("removed the record an unfinished 'subos new {}' left", name)});
             return 0;
         }
-        stream.emit(ErrorEvent{
-            .code = ErrorCode::NotFound,
-            .message = "subos '" + name + "' not found",
-            .recoverable = true,
-        });
+        stream.emit(environment::absent(p.homeDir, name));
         return 1;
     }
 

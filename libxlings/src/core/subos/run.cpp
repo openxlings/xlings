@@ -164,12 +164,14 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
     IsolationArgs iso;
     std::vector<std::pair<int, std::string>> normalizedMounts;
     std::vector<std::string> command;
-    auto fail = [&](std::string message, std::string hint = {}) {
-        stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = std::move(message),
-                                .recoverable = false, .hint = std::move(hint) });
+    auto refuse = [&](ErrorEvent why) {
+        stream.emit(std::move(why));
         if (json) std::println(std::cerr, "{}", nlohmann::json{{"exit", luban::subos::session::kExitSetup},
                                                             {"phase", "setup"}}.dump());
         return luban::subos::session::kExitSetup;
+    };
+    auto fail = [&](std::string message, std::string hint = {}) {
+        return refuse({ .code = ErrorCode::InvalidInput, .message = std::move(message), .recoverable = false, .hint = std::move(hint) });
     };
     for (int i = 3; i < argc; ++i) {
         std::string a = argv[i];
@@ -225,8 +227,9 @@ int run_exec_(int argc, char* argv[], EventStream& stream) {
     } else {
         auto resolved = resolve_candidate_(name);
         if (resolved.selected.empty() || resolved.autoSelected) {
-            emit_candidates_(stream, resolved, name);
-            return fail("no SubOS named '" + name + "'", "xlings subos list");
+            if (stream.structured()) emit_candidates_(stream, resolved, name);
+            const bool plain = std::ranges::none_of(command, [](const std::string& word) { return word.empty() || word.find_first_of(" \t\n'\"\\$;&|<>*?()") != std::string::npos; });
+            return refuse(environment::absent(Config::paths().homeDir, name, plain ? command | std::views::join_with(' ') | std::ranges::to<std::string>() : "<command>"));
         }
         if (entered_by_owner_(name, stream)) return luban::subos::session::kExitSetup;
     }

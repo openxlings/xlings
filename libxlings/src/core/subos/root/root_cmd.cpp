@@ -543,7 +543,7 @@ int restore_scope(const std::string& name, std::optional<int> content, std::opti
     const std::vector<std::string> routed{"subos", "__restore", name, content ? "--content" : "--record",
                                           std::to_string(content ? *content : *record)};
     if (auto result = run_domain_operation_(name, routed, stream)) return *result;
-    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    if (!present_(name, stream)) return 1;
     const auto dir = luban::subos::HomeView{home_dir_()}.instance(name);
     // A generation that has its facts is in effect with its packages or not at all: asked for by its number it is taken,
     // and one whose pointer was moved before asking (a luban from before `take_generation`) is brought to what it says.
@@ -599,7 +599,7 @@ int run_owner_run_(int argc, char* argv[], EventStream& stream, const std::funct
     }
     std::vector<std::string> routed(argv + 1, argv + argc);
     if (auto result = run_domain_operation_(name, routed, stream)) return *result;
-    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    if (!present_(name, stream)) return 1;
     std::vector<std::string> command{(home_dir_() / "bin" / program).string()};
     command.insert(command.end(), argv + dash + 2, argv + argc);
     std::error_code ec;

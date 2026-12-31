@@ -151,7 +151,7 @@ int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& 
         else { usageError("unknown option for `xlings subos upgrade`: " + a); return 1; }
     }
     if (name.empty()) { usageError("usage: xlings subos upgrade <name> [--to <version>|<ns:name[@version]>] [--dry-run] [-y]"); return 1; }
-    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    if (!present_(name, stream)) return 1;
     if (!role_allows_(luban::subos::roles::Op::Packages, name, stream)) return 1;
     const auto home = home_dir_();
     const auto file = luban::subos::HomeView{home}.instance_file(name);
@@ -365,7 +365,7 @@ int run_diff_(int argc, char* argv[], EventStream& stream, const UsageError& usa
     if (argc < 5) { usageError("usage: xlings subos diff <a> <b>"); return 1; }
     const std::string a = argv[3], b = argv[4];
     auto wa = workspace_of_(a), wb = workspace_of_(b);
-    if (!wa || !wb) { error_(stream, "no SubOS named '" + (!wa ? a : b) + "'"); return 1; }
+    if (!wa || !wb) { stream.emit(environment::absent(home_dir_(), !wa ? a : b)); return 1; }
     nlohmann::json rows = nlohmann::json::array();
     std::set<std::string> names;
     for (auto& [t, _] : wa->active) names.insert(t);

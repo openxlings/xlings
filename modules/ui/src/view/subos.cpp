@@ -93,7 +93,9 @@ void show_subos_list_(const json& j) {
         print_tip(std::format("this project's SubOSes: {} and {} (xlings subos use <name>)",
                               project->value("default_active", false) ? "the default (this one)" : "the default", names));
     }
-    if (systems > 0) print_tip(std::format("{} Luban system{}: luban ls (or xlings subos list --all)", systems, systems == 1 ? "" : "s"));
+    const auto kept = static_cast<int>(j.value("systems", json::array()).size());
+    if (const int there = systems + kept; there > 0)
+        print_tip(std::format("{} Luban system{}: luban ls{}", there, there == 1 ? "" : "s", systems > 0 ? " (or xlings subos list --all)" : ""));
 }
 
 void show_subos_made_(const json& j, bool forked) {

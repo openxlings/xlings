@@ -86,7 +86,7 @@ int run_export_home_(int argc, char* argv[], EventStream& stream, const UsageErr
         else { usageError("usage: xlings subos __export-home <name> --into <dir> [--linked]"); return 2; }
     }
     if (name.empty() || into.empty()) { usageError("usage: xlings subos __export-home <name> --into <dir> [--linked]"); return 2; }
-    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    if (!present_(name, stream)) return 1;
     if (!role_allows_(luban::subos::roles::Op::Export, name, stream)) return 1;
     if (!luban::platform::on_linux()) {
         error_(stream, "exporting a root needs Linux", "export it on a Linux machine");
@@ -400,7 +400,7 @@ int run_pack_(int argc, char* argv[], EventStream& stream, const UsageError& usa
         usageError("usage: xlings subos pack <name> --as <ns:pkg@version> [--out <dir>]");
         return 1;
     }
-    if (!exists_(name)) { error_(stream, "no SubOS named '" + name + "'"); return 1; }
+    if (!present_(name, stream)) return 1;
     auto ws = workspace_of_(name);
     if (!ws) { error_(stream, "the workspace of '" + name + "' is unreadable"); return 1; }
     const auto colon = as.find(':');

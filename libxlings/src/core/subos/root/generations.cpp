@@ -162,7 +162,7 @@ json differences_(const json& from, const json& to) {
 
 // The system `name` of this home; what is wrong is said.
 std::optional<fs::path> system_(const std::string& name, EventStream& stream) {
-    if (name.empty() || !exists_(name)) { error_(stream, std::format("no SubOS named '{}'", name), "xlings subos list", ErrorCode::NotFound); return std::nullopt; }
+    if (!present_(name, stream)) return std::nullopt;
     const auto kind = subos_root::read_kind(home_dir_(), name);
     if (!kind) { error_(stream, kind.error()); return std::nullopt; }
     if (*kind != luban::subos::roles::Kind::Rootfs) {

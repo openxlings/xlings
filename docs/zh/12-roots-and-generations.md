@@ -64,7 +64,7 @@ luban rollback box                      # back one: only the pointer moves
 luban rollback box --to 3
 luban export box box.tar.gz             # docker import / podman import / wsl --import
 luban export box box.iso                # a live ISO: the root in memory
-luban boot box                          # the machine's next boot
+luban write box /dev/sdb                # over that whole drive: a machine starts from it
 ```
 
 回滚把指向移到较早的一代，它所选的包随之恢复。导出携带 xlings 为它写出的系统 home（`subos __export-home`）：
@@ -75,8 +75,9 @@ luban boot box                          # the machine's next boot
 Linux 上普通用户可以指定镜像将来的 home 路径（`--domain`）：xlings 在用户拥有的私有 namespace 里构建，
 把包装在这个逻辑路径上，数据保存在用户自己的 home 里。这需要可用的 bwrap 和 user namespace。
 
-`luban new` 都这样建系统：里面的 home 是 `/xlings`，不与本机的 SubOS 共享 payload；本机上的 `xlings subos list`
-用一行统计这些系统（`--all` 列出全部）。在某个系统里，它自己的 xlings 只看得到它和它的视图，看不到同一个域里的其他系统。
+`luban new` 都这样建系统：里面的 home 是 `/xlings`，不与本机的 SubOS 共享 payload。系统归 Luban 管：本机上的
+`xlings subos list` 用一行统计它们，`luban ls` 列出全部；用 xlings 的命令点名某个系统时不改动任何东西，而是给出对应的 `luban` 命令
+（`luban enter box -- xlings install jq`）。在某个系统里，它自己的 xlings 只看得到它和它的视图，看不到同一个域里的其他系统。
 系统在自己的 generation 里带着自己的运行时（`usr/lib/xlings-abi`），里面看到的是 `/xlings/abi`：两个用不同 glibc 的系统共享同样的 payload。
 
 ## 自己的发行版

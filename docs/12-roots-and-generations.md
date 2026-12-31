@@ -88,14 +88,14 @@ luban rollback box                      # back one: only the pointer moves
 luban rollback box --to 3
 luban export box box.tar.gz             # docker import / podman import / wsl --import
 luban export box box.iso                # a live ISO: the root in memory
-luban boot box                          # the machine's next boot
+luban write box /dev/sdb                # over that whole drive: a machine starts from it
 ```
 
 A rollback moves the pointer to an earlier generation, whose selection of packages
 goes with it. An export carries the system home
 xlings writes for it (`subos __export-home`): the instance becomes the image's
 default SubOS, with every payload of its closure and a static xlings.
-`xlings subos rollback`, `export` and `boot` name the luban command.
+`xlings subos rollback`, `export` and `boot` name the luban command that does it.
 
 ## Domains: where the home is inside the image
 
@@ -105,8 +105,10 @@ logical path, and keeps the data in the user's home. This needs a working bwrap
 and user namespaces.
 
 `luban new` makes every Luban system this way: its home is `/xlings` inside,
-it shares no payload with the host's SubOS, and `xlings subos list` on the
-host counts the systems in one line (`--all` lists them). Inside one, its own
+it shares no payload with the host's SubOS. The systems are Luban's: on the host
+`xlings subos list` counts them in one line, `luban ls` lists them, and a command
+of xlings that names one changes nothing and gives the `luban` command for it
+(`luban enter box -- xlings install jq`). Inside one, its own
 xlings sees it and its views, never the domain's other systems. A system
 carries its own runtime in its generation (`usr/lib/xlings-abi`), seen at
 `/xlings/abi`: two systems on two glibc versions share the same payloads.
