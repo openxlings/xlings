@@ -41,14 +41,15 @@ struct Room {
     tk::Home home;
     fs::path person;    // whose HOME it is
     fs::path outside;   // a directory of the machine's, which the person may write
+    fs::path session;   // the person's XDG_RUNTIME_DIR
     fs::path passing;   // what tidy leaves among the passing files, which are its own
 
     explicit Room(std::string_view name) : home(tk::Home::isolated(name)), person(home.root() / "person"), outside(home.root() / "outside"),
-          passing(fs::path("/tmp") / ("passing-" + home.root().filename().string())) {
+          session(home.root() / "session"), passing(fs::path("/tmp") / ("passing-" + home.root().filename().string())) {
         const auto repo = home.root() / "index", primary = home.root() / "primary";
         for (const auto& index : {repo, primary}) tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
         fs::create_directories(primary / "pkgs");
-        fs::create_directories(outside);
+        for (const auto& made : {outside, session}) fs::create_directories(made);
         tk::write_file(person / ".toolrc", "registry=here\n");
         recipe(repo, "tidy", std::format(R"LUA(
 function install()
@@ -56,6 +57,7 @@ function install()
     put('/tmp/{}', 'x')
     put(path.join(pkginfo.install_dir(), 'read'), io.readfile(path.join(os.getenv('HOME'), '.toolrc')))
     put(path.join(os.getenv('HOME'), '.toolcache'), 'x')
+    if os.getenv('XDG_RUNTIME_DIR') then put(path.join(os.getenv('XDG_RUNTIME_DIR'), 'tool.lock'), 'x') end
     return true
 end
 function config()
@@ -78,6 +80,7 @@ function install()
 end
 function config()
     put(path.join(os.getenv('HOME'), '.menu'), 'x')
+    if os.getenv('XDG_RUNTIME_DIR') then put(path.join(os.getenv('XDG_RUNTIME_DIR'), 'menu.lock'), 'x') end
     return true
 end
 )LUA";
@@ -105,6 +108,7 @@ end
 
     auto install(std::string_view name, std::map<std::string, std::string> env = {}) const {
         env.emplace("HOME", person.string());
+        env.emplace("XDG_RUNTIME_DIR", session.string());
         return home.xlings({"install", std::format("fixture:{}@1.0.0", name), "-y"}, env);
     }
     fs::path payload(std::string_view name) const { return home.dir() / "data/xpkgs" / std::format("fixture-x-{}", name) / "1.0.0"; }
@@ -144,6 +148,7 @@ E2E HookBoundary__AHookWritesWhatItIsForAndNothingElse{"HookBoundary.AHookWrites
     room.needs_a_boundary();
     expect(!fs::exists(room.passing) && !fs::exists(room.person / ".toolcache")) << "what a hook writes on its way is not kept";
     expect(!tidy.transcript().contains(".toolcache")) << "a cache install() made is no finding";
+    expect(fs::is_empty(room.session)) << "a lock is left where the hook has its own, not in the person's session";
 
     const auto stray = room.install("stray");
     expect(ne(stray.exit_code, 0)) << stray.transcript();
@@ -210,12 +215,14 @@ E2E HookBoundary__ARecipeSaysThatItWritesThePersonsOwn{"HookBoundary.ARecipeSays
     const auto said = room.install("menuer");
     expect(eq(said.exit_code, 0)) << said.transcript();
     expect(eq(tk::read_file(room.person / ".menu"), "x"));
+    expect(eq(tk::read_file(room.session / "menu.lock"), "x"));
     fs::remove(room.person / ".menu");
+    fs::remove(room.session / "menu.lock");
     room.needs_a_boundary();
     // One that does not say it: nothing is there, and that is not passed over.
     const auto silent = room.install("menu");
     expect(eq(silent.exit_code, 0)) << silent.transcript();
-    expect(!fs::exists(room.person / ".menu"));
+    expect(!fs::exists(room.person / ".menu") && fs::is_empty(room.session));
     expect(silent.transcript().contains("1 finding(s)")) << silent.transcript();
     expect(tk::read_file(room.home.dir() / "logs/findings.ndjson").contains("hook_access"));
 }};

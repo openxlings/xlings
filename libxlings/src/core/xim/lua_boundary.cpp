@@ -1644,9 +1644,9 @@ hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext
                            .runtime = std::move(runtime)};
     hooks.finds.insert(hooks.finds.end(), context.dependency_store_roots.begin(), context.dependency_store_roots.end());
     if (!context.install_file.empty()) hooks.finds.push_back(context.install_file.parent_path());
-    // What is a person's: the home, the directory the command was given in, and what they set up in this xlings (a
-    // theme of its own is a package's to add).
-    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir, paths.homeDir / "config"};
+    // What is a person's: the home, the directory the command was given in, that of their session, and what they set up
+    // in this xlings (a theme of its own is a package's to add).
+    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir, xlings::utils::get_env_or_default("XDG_RUNTIME_DIR"), paths.homeDir / "config"};
     return hooks;
 }
 }  // namespace

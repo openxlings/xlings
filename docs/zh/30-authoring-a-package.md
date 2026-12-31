@@ -79,8 +79,8 @@ xlings config --remove-xpkg hello
 - **hook 只写它的工作所需**（2026.12.31.1 起）。xlings 启动一个包的 hook 时，它们可以读取本机、使用网络，能写的是：这个包在 store 中
   自己的目录，所配置的 SubOS 或项目的内容，自己的日志与临时目录。在能守住它们的系统上（[11](11-sandbox-and-policy.md#包的-hook)），
   写到别处被拒绝，失败信息写出路径。下载的内容由 hook 改动与移动，归档解包的内容与单个文件都是如此（2026.12.31.2 起）。`HOME` 是一份私有的：
-  个人的顶层文件在其中可读，`config()` 写到那里的内容会被报告而不保留。配置个人文件的 recipe 写明它：`hook_access = { "user" }`
-  （家目录、命令所在的目录、xlings 自己的 `config/`）；工作属于管理员的写 `{ "system" }`，不受限定。新的 recipe 两者都不需要：
+  个人的顶层文件在其中可读，`config()` 写到那里的内容会被报告而不保留；缓存与会话目录（`XDG_RUNTIME_DIR`）同样是这次启动自己的。配置个人文件的 recipe 写明它：`hook_access = { "user" }`
+  （家目录、命令所在的目录、会话目录、xlings 自己的 `config/`）；工作属于管理员的写 `{ "system" }`，不受限定。新的 recipe 两者都不需要：
   `xvm.files`、`subos.env` 与 `system.admin_step` 是包影响到更远处的方式。
 - **hook 需要的文件按摘要向 xlings 请求**：`fs.download(url, { sha256 = "<h>" })`，或这样的一个列表，返回各文件的路径。多个文件
   同时下载，缓存中已有的直接取用，一个地址失败时取另一个地区的，并经过核对。recipe 不启动 `curl`。发行版本身的那一个文件仍是条目的
