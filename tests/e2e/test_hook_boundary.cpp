@@ -41,8 +41,10 @@ struct Room {
     tk::Home home;
     fs::path person;    // whose HOME it is
     fs::path outside;   // a directory of the machine's, which the person may write
+    fs::path passing;   // what tidy leaves among the passing files, which are its own
 
-    explicit Room(std::string_view name) : home(tk::Home::isolated(name)), person(home.root() / "person"), outside(home.root() / "outside") {
+    explicit Room(std::string_view name) : home(tk::Home::isolated(name)), person(home.root() / "person"), outside(home.root() / "outside"),
+          passing(fs::path("/tmp") / ("passing-" + home.root().filename().string())) {
         const auto repo = home.root() / "index", primary = home.root() / "primary";
         for (const auto& index : {repo, primary}) tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
         fs::create_directories(primary / "pkgs");
@@ -51,7 +53,7 @@ struct Room {
         recipe(repo, "tidy", std::format(R"LUA(
 function install()
     put(path.join(pkginfo.install_dir(), 'payload'), 'x')
-    put('/tmp/passing', 'x')
+    put('/tmp/{}', 'x')
     put(path.join(pkginfo.install_dir(), 'read'), io.readfile(path.join(os.getenv('HOME'), '.toolrc')))
     put(path.join(os.getenv('HOME'), '.toolcache'), 'x')
     return true
@@ -61,7 +63,7 @@ function config()
     put(path.join(system.subos_sysrootdir(), 'usr', 'share', 'tidy', 'configured'), 'x')
     return true
 end
-)LUA"));
+)LUA", passing.filename().string()));
         recipe(repo, "stray", std::format(R"LUA(
 function install()
     put(path.join(pkginfo.install_dir(), 'payload'), 'x')
@@ -94,6 +96,11 @@ end
         tk::write_file(home.dir() / ".xlings.json", config.dump());
         tk::place_entry(home.dir() / "bin/xlings");
         expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+    }
+
+    ~Room() {
+        std::error_code ec;
+        fs::remove(passing, ec);
     }
 
     auto install(std::string_view name, std::map<std::string, std::string> env = {}) const {
@@ -135,7 +142,7 @@ E2E HookBoundary__AHookWritesWhatItIsForAndNothingElse{"HookBoundary.AHookWrites
     expect(eq(tk::read_file(room.payload("tidy") / "read"), "registry=here\n")) << "the person's configuration is found";
     expect(fs::exists(room.home.dir() / "subos/default/usr/share/tidy/configured"));
     room.needs_a_boundary();
-    expect(!fs::exists("/tmp/passing") && !fs::exists(room.person / ".toolcache")) << "what a hook writes on its way is not kept";
+    expect(!fs::exists(room.passing) && !fs::exists(room.person / ".toolcache")) << "what a hook writes on its way is not kept";
     expect(!tidy.transcript().contains(".toolcache")) << "a cache install() made is no finding";
 
     const auto stray = room.install("stray");
@@ -175,7 +182,26 @@ E2E HookBoundary__AHookIsHeldAlsoWhereTheCommandsPlaceIsClosed{"HookBoundary.AHo
     const auto how = room.held("tidy");
     expect(fatal(!how.dump().contains("cannot start"))) << how.dump();
     room.needs_a_boundary();
-    expect(!fs::exists("/tmp/passing"));
+    expect(!fs::exists(room.passing));
+}};
+
+// A package of xlings that was unpacked among the passing files, and is no part of the home, holds the hooks too: what
+// it is made of is found by the start that has passing files of its own.
+E2E HookBoundary__AHookIsHeldWhereverTheProgramLies{"HookBoundary.AHookIsHeldWhereverTheProgramLies", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    Room room("hook-unpacked");
+    auto env = room.home.env();
+    env["HOME"] = room.person.string();
+    const auto installs = [&](const fs::path& program, std::string_view name) {
+        return tk::run({.argv = {program.string(), "install", std::format("fixture:{}@1.0.0", name), "-y"}, .env = env, .cwd = room.outside});
+    };
+    const auto installed = installs(room.home.dir() / "bin/xlings", "tidy");
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    room.needs_a_boundary();
+    const auto unpacked = room.home.root() / "unpacked/bin/xlings";
+    tk::place_entry(unpacked);
+    const auto made = installs(unpacked, "menu");
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    expect(eq(room.held("menu").value("backend", ""), "openkal")) << room.held("menu").dump();
 }};
 
 E2E HookBoundary__ARecipeSaysThatItWritesThePersonsOwn{"HookBoundary.ARecipeSaysThatItWritesThePersonsOwn", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {

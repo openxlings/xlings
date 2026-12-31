@@ -1631,12 +1631,15 @@ std::vector<std::string> access_of_(const fs::path& package, const xpkg::Executi
 
 hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext& context, bool person, std::vector<luban::subos::spec::MountOp> runtime) {
     const auto& paths = Config::paths();
+    const auto program = luban::platform::get_executable_path().parent_path();
     hook_hold::Hooks hooks{.package = context.install_dir.empty() ? fs::path{} : fs::absolute(context.install_dir).lexically_normal().parent_path(),
                            .scope = context.subos_sysrootdir,
                            .logs = paths.homeDir / "logs" / "hooks",
                            .scratch = {},
                            .finds = {paths.homeDir, package.parent_path(), context.pkgindex_dir, context.xpkg_dir, context.run_dir, context.project_data_dir,
-                                     Config::project_dir(), paths.systemLayer, luban::platform::get_executable_path().parent_path(), luban::platform::get_home_dir()},
+                                     Config::project_dir(), paths.systemLayer, luban::platform::get_home_dir(),
+                                     // The entry, and beside its `bin` the image it starts and the door of a package.
+                                     program, program.parent_path() / "lib", program.parent_path() / "libexec"},
                            .person = {},
                            .runtime = std::move(runtime)};
     hooks.finds.insert(hooks.finds.end(), context.dependency_store_roots.begin(), context.dependency_store_roots.end());
