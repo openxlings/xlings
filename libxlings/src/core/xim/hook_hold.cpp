@@ -140,6 +140,12 @@ std::map<std::string, std::string> environment(const Hooks& hooks, std::map<std:
     variables["HOME"] = home.generic_string();
     for (const auto& [name, at] : {std::pair{"XDG_CACHE_HOME", ".cache"}, {"XDG_DATA_HOME", ".local/share"}, {"XDG_STATE_HOME", ".local/state"}})
         variables[name] = (home / at).generic_string();
+    // Where a program of a session keeps its locks and sockets: beneath the passing files, whose name is short enough
+    // for a socket's.
+    if (variables.contains("XDG_RUNTIME_DIR")) {
+        fs::create_directories(hooks.scratch / "tmp" / "run", ec);
+        variables["XDG_RUNTIME_DIR"] = variables["TMPDIR"] + "/run";
+    }
     return variables;
 }
 

@@ -41,19 +41,23 @@ struct Room {
     tk::Home home;
     fs::path person;    // whose HOME it is
     fs::path outside;   // a directory of the machine's, which the person may write
+    fs::path session;   // the person's XDG_RUNTIME_DIR
+    fs::path passing;   // what tidy leaves among the passing files, which are its own
 
-    explicit Room(std::string_view name) : home(tk::Home::isolated(name)), person(home.root() / "person"), outside(home.root() / "outside") {
+    explicit Room(std::string_view name) : home(tk::Home::isolated(name)), person(home.root() / "person"), outside(home.root() / "outside"),
+          session(home.root() / "session"), passing(fs::path("/tmp") / ("passing-" + home.root().filename().string())) {
         const auto repo = home.root() / "index", primary = home.root() / "primary";
         for (const auto& index : {repo, primary}) tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
         fs::create_directories(primary / "pkgs");
-        fs::create_directories(outside);
+        for (const auto& made : {outside, session}) fs::create_directories(made);
         tk::write_file(person / ".toolrc", "registry=here\n");
         recipe(repo, "tidy", std::format(R"LUA(
 function install()
     put(path.join(pkginfo.install_dir(), 'payload'), 'x')
-    put('/tmp/passing', 'x')
+    put('/tmp/{}', 'x')
     put(path.join(pkginfo.install_dir(), 'read'), io.readfile(path.join(os.getenv('HOME'), '.toolrc')))
     put(path.join(os.getenv('HOME'), '.toolcache'), 'x')
+    if os.getenv('XDG_RUNTIME_DIR') then put(path.join(os.getenv('XDG_RUNTIME_DIR'), 'tool.lock'), 'x') end
     return true
 end
 function config()
@@ -61,7 +65,7 @@ function config()
     put(path.join(system.subos_sysrootdir(), 'usr', 'share', 'tidy', 'configured'), 'x')
     return true
 end
-)LUA"));
+)LUA", passing.filename().string()));
         recipe(repo, "stray", std::format(R"LUA(
 function install()
     put(path.join(pkginfo.install_dir(), 'payload'), 'x')
@@ -76,6 +80,7 @@ function install()
 end
 function config()
     put(path.join(os.getenv('HOME'), '.menu'), 'x')
+    if os.getenv('XDG_RUNTIME_DIR') then put(path.join(os.getenv('XDG_RUNTIME_DIR'), 'menu.lock'), 'x') end
     return true
 end
 )LUA";
@@ -96,8 +101,14 @@ end
         expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
     }
 
+    ~Room() {
+        std::error_code ec;
+        fs::remove(passing, ec);
+    }
+
     auto install(std::string_view name, std::map<std::string, std::string> env = {}) const {
         env.emplace("HOME", person.string());
+        env.emplace("XDG_RUNTIME_DIR", session.string());
         return home.xlings({"install", std::format("fixture:{}@1.0.0", name), "-y"}, env);
     }
     fs::path payload(std::string_view name) const { return home.dir() / "data/xpkgs" / std::format("fixture-x-{}", name) / "1.0.0"; }
@@ -135,8 +146,9 @@ E2E HookBoundary__AHookWritesWhatItIsForAndNothingElse{"HookBoundary.AHookWrites
     expect(eq(tk::read_file(room.payload("tidy") / "read"), "registry=here\n")) << "the person's configuration is found";
     expect(fs::exists(room.home.dir() / "subos/default/usr/share/tidy/configured"));
     room.needs_a_boundary();
-    expect(!fs::exists("/tmp/passing") && !fs::exists(room.person / ".toolcache")) << "what a hook writes on its way is not kept";
+    expect(!fs::exists(room.passing) && !fs::exists(room.person / ".toolcache")) << "what a hook writes on its way is not kept";
     expect(!tidy.transcript().contains(".toolcache")) << "a cache install() made is no finding";
+    expect(!fs::exists(room.session / "tool.lock")) << "a lock is left where the hook has its own, not in the person's session";
 
     const auto stray = room.install("stray");
     expect(ne(stray.exit_code, 0)) << stray.transcript();
@@ -175,7 +187,26 @@ E2E HookBoundary__AHookIsHeldAlsoWhereTheCommandsPlaceIsClosed{"HookBoundary.AHo
     const auto how = room.held("tidy");
     expect(fatal(!how.dump().contains("cannot start"))) << how.dump();
     room.needs_a_boundary();
-    expect(!fs::exists("/tmp/passing"));
+    expect(!fs::exists(room.passing));
+}};
+
+// A package of xlings that was unpacked among the passing files, and is no part of the home, holds the hooks too: what
+// it is made of is found by the start that has passing files of its own.
+E2E HookBoundary__AHookIsHeldWhereverTheProgramLies{"HookBoundary.AHookIsHeldWhereverTheProgramLies", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    Room room("hook-unpacked");
+    auto env = room.home.env();
+    env["HOME"] = room.person.string();
+    const auto installs = [&](const fs::path& program, std::string_view name) {
+        return tk::run({.argv = {program.string(), "install", std::format("fixture:{}@1.0.0", name), "-y"}, .env = env, .cwd = room.outside});
+    };
+    const auto installed = installs(room.home.dir() / "bin/xlings", "tidy");
+    expect(fatal(eq(installed.exit_code, 0))) << installed.transcript();
+    room.needs_a_boundary();
+    const auto unpacked = room.home.root() / "unpacked/bin/xlings";
+    tk::place_entry(unpacked);
+    const auto made = installs(unpacked, "menu");
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    expect(eq(room.held("menu").value("backend", ""), "openkal")) << room.held("menu").dump();
 }};
 
 E2E HookBoundary__ARecipeSaysThatItWritesThePersonsOwn{"HookBoundary.ARecipeSaysThatItWritesThePersonsOwn", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
@@ -184,12 +215,14 @@ E2E HookBoundary__ARecipeSaysThatItWritesThePersonsOwn{"HookBoundary.ARecipeSays
     const auto said = room.install("menuer");
     expect(eq(said.exit_code, 0)) << said.transcript();
     expect(eq(tk::read_file(room.person / ".menu"), "x"));
+    expect(eq(tk::read_file(room.session / "menu.lock"), "x"));
     fs::remove(room.person / ".menu");
+    fs::remove(room.session / "menu.lock");
     room.needs_a_boundary();
     // One that does not say it: nothing is there, and that is not passed over.
     const auto silent = room.install("menu");
     expect(eq(silent.exit_code, 0)) << silent.transcript();
-    expect(!fs::exists(room.person / ".menu"));
+    expect(!fs::exists(room.person / ".menu") && !fs::exists(room.session / "menu.lock"));
     expect(silent.transcript().contains("1 finding(s)")) << silent.transcript();
     expect(tk::read_file(room.home.dir() / "logs/findings.ndjson").contains("hook_access"));
 }};
@@ -251,4 +284,63 @@ end
     expect(ne(swapped.exit_code, 0)) << swapped.transcript();
     expect(swapped.transcript().contains("fs.download") && swapped.transcript().contains("other.txt")) << swapped.transcript();
     expect(!fs::exists(room.payload("swapped") / "part1"));
+}};
+
+// A resource that is one file is the hook's to change and to move, as what an archive holds is; the download stays what
+// was fetched, and serves the next install.
+E2E HookBoundary__AFileThatWasDownloadedIsTheHooksOwn{"HookBoundary.AFileThatWasDownloadedIsTheHooksOwn", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, cap::xlings_bin, [] {
+    xlings::test::support::Publisher host;
+    host.put("tool.bin", "a program");
+    Room room("hook-one-file");
+    const auto entry = std::format("{{ ['1.0.0'] = {{ url = '{}/tool.bin', sha256 = '{}' }} }}", host.url(), luban::sha256::hex(std::string("a program")));
+    tk::write_file(room.home.root() / "index" / "pkgs" / "t" / "tool.lua", std::format(R"LUA(
+package = {{
+    spec = '1', name = 'tool', type = 'package', archs = {{ 'x86_64', 'aarch64' }},
+    xpm = {{ linux = {0}, macosx = {0}, windows = {0} }},
+}}
+import('xim.libxpkg.fs')
+import('xim.libxpkg.pkginfo')
+function install()
+    local file = pkginfo.install_file()
+    fs.write(path.join(path.directory(file), 'beside'), 'x')
+    fs.chmod(file, '+x')
+    fs.write(file, fs.read(file) .. ', changed')
+    fs.move(file, path.join(pkginfo.install_dir(), 'tool'))
+    return true
+end
+)LUA", entry));
+    const auto made = room.install("tool");
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    expect(eq(tk::read_file(room.payload("tool") / "tool"), "a program, changed"));
+    expect(eq(host.asked("tool.bin"), 1));
+    expect(fatal(eq(room.home.xlings({"remove", "fixture:tool@1.0.0", "-y"}).exit_code, 0)));
+    const auto again = room.install("tool");
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(eq(tk::read_file(room.payload("tool") / "tool"), "a program, changed")) << "the download is as it was fetched";
+}};
+
+// A hook reads a variable by the name its system knows it by: PowerShell starts a command with `Path`, not `PATH`.
+E2E HookBoundary__AVariableIsFoundAsTheSystemComparesNames{"HookBoundary.AVariableIsFoundAsTheSystemComparesNames", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    Room room("hook-variable");
+    recipe(room.home.root() / "index", "asks", std::format(R"LUA(
+function install()
+    put(path.join(pkginfo.install_dir(), 'payload'), 'x')
+    return true
+end
+function uninstall()
+    put('{}', os.getenv('PATH') and 'found' or 'none')
+    return true
+end
+)LUA", (room.outside / "seen").generic_string()));
+    auto env = room.home.env();
+    const auto same = [](std::string_view a) { return a.size() == 4 && (a[0] | 32) == 'p' && (a[1] | 32) == 'a' && (a[2] | 32) == 't' && (a[3] | 32) == 'h'; };
+    std::string path;
+    std::erase_if(env, [&](const auto& one) { return same(one.first) && (path = one.second, true); });
+    env["Path"] = path;
+    const auto as_powershell = [&](std::vector<std::string> words) { return room.home.xlings(tk::RunOptions{.argv = std::move(words), .env = env, .cwd = room.home.root()}); };
+    const auto made = as_powershell({"install", "fixture:asks@1.0.0", "-y"});
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    const auto gone = as_powershell({"remove", "fixture:asks@1.0.0", "-y"});
+    expect(eq(gone.exit_code, 0)) << gone.transcript();
+    expect(eq(tk::read_file(room.outside / "seen"), "found")) << gone.transcript();
 }};

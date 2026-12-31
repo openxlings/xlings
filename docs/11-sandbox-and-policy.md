@@ -45,11 +45,13 @@ xlings self log <trace>               # each start: a shell, a command, a packag
 
 ### The hooks of a package
 
-A package is installed by its recipe's hooks. Since 2026.12.31.1 they are held to their work on every
-system: they read this machine and use its network, and write the package's own directory in
-the store, the content of the SubOS or project they configure, their log and a temporary
-directory. No program outside is theirs to reach. The boundary is `agreed`, with its writes and
-programs held by the kernel where it can hold them (`xlings self log` shows it for each start).
+A package is installed by its recipe's hooks. Since 2026.12.31.1 they are held to their work: they
+read this machine and use its network, and write the package's own directory in the store, the
+content of the SubOS or project they configure, their log and a temporary directory. No program
+outside is theirs to reach. The kernel holds them on Linux where an ordinary user has namespaces.
+On macOS and Windows, and on a Linux that keeps namespaces from an ordinary user (Ubuntu's
+AppArmor), nothing holds them yet: they run as before, and the record of the start says why
+(`xlings self log`).
 
 A recipe that writes a person's own files, or does an administrator's work, says so
 (`hook_access`, [30](30-authoring-a-package.md)). A hook that is refused a write fails and names the

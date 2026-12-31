@@ -370,8 +370,9 @@ xpkg::HostPorts host_ports(const std::optional<ForeignHome>& foreign) {
     if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded() || !hook_tools::wanted().empty())
         ports.spawn = process_layer_spawn_port();
     if (foreign) ports.spawn = refusing_package_programs_(process_layer_spawn_port(), *foreign);
-    if (xlings::utils::environment_embedded())
-        ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
+    // By the names' rule of the system: PATH is `Path` to a command PowerShell started, and the C library of an image
+    // compares names by their case.
+    ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
     return ports;
 }
 // What a recipe is read for: the install's platform and architecture, which
@@ -1630,19 +1631,22 @@ std::vector<std::string> access_of_(const fs::path& package, const xpkg::Executi
 
 hook_hold::Hooks hooks_of_(const fs::path& package, const xpkg::ExecutionContext& context, bool person, std::vector<luban::subos::spec::MountOp> runtime) {
     const auto& paths = Config::paths();
+    const auto program = luban::platform::get_executable_path().parent_path();
     hook_hold::Hooks hooks{.package = context.install_dir.empty() ? fs::path{} : fs::absolute(context.install_dir).lexically_normal().parent_path(),
                            .scope = context.subos_sysrootdir,
                            .logs = paths.homeDir / "logs" / "hooks",
                            .scratch = {},
                            .finds = {paths.homeDir, package.parent_path(), context.pkgindex_dir, context.xpkg_dir, context.run_dir, context.project_data_dir,
-                                     Config::project_dir(), paths.systemLayer, luban::platform::get_executable_path().parent_path(), luban::platform::get_home_dir()},
+                                     Config::project_dir(), paths.systemLayer, luban::platform::get_home_dir(),
+                                     // The entry, and beside its `bin` the image it starts and the door of a package.
+                                     program, program.parent_path() / "lib", program.parent_path() / "libexec"},
                            .person = {},
                            .runtime = std::move(runtime)};
     hooks.finds.insert(hooks.finds.end(), context.dependency_store_roots.begin(), context.dependency_store_roots.end());
     if (!context.install_file.empty()) hooks.finds.push_back(context.install_file.parent_path());
-    // What is a person's: the home, the directory the command was given in, and what they set up in this xlings (a
-    // theme of its own is a package's to add).
-    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir, paths.homeDir / "config"};
+    // What is a person's: the home, the directory the command was given in, that of their session, and what they set up
+    // in this xlings (a theme of its own is a package's to add).
+    if (person) hooks.person = {luban::platform::get_home_dir(), context.run_dir, xlings::utils::get_env_or_default("XDG_RUNTIME_DIR"), paths.homeDir / "config"};
     return hooks;
 }
 }  // namespace
