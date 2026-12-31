@@ -24,7 +24,6 @@ import xlings.core.config;
 import xlings.core.home.domain_producer;
 import xlings.core.subos;
 import xlings.core.subos.sandbox;
-import xlings.core.subos.environment;
 import xlings.core.xself;
 import luban.platform;
 import luban.runtime.cancellation;
@@ -187,7 +186,7 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
     // as they come, cancelled with this call.
     if (const auto name = json.value("subos", std::string{}); !name.empty()) {
         if (!std::filesystem::is_directory(Config::subos_dir(name))) {
-            stream.emit(subos::environment::absent(Config::paths().homeDir, name));
+            subos::say_absent(name, stream);
             return exit_result(1);
         }
         auto scope = home::domain_producer::read_scope(Config::paths().homeDir, name);
@@ -327,7 +326,7 @@ auto RemovePackage::execute(Params params, EventStream& stream) -> Result {
         subosScope = "*";
     } else if (!name.empty()) {
         if (!std::filesystem::is_directory(Config::subos_dir(name))) {
-            stream.emit(subos::environment::absent(Config::paths().homeDir, name));
+            subos::say_absent(name, stream);
             return exit_result(1);
         }
         auto scope = home::domain_producer::read_scope(Config::paths().homeDir, name);

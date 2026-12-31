@@ -19,6 +19,7 @@ import xlings.core.log;
 import xlings.core.state.selection;
 import xlings.core.subos.environment;
 import xlings.core.subos.root;
+import xlings.core.version_order;
 import xlings.core.view.present;
 import xlings.core.view.declaration;
 import xlings.core.view.scope;
@@ -134,12 +135,15 @@ std::map<std::string, std::string> versions_(const json& selection) {
             if (const auto has = it->value("installed", json::array()); !has.empty() && has.back().is_string()) version = has.back();
         out.emplace(it.key(), std::move(version));
     }
-    // One that provides nothing by name -- a package of data -- is known by its configuration.
+    // One that provides nothing by name -- a package of data -- is known by its configuration: the newest it has.
     const auto configured = selection.is_object() ? selection.value("configured", json::object()) : json::object();
+    std::map<std::string, std::string> data;
     for (auto it = configured.begin(); it != configured.end(); ++it) {
         const auto [package, version] = luban::subos::edition::split(it.key());
-        out.emplace(package, version);
+        auto& newest = data[package];
+        if (newest.empty() || version_order::compare(version, newest) > 0) newest = version;
     }
+    out.merge(data);
     return out;
 }
 
@@ -172,18 +176,117 @@ std::optional<fs::path> system_(const std::string& name, EventStream& stream) {
     return luban::subos::HomeView{home_dir_()}.instance(name);
 }
 
-struct Lock {
-    std::optional<xvm::StateLock> held;
-    std::string why;
-    explicit Lock(const fs::path& home) {
-        if (auto lock = xvm::acquire_state_lock(home)) held = std::move(*lock);
-        else why = lock.error();
-    }
-};
-
 void act_in_(const std::string& name) {
     luban::platform::set_env_variable("XLINGS_ACTIVE_SUBOS", name);
     (void)Config::set_active_subos_override(name);
+}
+
+// What the steps of a change say, said once: they are gone through to fetch, and again to be made.
+struct Once {
+    EventStream stream;
+    std::set<std::pair<std::string, std::string>> said;
+
+    explicit Once(EventStream& to) {
+        stream.set_can_confirm(to.can_confirm());
+        stream.set_can_select(to.interactive());
+        stream.on_event([this, &to](const Event& event) {
+            const auto* data = std::get_if<DataEvent>(&event);
+            if (!data || data->kind == "download_progress" || said.emplace(data->kind, data->json).second) to.emit(event);
+        });
+    }
+};
+
+struct Aside {
+    int rc { 1 };
+    int number { 0 };   // 0: the steps change nothing
+};
+
+// `steps` made as the next generation of the system, which is prepared alone: what is in effect is what is there again
+// when this returns. What they fetch is fetched before the home is locked.
+Aside made_aside_(const std::string& name, const fs::path& dir, const std::string& asked_by, const std::string& reason,
+                  const std::function<int(EventStream&)>& steps, EventStream& stream) {
+    const auto home = home_dir_();
+    Once once(stream);
+    act_in_(name);
+    xim::FetchAhead ahead;
+    if (const int rc = ahead.fetch([&] { return steps(once.stream); }); rc != 0) return {.rc = rc};
+
+    const auto lock = Config::begin_change();
+    if (!lock) { error_(stream, lock.error()); return {}; }
+    const auto before = texts_(home, name);
+    view::present::asked({.prepare_alone = true, .reason = reason, .by = asked_by});
+    const auto changed = [&]() -> int {
+        xself::RoutesTogether together;
+        if (const int rc = steps(once.stream); rc != 0) return rc;
+        for (const auto& refused : together.finish()) { error_(stream, refused.why); return 1; }
+        return 0;
+    };
+    Aside out;
+    try { out.rc = changed(); } catch (const std::exception& e) { error_(stream, e.what(), {}, ErrorCode::Internal); }
+    const auto shown = view::present::shown();
+    view::present::asked({});
+
+    // Whatever came of it, what is in effect is what is there again.
+    const auto after = texts_(home, name, before);
+    if (shown && shown->changed && out.rc == 0) {
+        out.number = shown->number;
+        set_aside_(home, dir, out.number, before, after);
+    } else {
+        if (shown && shown->changed) (void)sv::drop(dir, shown->number);
+        for (const auto& [file, text] : after)
+            if (const auto it = before.find(file); it == before.end() || it->second != text) put_text_(home / file, it == before.end() ? std::nullopt : it->second);
+    }
+    state::changing(dir, false);
+    if (auto followed = subos_root::follow_generation(home, dir); !followed) {
+        error_(stream, followed.error(), {}, ErrorCode::Internal);
+        out.rc = 1;
+    }
+    Config::reload_state();
+    return out;
+}
+
+// The packages an update names; `*` is each that no other one was installed with, but for those its edition brought,
+// which move with it.
+std::vector<std::string> updated_(const std::string& name, const std::vector<std::string>& named) {
+    std::vector<std::string> out;
+    std::ranges::copy_if(named, std::back_inserter(out), [](const auto& one) { return one != "*"; });
+    if (out.size() == named.size()) return out;
+    const auto edition = luban::subos::edition::read(read_json_(luban::subos::HomeView{home_dir_()}.instance_file(name))).value_or(luban::subos::edition::Record{});
+    const auto earlier = edition.brought.value_or(std::map<std::string, std::vector<std::string>, std::less<>>{});
+    const auto brought = [&](const std::string& package, const std::string& version) {
+        const auto last = edition.packages.find(package);
+        const auto before = earlier.find(package);
+        return (last != edition.packages.end() && last->second == version) || (before != earlier.end() && std::ranges::contains(before->second, version));
+    };
+    for (auto& package : xim::needed_by_none(xim::get_catalog())) {
+        const auto version = xim::version_in_use(package).version;
+        if (version.empty() || std::ranges::contains(out, package) || brought(package, version)) continue;
+        if (xim::index_version_of(package, xim::CatalogAccess::LocalOnly)) out.push_back(std::move(package));
+    }
+    return out;
+}
+
+// The step that moves a system to an edition: to fetch, its packages; to make, all of it.
+int edition_step_(const Upgrade& up, EventStream& stream, const UsageError& usage) {
+    return xim::FetchAhead::fetching() ? install_edition_(up, stream) : make_upgrade_(up, stream, usage);
+}
+
+// The answer of a preparation: the generation that was made, or the one in effect where nothing changes.
+json prepared_(const fs::path& home, const fs::path& dir, const std::string& name, int made, const std::string& asked_by) {
+    const int now = luban::subos::rootfs::current(dir).value_or(0);
+    const int number = made ? made : now;
+    const auto selection_of = [&](int k) { const auto facts = sv::facts_of(dir, k); return facts ? facts->selection : state::selection_document(dir); };
+    const auto view = luban::subos::rootfs::view_dir(dir, number);
+    json record{{"name", name}, {"number", number}, {"base", now}, {"state", made ? "prepared" : "current"}, {"root", view.string()},
+                {"usr", (view / "usr").string()}, {"packages", made ? differences_(selection_of(now), selection_of(number)) : json::array()}};
+    // What of it a run that goes on cannot start (view/late.cppm).
+    auto next_run = json::array();
+    if (made)
+        for (const auto& late : view::late::programs(home, luban::subos::rootfs::view_dir(dir, now) / "usr", view / "usr"))
+            next_run.push_back({{"program", late.name}, {"library", late.library}});
+    if (!next_run.empty()) record["next_run"] = std::move(next_run);
+    if (!asked_by.empty()) record["asked_by"] = asked_by;
+    return record;
 }
 
 }  // namespace
@@ -196,68 +299,48 @@ int prepare_generation(const std::string& name, const GenerationChange& change, 
         error_(stream, "a change installs, removes or updates packages, or moves to an edition", {}, ErrorCode::InvalidInput);
         return 2;
     }
-    const auto home = home_dir_();
-    const Lock lock(home);
-    if (!lock.held) { error_(stream, lock.why); return 1; }
+    std::optional<Upgrade> edition;
+    if (!change.edition.empty()) {
+        auto planned = plan_upgrade_(name, change.edition, /*dry=*/false, stream);
+        if (!planned) return planned.error();
+        if (!planned->nothing()) edition = std::move(*planned);
+    }
     act_in_(name);
-    const auto before = texts_(home, name);
-    view::present::asked({.prepare_alone = true, .reason = reason, .by = asked_by});
-
-    const auto changed = [&]() -> int {
-        xself::RoutesTogether together;
-        if (!change.edition.empty())
-            if (const int rc = upgrade_to_(name, change.edition, stream); rc != 0) return rc;
-        for (const auto& target : change.remove)
-            if (const int rc = xim::cmd_remove(target, true, stream); rc != 0) return rc;
+    const auto updates = updated_(name, change.update);
+    const auto steps = [&](EventStream& said) -> int {
+        if (edition)
+            if (const int rc = edition_step_(*edition, said, [&](std::string_view why) { error_(said, std::string(why)); }); rc != 0) return rc;
+        if (!xim::FetchAhead::fetching())
+            for (const auto& target : change.remove)
+                if (const int rc = xim::cmd_remove(target, true, said); rc != 0) return rc;
         if (!change.install.empty())
-            if (const int rc = xim::cmd_install(change.install, true, false, stream, false, cancel); rc != 0) return rc;
-        for (const auto& target : change.update)
-            if (const int rc = xim::cmd_update(target == "*" ? std::string{} : target, true, stream); rc != 0) return rc;
-        for (const auto& refused : together.finish()) { error_(stream, refused.why); return 1; }
+            if (const int rc = xim::cmd_install(change.install, true, false, said, false, cancel); rc != 0) return rc;
+        for (const auto& target : updates)
+            if (const int rc = xim::cmd_update(target, true, said); rc != 0) return rc;
         return 0;
     };
-    int rc = 1;
-    try { rc = changed(); } catch (const std::exception& e) { error_(stream, e.what(), {}, ErrorCode::Internal); }
-    const auto shown = view::present::shown();
-    view::present::asked({});
-
-    // Whatever came of it, what is in effect is what is there again.
-    const auto after = texts_(home, name, before);
-    const bool made = rc == 0 && shown && shown->changed;
-    if (made) set_aside_(home, *dir, shown->number, before, after);
-    else for (const auto& [file, text] : after)
-        if (const auto it = before.find(file); it == before.end() || it->second != text) put_text_(home / file, it == before.end() ? std::nullopt : it->second);
-    state::changing(*dir, false);
-    if (auto followed = subos_root::follow_generation(home, *dir); !followed) {
-        error_(stream, followed.error(), {}, ErrorCode::Internal);
-        return 1;
-    }
-    if (rc != 0) return rc;
-
-    const int now = luban::subos::rootfs::current(*dir).value_or(0);
-    const int number = made ? shown->number : now;
-    const auto selection_of = [&](int k) { const auto facts = sv::facts_of(*dir, k); return facts ? facts->selection : state::selection_document(*dir); };
-    const auto view = luban::subos::rootfs::view_dir(*dir, number);
-    json record{{"name", name}, {"number", number}, {"base", now}, {"state", made ? "prepared" : "current"}, {"root", view.string()},
-                {"usr", (view / "usr").string()}, {"packages", made ? differences_(selection_of(now), selection_of(number)) : json::array()}};
-    // What of it a run that goes on cannot start (view/late.cppm).
-    auto next_run = json::array();
-    if (made)
-        for (const auto& late : view::late::programs(home, luban::subos::rootfs::view_dir(*dir, now) / "usr", view / "usr"))
-            next_run.push_back({{"program", late.name}, {"library", late.library}});
-    if (!next_run.empty()) record["next_run"] = std::move(next_run);
-    if (!asked_by.empty()) record["asked_by"] = asked_by;
-    stream.emit(DataEvent{"generation", record.dump()});
+    const auto made = made_aside_(name, *dir, asked_by, reason, steps, stream);
+    if (made.rc != 0) return made.rc;
+    stream.emit(DataEvent{"generation", prepared_(home_dir_(), *dir, name, made.number, asked_by).dump()});
     return 0;
+}
+
+int upgrade_system_(const Upgrade& up, EventStream& stream, const UsageError& usageError) {
+    const auto dir = system_(up.name, stream);
+    if (!dir) return 1;
+    const int base = luban::subos::rootfs::current(*dir).value_or(0);
+    const auto made = made_aside_(up.name, *dir, {}, "edition " + up.ref(), [&](EventStream& said) { return edition_step_(up, said, usageError); }, stream);
+    if (made.rc != 0 || made.number == 0) return made.rc;
+    return take_generation(up.name, made.number, base, stream);
 }
 
 int take_generation(const std::string& name, int number, int expected, EventStream& stream) {
     const auto dir = system_(name, stream);
     if (!dir) return 1;
     const auto home = home_dir_();
-    const Lock lock(home);
-    if (!lock.held) { error_(stream, lock.why); return 1; }
     act_in_(name);
+    const auto lock = Config::begin_change();
+    if (!lock) { error_(stream, lock.error()); return 1; }
     const auto taken = sv::take(*dir, number, expected);
     if (!taken) return refused_(taken.error(), name, number, stream);
     write_stated_(home, *dir, number);
@@ -274,8 +357,8 @@ int take_generation(const std::string& name, int number, int expected, EventStre
 int drop_generation(const std::string& name, int number, EventStream& stream) {
     const auto dir = system_(name, stream);
     if (!dir) return 1;
-    const Lock lock(home_dir_());
-    if (!lock.held) { error_(stream, lock.why); return 1; }
+    const auto lock = xvm::acquire_state_lock(home_dir_());
+    if (!lock) { error_(stream, lock.error()); return 1; }
     if (auto done = sv::drop(*dir, number); !done) return refused_(done.error(), name, number, stream);
     (void)xim::retention::release();
     stream.emit(DataEvent{"generation", json{{"name", name}, {"number", number}, {"state", "dropped"}}.dump()});

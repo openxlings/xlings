@@ -52,6 +52,9 @@ workspace），由根的呈现者把它变成根。呈现者提交 `/usr` 的新
   declare it no longer: xlings remove xim:fish@4.9.3
 ```
 
+`xlings subos upgrade` 把根换到另一个 edition，结果是一代：它的包、文件与 edition 的记录。随 edition 移动的包接替上一版本
+提供的程序；用户自己换过版本的包仍归用户。失败时根保持原样，已下载的内容留给下一次。
+
 ## 回滚、导出与启动
 
 这些属于呈现者（Luban：[环境](https://github.com/luban-os/luban/blob/main/docs/zh/03-environments.md)、

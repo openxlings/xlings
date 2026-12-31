@@ -40,7 +40,6 @@ import xlings.home.format;
 import luban.subos.broker;
 import luban.subos.policy;
 import xlings.core.subos.sandbox;
-import xlings.core.subos.environment;
 import xlings.capabilities;
 import xlings.agent.text_renderer;
 import xlings.interface;
@@ -356,7 +355,7 @@ bool named_subos_there_(EventStream& stream, const std::string& name, const std:
         if (command[i] == "--subos") ++i;
         else if (command[i] != "-y") inside += " " + command[i];
     }
-    stream.emit(subos::environment::absent(Config::paths().homeDir, name, inside));
+    subos::say_absent(name, stream, inside);
     return false;
 }
 

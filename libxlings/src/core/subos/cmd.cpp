@@ -2011,4 +2011,8 @@ int run(int argc, char* argv[], EventStream& stream) {
     return 1;
 }
 
+void say_absent(const std::string& name, EventStream& stream, std::string_view inside) {
+    stream.emit(environment::absent(Config::paths().homeDir, name, inside));
+}
+
 }

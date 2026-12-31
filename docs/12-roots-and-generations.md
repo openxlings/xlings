@@ -76,6 +76,10 @@ generation, and beside them those that are only declared, with the command for e
   declare it no longer: xlings remove xim:fish@4.9.3
 ```
 
+`xlings subos upgrade` moves a root to another edition as one generation: its packages, its files and the record of the
+edition. A package that moves serves the programs its version before served; a package the user moved stays theirs. What
+fails leaves the root as it was, and what was fetched is there for the next attempt.
+
 ## Rollback, export and boot
 
 These are the presenter's (Luban: [environments](https://github.com/luban-os/luban/blob/main/docs/03-environments.md),

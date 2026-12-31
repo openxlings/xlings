@@ -189,7 +189,10 @@ std::optional<Shown>& shown_() {
 }
 }  // namespace
 
-void asked(Asked how) { asked_() = std::move(how); }
+void asked(Asked how) {
+    asked_() = std::move(how);
+    shown_().reset();   // that one is another command's
+}
 const Asked& asked() { return asked_(); }
 const std::optional<Shown>& shown() { return shown_(); }
 

@@ -806,8 +806,14 @@ tries what it is given before it is in effect.
 
 - **`change`** is `{"install": [..], "remove": [..], "update": [..], "edition": ".."}`. The four are
   given together where they belong together, and the result is one generation. `"update": ["*"]` is
-  every package, `edition` the edition to move to. The first generation of a system is a change
-  that names its edition.
+  every package that no other one was installed with, except those the edition brought: they move
+  with `edition`, the edition to move to. The first generation of a system is a change that names
+  its edition.
+- **What is fetched** is fetched before the home is locked: other commands of the home do not wait
+  for it, and what was fetched for a change that fails is there for the next one.
+- **An edition** is part of its generation: going back to a generation goes back to the edition it
+  is of. A package that moves with the edition serves the programs its version before served; one
+  that is new in it takes no program from another package.
 - **Prepared** is whole: every link, file and record is there, and nothing in effect has changed,
   the declaration and the lock of the system included. The record's `root` is where the generation
   can be tried, `usr` its `/usr`, `base` the generation it was made from, and `packages` what

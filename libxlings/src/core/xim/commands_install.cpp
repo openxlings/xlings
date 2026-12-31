@@ -190,6 +190,38 @@ struct Nesting_ {
     [[nodiscard]] static bool nested() { return depth > 1; }
 };
 
+namespace {
+
+// What was fetched before the home was locked, by one install or for the installs of one change (FetchAhead).
+struct Fetching {
+    std::set<std::string> agreed;   // the packages shown, and agreed to
+    Fetched archives;
+    Unpacking unpacking;            // what it extracted is moved from it, and what is left goes with it
+};
+std::unique_ptr<Fetching>& ahead_() {
+    static std::unique_ptr<Fetching> one;
+    return one;
+}
+bool gFetchingAlone = false;
+
+}  // namespace
+
+FetchAhead::FetchAhead() : outermost_(!ahead_()) {
+    if (outermost_) ahead_() = std::make_unique<Fetching>();
+}
+FetchAhead::~FetchAhead() {
+    if (outermost_) ahead_().reset();
+}
+bool FetchAhead::fetching() { return gFetchingAlone; }
+int FetchAhead::fetch(const std::function<int()>& steps) {
+    if (!outermost_) return fetching() ? steps() : 0;
+    struct Alone {
+        Alone() { gFetchingAlone = true; }
+        ~Alone() { gFetchingAlone = false; }
+    } alone;
+    return steps();
+}
+
 int install_(std::span<const std::string> targets, bool yes, bool noDeps,
              EventStream& stream, bool forceGlobal, luban::runtime::CancellationToken* cancel,
              bool dryRun, bool useAfterInstall, bool reconfig,
@@ -499,7 +531,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     // writes it and not for what a source answers. This first resolution decides only what to fetch, and what
     // to ask before fetching it; the one under the lock resolves again and is what is installed. An archive
     // only that one needs is fetched there.
-    std::set<std::string> agreed;   // the packages shown here, and agreed to
+    Fetching own;
+    auto& [agreed, fetched, unpacking] = ahead_() ? *ahead_() : own;
     // An extraction's progress reaches the interface at every percent; the terminal gets a line on the hook heartbeat's
     // cadence (after 10 s, then every 30 s), so a short extraction prints nothing.
     struct ExtractClock { std::chrono::steady_clock::time_point start, next; };
@@ -515,8 +548,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         log::pulse("{} {} ({}s)", what, message, std::chrono::duration_cast<std::chrono::seconds>(now - clock.start).count());
         clock.next = now + std::chrono::seconds(30);
     };
-    Fetched fetched;
-    Unpacking unpacking;   // what it extracted is moved from it, and what is left goes with it
     // A view inside a Luban system installs nothing of its own; a home that cannot be read is the lock's to say.
     if (!dryRun && !Nesting_::nested() && Config::paths().systemLayer.empty()
             && home_health::healthy(Config::paths().homeDir)) {
@@ -545,8 +576,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 resolve_targets_();
                 first = resolve(catalog, pinned, platform, subos_version_of_, host_architecture(), reconfig);
             }
-            const auto tasks = first && !first->has_errors()
+            auto tasks = first && !first->has_errors()
                 ? Installer(catalog).archives_to_fetch(*first, dlConfig) : std::vector<DownloadTask>{};
+            std::erase_if(tasks, [&](const DownloadTask& task) { return fetched.contains(task.name); });
             if (!tasks.empty()) {
                 show_plan_(*first);
                 if (int rc = 0; !yes && !proceeds_(rc)) {
@@ -557,7 +589,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     }
                     return rc;
                 }
-                agreed = pending_keys_(*first);
+                agreed.insert_range(pending_keys_(*first));
                 luban::journal::Timed fetchTimed("fetch (before the state lock)");
                 std::mutex unpackedMutex;
                 std::map<std::string, Unpacked> unpacked;
@@ -589,6 +621,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             }
         }
     }
+
+    if (FetchAhead::fetching()) return 0;
 
     // A project's own index is a file of the project, which whoever works in here writes: its recipes are not run
     // outside, where the store is written (design 2026-12-30 D322).
@@ -825,13 +859,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                                        .hint = "sudo xlings self doctor"});
                 return 1;
             }
-            // What the system's scope took in, configuration included.
-            const auto configured = [&] {
-                auto doc = nlohmann::json::parse(luban::platform::read_file_to_string(
-                    (luban::subos::HomeView{system->home}.instance(system->scope) / ".xlings.json").string()), nullptr, false);
-                const auto c = doc.is_object() ? doc.value("configured", nlohmann::json::object()) : nlohmann::json::object();
-                return c.is_object() ? c : nlohmann::json::object();
-            }();
             std::vector<std::size_t> provided;
             std::vector<std::string> missing;
             for (std::size_t i = 0; i < requestedMatches.size(); ++i) {
@@ -866,7 +893,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     && std::ranges::any_of(installed->second, [&](const std::string& v) {
                            return xvm::version_key_matches(m.version, v) && is_this(xvm::package_of(system->versions, m.name, v));
                        }))
-                    || configured.contains(m.canonicalName + "@" + m.version);
+                    || system->workspace.configured.contains(m.canonicalName + "@" + m.version);
                 if (!(registered && std::filesystem::is_directory(payload, ec) && payload_has_content(payload)
                       && !stamped_incomplete(payload)))
                     missing.push_back(m.canonicalName + "@" + m.version);
@@ -1436,6 +1463,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         record_report();
         return whole;
     };
+    Fetched ofPlan;   // what else was fetched is another install's
+    for (const auto& key : pending_keys_(plan))
+        if (auto one = fetched.extract(key)) ofPlan.insert(std::move(one));
     auto result = installer.execute(plan, dlConfig, on_status,
         // Process deferred pkgmanager.install()/remove() requests synchronously
         // between install and config hooks so config can access sub-dependencies
@@ -1463,7 +1493,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 }
             }
         },
-        dlSink, cancel, useAfterInstall, reconfig, std::move(fetched));
+        dlSink, cancel, useAfterInstall, reconfig, std::move(ofPlan));
     if (!adminSteps.empty()) (void)admin_steps::settle(Config::paths().homeDir, std::move(adminSteps), yes, stream);
     for (const auto& [cause, names] : cascades) {
         std::string list;

@@ -66,7 +66,7 @@ struct Asked {
 };
 void asked(Asked how);
 const Asked& asked();
-// The last generation this process made of a root; nothing where it made none.
+// The last generation made of a root since then; nothing where none was made.
 const std::optional<Shown>& shown();
 
 }  // namespace xlings::view::present

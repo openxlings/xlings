@@ -302,8 +302,27 @@ std::optional<UpdateChoice> update_choice(const std::string& package, const std:
 // one command, one plan. Never a child xlings: a child on the caller's
 // terminal printed a second plan and, in its own process group, was stopped
 // by the kernel the moment it probed the terminal.
+// `use`: what is installed serves the programs its version before served, as `update` has it.
 int cmd_install_step(std::span<const std::string> targets, std::string_view subos,
-                     EventStream& stream, bool plumbing);
+                     EventStream& stream, bool plumbing, bool use = false);
+
+// What the installs of one change fetch, before the home is locked for all of them (#801; design 2026-12-31 D348).
+// While `fetch` runs `steps`, an install ends where it would lock the home, having written nothing, and so does an
+// update; the install of the same packages that follows, for as long as this lives, takes what was fetched. Inside
+// another one it is that one: what that one is not fetching now it has fetched.
+class FetchAhead {
+public:
+    FetchAhead();
+    ~FetchAhead();
+    FetchAhead(const FetchAhead&) = delete;
+    FetchAhead& operator=(const FetchAhead&) = delete;
+
+    int fetch(const std::function<int()>& steps);
+    static bool fetching();
+
+private:
+    bool outermost_;
+};
 
 // The host facts check where a configuration is used (xpkg `host_facts`,
 // openxlings/xlings#727): `xlings use`, entering a SubOS, `self doctor --fix`.
@@ -376,6 +395,10 @@ struct Dependent { std::string name; std::string version; };
 std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
                                             std::string_view targetBare,
                                             std::string_view targetCanonical = {});
+
+// The packages of the current SubOS, by full name, that none of its others was installed with: those someone asked for,
+// and what is left of one that is gone. By what each recorded of its own install.
+std::vector<std::string> needed_by_none(PackageCatalog& catalog);
 
 // What removing ONE payload (`target` at `version`, in `installDir`) would
 // break -- the remove guard's question, asked about a version rather than a

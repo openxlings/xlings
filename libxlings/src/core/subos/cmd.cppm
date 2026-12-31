@@ -480,6 +480,8 @@ int run_restore_(int argc, char* argv[], EventStream& stream, const std::functio
 // Exactly one of `content` and `record` is given.
 export int restore_scope(const std::string& name, std::optional<int> content, std::optional<int> record,
                          EventStream& stream);
+// A SubOS this home does not have is told: which there are, or whose it is. `inside`: environment::absent.
+export void say_absent(const std::string& name, EventStream& stream, std::string_view inside = {});
 // A system's generations, over the interface (design 2026-12-31 §3.2). A change of its packages -- those to install,
 // to remove, to bring up to date (`*`: all), and an edition to move to -- is made as one generation that is not in
 // effect: the record `generation` says its number, the one it was made from and where its /usr is. Whoever asked
@@ -493,8 +495,6 @@ export int prepare_generation(const std::string& name, const GenerationChange& c
 export int take_generation(const std::string& name, int number, int expected, EventStream& stream);
 export int drop_generation(const std::string& name, int number, EventStream& stream);
 export int keep_generation(const std::string& name, int number, bool kept, EventStream& stream);
-// Moves a system to `ref` (<ns>:<name>[@<version>]), or to its own edition's newest where that is what `ref` names.
-int upgrade_to_(const std::string& name, const std::string& ref, EventStream& stream);
 // The home of the systems whose prefix is `at` (/xlings), made or brought up to date, with what a
 // program started in it is given: the record `domain`. Nothing is started and no system is recorded
 // here: whoever enters it makes systems in it by the client that is in it (interface A,
@@ -530,6 +530,13 @@ int run_ps_(int argc, char* argv[], EventStream& stream);
 int run_log_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);
 // libxlings/src/core/subos/root/root_cmd.cpp: the root projection's commands.
 int run_upgrade_(int argc, char* argv[], EventStream& stream, const UsageError& usageError, bool yes);
+// The move of an environment to another edition: what it comes to, told as `subos_upgrade_plan`; its making, inside the
+// change it belongs to; and the move of a system, as one generation that is put in effect.
+std::expected<rootcmd_::Upgrade, int> plan_upgrade_(const std::string& name, const std::string& to, bool dry, EventStream& stream);
+int make_upgrade_(const rootcmd_::Upgrade& up, EventStream& stream, const UsageError& usageError);
+// Its packages: one that moves serves what its version before served, one that is new takes no name another package has.
+int install_edition_(const rootcmd_::Upgrade& up, EventStream& stream);
+int upgrade_system_(const rootcmd_::Upgrade& up, EventStream& stream, const UsageError& usageError);
 // libxlings/src/core/subos/configure.cpp: a policy package, read and locked (installed when absent).
 std::expected<luban::subos::policy::Policy, std::pair<int, std::string>> select_policy_package_(const std::string& ref, bool upgrade);
 int run_domain_check_(int argc, char* argv[], EventStream& stream, const UsageError& usageError);

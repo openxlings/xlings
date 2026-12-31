@@ -39,6 +39,7 @@ import luban.journal;
 import xlings.core.subos.ports;
 import xlings.core.subos.sandbox;
 import xlings.core.xself;
+import xlings.core.xself.scope_change;
 import xlings.core.xim.extract;
 import xlings.core.xim.commands;
 import xlings.core.xim.catalog;
@@ -675,39 +676,34 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
             return 1;
         }
     }
-    if (declared && !declared->packages.empty()) {
-        // Its packages, installed into it: the same install as any other,
-        // so the generation that follows is the usual one. Whatever is
-        // installed already (a re-run) is not done again.
+    if (declared) {
+        // Its packages and the record of what the edition brought, together: the generation that is made of them says the
+        // edition it is of. Whatever is installed already (a re-run) is not done again.
+        const auto top = resolve_base_package_(from, stream);
+        const xim::ScopedSubosOverride here(name);
+        xself::RoutesTogether together;
         log::debug("installing what '{}' declares: {} package(s)", name, declared->packages.size());
-        if (xim::cmd_install_step(declared->packages, name, stream, /*plumbing=*/false) != 0) {
+        if (!declared->packages.empty() && xim::cmd_install_step(declared->packages, name, stream, /*plumbing=*/false) != 0) {
+            (void)together.finish();
             log::info("'{}' is made but not complete: the same command again finishes it "
                       "(`xlings subos new {} --from {}`, `luban new {}`); `xlings subos remove {}` "
                       "takes it away", name, name, from, name, name);
             return 1;
         }
-    }
-    if (declared) {
         // What the edition brought, as it resolved (an unversioned package is
         // the version installed now): what `subos upgrade` diffs against, and
         // what tells the edition's packages from the user's.
-        auto top = resolve_base_package_(from, stream);
         std::string ref = from;
         if (!top.empty() && from.find('@') == std::string::npos) ref += "@" + top.filename().string();
-        // `configured` names each package this scope installed as
-        // "<ns>:<name>@<version>" -- whether or not it put a program on PATH.
-        const auto configured = read_json_(luban::subos::HomeView{home}.instance(name) / ".xlings.json")
-                                    .value("configured", nlohmann::json::object());
+        const auto configured = configured_keys_(home, name);
         nlohmann::json packages = nlohmann::json::object();
         for (const auto& spec : declared->packages) {
             const auto key = spec.substr(0, spec.find('@'));
             const bool qualified = key.find(':') != std::string::npos;
             nlohmann::json version(nullptr);
-            for (auto it = configured.begin(); it != configured.end(); ++it) {
-                const auto at = it.key().rfind('@');
-                if (at == std::string::npos) continue;
-                const auto pkg = it.key().substr(0, at);
-                if (pkg == key || (!qualified && pkg.ends_with(":" + key))) version = it.key().substr(at + 1);
+            for (const auto& one : configured) {
+                const auto [package, is] = luban::subos::edition::split(one);
+                if (!is.empty() && (package == key || (!qualified && package.ends_with(":" + key)))) version = is;
             }
             packages[key] = version;
         }
@@ -724,9 +720,13 @@ int declare_root_at_creation_(const std::string& name, bool rootfs, const std::s
             error_(stream, written.error(), {}, ErrorCode::Internal);
             return 1;
         }
+        for (const auto& refused : together.finish()) {
+            error_(stream, refused.why, std::format("xlings subos remove {}", name), ErrorCode::Internal);
+            return 1;
+        }
     }
     // Its first generation, presented by its owner: the root is there before anything is installed
-    // into it (an edition's install has presented it already, and this is the same content again).
+    // into it.
     if (luban::subos::rootfs::current(luban::subos::HomeView{home}.instance(name))) return 0;
     const auto prevEnv = utils::get_env_or_default("XLINGS_ACTIVE_SUBOS");
     xlings::utils::set_env("XLINGS_ACTIVE_SUBOS", name);

@@ -682,6 +682,10 @@ bool said_once_(std::string key) {
 }
 
 fs::path resolve_base_package_(const std::string& fromSpec, EventStream& stream) {
+    // A template is a package of the home, and of no system: what a system holds is what runs in it.
+    const auto active = Config::xvm_artifact_subos_dir();
+    const bool in_system = subos_root::read_kind(Config::paths().homeDir, active.filename().string()) == luban::subos::roles::Kind::Rootfs;
+    const xim::ScopedSubosOverride scope(in_system ? "default" : "");
     auto& p = Config::paths();
     // ── pkg-spec path: locate or install the base xpkg ────────────
     auto ref = new_from_detail_::parse_pkg_spec_(fromSpec);

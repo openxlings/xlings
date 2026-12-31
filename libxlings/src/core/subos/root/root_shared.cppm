@@ -7,6 +7,7 @@ import std;
 import mcpplibs.os;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.home_config;
 import xlings.core.home.prefix_domain;
 import xlings.core.home.domain_producer;
 import xlings.core.home.domain_producer_source;
@@ -242,5 +243,41 @@ std::string package_key_(std::string spec) {
     if (auto colon = spec.rfind(':'); colon != std::string::npos) spec = spec.substr(colon + 1);
     return spec;
 }
+
+// The packages an environment has, as "<ns>:<name>@<version>", whether or not one put a program on PATH.
+std::vector<std::string> configured_keys_(const fs::path& home, const std::string& name) {
+    const auto selection = subos_selection(home, luban::subos::HomeView{home}.instance(name));
+    std::vector<std::string> out;
+    if (selection && *selection)
+        for (const auto& [package, _] : (**selection).configured) out.push_back(package);
+    return out;
+}
+
+// A template's manifest and the `from` chain below it, as refs and manifests, top first: read, never copied anywhere.
+struct Template {
+    std::string ref;
+    fs::path payload;
+};
+struct EditionChain {
+    std::vector<Template> templates;
+    std::vector<std::string> packages;                          // merged, as declared
+    std::string policy;
+};
+
+// What the move of an environment to another edition comes to, read before the home is locked: the templates are here
+// and nothing else was changed.
+struct Upgrade {
+    std::string name;
+    luban::subos::edition::Record now;      // as it is written
+    luban::subos::edition::Record record;   // the same, with what an earlier xlings did not write
+    std::vector<std::string> configured;    // the packages it was planned from
+    EditionChain chain {};
+    luban::subos::edition::Plan plan {};
+    std::vector<std::string> loosened {};   // what the edition's policy would allow and the one in force does not
+    bool applies_policy { false };
+
+    const std::string& ref() const { return chain.templates.front().ref; }
+    bool nothing() const { return plan.empty() && ref() == now.ref && !applies_policy; }
+};
 
 }  // namespace xlings::subos::rootcmd_
