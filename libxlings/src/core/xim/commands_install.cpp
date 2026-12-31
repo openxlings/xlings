@@ -1149,9 +1149,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             const bool admitted = declared && xvm::declaration_selects(db, match.name, *declared, key);
             const bool keptOut = declared && !admitted;
             const bool already = !active.empty() && active == key;
-            // The declaration names this version: what is declared is what runs (design 2026-12-11
-            // §5.4), so the selection follows it as a first install's does.
-            const bool declaredHere = admitted && xvm::strip_namespace(*declared) == match.version;
+            // The declaration selects this version, by its name or as the newest its constraint admits (`22`): what is
+            // declared is what runs (design 2026-12-11 §5.4), so the selection follows it as a first install's does. Left
+            // behind, the name declared ran the one version and the package's other programs the other.
+            const bool declaredHere = admitted && (!xvm::names_a_version(*declared) || xvm::strip_namespace(*declared) == match.version);
             if (selection_kept()) {
                 // Asked to select nothing (keepSelection): the payload is used by its path.
             } else if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut && !another

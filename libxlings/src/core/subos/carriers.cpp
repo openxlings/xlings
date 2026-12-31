@@ -320,8 +320,7 @@ nlohmann::json graphics_fields_(const fs::path& subosDir) {
         // that needs no record to detect: glvnd with nothing to dispatch to
         // falls back to software rendering and reports success.
         row("vendors",
-            "NONE REGISTERED — every GL program in this subos falls back to "
-            "software rendering. Run 'xlings install graphics' to wire it.",
+            "none: every GL program in this SubOS draws in software (xlings install graphics)",
             true);
         return out;
     case gfx::WiringStatus::Unrecorded:
