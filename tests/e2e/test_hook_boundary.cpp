@@ -252,3 +252,62 @@ end
     expect(swapped.transcript().contains("fs.download") && swapped.transcript().contains("other.txt")) << swapped.transcript();
     expect(!fs::exists(room.payload("swapped") / "part1"));
 }};
+
+// A resource that is one file is the hook's to change and to move, as what an archive holds is; the download stays what
+// was fetched, and serves the next install.
+E2E HookBoundary__AFileThatWasDownloadedIsTheHooksOwn{"HookBoundary.AFileThatWasDownloadedIsTheHooksOwn", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, cap::xlings_bin, [] {
+    xlings::test::support::Publisher host;
+    host.put("tool.bin", "a program");
+    Room room("hook-one-file");
+    const auto entry = std::format("{{ ['1.0.0'] = {{ url = '{}/tool.bin', sha256 = '{}' }} }}", host.url(), luban::sha256::hex(std::string("a program")));
+    tk::write_file(room.home.root() / "index" / "pkgs" / "t" / "tool.lua", std::format(R"LUA(
+package = {{
+    spec = '1', name = 'tool', type = 'package', archs = {{ 'x86_64', 'aarch64' }},
+    xpm = {{ linux = {0}, macosx = {0}, windows = {0} }},
+}}
+import('xim.libxpkg.fs')
+import('xim.libxpkg.pkginfo')
+function install()
+    local file = pkginfo.install_file()
+    fs.write(path.join(path.directory(file), 'beside'), 'x')
+    fs.chmod(file, '+x')
+    fs.write(file, fs.read(file) .. ', changed')
+    fs.move(file, path.join(pkginfo.install_dir(), 'tool'))
+    return true
+end
+)LUA", entry));
+    const auto made = room.install("tool");
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    expect(eq(tk::read_file(room.payload("tool") / "tool"), "a program, changed"));
+    expect(eq(host.asked("tool.bin"), 1));
+    expect(fatal(eq(room.home.xlings({"remove", "fixture:tool@1.0.0", "-y"}).exit_code, 0)));
+    const auto again = room.install("tool");
+    expect(eq(again.exit_code, 0)) << again.transcript();
+    expect(eq(tk::read_file(room.payload("tool") / "tool"), "a program, changed")) << "the download is as it was fetched";
+}};
+
+// A hook reads a variable by the name its system knows it by: PowerShell starts a command with `Path`, not `PATH`.
+E2E HookBoundary__AVariableIsFoundAsTheSystemComparesNames{"HookBoundary.AVariableIsFoundAsTheSystemComparesNames", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::windows}, cap::xlings_bin, [] {
+    Room room("hook-variable");
+    recipe(room.home.root() / "index", "asks", std::format(R"LUA(
+function install()
+    put(path.join(pkginfo.install_dir(), 'payload'), 'x')
+    return true
+end
+function uninstall()
+    put('{}', os.getenv('PATH') and 'found' or 'none')
+    return true
+end
+)LUA", (room.outside / "seen").generic_string()));
+    auto env = room.home.env();
+    const auto same = [](std::string_view a) { return a.size() == 4 && (a[0] | 32) == 'p' && (a[1] | 32) == 'a' && (a[2] | 32) == 't' && (a[3] | 32) == 'h'; };
+    std::string path;
+    std::erase_if(env, [&](const auto& one) { return same(one.first) && (path = one.second, true); });
+    env["Path"] = path;
+    const auto as_powershell = [&](std::vector<std::string> words) { return room.home.xlings(tk::RunOptions{.argv = std::move(words), .env = env, .cwd = room.home.root()}); };
+    const auto made = as_powershell({"install", "fixture:asks@1.0.0", "-y"});
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    const auto gone = as_powershell({"remove", "fixture:asks@1.0.0", "-y"});
+    expect(eq(gone.exit_code, 0)) << gone.transcript();
+    expect(eq(tk::read_file(room.outside / "seen"), "found")) << gone.transcript();
+}};

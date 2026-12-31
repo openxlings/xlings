@@ -370,8 +370,9 @@ xpkg::HostPorts host_ports(const std::optional<ForeignHome>& foreign) {
     if (mcpplibs::os::is_openkal || xlings::utils::environment_embedded() || !hook_tools::wanted().empty())
         ports.spawn = process_layer_spawn_port();
     if (foreign) ports.spawn = refusing_package_programs_(process_layer_spawn_port(), *foreign);
-    if (xlings::utils::environment_embedded())
-        ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
+    // By the names' rule of the system: PATH is `Path` to a command PowerShell started, and the C library of an image
+    // compares names by their case.
+    ports.getenv = [](std::string_view name) { return xlings::utils::env_value(name); };
     return ports;
 }
 // What a recipe is read for: the install's platform and architecture, which

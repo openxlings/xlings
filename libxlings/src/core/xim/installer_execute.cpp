@@ -933,8 +933,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             }
         } nodeExtract;
         if (dlIt != downloadResults.end() && !hostLands) {
-            if (hasInstallHook && detail_::is_archive_(dlIt->second.localFile)) {
-                if (onStatus) {
+            // One file and no archive is put there too where the hook is held: the download is not among its places.
+            const bool unpacks = detail_::is_archive_(dlIt->second.localFile);
+            if (hasInstallHook && (unpacks || !lent.unpack_in.empty())) {
+                if (onStatus && unpacks) {
                     onStatus({ node.name, InstallPhase::Extracting, 0.35f, "" });
                 }
                 // Beside the download, in a directory of this node's own: a
@@ -966,9 +968,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 fs::create_directories(runtimeDir, dirEc);
                 nodeExtract.dir = runtimeDir;
                 const auto own = runtimeDir / archive.filename();
-                std::error_code linkEc;
+                std::error_code linkEc = std::make_error_code(std::errc::operation_not_supported);
                 std::string copyFailure;
-                fs::create_hard_link(archive, own, linkEc);
+                // One file is a copy: what the hook does to it is not done to the download, which the next install takes.
+                if (unpacks) fs::create_hard_link(archive, own, linkEc);
                 if (linkEc) {
                     if (auto copied = mcpplibs::os::fs::copy_file(archive, own); !copied)
                         copyFailure = copied.error().message();
@@ -981,7 +984,8 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     continue;
                 }
                 ctx.install_file = own;
-                auto extracted = before ? std::move(before->root) : detail_::extract_timed_(
+                std::expected<fs::path, ExtractError> extracted = own;
+                if (unpacks) extracted = before ? std::move(before->root) : detail_::extract_timed_(
                     ctx.install_file, runtimeDir,
                     detail_::extract_options_(onStatus, node.name));
                 if (!extracted) {

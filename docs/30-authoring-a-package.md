@@ -104,8 +104,10 @@ xlings config --remove-xpkg hello
 - **A hook writes what it is for** (2026.12.31.1+). xlings starts the hooks of a package
   so that they read the machine and use its network, and write the package's own
   directory in the store, the content of the SubOS or project they configure,
-  their log and a temporary directory of their own. A write elsewhere is refused by
-  the system, and the failure names the path. `HOME` is a private copy: the
+  their log and a temporary directory of their own. Where the system holds them
+  ([11](11-sandbox-and-policy.md#the-hooks-of-a-package)), a write elsewhere is
+  refused and the failure names the path. What was downloaded is theirs to change
+  and to move, one file as well as an unpacked archive (2026.12.31.2+). `HOME` is a private copy: the
   person's files at its top are there to read, and what `config()` adds to it is
   reported and not kept. A recipe that configures the person's own files states it:
   `hook_access = { "user" }` (the home directory, the directory the command was given
