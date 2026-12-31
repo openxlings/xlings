@@ -111,12 +111,17 @@ std::string download_candidates_(std::vector<std::string> urls,
     // #599: the index is small and there is always another candidate, so it
     // gets tighter bounds than a package payload. The shipped defaults (30 s
     // connect / 600 s per attempt) meant one host that completed a handshake
-    // and then went silent could hold a candidate for ten minutes -- and the
-    // list below is walked one host at a time.
+    // and then went silent could hold a candidate for ten minutes.
     // XLINGS_INDEX_HTTP_TIMEOUT=<connectSec>:<maxSec>, or `off` for the
     // download defaults.
     Wanted want{ .sha256 = lower_hex_(std::string(wantSha256)), .connectSec = 0, .maxSec = 120,   // 0: a route's own
-                 .onProgress = std::move(onProgress), .label = destFile.filename().string() };
+                 .onProgress = nullptr, .label = destFile.filename().string() };
+    // Two transfers may come at once; what they say is told by one at a time.
+    std::mutex telling;
+    if (onProgress) want.onProgress = [&](std::string_view label, double total, double now) {
+        const std::scoped_lock one(telling);
+        onProgress(label, total, now);
+    };
     if (auto* e = xlings::utils::env_cstr("XLINGS_INDEX_HTTP_TIMEOUT"); e && *e) {
         std::string v = e;
         if (v == "off") want.maxSec = 0;

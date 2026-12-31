@@ -99,6 +99,7 @@ function config() xvm.add("{0}", {{ bindir = "{1}" }}) return true end
 E2E InstallFirstHome__AHomeThatIsMadeHasItsProgram{"InstallFirstHome.AHomeThatIsMadeHasItsProgram", tag{"area:xself"}, clause{"INSTALL-FIRST-HOME"}, cap::xlings_bin, [] {
     const auto from = hc::seeded("first-program", {});
     const auto home = from.root() / "new";
+    tk::write_file(home / ".xlings.json", tk::read_file(from.dir() / ".xlings.json"));   // its index is of this machine
     const std::map<std::string, std::string> at{{"XLINGS_HOME", home.string()}};
     const auto made = from.xlings({"self", "init"}, at);
     expect(fatal(eq(made.exit_code, 0))) << made.transcript();
