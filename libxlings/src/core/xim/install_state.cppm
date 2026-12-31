@@ -62,10 +62,10 @@ struct InstallStateReport {
 //
 // Built once and queried many times: a single `installation_state` call would
 // otherwise walk the whole DB, and the install planner asks about every node
-// in the plan. Coordinates rather than raw paths because the payload path IS
-// the package identity -- `coordinate_from_payload_path` is the code that
-// already knows that, and re-deriving it here would be a second answerer
-// inside the module whose entire purpose is to be the only one.
+// in the plan. Each entry counts for the package that registered it
+// (`xvm::recorded_owner`), which is not always the one whose directory it
+// names: a script that python runs registers a program in python's, and an
+// entry of that kind said python was registered when its own were gone.
 //
 // A payload is the home's and a registration is one scope's: what a project
 // installed is registered in that project's state alone. So a second set
@@ -121,7 +121,6 @@ LedgerIndex home_ledger(const xvm::VersionDB& db);
 // (a `files` destination outside the permitted roots is dropped silently) is
 // work the recipe reported and the ledger never received.
 int count_ledger_registrations(const xvm::VersionDB& db,
-                               const std::string& xlingsHome,
                                std::string_view namespaceName,
                                std::string_view name,
                                std::string_view version);
@@ -157,7 +156,6 @@ ConfiguredVerdict configured_verdict(std::optional<int> recordedRevision,
                                      int recipeRevision,
                                      const xvm::VersionDB& db,
                                      const xvm::WorkspaceInstalled& installed,
-                                     const std::string& xlingsHome,
                                      std::string_view namespaceName,
                                      std::string_view name,
                                      std::string_view version,

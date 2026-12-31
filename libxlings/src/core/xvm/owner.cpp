@@ -86,9 +86,10 @@ recorded_owner(const VersionDB& db,
     const auto infoIt = db.find(target);
     if (infoIt == db.end()) return std::nullopt;
     const auto dataIt = infoIt->second.versions.find(version);
-    if (dataIt == infoIt->second.versions.end()) return std::nullopt;
-    const VData& data = dataIt->second;
+    return dataIt == infoIt->second.versions.end() ? std::nullopt : recorded_owner(dataIt->second);
+}
 
+std::optional<InstallCoordinate> recorded_owner(const VData& data) {
     // 1. the recorded provider -- written by every current client.
     if (data.bindingGroup) {
         const auto& group = *data.bindingGroup;

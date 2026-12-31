@@ -306,7 +306,6 @@ static void judge_configured_(PlanNode& node) {
         Config::configured_revision(identity),
         node.revision, Config::scope_versions(),
         Config::workspace_installed(),
-        Config::paths().homeDir.string(),
         node.namespaceName, node.name, node.version,
         node.hostFacts, Config::host_facts_record(identity)).configured;
 }

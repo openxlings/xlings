@@ -411,7 +411,7 @@ UTest ConfiguredVerdict__NoRecordConfiguresAgain{"ConfiguredVerdict.NoRecordConf
     auto db = ledger_with("demo", "1.0", dir);
     xvm::WorkspaceInstalled installed{ { "demo", { "1.0" } } };
     auto v = xim::configured_verdict(std::nullopt, 0, db, installed,
-                                     home.string(), "xim", "demo", "1.0");
+                                     "xim", "demo", "1.0");
     expect(!static_cast<bool>(v.configured));
     expect(!static_cast<bool>(v.reason.empty()));
     fs::remove_all(home);
@@ -423,7 +423,7 @@ UTest ConfiguredVerdict__OtherRevisionConfiguresAgain{"ConfiguredVerdict.OtherRe
     auto db = ledger_with("demo", "1.0", dir);
     xvm::WorkspaceInstalled installed{ { "demo", { "1.0" } } };
     auto v = xim::configured_verdict(0, 1, db, installed,
-                                     home.string(), "xim", "demo", "1.0");
+                                     "xim", "demo", "1.0");
     expect(!static_cast<bool>(v.configured));
     expect(ne(v.reason.find("revision 0"), std::string::npos)) << v.reason;
     fs::remove_all(home);
@@ -435,7 +435,7 @@ UTest ConfiguredVerdict__RecordAndClaimedRegistrationsAreConfigured{"ConfiguredV
     auto db = ledger_with("demo", "1.0", dir);
     xvm::WorkspaceInstalled installed{ { "demo", { "1.0" } } };
     auto v = xim::configured_verdict(0, 0, db, installed,
-                                     home.string(), "xim", "demo", "1.0");
+                                     "xim", "demo", "1.0");
     expect(static_cast<bool>(v.configured)) << v.reason;
     fs::remove_all(home);
 }};
@@ -448,7 +448,7 @@ UTest ConfiguredVerdict__UnclaimedRegistrationConfiguresAgain{"ConfiguredVerdict
     auto db = ledger_with("demo", "1.0", dir);
     xvm::WorkspaceInstalled installed;   // nothing claimed here
     auto v = xim::configured_verdict(0, 0, db, installed,
-                                     home.string(), "xim", "demo", "1.0");
+                                     "xim", "demo", "1.0");
     expect(!static_cast<bool>(v.configured));
     expect(ne(v.reason.find("demo@1.0"), std::string::npos)) << v.reason;
     fs::remove_all(home);
@@ -460,10 +460,9 @@ UTest ConfiguredVerdict__NoRegistrationsIsDecidedByTheRecord{"ConfiguredVerdict.
     payload_dir(home, "xim", "demo", "1.0");
     xvm::VersionDB db;
     xvm::WorkspaceInstalled installed;
-    expect(static_cast<bool>(xim::configured_verdict(3, 3, db, installed, home.string(),
-                                        "xim", "demo", "1.0").configured));
+    expect(static_cast<bool>(xim::configured_verdict(3, 3, db, installed, "xim", "demo", "1.0").configured));
     expect(!static_cast<bool>(xim::configured_verdict(std::nullopt, 3, db, installed,
-                                         home.string(), "xim", "demo", "1.0").configured));
+                                         "xim", "demo", "1.0").configured));
     fs::remove_all(home);
 }};
 
@@ -474,8 +473,7 @@ UTest ConfiguredVerdict__BareAndNamespacedKeysAreOneClaim{"ConfiguredVerdict.Bar
     const auto dir = payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("demo", "xim:1.0", dir);
     xvm::WorkspaceInstalled installed{ { "demo", { "1.0" } } };
-    expect(static_cast<bool>(xim::configured_verdict(0, 0, db, installed, home.string(),
-                                        "xim", "demo", "1.0").configured));
+    expect(static_cast<bool>(xim::configured_verdict(0, 0, db, installed, "xim", "demo", "1.0").configured));
     fs::remove_all(home);
 }};
 
@@ -486,8 +484,32 @@ UTest ConfiguredVerdict__AnotherPackagesRegistrationIsIgnored{"ConfiguredVerdict
     payload_dir(home, "xim", "demo", "1.0");
     auto db = ledger_with("other", "1.0", other);
     xvm::WorkspaceInstalled installed;
-    expect(static_cast<bool>(xim::configured_verdict(0, 0, db, installed, home.string(),
-                                        "xim", "demo", "1.0").configured));
+    expect(static_cast<bool>(xim::configured_verdict(0, 0, db, installed, "xim", "demo", "1.0").configured));
+    fs::remove_all(home);
+}};
+
+// meson registers a program in python's directory, for python runs it: that is meson's, by its provider.
+UTest InstallState__AProgramInAnothersDirectoryIsItsProviders{"InstallState.AProgramInAnothersDirectoryIsItsProviders", [] {
+    const auto home = make_temp_root("is-borrowed");
+    const auto python = payload_dir(home, "xim", "python", "3.15.0");
+    write_file(python / "bin" / "python3", "x");
+    auto db = ledger_with("meson", "1.8.2", python / "bin");
+    db.at("meson").versions.at("1.8.2").bindingGroup = {.provider = "xim:meson", .providerVersion = "1.8.2", .group = "meson"};
+    expect(eq(xim::count_ledger_registrations(db, "xim", "meson", "1.8.2"), 1));
+    expect(eq(xim::count_ledger_registrations(db, "xim", "python", "3.15.0"), 0));
+
+    // Whether this scope has meson says nothing of python.
+    expect(static_cast<bool>(xim::configured_verdict(0, 0, db, {}, "xim", "python", "3.15.0").configured));
+    expect(!static_cast<bool>(xim::configured_verdict(0, 0, db, {}, "xim", "meson", "1.8.2").configured));
+
+    // And meson being there does not say that what python registered still is.
+    xim::write_payload_stamp(python, "3.15.0", 5, 0);
+    const auto state = [&] {
+        return xim::installation_state(xim::LedgerIndex(db, home.string()), "xim", "python", "3.15.0", python);
+    };
+    expect(state().is_incomplete()) << state().reason;
+    db.merge(ledger_with("python", "3.15.0", python / "bin"));
+    expect(state().is_installed()) << state().reason;
     fs::remove_all(home);
 }};
 

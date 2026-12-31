@@ -17,6 +17,7 @@ public:
 
     // A target registered or changed since. What it no longer belongs to stays noted: a part may hold more than it needs.
     void add(const std::string& target, const VInfo& info);
+    void add(const VersionDB& part);
 
     struct Change {
         std::set<std::string> targets;
@@ -24,10 +25,11 @@ public:
         std::set<std::string> places;     // below the SubOS, `usr/include/glib-2.0`; a library's is `lib/<name>`
     };
     [[nodiscard]] std::set<std::string> around(const VersionDB& db, const Change& change) const;
+    // With each target, the rest of the releases it is in.
+    [[nodiscard]] std::set<std::string> whole(const VersionDB& db, std::set<std::string> found) const;
 
 private:
     void at_place_(const std::string& place, std::set<std::string>& found) const;
-    std::set<std::string> whole_(const VersionDB& db, std::set<std::string> found) const;
 
     std::map<std::string, std::set<std::string>> releases_;   // package@version -> targets
     std::map<std::string, std::set<std::string>> packages_;

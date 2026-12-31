@@ -58,6 +58,9 @@ std::optional<InstallCoordinate>
 recorded_owner(const VersionDB& db,
                const std::string& target,
                const std::string& version);
+// The same of a record in hand. Its path alone does not say it: a package registers a program in another's directory
+// where it is a script the other's interpreter runs (`git-filter-repo`, in python's).
+std::optional<InstallCoordinate> recorded_owner(const VData& data);
 
 // The package a registered version is of, its namespace stated (`xim` where the record states none), and its version
 // as the package numbers it -- the key of a flavored one is not that (`3.0.0-intel`). What the record proves; where it

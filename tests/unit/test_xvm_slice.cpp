@@ -80,4 +80,19 @@ UTest RegisteredSince_case{"VersionSlice.WhatWasRegisteredSinceIsFound", tag{"ar
     expect(found.contains("gcc") && found.contains("clang") && found.contains("mold"));
 }};
 
+// A script that python runs: its program is in python's directory, and in python's record with python's own.
+UTest AProgramInAnothersDirectory_case{"VersionSlice.AProgramInAnotherPackagesDirectoryIsOfThatReleaseToo", tag{"area:xvm"}, clause{"STATE-BY-RELEASE"}, [] {
+    auto db = home(10);
+    for (const auto* target : {"python", "python3", "pip"}) add(db, target, "python", "3.15.0");
+    xvm::Neighbours all(db);
+    const xvm::Neighbours::Change change{.targets = {"meson"}, .packages = {"xim:meson"}};
+    const auto before = all.around(db, change);
+    expect(before == Targets{"meson"});
+
+    add(db, "meson", "python", "3.15.0");
+    db.at("meson").versions.at("3.15.0").bindingGroup = {.provider = "xim:meson", .providerVersion = "1.8.2", .group = "meson"};
+    all.add(xvm::part_of(db, before));
+    expect(all.whole(db, before) == Targets{"meson", "pip", "python", "python3"});
+}};
+
 }  // namespace
