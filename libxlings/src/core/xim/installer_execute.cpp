@@ -928,12 +928,11 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         struct NodeExtractDir {
             std::filesystem::path dir;
             ~NodeExtractDir() {
-                std::error_code ec;
-                if (!dir.empty()) std::filesystem::remove_all(dir, ec);
+                if (!dir.empty()) (void)mcpplibs::os::fs::remove_tree(dir);   // a repository's packs are read-only files
             }
         } nodeExtract;
         if (dlIt != downloadResults.end() && !hostLands) {
-            // One file and no archive is put there too where the hook is held: the download is not among its places.
+            // What is no archive is put there too where the hook is held: the download is not among its places.
             const bool unpacks = detail_::is_archive_(dlIt->second.localFile);
             if (hasInstallHook && (unpacks || !lent.unpack_in.empty())) {
                 if (onStatus && unpacks) {
@@ -957,7 +956,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     "{}-{}-{}", node.namespaceName.empty() ? std::string("xim") : node.namespaceName,
                     node.name, node.version);
                 std::error_code dirEc;
-                fs::remove_all(runtimeDir, dirEc);
+                (void)mcpplibs::os::fs::remove_tree(runtimeDir);
                 // Extracted already, where it can be moved here whole: a hook's own scratch is another file system.
                 auto before = take_unpacked_(planKey);
                 if (before && before->root) {
@@ -970,11 +969,14 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 const auto own = runtimeDir / archive.filename();
                 std::error_code linkEc = std::make_error_code(std::errc::operation_not_supported);
                 std::string copyFailure;
-                // One file is a copy: what the hook does to it is not done to the download, which the next install takes.
+                // One file, or the tree of a repository, is a copy: what the hook does to it is not done to the download,
+                // which the next install takes.
                 if (unpacks) fs::create_hard_link(archive, own, linkEc);
                 if (linkEc) {
-                    if (auto copied = mcpplibs::os::fs::copy_file(archive, own); !copied)
-                        copyFailure = copied.error().message();
+                    std::error_code kindEc;
+                    const auto copied = fs::is_directory(archive, kindEc) ? mcpplibs::os::fs::copy_tree(archive, own)
+                                                                          : mcpplibs::os::fs::copy_file(archive, own);
+                    if (!copied) copyFailure = copied.error().message();
                 }
                 if (dirEc || !copyFailure.empty()) {
                     const auto why = std::format("cannot prepare the extraction directory {}: {}",

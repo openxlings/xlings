@@ -130,6 +130,34 @@ E2E GitSource__ARepositoryIsReadWithoutTheMachinesGit{"GitSource.ARepositoryIsRe
     expect(eq(at.asked(), std::string())) << "the machine's git was asked";
 }};
 
+// A hook changes the tree and takes it by the name it has beside it, as the recipes of the courses do; the copy that was
+// downloaded stays as it is for the next package from the same repository.
+E2E GitSource__AHookHasATreeOfItsOwn{"GitSource.AHookHasATreeOfItsOwn", tag{"area:download"}, tag{"medium"}, clause{"GIT-SOURCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    const auto at = place_("git-hook", [](const fs::path& root) {
+        const auto url = "file://" + repository_(root / "remote/hello.git", "source.txt", "first\n").string();
+        tk::write_file(root / "index/pkgs/c/course.lua", std::format(R"LUA(
+package = {{ spec = '1', name = 'course', type = 'package', archs = {{'x86_64', 'aarch64'}}, xpm = {{ linux = {{ ['1.0.0'] = {{ url = '{}' }} }} }} }}
+import('xim.libxpkg.fs')
+import('xim.libxpkg.pkginfo')
+function install()
+    fs.write(path.join(pkginfo.install_file(), 'source.txt'), 'changed\n')
+    os.cp('hello', pkginfo.install_dir())
+    os.tryrm('hello')
+    return true
+end
+)LUA", url));
+        return url;
+    });
+    const auto course = at({"install", "course@1.0.0", "-y"});
+    expect(fatal(eq(course.exit_code, 0))) << course.transcript();
+    const auto store = at.home.dir() / "data/xpkgs/xim-x-course";
+    expect(eq(tk::read_file(store / "1.0.0/hello/source.txt"), std::string("changed\n")));
+    expect(!fs::exists(store / ".unpacked-1.0.0")) << "the hook's tree is gone with the install";
+    const auto hello = at({"install", "hello@1.0.0", "-y"});
+    expect(fatal(eq(hello.exit_code, 0))) << hello.transcript();
+    expect(eq(at.installed("1.0.0", "source.txt"), std::string("first\n")));
+}};
+
 E2E GitSource__TheSubmodulesOfARepositoryComeWithIt{"GitSource.TheSubmodulesOfARepositoryComeWithIt", tag{"area:download"}, tag{"medium"}, clause{"GIT-SOURCE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     fs::path remote, inner;
     const auto at = place_("git-submodules", [&](const fs::path& root) {

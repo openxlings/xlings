@@ -107,7 +107,7 @@ xlings config --remove-xpkg hello
   their log and a temporary directory of their own. Where the system holds them
   ([11](11-sandbox-and-policy.md#the-hooks-of-a-package)), a write elsewhere is
   refused and the failure names the path. What was downloaded is theirs to change
-  and to move, one file as well as an unpacked archive (2026.12.31.2+). `HOME` is a private copy: the
+  and to move, one file and a repository as well as an unpacked archive (2026.12.31.2+). `HOME` is a private copy: the
   person's files at its top are there to read, and what `config()` adds to it is
   reported and not kept. The caches and the session's directory
   (`XDG_RUNTIME_DIR`) are the start's own as well. A recipe that configures the person's own files states it:
