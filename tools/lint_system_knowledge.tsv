@@ -42,7 +42,7 @@ system	libxlings/src/core/xself/doctor_detect.cpp	2	checks of ELF files
 system	libxlings/src/core/xself/init.cpp	8	profiles and program names
 system	libxlings/src/core/xself/install.cpp	7	profiles, the registry's PATH, and a program that replaces itself
 system	libxlings/src/core/xself/uninstall.cpp	5	the same, undone
-system	libxlings/src/core/xvm/bound_view.cpp	2	copies where links need rights
+system	libxlings/src/core/xvm/bound_view.cpp	1	copies where links need rights
 system	libxlings/src/core/xvm/db.cpp	1	the suffixes of a program
 system	libxlings/src/core/xvm/lock.cpp	1	who holds a lock
 system	libxlings/src/core/xvm/materialize.cpp	3	copies where links need rights
