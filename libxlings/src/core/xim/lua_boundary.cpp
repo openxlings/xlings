@@ -1876,6 +1876,8 @@ int worker_main(int argc, char* argv[]) {
     };
     xpkg::HookWorker worker;
     worker.set_host_ports(ports_here(std::nullopt));
+    std::error_code unknown;
+    const auto own = fs::current_path(unknown);
     while (true) {
         auto input = luban::subos::worker::receive(channel);
         if (!input)
@@ -1921,7 +1923,11 @@ int worker_main(int argc, char* argv[]) {
                         throw std::runtime_error("invalid worker environment update");
                     xlings::utils::set_env(name, it.value().get<std::string>());
                 }
-                fs::current_path(request.at("cwd").get<std::string>());
+                // A hook stands where the command was given. One that is held reaches no directory that is another
+                // account's alone (`sudo xlings install --system` in a person's home): it stands in its own then.
+                std::error_code closed;
+                fs::current_path(request.at("cwd").get<std::string>(), closed);
+                if (closed) fs::current_path(own);
                 auto result = worker.dispatch(lua_protocol::invocation(request.at("invocation")));
                 if (!result)
                     throw std::runtime_error(result.error());
