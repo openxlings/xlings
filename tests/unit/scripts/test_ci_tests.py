@@ -115,6 +115,18 @@ def test_the_gate_judges_the_runs_of_its_group_at_once():
         assert not any(c[0] == "gate" and "--run" in c for c in calls), calls
 
 
+def test_the_report_takes_a_lanes_latest_run_whatever_its_id():
+    """Ids do not rise with time: of two runs of one lane the later is taken, and its id is told beside its name."""
+    def artifact(number, name, created, expired=False):
+        return {"id": number, "name": name, "created_at": created, "expired": expired}
+    pages = [{"artifacts": [artifact(1835, "mtest-linux-acceptance", "2026-12-31T13:49:01Z"), artifact(1837, "mtest-linux-report", "2026-12-31T14:12:01Z")]},
+             {"artifacts": [artifact(1834, "mtest-linux-acceptance", "2026-12-31T14:11:04Z"), artifact(1836, "mtest-linux-e2e", "2026-12-31T13:58:28Z"),
+                            artifact(1840, "mtest-linux-okb", "2026-12-31T13:42:51Z", expired=True)]}]
+    told = subprocess.run([sys.executable, str(ROOT / "tools/ci/select_run_artifacts.py"), "mtest-linux-"], input=json.dumps(pages),
+                          capture_output=True, text=True, check=True).stdout
+    assert told.splitlines() == ["1834 mtest-linux-acceptance", "1836 mtest-linux-e2e"], told
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

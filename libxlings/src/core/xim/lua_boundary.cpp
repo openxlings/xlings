@@ -1725,8 +1725,8 @@ create_executor(const fs::path& package, xpkg::ExecutionContext& context,
     recorded((*worker)->backend, (*worker)->held);
     if (!context.install_file.empty()) {
         const auto private_file = (*worker)->scratch / context.install_file.filename();
-        if (auto copied = mcpplibs::os::fs::copy_file(context.install_file, private_file, false); !copied)
-            return std::unexpected("cannot stage hook archive: " + copied.error().message());
+        if (auto given = hook_hold::give(context.install_file, private_file); !given)
+            return std::unexpected("cannot stage hook archive: " + given.error());
         context.install_file = private_file;
     }
     const auto target = read_target(context);

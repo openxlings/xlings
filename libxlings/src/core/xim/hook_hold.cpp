@@ -1,6 +1,7 @@
 module xlings.core.xim.hook_hold;
 
 import std;
+import mcpplibs.os;
 import luban.platform;
 import luban.subos.confine;
 import luban.subos.rootfs;
@@ -87,12 +88,20 @@ std::expected<bool, std::string> wanted() {
 bool has_room_for(const std::vector<MountOp>& mounts) {
     std::vector<fs::path> made;
     for (const auto& m : mounts) {
+        if (m.kind == MountKind::TmpOverlay) return false;
         const fs::path at = m.dst;
         std::error_code ec;
         if (!fs::exists(at, ec) && std::ranges::none_of(made, [&](const fs::path& outer) { return beneath(at, outer); })) return false;
         made.push_back(at);
     }
     return true;
+}
+
+std::expected<void, std::string> give(const fs::path& download, const fs::path& to) {
+    std::error_code ec;
+    const auto copied = fs::is_directory(download, ec) ? mcpplibs::os::fs::copy_tree(download, to) : mcpplibs::os::fs::copy_file(download, to);
+    if (!copied) return std::unexpected(copied.error().message());
+    return {};
 }
 
 std::expected<luban::subos::confine::Within, std::string> within(const Hooks& hooks, const fs::path& own) {

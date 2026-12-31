@@ -160,4 +160,5 @@ UTest HookHold__ARootWithoutTheDirectoryHasNoRoom{"HookHold.ARootWithoutTheDirec
     expect(hold::has_room_for({{Tmpfs, "", here}, {RoBind, here, here + "/made-in-it"}}));
     expect(!hold::has_room_for({{Tmpfs, "", here + "/no-such-directory"}, {RoBind, here, here + "/no-such-directory/x"}}));
     expect(!hold::has_room_for({{RoBind, here, here + "/no-such-file"}}));
+    expect(!hold::has_room_for({{TmpOverlay, here, here}, {RoBind, here, here + "/beside-its-own"}}));
 }};
