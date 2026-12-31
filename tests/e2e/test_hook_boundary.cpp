@@ -157,6 +157,27 @@ E2E HookBoundary__AHookWritesWhatItIsForAndNothingElse{"HookBoundary.AHookWrites
     expect(ne(bad.exit_code, 0) && bad.transcript().contains("it is `held` or `off`")) << bad.transcript();
 }};
 
+// A command given in a directory it cannot read: its hooks are held as elsewhere, and stand in a directory of their own.
+E2E HookBoundary__AHookIsHeldAlsoWhereTheCommandsPlaceIsClosed{"HookBoundary.AHookIsHeldAlsoWhereTheCommandsPlaceIsClosed", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    Room room("hook-closed");
+    const auto closed = room.home.root() / "closed";
+    fs::create_directories(closed);
+    tk::RunOptions run;
+    run.argv = {"/bin/sh", "-c", R"(cd "$0" && chmod 0 . && { "$@"; s=$?; chmod 700 "$0"; exit $s; })", closed.string(),
+                (room.home.dir() / "bin/xlings").string(), "install", "fixture:tidy@1.0.0", "-y"};
+    run.env = room.home.env();
+    run.env["HOME"] = room.person.string();
+    run.cwd = room.home.root();
+    run.timeout = std::chrono::seconds(60);
+    const auto made = tk::run(run);
+    expect(fatal(eq(made.exit_code, 0))) << made.transcript();
+    expect(fs::exists(room.home.dir() / "subos/default/usr/share/tidy/configured"));
+    const auto how = room.held("tidy");
+    expect(fatal(!how.dump().contains("cannot start"))) << how.dump();
+    room.needs_a_boundary();
+    expect(!fs::exists("/tmp/passing"));
+}};
+
 E2E HookBoundary__ARecipeSaysThatItWritesThePersonsOwn{"HookBoundary.ARecipeSaysThatItWritesThePersonsOwn", tag{"area:xim"}, tag{"medium"}, clause{"HOOK-BOUNDARY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     Room room("hook-access");
     expect(fatal(eq(room.install("tidy").exit_code, 0)));

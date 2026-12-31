@@ -23,6 +23,12 @@ bool beneath(const fs::path& path, const fs::path& directory) {
     return !rest.empty() && !rest.is_absolute() && *rest.begin() != "..";
 }
 
+bool can_be_listed(const fs::path& path) {
+    std::error_code ec;
+    const fs::directory_iterator first(path, ec);
+    return !ec;
+}
+
 bool directory(const fs::path& path) {
     std::error_code ec;
     return !path.empty() && fs::is_directory(path, ec);
@@ -101,7 +107,8 @@ std::expected<luban::subos::confine::Within, std::string> within(const Hooks& ho
     // By the name it is given and where that leads: an index is a link in the home to the directory it was added from.
     auto finds = hooks.finds;
     for (const auto& path : hooks.finds) finds.push_back(fs::weakly_canonical(path, ec));
-    std::erase_if(finds, [&](const fs::path& path) { return !is_covered(path); });
+    // One that cannot be read is found by no hook either, and with it in the list nothing would hold the hook.
+    std::erase_if(finds, [&](const fs::path& path) { return !is_covered(path) || !can_be_listed(path); });
     for (const auto& path : outermost(std::move(finds)))
         mounts.push_back({MountKind::RoBind, path.generic_string(), path.generic_string()});
     mounts.insert(mounts.end(), hooks.runtime.begin(), hooks.runtime.end());
