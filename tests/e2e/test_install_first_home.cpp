@@ -116,3 +116,17 @@ E2E InstallFirstHome__AHomeThatIsMadeHasItsProgram{"InstallFirstHome.AHomeThatIs
     const auto again = from.xlings({"self", "init"}, at);
     expect(eq(again.exit_code, 0)) << again.transcript();
 }};
+
+// A home that is not there yet but for the index it is to use: the index comes in the same command, so a name that is
+// not in it is answered from it, and nothing of the new home is told as unreadable.
+E2E InstallFirstHome__ANameThatIsNotInTheIndexIsAnsweredAtOnce{"InstallFirstHome.ANameThatIsNotInTheIndexIsAnsweredAtOnce", tag{"area:xim"}, clause{"ANSWER-FIRST"}, cap::xlings_bin, [] {
+    auto source = hc::seeded("first-answer", {});
+    const auto home = source.root() / "new-home";
+    tk::write_file(home / ".xlings.json", tk::read_file(source.dir() / ".xlings.json"));
+    const auto r = source.xlings({"install", "xim:no-such-package", "-y"}, {{"XLINGS_HOME", home.string()}});
+    expect(eq(r.exit_code, 1)) << r.transcript();
+    expect(hc::has(r.transcript(), "fetching the package index (first run)")) << r.transcript();
+    expect(hc::has(r.transcript(), "'xim:no-such-package' not found")) << r.transcript();
+    expect(!hc::has(r.transcript(), "refreshing index")) << r.transcript();
+    expect(!hc::has(r.transcript(), "not rebuilt")) << r.transcript();
+}};

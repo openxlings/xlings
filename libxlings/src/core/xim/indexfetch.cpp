@@ -532,13 +532,10 @@ std::vector<std::string> index_asset_urls(std::string_view filename,
         for (auto& tag : tags) add(buildFor(server, tag));
     };
     addServer(selected);
-    for (auto& server : Config::resource_servers(mirror)) addServer(server);
-    // Always include GLOBAL (github) servers as fallback for the index — even
-    // under CN. Unlike package binaries (where the regional mirror is
-    // authoritative), the index must stay reachable if the regional mirror
-    // lacks the asset; combined with 404-fallthrough this gives CN: gitcode ->
-    // github -> github proxies.
-    for (auto& server : Config::resource_servers("GLOBAL")) addServer(server);
+    // The region's servers, then those of the others: one file by its digest, wherever it comes from, and an
+    // index stays reachable where the region's own do not answer or lack it (CN: gitcode -> github; GLOBAL:
+    // github -> gitcode).
+    for (auto& server : Config::resource_servers_with_cross_region(mirror)) addServer(server);
 
     // NB: deliberately NO github-proxy expansion (ghfast/ghproxy/kkgithub) for
     // the index. Those proxies are often TCP-reachable but don't actually serve
@@ -601,8 +598,7 @@ std::vector<std::string> index_pointer_urls(std::string_view filename,
     auto selected = Config::resource_server(mirror);
     const std::string file{filename};
     if (!selected.empty()) add(rawFor(selected, repo, file));
-    for (auto& s : Config::resource_servers(mirror))   add(rawFor(s, repo, file));
-    for (auto& s : Config::resource_servers("GLOBAL")) add(rawFor(s, repo, file));
+    for (auto& s : Config::resource_servers_with_cross_region(mirror)) add(rawFor(s, repo, file));
     return urls;
 }
 

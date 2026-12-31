@@ -181,9 +181,15 @@ RepoOutcome sync_one_repo(const IndexRepo& repo,
 bool is_local_repo_url(std::string_view u);
 
 // Sync a single git repository (clone or pull); the error is why it is as it was.
+// `onBytes`: whoever shows a progress; without one, what has come is said as it lasts (route::Wait).
 std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir,
                                            const std::string& url,
-                                           bool force = false);
+                                           bool force = false,
+                                           const BytesProgress& onBytes = nullptr);
+
+// Whether the indexes were refreshed in this process within the last minute, with or without success: a name that is
+// not in them is not looked for by the same refresh again.
+bool refreshed_just_now();
 
 // Extract repo directory name from URL (matches Lua _to_repodir behavior)
 // e.g. "https://github.com/d2learn/xim-pkgindex-d2x.git" -> "xim-pkgindex-d2x"

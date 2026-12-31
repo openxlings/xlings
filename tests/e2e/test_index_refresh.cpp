@@ -8,6 +8,7 @@ import nlohmann.json;
 import luban.sha.sha256;
 import xlings.core.config;
 import xlings.core.xim.extract;
+import xlings.test.support.home_contract;
 import xlings.test.support.publisher;
 
 import mcpplibs.mtest;
@@ -17,6 +18,7 @@ using namespace std::chrono_literals;
 namespace cap = luban::testkit::cap;
 namespace tk = luban::testkit;
 namespace fs = std::filesystem;
+namespace hc = home_contract;
 namespace xim = xlings::xim;
 using Json = nlohmann::json;
 using xlings::test::support::Publisher;
@@ -216,11 +218,8 @@ E2E IndexRefresh__AnUnknownNameIsAnsweredWithoutTheNetwork{"IndexRefresh.AnUnkno
 // An index is the same one by the address of whichever region: an entry written where one address was in use configures
 // it where the mirror is another, and is no second repository under its name.
 E2E IndexRefresh__AnIndexIsKnownByTheAddressOfAnyRegion{"IndexRefresh.AnIndexIsKnownByTheAddressOfAnyRegion", tag{"area:xim"}, clause{"SUBINDEX-ANY-REGION"}, cap::xlings_bin, [] {
-    auto home = tk::Home::isolated("index-regions");
-    expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
-    const auto main = home.dir() / "data" / xlings::Config::DEFAULT_INDEX_REPO_DIR;
-    fs::create_directories(main / "pkgs");
-    tk::write_file(main / "xim-indexrepos.lua", R"LUA(xim_indexrepos = {
+    auto home = hc::seeded("index-regions", {});   // an index of its own: the shared one is a link in every home
+    tk::write_file(hc::index_of(home) / "xim-indexrepos.lua", R"LUA(xim_indexrepos = {
     ["more"] = {
         ["GLOBAL"] = "https://global.invalid/x/more.git",
         ["CN"] = "https://region.invalid/x/more.git",

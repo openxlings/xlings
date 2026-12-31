@@ -264,6 +264,20 @@ UTest IndexAssetUrls__PrefersVersionedTagWhenVersionGiven{"IndexAssetUrls.Prefer
         expect(lt(firstVersioned, firstLatest)) << "versioned tag must precede latest";
 }};
 
+// An index's files are the same in every region: its own servers are asked first, and the others' after them.
+UTest IndexAssetUrls__EveryRegionFallsBackToTheOthers{"IndexAssetUrls.EveryRegionFallsBackToTheOthers", [] {
+    const auto at = [](const std::vector<std::string>& urls, std::string_view host) {
+        return std::ranges::find_if(urls, [&](const std::string& u) { return u.contains(host); }) - urls.begin();
+    };
+    for (const auto& [region, first, then] : {std::tuple{"GLOBAL", "github", "gitcode"}, std::tuple{"CN", "gitcode", "github"}}) {
+        for (const auto& urls : {index_asset_urls("a.tar.gz", region, "1"), xlings::xim::index_pointer_urls("xim-index-pointers.json", region)}) {
+            const auto size = static_cast<std::ptrdiff_t>(urls.size());
+            expect(lt(at(urls, first), at(urls, then))) << region;
+            expect(lt(at(urls, then), size)) << region;
+        }
+    }
+}};
+
 // ── reconcile_index_temps: recover interrupted swaps, sweep dead-pid leaks ──
 UTest ReconcileIndexTemps__RecoversOrphanSweepsDeadKeepsLive{"ReconcileIndexTemps.RecoversOrphanSweepsDeadKeepsLive", [] {
     namespace fs = std::filesystem;

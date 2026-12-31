@@ -278,7 +278,30 @@ std::string first_line_(std::string_view text) { return std::string(text.substr(
 
 }  // namespace
 
-std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force) {
+namespace {
+
+// The bytes of a repository, to whoever shows them, or said by the wait for its host.
+std::function<void(double, double)> told_(route::Wait& wait, const BytesProgress& onBytes, std::string label) {
+    return [&wait, &onBytes, label = std::move(label)](double total, double now) {
+        if (!onBytes) return wait.had(now);
+        if (now > 0) wait.came();
+        onBytes(label, total, now);
+    };
+}
+
+std::atomic<std::chrono::steady_clock::rep>& refreshed_() {
+    static std::atomic<std::chrono::steady_clock::rep> at{0};
+    return at;
+}
+
+}  // namespace
+
+bool refreshed_just_now() {
+    const std::chrono::steady_clock::time_point at{std::chrono::steady_clock::duration(refreshed_().load())};
+    return refreshed_().load() != 0 && std::chrono::steady_clock::now() - at < std::chrono::seconds(60);
+}
+
+std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir, const std::string& url, bool force, const BytesProgress& onBytes) {
     namespace fs = std::filesystem;
 
     if (!fs::exists(localDir / ".git")) {
@@ -315,7 +338,8 @@ std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir
             // One of several that carries nothing is not waited for as an only one is: a mirror that took the
             // connection and stayed silent held a first `self init` for minutes.
             const auto idle = urls.size() > 1 ? std::optional(std::chrono::milliseconds(route::kIdle)) : std::nullopt;
-            const auto cloned = git_source::clone(urls[i], tmpDir, { .idle = idle });
+            route::Wait wait(urls[i]);
+            const auto cloned = git_source::clone(urls[i], tmpDir, { .progress = told_(wait, onBytes, localDir.filename().string()), .idle = idle });
             if (cloned) {
                 if (i > 0)
                     log::info("[mirror] index repo fallback succeeded via {}", urls[i]);
@@ -358,7 +382,8 @@ std::expected<void, std::string> sync_repo(const std::filesystem::path& localDir
     // As for a clone. The copy there is stays valid and serves.
     if (!is_local_repo_url(url))
         if (auto there = route::reach(url); !there) return there;
-    if (const auto updated = git_source::update(localDir, url); !updated) {
+    route::Wait wait(url);
+    if (const auto updated = git_source::update(localDir, url, { .progress = told_(wait, onBytes, localDir.filename().string()) }); !updated) {
         return std::unexpected(std::format("{} could not be pulled: {}", url, first_line_(updated.error())));
     }
 
@@ -670,7 +695,7 @@ RepoOutcome sync_one_repo(const IndexRepo& repo,
     // would fail the same way, and bootstrap git to do it first.
     if (offline() && url.find("://") != std::string::npos) return failed(std::string("no network: ") + down);
     // An index that comes as an archive is told of by why the archive was not taken: that is what brings it up to date.
-    if (const auto done = sync_repo(repoDir, url, force); !done)
+    if (const auto done = sync_repo(repoDir, url, force, onBytesProgress); !done)
         return failed(keeps_snapshot_(repoDir) && !archiveFailure.empty() ? archiveFailure : done.error());
     return synced();
 }
@@ -696,6 +721,9 @@ bool sync_all_repos(bool force, RepoSyncProgress onProgress, BytesProgress onByt
     auto mirror = Config::mirror();
 
     auto mainDir = main_repo_dir();
+    struct Refreshed {
+        ~Refreshed() { refreshed_() = std::chrono::steady_clock::now().time_since_epoch().count(); }
+    } const refreshed;
 
     // What each index did: the caller's to tell, or this function's where the caller takes no report.
     SyncReport done;

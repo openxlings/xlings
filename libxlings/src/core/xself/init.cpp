@@ -1429,6 +1429,9 @@ ShimSyncSummary sync_shim_tables() {
         ensure_home_layout(home);
         Config::reload_state();
     }
+    // The same for the default SubOS of a home this command made: there was nothing to read at the start, which is
+    // no workspace that could not be read.
+    if (!Config::global_workspace_observed() && !state::unreadable_file(Config::global_subos_dir())) Config::reload_state();
     // An instance of the home gets each change as a numbered generation of its content table. A
     // root's is presented in process by the subsystem's presenter (opensubos §6.2; design
     // 2026-12-14 D94); an instance whose owner names a presenter (interface B, the extension point)

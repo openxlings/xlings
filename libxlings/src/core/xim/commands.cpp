@@ -336,17 +336,6 @@ std::string detect_platform() {
     return Config::system().os;
 }
 
-bool index_refresh_cooldown_elapsed() {
-    using namespace std::chrono;
-    static steady_clock::time_point last{};
-    static bool primed = false;
-    auto now = steady_clock::now();
-    if (primed && now - last < seconds(60)) return false;
-    last = now;
-    primed = true;
-    return true;
-}
-
 int cmd_why(const std::string& target, const std::string& dep,
             EventStream& stream) {
     namespace fs = std::filesystem;

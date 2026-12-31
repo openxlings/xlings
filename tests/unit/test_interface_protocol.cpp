@@ -148,6 +148,18 @@ std::string make_sandbox_home_() {
     return root.string();
 }
 
+// The same, with an index of its own that holds no package: what a name that is not in it is answered with is asked
+// here, and never the published index.
+std::string make_home_with_an_index_() {
+    namespace fs = std::filesystem;
+    const fs::path home = make_sandbox_home_();
+    fs::create_directories(home / "index" / "pkgs");
+    std::ofstream(home / "index" / "xim-indexrepos.lua") << "xim_indexrepos = {}\n";
+    const nlohmann::json repo{{"name", "xim"}, {"url", (home / "index").generic_string()}, {"source", "git"}};
+    std::ofstream(home / ".xlings.json") << nlohmann::json{{"mirror", "GLOBAL"}, {"index_repos", nlohmann::json::array({repo})}}.dump(2);
+    return home.string();
+}
+
 }  // namespace
 
 // ─── Protocol skeleton ──────────────────────────────────────
@@ -560,7 +572,7 @@ UTest InterfaceProtocol__RemoveRepoNonexistentEmitsNotFound{"InterfaceProtocol.R
 
 // ─── plan_install (dry-run) ────────────────────────────────
 UTest InterfaceProtocol__PlanInstallMissingPackageEmitsStructuredError{"InterfaceProtocol.PlanInstallMissingPackageEmitsStructuredError", [] {
-    auto home = make_sandbox_home_();
+    auto home = make_home_with_an_index_();
 
     // #374: plan_install for a resolution that fails (catalog not loadable in
     // a fresh sandbox, or the explicit-namespace package genuinely absent)
@@ -599,7 +611,7 @@ UTest InterfaceProtocol__PlanInstallMissingPackageEmitsStructuredError{"Interfac
 // anything resolves. A client reads the entry for its request instead of
 // inferring "nothing happened" from an event that never came.
 UTest InterfaceProtocol__InstallPackagesReportsEveryRequestEvenWhenNothingResolves{"InterfaceProtocol.InstallPackagesReportsEveryRequestEvenWhenNothingResolves", [] {
-    auto home = make_sandbox_home_();
+    auto home = make_home_with_an_index_();
     auto [out, _rc] = run_xlings_({"interface", "install_packages", "--args",
         R"({"targets":["xim:nonexistent_pkg_xyz"],"yes":true})"}, home);
     std::filesystem::remove_all(home);

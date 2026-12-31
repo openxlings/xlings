@@ -3,6 +3,7 @@ import std;
 import luban.http;
 import luban.subos.spec;
 import luban.testkit;
+import xlings.core.log;
 import xlings.core.mirror.adaptive;
 import xlings.core.xim.hook_hold;
 import xlings.core.xim.route;
@@ -73,6 +74,25 @@ UTest Route__TheTimeOfTheCommandIsTheBoundOfItsRoutes{"Route.TheTimeOfTheCommand
         expect(!route::reach("https://a.example/x").has_value());
     }
     expect(!route::end());
+}};
+
+UTest Route__WhatHasComeIsSaidAsATransferLasts{"Route.WhatHasComeIsSaidAsATransferLasts", clause{"ROUTE-BOUND"}, [] {
+    std::mutex mutex;
+    std::vector<std::string> lines;
+    xlings::log::set_sink([&](const xlings::log::Line&, std::string_view plain) {
+        const std::scoped_lock lock(mutex);
+        if (plain.contains("receiving")) lines.emplace_back(plain);
+    });
+    {
+        route::Wait quick("https://a.example/x");
+        quick.had(3 << 20);
+        route::Wait wait("https://b.example/x", route::Clock::now() - 30s);
+        wait.had(5 << 20);
+        wait.had(6 << 20);   // the next line is due when it has lasted a minute
+    }
+    xlings::log::set_sink({});
+    expect(fatal(eq(lines.size(), 1u)));
+    expect(lines.front().contains("receiving from b.example, 5.0 MB, 30 s")) << lines.front();
 }};
 
 UTest HookHold__ARootWithoutTheDirectoryHasNoRoom{"HookHold.ARootWithoutTheDirectoryHasNoRoom", clause{"HOOK-BOUNDARY"}, [] {

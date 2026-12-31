@@ -672,7 +672,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         if (!match && !refreshedForMissing && Config::paths().systemLayer.empty()
                 && !Config::index_snapshots_in_use()
                 && !match.error().contains("ambiguous") && !match.error().contains("could not be read")
-                && index_refresh_cooldown_elapsed()) {
+                && !refreshed_just_now()) {
             refreshedForMissing = true;
             log::pulse("'{}' not in current index; refreshing index...", target);
             // The pointer is read and an index that is current is not fetched again, so this costs a

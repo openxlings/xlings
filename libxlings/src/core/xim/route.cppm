@@ -16,13 +16,19 @@ inline constexpr std::chrono::seconds kSaid{2};      // a wait is said from here
 // A person waits for `url`'s host: from `kSaid` on a line says which host and for how long, until something comes.
 class Wait {
 public:
-    explicit Wait(std::string_view url);
+    explicit Wait(std::string_view url, Clock::time_point begun = Clock::now());
     Wait(const Wait&) = delete;
     Wait& operator=(const Wait&) = delete;
-    void came();                                     // the first byte
+    void came();                                     // the first byte; the rest is told by whoever shows a progress
+    // `bytes` are here, and nobody shows a progress: from `kSaid` on a line says how much, and again whenever the
+    // transfer has lasted twice as long.
+    void had(double bytes);
 
 private:
+    bool arrived_();                                 // whether this is the first, after a wait that was said
+
     std::string host_;
+    Clock::time_point begun_, next_ { begun_ + kSaid };
     std::mutex mutex_;
     std::condition_variable_any changed_;
     bool over_ { false }, said_ { false };

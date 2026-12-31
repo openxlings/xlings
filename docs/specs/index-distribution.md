@@ -55,7 +55,7 @@ never cloned again.
 ## 3. Fetching
 
 ```
-the candidates for the region (the chosen server first, GitHub always appended)
+the candidates: the region's servers (the chosen one first), then those of the other regions
   -> ordered by measured latency
   -> each candidate in turn (any failure, HTTP 404 included, tries the next)
   -> the pointer -> the artefact it names, verified by sha256
@@ -66,7 +66,10 @@ the candidates for the region (the chosen server first, GitHub always appended)
 
 Index candidates use **GitCode and GitHub directly**, never GitHub proxies: those
 often accept the connection and do not serve the resource, sort first on latency,
-and cost a timeout each. A host that does not answer is not asked again in the
+and cost a timeout each. Every region falls back to the others (2026.12.31.1):
+`CN` asks GitCode and then GitHub, `GLOBAL` GitHub and then GitCode. Before, only
+`CN` had a second host, and where GitHub did not answer the index was cloned through
+a proxy. A host that does not answer is not asked again in the
 command (§6); one that times out amid a transfer is tried last (a 404 changes
 nothing).
 
@@ -154,7 +157,9 @@ it was waited for (`github.com did not answer in 10 s`, `could not be reached`
 where the connection was refused at once). One that has given something in this
 command is not given up by a later wait. Indexes with one reason are told in one
 line. From two seconds on, a wait is said while it lasts, with the host and the
-seconds. Clause `ROUTE-BOUND`.
+seconds; and where no progress is shown, what has come is said the same way, for an
+archive and for a repository, again each time the transfer has lasted twice as long
+(`receiving from github.com, 5.0 MB, 30 s`). Clause `ROUTE-BOUND`.
 
 **The answer does not wait for the network.** A name the index here does not have
 may have been published since, so the index is refreshed once, within the bound

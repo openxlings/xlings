@@ -25,18 +25,32 @@ std::atomic<Clock::rep>& end_() {
 
 }  // namespace
 
-Wait::Wait(std::string_view url) : host_(host_of(url)), thread_([this, begun = Clock::now()](std::stop_token stop) {
+Wait::Wait(std::string_view url, Clock::time_point begun) : host_(host_of(url)), begun_(begun), thread_([this](std::stop_token stop) {
     std::unique_lock lock(mutex_);
-    if (changed_.wait_until(lock, stop, begun + kSaid, [&] { return over_; }) || stop.stop_requested()) return;
+    if (changed_.wait_until(lock, stop, begun_ + kSaid, [&] { return over_; }) || stop.stop_requested()) return;
     said_ = true;
-    log::waiting("waiting for " + host_, host_, begun);
+    log::waiting("waiting for " + host_, host_, begun_);
 }) {}
+
+bool Wait::arrived_() {
+    if (std::exchange(over_, true)) return false;
+    changed_.notify_all();
+    return said_;
+}
 
 void Wait::came() {
     const std::scoped_lock lock(mutex_);
-    if (std::exchange(over_, true)) return;
-    if (said_) log::pulse("receiving from {}", host_);
-    changed_.notify_all();
+    if (arrived_()) log::pulse("receiving from {}", host_);
+}
+
+void Wait::had(double bytes) {
+    if (bytes <= 0) return;
+    const std::scoped_lock lock(mutex_);
+    const bool waited = arrived_();
+    const auto now = Clock::now();
+    if (!waited && now < next_) return;
+    next_ = now + (now - begun_);
+    log::waiting(std::format("receiving from {}, {:.1f} MB", host_, bytes / 1048576), host_, begun_);
 }
 
 Until::Until(Clock::time_point end) : before_(route::end()) {
@@ -87,6 +101,7 @@ std::expected<void, std::string> take(luban::http::DownloadOptions& opts, bool s
             if (source->wait) source->wait->came();
         }
         if (before) before(total, now);
+        else if (source->wait) source->wait->had(now);
     };
     return {};
 }

@@ -167,12 +167,6 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
                                              bool dryRun, EventStream& stream);
 int apply_removal(const RemovalPlan& plan, bool yes, EventStream& stream);
 
-// Debounce on-demand index refreshes triggered by install misses (C2 / #366
-// UX): returns true at most once per cooldown window so a tight loop of
-// `install <genuinely-absent-pkg>` can't spin repeated full resyncs. Combined
-// with a per-invocation guard, a single `install` refreshes at most once.
-bool index_refresh_cooldown_elapsed();
-
 // === install command ===
 //
 // dryRun: when true, resolves the install plan and emits the install_plan
