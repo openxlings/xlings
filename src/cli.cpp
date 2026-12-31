@@ -988,32 +988,6 @@ int dispatch_(int argc, char* argv[]) {
         argv = helpArgv.data();
     }
 
-    // A root's or a machine's operation is Luban's (convergence design §5.4): said before the parse
-    // can call it unknown, with the luban command that does it (`subos.luban_tier`).
-    if (argc >= 3 && std::string_view(argv[1]) == "subos") {
-        const std::string_view sub = argv[2];
-        if (sub == "boot" || sub == "rollback" || sub == "export") {
-            std::string rest;
-            for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
-            std::vector<diag::Action> ways;
-            if (sub == "boot") {   // what a machine starts from is written: a drive, or an image
-                const std::string name = argc > 3 && argv[3][0] != '-' ? argv[3] : "<name>";
-                ways = {{"a drive, with luban", owner::command("write", name, " <device>")}, {"an image, with luban", owner::command("export", name, " <file>.iso")}};
-            } else {
-                ways = {{"with luban", sub == "export" ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
-                                                       : owner::command(sub, {}, rest)}};
-            }
-            if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / std::string(owner::program()), ec))
-                ways.push_back({"install luban first", "xlings install " + std::string(owner::program())});
-            diag::emit({.code = "subos.luban_tier",
-                        .summary = sub == "boot" ? "what a machine starts from is Luban's: it writes a root onto a drive or into an image"
-                                   : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"
-                                   : "an image of a root is Luban's: it writes the root around the system home xlings gives it",
-                        .actions = std::move(ways)});
-            return 1;
-        }
-    }
-
     // Where xlings's own words end: at `--`, or after the word that fills a
     // trailing argument (`script <file> [args...]`, `subos exec <name>
     // <command...>`). What follows is another program's, `--help` and `-v`
@@ -1050,6 +1024,32 @@ int dispatch_(int argc, char* argv[]) {
     // Who reads this is known before the home is: a usage error is answered without one.
     install_front_();
     (void)resolve_frontend_(uiModeFlag, agent_mode, false);
+
+    // A root's or a machine's operation is Luban's (convergence design §5.4): said before the parse
+    // can call it unknown, with the luban command that does it (`subos.luban_tier`).
+    if (argc >= 3 && std::string_view(argv[1]) == "subos") {
+        const std::string_view sub = argv[2];
+        if (sub == "boot" || sub == "rollback" || sub == "export") {
+            std::string rest;
+            for (int i = 3; i < argc; ++i) rest += std::string(" ") + argv[i];
+            std::vector<diag::Action> ways;
+            if (sub == "boot") {   // what a machine starts from is written: a drive, or an image
+                const std::string name = argc > 3 && argv[3][0] != '-' ? argv[3] : "<name>";
+                ways = {{"a drive, with luban", owner::command("write", name, " <device>")}, {"an image, with luban", owner::command("export", name, " <file>.iso")}};
+            } else {
+                ways = {{"with luban", sub == "export" ? owner::command("export", "<name> <file>", " (.tar, .iso, .img, .qcow2, a directory)")
+                                                       : owner::command(sub, {}, rest)}};
+            }
+            if (std::error_code ec; !std::filesystem::exists(luban::platform::get_executable_path().parent_path() / std::string(owner::program()), ec))
+                ways.push_back({"install luban first", "xlings install " + std::string(owner::program())});
+            diag::emit({.code = "subos.luban_tier",
+                        .summary = sub == "boot" ? "what a machine starts from is Luban's: it writes a root onto a drive or into an image"
+                                   : sub == "rollback" ? "a root's generations are Luban's: it rolls a root back"
+                                   : "an image of a root is Luban's: it writes the root around the system home xlings gives it",
+                        .actions = std::move(ways)});
+            return 1;
+        }
+    }
 
     // Answered before the home is read (design 2026-11-27 §22.3 item 3): a
     // usage error (with the closest name and the help to read, exit 2) and

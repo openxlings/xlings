@@ -139,10 +139,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
             stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput, .message = preflight.error(), .recoverable = false });
             return 1;
         }
-        const auto what = userdata::describe(userdata::census(actual.producerInstance));
-        auto asked = confirm::ask(stream, "subos_remove",
-            std::format("remove subos '{}'? This deletes {} ({}) and cannot be undone", name,
-                        actual.producerInstance.string(), what), yes, yesSpelling);
+        auto asked = confirm::ask(stream, "subos_remove", userdata::question(name, userdata::census(actual.producerInstance)), yes, yesSpelling);
         if (asked.outcome == confirm::Outcome::Declined) return 0;
         if (asked.outcome == confirm::Outcome::NobodyToAsk) {
             stream.emit(ErrorEvent{ .code = ErrorCode::InvalidInput,
@@ -178,11 +175,7 @@ int remove(const std::string& name, bool yes, std::string_view yesSpelling,
         // out loud: the size of what goes, and a default of no.
         const auto census = userdata::census(dir);
         const auto what = userdata::describe(census);
-        auto asked = confirm::ask(
-            stream, "subos_remove",
-            std::format("remove subos '{}'? This deletes {} ({}) and cannot be undone",
-                        name, dir.string(), what),
-            yes, yesSpelling);
+        auto asked = confirm::ask(stream, "subos_remove", userdata::question(name, census), yes, yesSpelling);
         if (asked.outcome == confirm::Outcome::Declined) {
             log::println("cancelled; subos '{}' was not removed", name);
             return 0;

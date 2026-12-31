@@ -29,6 +29,9 @@ struct Census {
 
 // "home 2.5 GB in 30256 file(s), plus 12 other file(s) outside home/"
 [[nodiscard]] std::string describe(const Census& c);
+// What a person is asked before it goes: `Remove SubOS box?`, and where there is something of theirs in it,
+// `Remove SubOS box, with the 12 files (3.4 MB) in its home? They cannot be brought back`.
+[[nodiscard]] std::string question(std::string_view name, const Census& c);
 
 // Delete one SubOS directory. Refused unless `dir` is a direct child of
 // `<XLINGS_HOME>/subos` (never the root, never `current`, never a symlink),
