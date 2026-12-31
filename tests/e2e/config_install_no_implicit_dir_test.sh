@@ -25,6 +25,7 @@ package = {
     name = "config-no-payload",
     description = "Test fixture: config install hook does not create install_dir",
     type = "config",
+    hook_access = {"user"},   -- it counts in the directory the command is given in
     archs = {"x86_64", "aarch64"},
     status = "stable",
     xpm = {
