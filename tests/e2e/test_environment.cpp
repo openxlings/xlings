@@ -54,7 +54,7 @@ std::set<std::string> keys(const Json& object) {
 
 }  // namespace
 
-E2E Environment__ARootItsOwnerEntersIsMadeWithoutAskingWhetherThisHostCanEnterIt{"Environment.ARootItsOwnerEntersIsMadeWithoutAskingWhetherThisHostCanEnterIt", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-ENTERED-BY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E Environment__ARootItsOwnerEntersIsMadeWithoutAskingWhetherThisHostCanEnterIt{"Environment.ARootItsOwnerEntersIsMadeWithoutAskingWhetherThisHostCanEnterIt", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-ENTERED-BY"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, [] {
     auto home = ready("entered-by");
     xlings::test::place_presenter(home.dir());
     const std::map<std::string, std::string> traced{{"XLINGS_TRACE", "caps"}};
@@ -204,6 +204,7 @@ E2E Environment__AGenerationIsNeverWrittenOverByTheOneAfterARollback{"Environmen
 
 E2E Environment__TheHomeOfASystemIsPreparedByAVerbThatStartsNothing{"Environment.TheHomeOfASystemIsPreparedByAVerbThatStartsNothing", tag{"area:interface"}, tag{"medium"}, clause{"DOMAIN-PREPARE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::native_xlings, [] {
     if (fs::exists("/xlings")) skip("this machine has a home at /xlings");
+    if (std::getenv("XLINGS_TEST_INSTRUMENTED")) skip("an instrumented program is larger than any that is looked into for what it is");
     auto home = ready("domain-prepare");
     const auto prepare = [&](std::string_view at) { return home.xlings({"interface", "domain_prepare", "--args", Json{{"at", at}}.dump()}, {{"XLINGS_TRACE", "caps"}}); };
     const auto record = [](const tk::RunResult& r) {

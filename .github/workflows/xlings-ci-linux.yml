@@ -999,7 +999,7 @@ jobs:
         run: |
           shard='${{ matrix.shard }}'
           python3 tools/ci/tests.py run --out "target/mtest/linux-asan-${shard%%/*}" --host-args "--profile asan" \
-            -- --set cxx --shard "$shard" --jobs 2
+            -- --set cxx --shard "$shard" --jobs 2 --timeout 40m   # tests/e2e is one program: instrumented, over 20 min
 
       - name: Attach the run
         uses: actions/upload-artifact@v4
