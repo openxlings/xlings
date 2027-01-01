@@ -10,6 +10,7 @@ import luban.subos.caps;
 import luban.subos.spec;
 import luban.subos.backend.provider;
 import luban.subos.backend;
+import luban.subos.session;
 
 import mcpplibs.mtest;
 
@@ -176,10 +177,13 @@ UTest SubosPolicy__NatOpensNothingUnlessPublishedOrGranted{"SubosPolicy.NatOpens
     expect(static_cast<bool>(has({"-t", "none"})));
     expect(static_cast<bool>(has({"-T", "none"})));
     expect(static_cast<bool>(has({"--no-map-gw"})));
-    // bwrap must not make a second network namespace: it runs in the one the
-    // holder made and pasta joined (session::in_private_network).
+    // The command does not ask for its network itself, its starter does: an image and the
+    // native entry that starts its sessions can be of two releases.
     auto b = luban::subos::backend::provider::bwrap_argv(*s);
     expect(eq(std::ranges::find(b, "--unshare-net"), b.end()));
+    const auto started = luban::subos::session::in_private_network(b);
+    expect(eq(started.front(), b.front()));
+    expect(lt(std::ranges::find(started, "--unshare-net") - started.begin(), std::ranges::find(started, "--") - started.begin()));
 
     r.publish = {"18080:80"};
     r.grants = {"host-loopback"};

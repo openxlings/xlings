@@ -135,7 +135,7 @@ xlings subos use ci                  # a shell in it: (app-ci) before the prompt
 ```toml
 [policy]
 extends = "private"                 # a preset: dev, private, locked
-net     = "none"                    # host, nat, none, proxy
+net     = "none"                    # host, none
 mounts  = [".:rw", "${home}/Android/Sdk:ro"]
 grants  = ["gpu"]                   # within what the preset allows
 ```

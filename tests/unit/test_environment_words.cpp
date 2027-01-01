@@ -25,14 +25,14 @@ UTest EnvironmentWords__TheBoundaryIsSaidWithWhatTheKernelHolds{"EnvironmentWord
 UTest EnvironmentWords__WhatIsHeldOtherwiseHasItsReasonAndTheWayToHaveIt{"EnvironmentWords.WhatIsHeldOtherwiseHasItsReasonAndTheWayToHaveIt", tag{"area:subos"}, clause{"SUBOS-START-RECORDED"}, [] {
     auto held = bd::agreed();
     held.otherwise = {{"fs", "no usable sandbox", "xlings self doctor --isolation"}, {"pid", "no usable sandbox", "xlings self doctor --isolation"},
-                      {"net", "pasta is not installed", "install passt (e.g. apt install passt)"}};
+                      {"net", "/dev/net/tun is missing on this host", "--net none for no network"}};
     const auto json = bd::to_json(held);
     const auto rows = env::rows(json);
     expect(fatal(eq(rows.size(), 4u)));
     expect(eq(rows[0]["label"], "boundary") && !rows[0].contains("alert"));
     expect(eq(rows[1]["label"], "fs") && rows[1]["alert"] == true && !rows[1].contains("remark"));
     // What is no command to run stands beside what it helps with, and is not offered as one.
-    expect(eq(rows[3]["remark"], "install passt (e.g. apt install passt)"));
+    expect(eq(rows[3]["remark"], "--net none for no network"));
     const auto next = env::remedies(json["otherwise"]);
     expect(fatal(eq(next.size(), 1u))) << "each command once: " << next.dump();
     expect(eq(next[0]["command"], "xlings self doctor --isolation"));

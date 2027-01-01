@@ -455,6 +455,10 @@ int take_isolation_(const nlohmann::json& settings, const std::filesystem::path&
         const auto net = resolved.value("net", std::string("host"));
         log::println("its programs start confined: they write {}{}", writes.empty() ? std::string("nothing") : writes,
                      net == "host" ? std::string() : std::format(", with net {}", net));
+        // XT-22a: said where it is taken, and not first by the program that does not start.
+        if (net == "nat" || net == "proxy")
+            log::warn("none of them starts: net = \"{}\" is set up before a program runs, which a declared environment has no step for; "
+                      "write net = \"none\" or \"host\"", net);
     }
     return 0;
 }

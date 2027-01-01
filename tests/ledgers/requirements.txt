@@ -247,6 +247,9 @@ SUBOS-CLIPBOARD
 SES-JOIN
 # subos start / stop manage a detached session with an idle TTL
 SES-START-STOP
+# a session started in the background that does not start says why where it was asked for: the
+# words of its supervisor, which the instance's session log holds too, and never a status alone
+SES-START-REASON
 # exec --temp runs in a throwaway instance whose audit survives it
 SES-TEMP
 # subos cp copies files in and out

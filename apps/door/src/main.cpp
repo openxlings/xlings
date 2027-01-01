@@ -1047,11 +1047,6 @@ int main(int argc, char* argv[]) {
         for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
         return luban::subos::session::session_init(args);
     }
-    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
-        std::vector<std::string> args;
-        for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
-        return luban::subos::session::network_holder(args);
-    }
     if (argc == 3 && std::string_view(argv[1]) == "__carried-files") {
         const auto carried = carried_data();
         return carried && write_carried(*carried, argv[2]) ? 0 : 1;

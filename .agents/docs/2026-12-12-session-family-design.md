@@ -115,7 +115,8 @@ xlings 的镜像今天链接完整，封装时 `okld check` 拒绝 37 个名字�
 | SF3 | 结束是单元的操作，不路由信号；`sig::*`、`send_signal*`、`reset_signals` 删去 | 采纳 |
 | SF4 | 终端的模式是 `mcpplibs.os` 的 `raw_mode`（openkal 的终端模式）；中继要的"写出不改写"是 openkal 的一个新的可拒绝位置，先补上游 | 采纳 |
 | SF6 | 钩子的工作进程在镜像里由宿主之门的 `confine_start` 启动并监督，回答带回工作进程的通道；本机构建由 `confine` 的 kit 在进程内做同一件事 | 采纳 |
-| SF7 | 启动不带"执行之前"的一步，也不给任何程序写描述符号码：net=nat 的命名空间由一个启动的程序（`xlings __netns`）建并持有，后端在它里面运行（bwrap 自己建的用户命名空间 pasta 进不去）；沙箱里的程序先在输入的通道上说"到了"并等着，宿主一侧从后端进程的子进程（`/proc/<pid>/task/<pid>/children`）找到命名空间里的进程、接上 pasta，再说"走"；终端注入的 seccomp 过滤由沙箱里的程序自己装（与追踪一样），不经 bwrap 的 `--seccomp` | 采纳 |
+| SF7 | 启动不带"执行之前"的一步，也不给任何程序写描述符号码：net=nat 的命名空间由一个启动的程序（`xlings __netns`）建并持有，后端在它里面运行（bwrap 自己建的用户命名空间 pasta 进不去）；沙箱里的程序先在输入的通道上说"到了"并等着，宿主一侧从后端进程的子进程（`/proc/<pid>/task/<pid>/children`）找到命名空间里的进程、接上 pasta，再说"走"；终端注入的 seccomp 过滤由沙箱里的程序自己装（与追踪一样），不经 bwrap 的 `--seccomp` | 采纳；net=nat 一项于 2027-01-01 修订（SF7a） |
+| SF7a | net=nat 的网络由守住环境的一方建：openkal 给程序自己的网络（其规范第 7.28 条），bwrap 用 `--unshare-net`；没有另外的持有者，`xlings __netns` 删除。pasta 进不去的原因是它取了程序所在的用户命名空间，而网络属于外面那一个：宿主一侧以 `NS_GET_USERNS` 问出拥有它的用户命名空间，以 `--userns` 交给 pasta。原做法在限制用户命名空间的系统（Ubuntu 的 AppArmor）上被拒绝，因为一次性安装只给 bwrap 与 openkal 的启动程序许可。命令本身不要求网络，由启动它的一方要求，因此镜像与原生入口可以是两个版本 | 采纳 |
 | SF8 | 进沙箱的启动只有一处：confine kit 的 `start`——`os::process` 启动后端（`input_channel`、自己的单元），意图进，单元与通道出；本机在进程内调用、镜像经门的 `confine_start`。钩子的工作进程与会话的监督者都是它的使用者 | 采纳 |
 | SF5 | Luban 的同类调用（`luban/os/vm`、`luban/host`）随 Luban 自己的镜像线迁移，用同一组替换 | 采纳 |
 

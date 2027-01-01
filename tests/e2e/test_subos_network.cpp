@@ -2,6 +2,7 @@ import luban.testkit;
 import std;
 import nlohmann.json;
 import luban.platform;
+import luban.subos.confine;
 import luban.subos.door;
 
 import mcpplibs.mtest;
@@ -240,4 +241,64 @@ E2E SubosNetworkE2E__NatAsRootJoinsTheNamespaceAsItsOwner{"SubosNetworkE2E.NatAs
     // pasta's interface is in the namespace beside the loopback: the network
     // is there, not only `lo`.
     expect(ge(std::ranges::count(run.out, '\n'), 2)) << run.transcript();
+}};
+
+// openkal gives a start a network of its own (its clause 7.28), and pasta joins that one: an environment
+// that asks for no more than openkal holds is entered without bwrap, and reaches the network.
+E2E SubosNetworkE2E__NatIsHeldByOpenkalWhereItHoldsTheRest{"SubosNetworkE2E.NatIsHeldByOpenkalWhereItHoldsTheRest", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NAT"}, [] {
+    if (const auto missing = luban::subos::confine::cannot_hold(); !missing.empty()) skip("openkal holds no program here: " + missing);
+    Box box;
+    const auto run = box.home.xlings({"subos", "exec", "box", "--sandbox=dev", "--net", "nat", "--", "/bin/sh", "-c", "tail -n +3 /proc/net/dev"});
+    expect(fatal(eq(run.exit_code, 0))) << run.transcript();
+    expect(ge(std::ranges::count(run.out, '\n'), 2)) << run.transcript();
+    const auto events = box.events();
+    const auto start = std::ranges::find(events, "session-start", [](const auto& e) { return e.value("event", ""); });
+    expect(fatal(start != events.end()));
+    expect(eq(start->value("backend", ""), "openkal"));
+}};
+
+// The host's resolver is often on its loopback (systemd-resolved's 127.0.0.53), which a network of its
+// own does not reach: names are asked of pasta there, which asks it.
+E2E SubosNetworkE2E__NamesAreResolvedInAPrivateNetwork{"SubosNetworkE2E.NamesAreResolvedInAPrivateNetwork", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, cap::network, resource{"serial:sandbox"}, [] {
+    Box box;
+    for (const auto* preset : {"--sandbox=private", "--sandbox=dev"}) {
+        const auto run = box.home.xlings({"subos", "exec", "box", preset, "--net", "nat", "--", "getent", "hosts", "github.com"});
+        expect(eq(run.exit_code, 0)) << preset << "\n" << run.transcript();
+        expect(ne(run.out.find("github.com"), std::string::npos)) << preset << "\n" << run.transcript();
+    }
+}};
+
+// Where the system lets only programs with a rule make a user namespace (Ubuntu's AppArmor), the
+// one-time setup gives the rule to bwrap. The network of net=nat is therefore bwrap's to make: one a
+// program of xlings made was refused there, and every private environment ended with 125.
+E2E SubosNetworkE2E__NatNeedsNoOtherProgramThanTheOneTheSystemLetsMakeNamespaces{"SubosNetworkE2E.NatNeedsNoOtherProgramThanTheOneTheSystemLetsMakeNamespaces", tag{"area:subos"}, tag{"medium"}, clause{"ISO-NET-NAT-RESTRICTED"}, clause{"ISO-NET-NAT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, resource{"serial:sandbox"}, tag{"proves:isolation"}, clause{"isolation:ISO-NET-NAT-RESTRICTED"}, clause{"isolation:ISO-NET-NAT"}, [] {
+    if (!tk::read_file("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").starts_with("1"))
+        skip("this system lets every program make a user namespace");
+    Box box;
+    const auto run = box.home.xlings({"subos", "exec", "box", "--sandbox=private", "--", "/bin/sh", "-c", "tail -n +3 /proc/net/dev"});
+    expect(fatal(eq(run.exit_code, 0))) << run.transcript();
+    expect(ge(std::ranges::count(run.out, '\n'), 2)) << run.transcript();
+}};
+
+// A session at a terminal is started in the background and then joined. What stopped it is said at
+// that terminal: the words of the supervisor, which has none of its own, and of the program that
+// could not set the network up.
+E2E SubosNetworkE2E__ASessionThatDoesNotStartSaysWhyAtTheTerminal{"SubosNetworkE2E.ASessionThatDoesNotStartSaysWhyAtTheTerminal", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-REASON"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, cap::pasta, cap::pty, resource{"serial:sandbox"}, [] {
+    Box box;
+    const auto pasta = box.home.dir() / "data" / "xpkgs" / "xim-x-passt" / "0.0.0-refuses" / "bin" / "pasta";
+    tk::write_file(pasta, "#!/bin/sh\necho 'a word before' >&2\necho 'no address to give' >&2\nexit 7\n");
+    fs::permissions(pasta, fs::perms::owner_all);
+    const auto refused = [&](std::vector<std::string> argv, bool terminal) {
+        tk::RunOptions o;
+        o.argv = std::move(argv);
+        o.pty = terminal;
+        o.timeout = std::chrono::seconds(60);
+        const auto run = box.home.xlings(o);
+        expect(eq(run.exit_code, 125)) << run.transcript();
+        expect(ne(run.transcript().find("pasta could not set up the network"), std::string::npos)) << run.transcript();
+        expect(ne(run.transcript().find("no address to give"), std::string::npos)) << run.transcript();
+    };
+    refused({"subos", "use", "box", "--sandbox=private"}, true);
+    refused({"subos", "start", "box", "--sandbox=private"}, false);
+    refused({"subos", "exec", "box", "--sandbox=private", "--", "/bin/true"}, false);
 }};

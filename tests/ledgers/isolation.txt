@@ -68,3 +68,7 @@ isolation:DOM-SOURCE
 # net=nat started by a root supervisor runs pasta as the namespace's owner (`--runas
 # <uid>:<gid>`), so it joins the namespace root made
 isolation:ISO-NET-NAT-ROOT
+
+# net=nat where the system restricts who may make a user namespace: the network is made by bwrap, the
+# program the one-time setup gives the right to, and pasta joins it
+isolation:ISO-NET-NAT-RESTRICTED

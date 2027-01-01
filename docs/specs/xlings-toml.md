@@ -139,7 +139,7 @@ ok = "xim:okrun@0.7.3"
 [policy]
 extends    = "private"        # a preset: dev, private, locked
 grants     = ["gpu"]          # asked for at every start, within the preset's limit
-net        = "none"           # host, nat, none, proxy
+net        = "none"           # host, none; nat and proxy: XT-22a
 mounts     = [".:rw", "${home}/Android/Sdk:ro"]
 no_degrade = true
 ```
@@ -156,6 +156,7 @@ policy (`fetch`, `observe`, `identity`) are set on an instance's policy and are 
 | XT-20c | `grants` are within the preset's `grants_allowed`: `locked` allows none, so `extends = "locked"` with `grants = ["gpu"]` is refused as `env.grant_not_allowed` (exit 13), naming the line of the grant and of `extends`. A granted capability the host cannot give degrades and is said, unless `no_degrade`, which refuses the start. The grant is the requirement and the authorisation in one place | `ENV-SANDBOX-DECLARED` |
 | XT-21 | It only narrows, and takes effect only through `xlings install` (as XT-18) | `ENV-SANDBOX-DECLARED` |
 | XT-22 | When no back end on this machine can enforce it, the program must not start; the diagnostic is `env.isolation_unavailable` with a runnable way out. It must not run unconfined. The boundary is enforced by a kernel back end on Linux; on macOS and Windows it is refused with that said | `ENV-SANDBOX-UNAVAILABLE` |
+| XT-22a | `net = "nat"` and `net = "proxy"` are set up before a program runs, and a program of the SubOS is started as it is: where either is declared the program must not start (XT-22), and never finds the system's network instead. An instance's own policy has both (`subos config <name> --net`), for what `subos use`, `exec` and `start` begin | `ENV-SANDBOX-UNAVAILABLE` |
 
 ### `[bindings]`
 

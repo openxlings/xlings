@@ -370,3 +370,21 @@ E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.An
     p::close_fd(listener);
 }};
 
+
+// A command that does not start is said to be so where a session already runs, as where it starts one:
+// its name and the reason, beside the status a shell gives (127, 126).
+E2E SubosSession__ACommandThatCannotStartInARunningSessionIsSaid{"SubosSession.ACommandThatCannotStartInARunningSessionIsSaid", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+    Box box;
+    const auto started = box.home.xlings({"subos", "start", box.name, "--sandbox"});
+    expect(fatal(eq(started.exit_code, 0))) << started.transcript();
+    const auto joined = [&](std::string program) {
+        return box.home.xlings({"subos", "exec", box.name, "--sandbox", "--", std::move(program)});
+    };
+    const auto missing = joined("no-such-program");
+    expect(eq(missing.exit_code, 127)) << missing.transcript();
+    expect(ne(missing.transcript().find("no-such-program"), std::string::npos)) << missing.transcript();
+    const auto refused = joined("/etc/passwd");
+    expect(eq(refused.exit_code, 126)) << refused.transcript();
+    expect(ne(refused.transcript().find("/etc/passwd"), std::string::npos)) << refused.transcript();
+    (void)box.home.xlings({"subos", "stop", box.name});
+}};

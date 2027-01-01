@@ -97,8 +97,9 @@ E2E SubosPolicyE2E__APolicyThisVersionCannotEnforceIsRefused{"SubosPolicyE2E.APo
     expect(ne(r.transcript().find("vpn"), std::string::npos)) << r.transcript();
 }};
 
-// Where openkal alone holds a program (the home's own tools are looked for, and it has no bwrap), what openkal
-// does not give is refused before the program starts: a program told of a proxy never reaches the network past it.
+// Where openkal alone holds a program (the home's own tools are looked for, and it has no bwrap), a program told of
+// a proxy has its own loopback and never reaches the network past it, and what openkal does not give is refused before
+// the program starts: what was to stay in memory is not put on a disk.
 E2E SubosPolicyE2E__WhatOpenkalDoesNotGiveIsNeverLeftOut{"SubosPolicyE2E.WhatOpenkalDoesNotGiveIsNeverLeftOut", tag{"area:subos"}, tag{"medium"}, clause{"SUBOS-PROXY-CLOSED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = tk::Home::isolated("openkal-alone");
     expect(fatal(eq(home.xlings({"subos", "new", "box"}).exit_code, 0)));
@@ -108,10 +109,15 @@ E2E SubosPolicyE2E__WhatOpenkalDoesNotGiveIsNeverLeftOut{"SubosPolicyE2E.WhatOpe
     if (!host["bwrap"].empty()) skip("this home has a bwrap");
     auto entered = home.xlings({"subos", "exec", "box", "--sandbox", "--", "/bin/echo", "ENTERED"}, home_only);
     expect(eq(entered.exit_code, 0)) << entered.transcript();
-    auto proxied = home.xlings({"subos", "exec", "box", "--sandbox", "--net", "proxy", "--proxy", "socks5h://127.0.0.1:9", "--", "/bin/echo", "ENTERED"}, home_only);
-    expect(ne(proxied.exit_code, 0)) << proxied.transcript();
-    expect(!proxied.out.contains("ENTERED")) << proxied.transcript();
-    expect(proxied.transcript().contains("xlings install bwrap")) << proxied.transcript();
+    auto proxied = home.xlings({"subos", "exec", "box", "--sandbox", "--net", "proxy", "--proxy", "socks5h://127.0.0.1:9", "--",
+                                "/bin/sh", "-c", "tail -n +3 /proc/net/dev | wc -l"}, home_only);
+    expect(eq(proxied.exit_code, 0)) << proxied.transcript();
+    expect(eq(trim(proxied.out), "1")) << proxied.transcript();
+    expect(fatal(eq(home.xlings({"subos", "new", "memory", "--storage", "tmpfs"}).exit_code, 0)));
+    auto memory = home.xlings({"subos", "exec", "memory", "--sandbox", "--", "/bin/echo", "ENTERED"}, home_only);
+    expect(ne(memory.exit_code, 0)) << memory.transcript();
+    expect(!memory.out.contains("ENTERED")) << memory.transcript();
+    expect(memory.transcript().contains("xlings install bwrap")) << memory.transcript();
 }};
 
 E2E SubosPolicyE2E__OnlyTheOwnerOutsideChangesThePolicy{"SubosPolicyE2E.OnlyTheOwnerOutsideChangesThePolicy", tag{"area:subos"}, tag{"medium"}, clause{"POL-DECIDE"}, clause{"EXIT-13"}, cap::xlings_bin, [] {

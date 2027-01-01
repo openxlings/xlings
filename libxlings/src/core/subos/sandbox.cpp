@@ -17,6 +17,7 @@ import xlings.core.xim.compatibility;
 import xlings.subos.gpu;
 import xlings.core.xvm.shim;
 import luban.subos.home_view;
+import luban.subos.network;
 import luban.subos.ports;
 import luban.subos.policy;
 import luban.subos.policy_store;
@@ -949,6 +950,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                     (p.homeDir / "abi").generic_string()});
         }
 
+        if (pol.net == luban::subos::policy::Net::Nat) luban::subos::network::place_resolver(home);
         auto host_caps = luban::subos::caps::probe(home, ports);
         auto compiled = luban::subos::backend::compile(pol, home, host_caps, request);
 
@@ -991,11 +993,11 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 return kFail;
             }
         }
-        // What the back end that was taken does not give and a package of the index does: fetched once, for a start that
-        // asks for it. Where it cannot be had or cannot start, what is lacking is said below.
-        const auto package = request.preferred ? std::nullopt
-                                               : luban::subos::backend::package_that_gives(compiled ? compiled->degraded : compiled.error().missing);
-        if (package && !backend_target_unavailable_() && ports.install_backend(*package)) {
+        // What the back end that was taken does not give and a package of the index does: fetched once each, for a
+        // start that asks for it. Where it cannot be had or cannot start, what is lacking is said below.
+        for (std::set<std::string> fetched; !request.preferred;) {
+            const auto package = luban::subos::backend::package_that_gives(compiled ? compiled->degraded : compiled.error().missing);
+            if (!package || !fetched.insert(*package).second || backend_target_unavailable_() || !ports.install_backend(*package)) break;
             host_caps = luban::subos::caps::probe(home, ports);
             compiled = luban::subos::backend::compile(pol, home, host_caps, request);
         }
@@ -1098,8 +1100,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 log::info("joined the running session of '{}'", name);
             auto r = luban::subos::session::join(home, name, luban::subos::session::ExecRequest{
                 .argv = sb.argv, .env = request.host_env, .tty = request.interactive, .shell = request.shell });
-            if (!r.phase.empty() && r.phase == "setup")
-                log::error("{}", r.error);
+            if (!r.error.empty()) log::error("{}", r.error);
             return r.exit_code;
         }
 
