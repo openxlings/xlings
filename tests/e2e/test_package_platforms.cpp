@@ -89,6 +89,10 @@ struct Fixture {
         tk::write_file(index / "pkgs/w/winonly.lua", recipe_("winonly", "", "", "windows = { ['5.0.0'] = {} }"));
         tk::write_file(index / "pkgs/l/lib.lua", recipe_("lib", "['6.0.0'] = {}", "['6.0.0'] = {}"));
         tk::write_file(index / "pkgs/n/needs.lua", recipe_("needs", "deps = { runtime = { 'xim:lib@6' } }, ['1.0.0'] = {}", ""));
+        // A package whose program has another name, as `sqlite` gives `sqlite3`.
+        auto base = recipe_("base3", "['7.0.0'] = {}", "['7.0.0'] = {}");
+        base.replace(base.find("name = 'base3'"), std::string_view("name = 'base3'").size(), "name = 'base'");
+        tk::write_file(index / "pkgs/b/base.lua", base);
         auto config = Json::parse(tk::read_file(home.dir() / ".xlings.json"));
         config["xim"] = {{"index-repo", index.generic_string()}};
         config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
@@ -294,6 +298,19 @@ E2E PackagePlatforms__WhatIsReadHasThePlatformBesideTheVersion{"PackagePlatforms
     const auto shown = f.does({"list"});
     expect(says(shown, "tool@1.0.0 · openkal")) << shown.transcript();
     expect(!says(shown, "+openkal")) << shown.transcript();
+}};
+
+// A package whose program has another name is declared under its own: a list shows it once, as what is installed.
+E2E PackagePlatforms__AListShowsADeclaredReleaseOnce{"PackagePlatforms.AListShowsADeclaredReleaseOnce", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    const Fixture f{"platforms-list"};
+    tk::write_file(f.home.dir() / "subos/default/xlings.toml", "[subos]\nplatforms = [\"openkal\", \"host\"]\n");
+    f.does({"install", "base", "-g", "-y"});
+    expect(f.program("base3").out.starts_with("okrun 0.10.5 base3 image of base3 7.0.0"));
+    const auto list = f.does({"list", "base"});
+    expect(says(list, "base@7.0.0 · openkal")) << list.transcript();
+    expect(says(list, "declared")) << list.transcript();
+    expect(says(list, "1 package")) << list.transcript();
+    expect(!says(list, "not installed")) << list.transcript();
 }};
 
 // What is used stays on its platform while the package has something for it: an update says where another one has gone

@@ -356,6 +356,11 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all, bool star
         const auto is_this = [&](const std::optional<std::string>& declared) {
             if (!declared) return false;
             if (*declared == match.version && platforms::word(match.version) == platforms::word(*declared) && !several(bareName)) return true;
+            // No program has the package's name: its programs in effect say which release the declaration is.
+            if (const auto said = platforms::split(*declared); !db.contains(bareName))
+                return said.version == platforms::bare(match.version)
+                    && (said.platform.empty() || said.platform == platforms::split(match.version).platform)
+                    && std::ranges::any_of(match.programs, [&](std::string_view program) { return served_by_this_row(program, match); });
             const auto active = ws.find(bareName);
             const auto chosen = active != ws.end() && xvm::declaration_selects(db, bareName, *declared, active->second, order)
                 ? active->second : xvm::match_version(db, bareName, *declared, order);

@@ -327,7 +327,7 @@ void write_payload_failure_marker(const std::filesystem::path& dir,
         "{{\n  \"os\": \"{}\",\n  \"version\": \"{}\",\n"
         "  \"xlings_version\": \"{}\",\n  \"incomplete\": true,\n"
         "  \"reason\": \"{}\"\n}}\n",
-        host_platform_tag(), version, Info::VERSION, safe);
+        platform_of_(dir), version, Info::VERSION, safe);
     luban::platform::write_string_to_file(
         (dir / std::filesystem::path(kPayloadStampFile)).string(), text);
 }

@@ -55,6 +55,37 @@ UTest XimInventory__WorkspaceStateDrivesExactInventoryAndMissingPayloadIsVisible
     fs::remove_all(root);
 }};
 
+// `sqlite` gives `sqlite3`: its declared version selects by no record of its own, and what is installed of it here is
+// another platform's. The declaration is that release's row; where nothing of it is installed it is its own.
+UTest XimInventory__ADeclarationIsTheRowOfWhatIsInstalledForIt{"XimInventory.ADeclarationIsTheRowOfWhatIsInstalledForIt", [] {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path()
+        / std::format("xlings-inventory-declared-{}",
+                      std::chrono::steady_clock::now().time_since_epoch().count());
+    fs::create_directories(root / "xpkgs/ns-x-sqlite/3.53.4+openkal");
+    std::ofstream(root / "xpkgs/ns-x-sqlite/3.53.4+openkal/sqlite3") << "ok";
+
+    xlings::xvm::VersionDB db;
+    std::vector<InventoryWorkspace> workspaces{
+        {.name = "default",
+         .active = {{"sqlite", "ns:3.53.4"}, {"lua", "ns:5.5.1"}},
+         .installed = {{"sqlite", {"ns:3.53.4+openkal"}}},
+         .current = true},
+    };
+    xlings::xim::detail::MetadataLookup metadata{std::map<std::string, xlings::xim::detail::CatalogMetadata>{}};
+    const auto records = xlings::xim::detail::assemble_inventory(
+        db, workspaces, root / "xpkgs", metadata, true);
+
+    expect(fatal(eq(records.size(), 2u)));
+    expect(eq(records[0].canonicalName, "ns:lua"));
+    expect(!static_cast<bool>(records[0].payloadPresent));
+    expect(eq(records[1].canonicalName, "ns:sqlite"));
+    expect(eq(records[1].version, "3.53.4+openkal"));
+    expect(static_cast<bool>(records[1].payloadPresent));
+
+    fs::remove_all(root);
+}};
+
 UTest XimInventory__InstallerMetadataRetainsPackagesWithoutTargets{"XimInventory.InstallerMetadataRetainsPackagesWithoutTargets", [] {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path()
