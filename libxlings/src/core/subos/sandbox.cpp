@@ -437,7 +437,9 @@ constexpr std::string_view kSessionInitPath = "/run/xlings/xlings";
 
 // What a sandbox must be compared on to decide whether a call may join the
 // running session: everything that isolates, nothing that varies per call.
-std::string spec_digest_(const luban::subos::spec::SandboxSpec& sb, const luban::subos::spec::Request& request, const luban::subos::policy::Policy& pol) {
+// How an entry asks to be held: the sandbox's description without what every call has its own of. A session's record
+// keeps it, and its digest says whether a later entry asks for the same.
+nlohmann::json isolation_(const luban::subos::spec::SandboxSpec& sb, const luban::subos::spec::Request& request, const luban::subos::policy::Policy& pol) {
     auto stable = sb;
     if (!request.root.empty()) {
         std::erase_if(stable.mounts, [&](const luban::subos::spec::MountOp& mount) {
@@ -451,9 +453,68 @@ std::string spec_digest_(const luban::subos::spec::SandboxSpec& sb, const luban:
         j["root_policy"] = luban::subos::policy::to_json(pol);
     }
     for (auto k : {"argv", "env", "cwd", "degraded"}) j.erase(k);
-    // A digest every build computes alike (design 2026-12-17 D148): `std::hash` differs between
-    // standard libraries, and a session outlives the client that started it.
-    return "sha256:" + luban::sha256::hex(j.dump());
+    return j;
+}
+
+// A digest every build computes alike (design 2026-12-17 D148): `std::hash` differs between
+// standard libraries, and a session outlives the client that started it.
+std::string digest_of_(const nlohmann::json& isolation) { return "sha256:" + luban::sha256::hex(isolation.dump()); }
+
+// In what a running session is held otherwise than is asked for now. A policy in its record is read and written in this
+// release's form first, so that a field a release added is no difference.
+std::vector<luban::subos::boundary::Difference> differences_(nlohmann::json running, const nlohmann::json& asked, const fs::path& payloads) {
+    if (running.is_object())
+        if (auto it = running.find("root_policy"); it != running.end())
+            if (const auto policy = luban::subos::policy::from_json(*it)) *it = luban::subos::policy::to_json(*policy);
+    return luban::subos::boundary::differences(running, asked, std::span(&payloads, 1));
+}
+
+// The differences for a person, the weaker ones first and a few of them: `network: host, asked for none`.
+std::string told_(std::span<const luban::subos::boundary::Difference> differences) {
+    constexpr std::size_t shown = 4;
+    std::vector<std::string> lines;
+    for (const bool weaker : {true, false})
+        for (const auto& d : differences)
+            if (d.weaker == weaker)
+                lines.push_back(std::format("{}: {}, asked for {}", d.what, d.running.empty() ? "none" : d.running, d.asked.empty() ? "none" : d.asked));
+    std::string out;
+    for (const auto& line : lines | std::views::take(shown)) out += (out.empty() ? "" : "; ") + line;
+    if (lines.size() > shown) out += std::format("; and {} more", lines.size() - shown);
+    return out;
+}
+
+// What an entry does where a session runs that is held otherwise than it asks. One that states no isolation of its own
+// joins it where it is no weaker than the settings ask, and says so; where it is weaker, or not known, a person at a
+// terminal is asked. One that states its isolation would not get it and is refused. nullopt: it joins.
+std::optional<ErrorEvent> held_otherwise_(const std::string& name, const luban::subos::HomeView& home,
+                                          const xlings::subos::sessions::Info& live, const nlohmann::json& isolation,
+                                          const fs::path& payloads, const EnterOptions& opts, bool atTerminal, EventStream& stream) {
+    const auto differences = differences_(live.isolation, isolation, payloads);
+    if (differences.empty()) return std::nullopt;
+    const auto& o = opts.overrides;
+    const bool stated = !opts.backend.empty() || opts.gpu || opts.preset || !opts.publish.empty() || o.net || o.proxy || o.fetch
+        || o.observe || !o.allow.empty() || !o.mounts.empty() || o.no_degrade;
+    const bool known = live.isolation.is_object();
+    const bool weaker = std::ranges::any_of(differences, &luban::subos::boundary::Difference::weaker);
+    const auto what = known ? told_(differences) : std::string("in what is not known, since an earlier xlings started it");
+    if (!stated && !weaker) {
+        if (atTerminal) log::info("'{}' runs as it was started; its settings have changed since and hold from its next start", name);
+        return std::nullopt;
+    }
+    if (!stated && atTerminal) {
+        const auto asked = confirm::ask(stream, "subos_join", std::format(
+            "'{}' is running with another isolation than its settings ask for ({}). Join it as it runs?", name, what), false, "-y");
+        if (asked.outcome == confirm::Outcome::Confirmed) return std::nullopt;
+    }
+    const auto running = xlings::subos::sessions::who(home, name);
+    const auto ends = running && running->empty() ? std::string() : std::format(", which ends {}", xlings::subos::sessions::ended(running));
+    return ErrorEvent{
+        .code = ErrorCode::InvalidInput,
+        .message = std::format("'{}' is running with a different isolation; this call would not get what it asked for ({})", name, what),
+        .recoverable = true,
+        .hint = std::format("{}to start it anew{}: xlings subos stop {}",
+                            stated ? std::format("to join it as it runs: xlings subos use {}; ", name) : std::string(), ends, name),
+    };
 }
 
 
@@ -1061,7 +1122,8 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
 
         const auto backend_name = std::string(luban::subos::spec::to_string(sb.backend));
         log::debug("sandbox backend: {} storage: {}", backend_name, storage_to_string_(storage));
-        const auto digest = spec_digest_(sb, request, pol);
+        const auto isolation = isolation_(sb, request, pol);
+        const auto digest = digest_of_(isolation);
         const auto started = [&](std::string_view kind) {
             environment::record({.instance = name, .kind = kind, .backend = backend_name,
                                  .asked = std::string(luban::subos::policy::to_string(pol.preset)), .held = luban::subos::boundary::of(sb)});
@@ -1082,17 +1144,12 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                 });
                 return luban::subos::session::kExitSetup;
             }
-            if (live->digest != digest) {
-                stream.emit(ErrorEvent{
-                    .code = ErrorCode::InvalidInput,
-                    .message = std::format("'{}' is running with a different isolation; this "
-                                           "call would not get what it asked for", name),
-                    .recoverable = true,
-                    .hint = std::format("to start it anew, which ends every program and terminal running in it: "
-                                        "xlings subos stop {}", name),
-                });
-                return luban::subos::session::kExitSetup;
-            }
+            if (live->digest != digest)
+                if (auto refused = held_otherwise_(name, home, *live, isolation, home.home / "data" / "xpkgs", opts,
+                                                   request.interactive && cmd.empty() && opts.argv.empty(), stream)) {
+                    stream.emit(std::move(*refused));
+                    return luban::subos::session::kExitSetup;
+                }
             payload["backend"] = backend_name;
             payload["joined"] = live->id;
             started("joined");
@@ -1193,6 +1250,7 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
             .view = view,
             .backend = backend_name,
             .digest = digest,
+            .isolation = isolation,
             .spec = sb.describe(),
             .audit_required = pol.preset == luban::subos::policy::Preset::Locked,
             .exec_env = sb.env,
