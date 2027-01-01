@@ -11,6 +11,8 @@ import xlings.core.xim.repo;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.compatibility;
 import xlings.core.semver;
+import xlings.core.platforms;
+import mcpplibs.xpkg.platform;
 import luban.platform.target;
 import luban.platform;
 import nlohmann.json;
@@ -104,7 +106,9 @@ ParsedTarget_ parse_target_(std::string target) {
 
     auto at = target.find('@');
     std::string head = at == std::string::npos ? target : target.substr(0, at);
-    parsed.version = at == std::string::npos ? std::string{} : target.substr(at + 1);
+    auto stated = platforms::split(at == std::string::npos ? std::string{} : target.substr(at + 1));
+    parsed.version = std::move(stated.version);
+    parsed.platform = std::move(stated.platform);
 
     auto colon = head.find(':');
     if (colon != std::string::npos) {
@@ -125,6 +129,7 @@ ParsedPackageTarget parse_package_target(std::string target) {
         .raw = parsed.raw,
         .name = parsed.name,
         .version = parsed.version,
+        .platform = parsed.platform,
         .namespaceName = parsed.namespaceName,
         .explicitNamespace = parsed.explicitNamespace,
     };
@@ -458,7 +463,7 @@ resolve_local_coordinate(const PackageCatalog& catalog,
                          std::string_view coordinate) {
     if (!catalog.is_loaded() || coordinate.empty()) return std::nullopt;
     auto resolved = catalog.resolve_target(
-        std::string(coordinate), Config::system().os);
+        std::string(coordinate), {});
     if (!resolved) return std::nullopt;
     return std::move(*resolved);
 }
@@ -569,6 +574,16 @@ PackageCatalog::RepoState PackageCatalog::make_state_(const RepoIndexSpec& spec)
     return state;
 }
 
+bool PackageCatalog::stands(const std::string& package, std::string_view version, std::span<const std::string> order, std::string_view arch) {
+    const auto of = platforms::split(version).platform;
+    if (of.empty()) return true;   // a constraint, which any of them may meet
+    for (const auto& one : order) {
+        if (one == of) return true;
+        if (resolve_target(package, one, arch)) return false;
+    }
+    return true;
+}
+
 bool PackageCatalog::publishes_(const RepoState& state, std::string_view namespaceName, const std::string& name) {
     return !state.index.find_candidates(name, namespaceName).empty();
 }
@@ -581,7 +596,43 @@ std::string PackageCatalog::bare_name_owner_(const detail_::ParsedTarget_& parse
                                                                                              : std::string{};
 }
 
-std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state, const detail_::ParsedTarget_& parsed, const std::string& platform, std::string_view arch, bool forSearch,
+namespace {
+
+// The platforms asked, the first one first: the one a target names, the one a caller states, else the scope's.
+std::vector<std::string> order_(const detail_::ParsedTarget_& parsed, const std::string& platform) {
+    if (!parsed.platform.empty()) return {parsed.platform};
+    if (!platform.empty()) return {platform};
+    return Config::platforms();
+}
+
+std::string shown_(std::span<const std::string> order) {
+    std::string out;
+    for (const auto& one : order) out += (out.empty() ? "" : " or ") + one;
+    return out.empty() ? "this platform" : out;
+}
+
+struct Taken_ { std::string platform, version, passedOver; };
+
+// The platform a package is taken from and its version there (xpkg §4.10). A platform whose versions are all for another
+// architecture is passed over while a later one has one that is for this; where none has, the first says what it lacks.
+std::optional<Taken_> take_(const xpkg::Package& pkg, std::span<const std::string> order, const std::string& hint, std::string_view arch) {
+    for (const bool served : {true, false}) {
+        std::map<std::string, std::string, std::less<>> passedOver;
+        const auto answer = [&](std::string_view platform) -> std::optional<std::string> {
+            const std::string table(platform);
+            auto version = detail_::select_version_(pkg, table, hint, arch, {}, &passedOver[table]);
+            if (version.empty() || (served && !detail_::serves_arch_(pkg, table, version, arch))) return std::nullopt;
+            return version;
+        };
+        if (auto choice = xpkg::platform::select(pkg.xpm, order, {}, answer))
+            return Taken_{choice->platform, choice->version, passedOver[choice->platform]};
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state, const detail_::ParsedTarget_& parsed, std::span<const std::string> order, std::string_view arch, bool forSearch,
                                                          std::vector<Unreadable>* unreadable, std::string_view own) {
     std::optional<std::string_view> namespaceName;
     if (parsed.explicitNamespace) namespaceName = parsed.namespaceName;
@@ -609,8 +660,8 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
             continue;
         }
 
-        std::string passedOver;
-        auto version = detail_::select_version_(*pkg, platform, parsed.version, arch, {}, &passedOver);
+        const auto taken = take_(*pkg, order, parsed.version, arch).value_or(Taken_{});
+        const auto& [platform, version, passedOver] = taken;
         if (version.empty() && !forSearch) continue;
         if (!passedOver.empty() && !forSearch) log::info("{}", passedOver);
 
@@ -619,6 +670,7 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
         match.rawName = *matched;
         match.name = entry->identity.name;
         match.version = version;
+        match.platform = platform;
         match.passedOver = passedOver;
         // An alias: a key with a `ref` that is no version (§7.3).
         if (!parsed.version.empty() && parsed.version != "latest" && !semver::parse(parsed.version)) {
@@ -638,7 +690,7 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
         if (!version.empty()) {
             auto installDir = match.storeRoot
                 / package_store_name(match.namespaceName, match.name)
-                / match.version;
+                / match.version_key();
             std::error_code ec;
             match.installed = std::filesystem::exists(installDir, ec)
                 && std::filesystem::is_directory(installDir, ec)
@@ -663,7 +715,7 @@ std::vector<PackageMatch> PackageCatalog::build_matches_(const RepoState& state,
 }
 
 std::vector<PackageMatch> PackageCatalog::collect_matches_(const std::string& target,
-                                               const std::string& platform,
+                                               std::span<const std::string> order,
                                                std::string_view arch) const {
     auto parsed = detail_::parse_target_(target);
     std::vector<PackageMatch> primaryMatches;
@@ -689,7 +741,7 @@ std::vector<PackageMatch> PackageCatalog::collect_matches_(const std::string& ta
     auto collect = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
             if (overlayOnly && repo.spec.name != "local") continue;
-            auto matches = build_matches_(repo, lookup, platform, arch, false, &unreadable_, own);
+            auto matches = build_matches_(repo, lookup, order, arch, false, &unreadable_, own);
             if (repo.spec.subIndex) {
                 for (auto& match : matches) {
                     subMatches.push_back(std::move(match));
@@ -899,7 +951,7 @@ std::vector<std::string> PackageCatalog::platforms_offering_(const std::string& 
     std::vector<std::string> out;
     auto scan = [&](const std::vector<RepoState>& repos) {
         for (const auto& repo : repos) {
-            for (auto& m : build_matches_(repo, parsed, /*platform=*/"", /*arch=*/{},
+            for (auto& m : build_matches_(repo, parsed, /*order=*/{}, /*arch=*/{},
                                           /*forSearch=*/true, nullptr, own)) {
                 auto pkg = repo.index.load_package(m.rawName);
                 if (!pkg) continue;
@@ -1029,7 +1081,8 @@ std::string PackageCatalog::not_found_(const std::string& target) const {
 std::expected<PackageMatch, std::string> PackageCatalog::resolve_target(const std::string& target,
                    const std::string& platform, std::string_view arch) const {
     const auto forArch = arch.empty() ? host_architecture() : std::string(arch);
-    auto matches = collect_matches_(target, platform, forArch);
+    const auto order = order_(detail_::parse_target_(target), platform);
+    auto matches = collect_matches_(target, order, forArch);
     if (matches.empty()) {
         // "does not exist" and "exists, but not for this platform" are
         // different facts, and reporting the second as the first sends the
@@ -1052,7 +1105,7 @@ std::expected<PackageMatch, std::string> PackageCatalog::resolve_target(const st
             }
             return std::unexpected(std::format(
                 "package '{}' has no build for {} (available on: {})",
-                target, platform.empty() ? "this platform" : platform, list) + other_publishers_(target));
+                platforms::unstated(target), shown_(order), list) + other_publishers_(target));
         }
         return std::unexpected(not_found_(target) + other_publishers_(target));
     }
@@ -1156,9 +1209,15 @@ PackageCatalog::resolve_dependency(const std::string& spec,
                                    std::string_view arch) const {
     const auto parsed = detail_::parse_target_(spec);
     if (parsed.explicitNamespace || declarer.repoName.empty()) {
+        // Written in full, it is the package every index has under that name; of its platforms, the declaring one's first.
+        if (const auto own = platforms::named(declarer.platform); parsed.platform.empty() && platform.empty())
+            if (auto same = resolve_target(spec, own, arch)) return same;
         return resolve_target(spec, platform, arch);
     }
     const auto forArch = arch.empty() ? host_architecture() : std::string(arch);
+    auto order = parsed.platform.empty() && platform.empty() ? Config::platforms_for(declarer.platform) : order_(parsed, platform);
+    if (parsed.platform.empty() && !platform.empty() && !declarer.platform.empty() && declarer.platform != platform)
+        order.insert(order.begin(), declarer.platform);
 
     // The declaring index, and only it. `forSearch` keeps a candidate whose
     // version could not be selected, so "this index has the name but not the
@@ -1172,7 +1231,7 @@ PackageCatalog::resolve_dependency(const std::string& spec,
         // Of the publishers one index has, the index's own comes first (D245).
         const auto first = publishes_(repo, repo.spec.defaultNamespace, parsed.name) ? repo.spec.defaultNamespace
                                                                                      : std::string{};
-        for (auto& match : build_matches_(repo, parsed, platform, forArch, /*forSearch=*/true, nullptr, first)) {
+        for (auto& match : build_matches_(repo, parsed, order, forArch, /*forSearch=*/true, nullptr, first)) {
             (match.version.empty() ? nameOnly : own).push_back(std::move(match));
         }
     }
@@ -1187,7 +1246,7 @@ PackageCatalog::resolve_dependency(const std::string& spec,
         // because this one lacks a version is a provider change nobody asked
         // for -- the shape that put a source tarball under xmake.
         const auto& found = nameOnly.front();
-        const auto where = platform.empty() ? std::string("this platform") : platform;
+        const auto where = shown_(order);
         return std::unexpected(parsed.version.empty()
             ? std::format("dependency '{}' is {} from '{}', the index that "
                           "declares it, and that package has no build for {}",
@@ -1200,7 +1259,7 @@ PackageCatalog::resolve_dependency(const std::string& spec,
     }
 
     // Not in the declaring index: the global rule, worded as a dependency.
-    auto matches = collect_matches_(spec, platform, forArch);
+    auto matches = collect_matches_(spec, order, forArch);
     if (matches.empty()) return resolve_target(spec, platform, forArch);
     auto decision = decide_(spec, std::move(matches));
     if (decision.chosen) return std::move(*decision.chosen);
@@ -1261,13 +1320,14 @@ std::expected<PackageMatch, std::string> PackageCatalog::resolve_local_identity(
 std::vector<PackageMatch> PackageCatalog::search(const std::string& query, const std::string& platform) {
     std::vector<PackageMatch> results;
     std::unordered_set<std::string> seen;
+    const auto order = order_({}, platform);
 
     auto append = [&](std::vector<RepoState>& repos) {
         for (auto& repo : repos) {
             for (auto& raw : repo.index.search(query)) {
                 for (auto& match : build_matches_(
-                        repo, detail_::parse_target_(raw), platform, host_architecture(), true)) {
-                    auto key = match.canonicalName + "@" + match.version
+                        repo, detail_::parse_target_(raw), order, host_architecture(), true)) {
+                    auto key = match.canonicalName + "@" + match.version_key()
                         + ":" + match.repoName;
                     if (seen.insert(key).second) {
                         results.push_back(std::move(match));

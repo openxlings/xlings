@@ -272,6 +272,13 @@ Spelled spelled_(std::string_view request) {
     return s;
 }
 
+// What a request asks of a package: a constraint, with the platform where it names one, or a platform alone. Empty for
+// the name alone, and for a version the index keys by name.
+std::string asked_for_(const std::string& constraint) {
+    const auto version = platforms::bare(constraint);
+    return version.empty() || view::valid_constraint(version) ? constraint : std::string();
+}
+
 // The key of `[dependencies]` for a package, and the other spelling of the same one.
 struct Key {
     std::string spelling;
@@ -340,7 +347,9 @@ std::vector<view::lock::Node> closure_of_(const fs::path& payload, const IndexOf
         const auto record = record_of_(dir);
         if (!record) continue;
         auto [id, version] = id_and_version_((*record)["package"].get<std::string>());
-        view::lock::Node node{.id = id, .version = version, .sha256 = record->value("sha256", std::string())};
+        auto of = platforms::split(version);
+        view::lock::Node node{.id = id, .version = std::move(of.version), .sha256 = record->value("sha256", std::string()),
+                              .platform = std::move(of.platform)};
         const auto colon = id.find(':');
         node.index = index_of(colon == std::string::npos ? std::string(view::lock::kDefaultIndex) : id.substr(0, colon));
         if (const auto deps = record->find("deps"); deps != record->end() && deps->is_array())
@@ -364,18 +373,18 @@ std::vector<std::string> ids_of_(std::span<const view::lock::Declared> declared)
 }
 
 // The declared packages of a file as its text says now.
-std::vector<view::lock::Declared> declared_in_(const Declaring& d, const std::string& platform) {
+std::vector<view::lock::Declared> declared_in_(const Declaring& d) {
     std::error_code ec;
     if (!fs::is_regular_file(d.file, ec)) return {};
     // A project's SubOS is what it and the SubOSes it is built on declare (D124).
     if (d.project) {
         const auto composed = view::compose(d.file);
         if (!composed) return {};
-        return view::declared_on(composed->settings.value("workspace", nlohmann::json::object()), platform);
+        return view::declared_on(composed->settings.value("workspace", nlohmann::json::object()), d.here);
     }
     auto read = view::read(d.file, view::Declares::Environment);
     if (!read) return {};
-    return view::declared_on(read->settings.value("workspace", nlohmann::json::object()), platform);
+    return view::declared_on(read->settings.value("workspace", nlohmann::json::object()), d.here);
 }
 
 
@@ -401,10 +410,10 @@ void record_closures_(view::lock::Lock& lock, const Declaring& d, std::span<cons
         if (nodes.empty()) continue;
         // The declaration's key that led here: the name as it was asked for, or the one a row was written with.
         auto key = view::lock::normalize(t.request.substr(0, t.request.find('@')));
-        if (const auto* row = view::lock::find(lock, nodes.front().id, d.platform); row && !row->declared_as.empty())
+        if (const auto* row = view::lock::find(lock, nodes.front().id, d.here); row && !row->declared_as.empty())
             key = row->declared_as;
         if (std::ranges::none_of(declared, [&](const std::string& k) { return view::lock::normalize(k) == key; })) key.clear();
-        view::lock::record(lock, d.platform, nodes, declared, key);
+        view::lock::record(lock, d.here, nodes, declared, key);
     }
 }
 
@@ -412,7 +421,7 @@ void record_closures_(view::lock::Lock& lock, const Declaring& d, std::span<cons
 
 Declaring declaring_(bool global, const std::string& subos, bool no_declare, bool system) {
     Declaring d;
-    d.platform = Config::foreign_system() ? Config::system().str() : luban::platform::host().str();
+    d.here = Config::here();
     if (system) {
         d.label = "the system layer";
         d.phrase = "in the system layer";
@@ -444,7 +453,7 @@ Declaring declaring_(bool global, const std::string& subos, bool no_declare, boo
 
 Declaring declaring_project_(const std::filesystem::path& root, bool no_declare) {
     Declaring d;
-    d.platform = Config::foreign_system() ? Config::system().str() : luban::platform::host().str();
+    d.here = Config::here();
     d.project = true;
     d.name = root.filename().string();
     if (Config::has_project_config() && Config::project_dir() == root && !Config::project_name().empty()) d.name = Config::project_name();
@@ -497,7 +506,7 @@ std::map<std::string, std::string> lock_pins_(const Declaring& d, std::span<cons
                     || (r.dependency_of.size() == 1 && view::lock::normalize(r.dependency_of.front()) == gone);
             });
         }
-        return view::lock::pins(*lock, d.platform);
+        return view::lock::pins(*lock, d.here);
     };
     // A SubOS built on others starts from the versions they keep (D124): its own lock's rows over theirs.
     std::map<std::string, std::string> pins;
@@ -513,7 +522,7 @@ std::string full_name_(const Declaring& d, const std::string& name) { return d.f
 // (design 2026-12-27 §9.2, D245).
 std::string id_of_(const Declaring& d, const Spelled& spelled) {
     if (!spelled.ns.empty()) return view::lock::normalize(spelled.ns + ":" + spelled.name);
-    std::vector<std::string> known = ids_of_(declared_in_(d, d.platform));
+    std::vector<std::string> known = ids_of_(declared_in_(d));
     if (const auto lock = view::lock::read(d.lock))
         for (const auto& row : lock->rows) known.push_back(row.id);
     const bool another = std::ranges::any_of(known, [&](const std::string& key) {
@@ -529,13 +538,13 @@ Key declared_key_(const Declaring& d, const Spelled& spelled) {
     const auto id = id_of_(d, spelled);
     const auto own = key_of_(id.contains(':') ? id.substr(0, id.find(':')) : std::string{}, spelled.name);
     if (!id.contains(':')) return own;
-    const auto declared = ids_of_(declared_in_(d, d.platform));
+    const auto declared = ids_of_(declared_in_(d));
     const auto has = [&](std::string_view key) {
         return std::ranges::any_of(declared, [&](const std::string& k) { return view::lock::normalize(k) == key; });
     };
     if (has(id) || !has(spelled.name)) return own;
     const auto lock = view::lock::read(d.lock);
-    const auto* row = lock ? view::lock::declared_row(*lock, spelled.name, d.platform) : nullptr;
+    const auto* row = lock ? view::lock::declared_row(*lock, spelled.name, d.here) : nullptr;
     const bool led = row ? view::lock::normalize(row->id) == id : view::lock::normalize(full_name_(d, spelled.name)) == id;
     return led ? key_of_({}, spelled.name) : own;
 }
@@ -543,7 +552,7 @@ Key declared_key_(const Declaring& d, const Spelled& spelled) {
 std::optional<std::string> declared_constraint_(const Declaring& d, std::string_view package) {
     const auto spelled = spelled_(package);
     const auto want = view::lock::normalize(declared_key_(d, spelled).spelling);
-    for (const auto& declared : declared_in_(d, d.platform))
+    for (const auto& declared : declared_in_(d))
         if (view::lock::normalize(declared.key) == want && !declared.constraint.empty()) return declared.constraint;
     return std::nullopt;
 }
@@ -565,8 +574,10 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
         const auto key = declared_key_(d, {.ns = spelled.ns.empty() ? t.ns : spelled.ns, .name = t.name.empty() ? spelled.name : t.name});
         if (!written.insert(key.spelling).second) continue;   // named twice: the first version named stands
         // What the person typed is what is written: a constraint as typed, else the exact version resolved.
-        const auto typed = !spelled.constraint.empty() && view::valid_constraint(spelled.constraint);
-        const auto value = typed ? spelled.constraint : t.version;
+        // The platform is written where it was stated; the one the order gave is the order's (xpkg §4.10).
+        const auto asked = platforms::bare(spelled.constraint);
+        const auto value = platforms::with(!asked.empty() && view::valid_constraint(asked) ? asked : platforms::bare(t.version),
+                                           platforms::word(spelled.constraint));
         auto edited = view::edit::apply(text, {.kind = view::edit::Change::Kind::Set, .key = key.spelling, .aliases = key.aliases, .value = value});
         if (!edited) {
             *rc = refuse_write_(d, edited.error(), {}, true);
@@ -622,9 +633,11 @@ nlohmann::json declare_(const Declaring& d, std::span<const InstalledTarget> ins
     for (const auto& base : d.bases)
         if (const auto held = view::lock::read(view::lock_file(base)))
             for (const auto& row : held->rows)
-                if (row.platform == d.platform && !view::lock::find(*lock, row.id, row.platform)) lock->rows.push_back(row);
+                if (d.here.has(row.platform) && std::ranges::none_of(lock->rows, [&](const view::lock::Row& r) {
+                        return r.platform == row.platform && view::lock::normalize(r.id) == view::lock::normalize(row.id); }))
+                    lock->rows.push_back(row);
     std::ranges::sort(lock->rows, [](const view::lock::Row& a, const view::lock::Row& b) { return std::tie(a.id, a.platform) < std::tie(b.id, b.platform); });
-    const auto declared = declared_in_(d, d.platform);
+    const auto declared = declared_in_(d);
     auto ids = ids_of_(declared);
     record_closures_(*lock, d, installed, index_of, ids);
     const auto delta = view::lock::diff(before, *lock);
@@ -689,7 +702,7 @@ nlohmann::json undeclare_(const Declaring& d, std::string_view package, bool ver
     auto lock = view::lock::read(d.lock);
     if (!lock || lock->rows.empty()) return record;
     const auto before = *lock;
-    view::lock::forget(*lock, d.platform, key.spelling, ids_of_(declared_in_(d, d.platform)));
+    view::lock::forget(*lock, d.here, key.spelling, ids_of_(declared_in_(d)));
     const auto delta = view::lock::diff(before, *lock);
     if (const auto wrote = view::lock::write(d.lock, *lock); wrote && *wrote) {
         record["lock"] = {{"file", d.lock.filename().string()}, {"added", delta.added}, {"removed", delta.removed}, {"changed", delta.changed}};
@@ -713,8 +726,8 @@ int lock_refusal_(const Declaring& d, const nlohmann::json& workspace) {
         });
         return 1;
     }
-    const auto declared = view::declared_on(workspace, d.platform);
-    const auto problems = view::lock::check(*lock, d.platform, declared);
+    const auto declared = view::declared_on(workspace, d.here);
+    const auto problems = view::lock::check(*lock, d.here, declared);
     if (problems.empty()) return -1;
     std::string why = problems.front().why;
     if (problems.size() > 1) why += std::format(" (and {} more)", problems.size() - 1);
@@ -735,7 +748,8 @@ int lock_verified_(const Declaring& d, std::span<const InstalledTarget> installe
     for (const auto& t : installed) {
         if (t.status == "failed" || t.payload.empty()) continue;
         for (const auto& node : closure_of_(t.payload, index_of)) {
-            const auto* row = view::lock::find(*lock, node.id, d.platform);
+            const std::array of{node.platform};
+            const auto* row = view::lock::find(*lock, node.id, {d.here.machine(), of});
             if (!row || row->sha256.empty() || node.sha256.empty() || row->sha256 == node.sha256) continue;
             diag::emit({
                 .code    = "scope.lock_unreproducible",
@@ -768,24 +782,30 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
     std::set<std::string> by_name;
     if (edit_declaration)
         for (const auto& t : asked)
-            if (spelled_(t).constraint.empty()) by_name.insert(spelled_(t).name);
+            if (platforms::bare(spelled_(t).constraint).empty()) by_name.insert(spelled_(t).name);
     if (d.active && edit_declaration)
-        for (auto& t : asked)
-            if (spelled_(t).constraint.empty())
-                if (const auto declared = declared_constraint_(d, t)) t += "@" + *declared;
+        for (auto& t : asked) {
+            const auto declared = declared_constraint_(d, t);
+            if (!declared) continue;
+            const auto said = spelled_(t).constraint;
+            const auto platform = platforms::split(*declared).platform;
+            if (said.empty()) t += "@" + *declared;
+            // Of the platform it is declared for, where the command names a version alone.
+            else if (!platform.empty() && platforms::split(said).platform.empty()) t = platforms::stated(t, platform);
+        }
     // A package named with a constraint is asked for afresh: the lock does not keep it where it is.
     std::vector<std::string> moving;
     if (!unpin.empty()) moving.emplace_back(unpin);
     for (const auto& t : targets) {
         const auto spelled = spelled_(t);
-        if (edit_declaration && view::valid_constraint(spelled.constraint)) moving.push_back(id_of_(d, spelled));
+        if (edit_declaration && !asked_for_(spelled.constraint).empty()) moving.push_back(id_of_(d, spelled));
     }
-    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, moving) : std::map<std::string, std::string>{}, std::move(by_name));
+    set_context(d.phrase, d.active && edit_declaration, d.active ? lock_pins_(d, moving) : std::map<std::string, std::string>{}, std::move(by_name), !unpin.empty());
     if (d.active && edit_declaration) {
         // What each package will be declared as: a constraint typed after `@`; else whatever the install resolves.
         std::map<std::string, std::string> pending;
         std::map<std::string, std::set<std::string>> declarers;   // command -> the packages declared, and asked for
-        for (const auto& declared : declared_in_(d, d.platform)) {
+        for (const auto& declared : declared_in_(d)) {
             const auto id = view::lock::normalize(declared.key);
             declarers[id.substr(id.find(':') + 1)].insert(id);
         }
@@ -795,7 +815,7 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
         for (const auto& t : asked) {
             const auto spelled = spelled_(t);
             const auto id = id_of_(d, spelled);
-            const auto constraint = view::valid_constraint(spelled.constraint) ? spelled.constraint : std::string();
+            const auto constraint = asked_for_(spelled.constraint);
             const auto colon = id.find(':');
             const auto value = constraint.empty() || colon == std::string::npos ? constraint : id.substr(0, colon + 1) + constraint;
             pending.try_emplace(spelled.name, declarers.at(spelled.name).size() == 1 ? value : std::string());
@@ -805,7 +825,7 @@ int install_declaring_(const Declaring& d, std::span<const std::string> targets,
     std::vector<InstalledTarget> installed;
     ui::forget_place();
     const int rc = run(asked, installed);
-    set_context({}, false, {}, {});
+    set_context({}, false, {}, {}, false);
     Config::set_declaring({});
     // The conclusion leaves its closing blank row to the declaration line that follows it.
     const bool concluded = std::ranges::any_of(installed, [](const InstalledTarget& t) { return t.status == "installed"; });
@@ -837,7 +857,8 @@ int update_declaring_(const Declaring& d, std::string_view package, const Updati
     const auto& to = moves ? what.newest : what.within;
     const bool again = what.revision && what.active == to;
     if (what.active != to || moves || again) {
-        if (const int rc = install(std::format("{}@{}", package, to), moves); rc != 0) return rc;
+        // A platform the declaration states goes on being stated; another one is kept without a word (InstallContext).
+        if (const int rc = install(std::format("{}@{}", package, platforms::with(platforms::bare(to), platforms::word(what.constraint))), moves); rc != 0) return rc;
         if (what.active != to)
             log::changed(std::format("{}: {} -> {}", what.package, what.active.empty() ? "not installed" : what.active, to),
                          std::format("{}@{} in use", what.package, to), what.active.empty() ? "" : "was " + what.active);
@@ -850,6 +871,7 @@ int update_declaring_(const Declaring& d, std::string_view package, const Updati
         log::result("{}@{} is the newest that {} admits ({})", what.package, to, shown_(d), what.constraint);
     }
     if (!moves && what.newer) log::next(std::format("xlings install {}@{}", package, what.newest), "declare and install the newest");
+    if (!what.beside.empty()) log::next(std::format("xlings install {}@{}", package, what.beside), std::format("{} is there for {}", platforms::bare(what.beside), platforms::split(what.beside).platform));
     return 0;
 }
 

@@ -98,6 +98,16 @@ std::filesystem::path resolve_executable(const std::string& program_name,
                                          const std::string& path,
                                          const std::string& xlings_home);
 
+// The words that start a registered program here, its own arguments after them: its file where the system starts it, else
+// its runner's command (xpkg §3.6). Empty for one that is started by more than words: an alias.
+struct CannotStart {
+    std::string message;
+    std::string install;   // the command that brings what is missing; empty when none can
+};
+std::expected<std::vector<std::string>, CannotStart> start_words(
+    const std::string& program, const std::string& version, const VData& data, const std::function<const VersionDB&()>& db,
+    const Workspace& active, const std::map<std::string, std::string>& runners, const std::string& xlings_home);
+
 // Where an alias's program was found, in the order the runtime looks.
 //
 // The alias path below does not call resolve_executable at all in the normal

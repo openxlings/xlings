@@ -56,6 +56,7 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 | `system.exec(cmd [, { cwd, env, retry, tty, capture }]) -> string\|nil` | action | cmd ran and succeeded, else it raises with the command and how it ended. cmd is a list { program, arg, ... } (no shell) or one shell line; capture returns its stdout | — | a list naming a batch file is refused on Windows |
 | `system.run(cmd [, { cwd, env }]) -> { ok, code, out [, error] }` | query | what cmd does: its exit code and stdout; a failure or a program that cannot start (code 127) is an answer | 0.0.68 | — |
 | `system.admin_step(argv, why)` | declaration | a step only an administrator may take, for the host to ask about once after the install | — | — |
+| `system.platform() -> string` | query | the platform of the machine's own system: linux, macosx, windows, or openkal where it starts images alone | 0.0.81 | — |
 | `system.rundir() -> string` | query | the directory xlings runs from | — | — |
 | `system.xpkgdir() -> string` | query | the store of installed packages | — | — |
 | `system.bindir() -> string` | query | the directory of the home's program shims | — | — |
@@ -72,7 +73,7 @@ Libraries, whole: `string`, `table`, `math`, `utf8`; of `os`: `os.time`, `os.dat
 | `pkginfo.version() -> string` | query | the version being installed | — | — |
 | `pkginfo.install_dir() -> string` | query | where the payload is | — | — |
 | `pkginfo.install_file() -> string` | query | the downloaded file (read-only) | — | — |
-| `pkginfo.platform() -> string` | query | the install's platform: linux, macosx, windows | 0.0.68 | — |
+| `pkginfo.platform() -> string` | query | the platform the package is taken from: linux, macosx, windows, openkal | 0.0.68 | — |
 | `pkginfo.arch() -> string` | query | the install's architecture, by the format's name: x86_64, aarch64, ... | 0.0.68 | — |
 | `pkginfo.deps_list() -> { string, ... }` | query | the dependencies as the recipe wrote them | — | — |
 | `pkginfo.resolved_dep(name [, version]) -> table\|nil` | query | a runtime dependency as the resolver settled it | — | — |

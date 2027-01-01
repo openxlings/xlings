@@ -18,6 +18,7 @@ import xlings.runtime;
 import xlings.core.elf_same_source;
 import xlings.core.entry_binary;
 import xlings.core.home;
+import xlings.core.platforms;
 import xlings.core.version_order;
 import xlings.core.xvm.types;
 import xlings.core.xvm.bindings;
@@ -244,7 +245,7 @@ std::string alias_program_(const std::string& aliasCmd,
 fs::path audit_payload_dir_(const xim::PackageMatch& match) {
     return match.storeRoot
         / xim::package_store_name(match.namespaceName, match.name)
-        / match.version;
+        / match.version_key();
 }
 
 // The command that repairs a broken entry, or nothing.
@@ -910,6 +911,8 @@ std::vector<Finding> detect_entry_binary_(const DoctorState& st) {
         if (auto colon = boundVersion.rfind(':'); colon != std::string::npos) {
             boundVersion = boundVersion.substr(colon + 1);
         }
+        // Nor the platform the release was taken from (`2027.1.2.2+openkal`).
+        boundVersion = std::string(platforms::bare(boundVersion));
         // A binding that is not a version at all -- a sentinel like `latest`,
         // or anything a future client writes -- is NO OBSERVATION, not a
         // mismatch. Comparing it against the file would report drift on every

@@ -6,6 +6,7 @@ import nlohmann.json;
 import mcpplibs.cmdline;
 import mcpplibs.xpkg.executor;
 import xlings.interface;
+import xlings.core.platforms;
 import xlings.core.subos;
 import xlings.core.xself;
 import xlings.cli.spec;
@@ -50,7 +51,7 @@ struct Declaring {
     std::string name;                    // the project's name, or the environment's
     std::string label;                   // `project app`, `home environment dev`
     std::string phrase;                  // the conclusion line's words for where: `in subos <name>`, `in project <name>`
-    std::string platform;                // `linux-x86_64`
+    platforms::Here here;                // what packages are taken from there: `linux-x86_64`, then `openkal-x86_64`
     std::function<std::string(const std::string&)> full_name;   // the package a bare name is in the indexes; unset: the default index's
 };
 // What an install reported for one requested package.
@@ -74,7 +75,7 @@ int declaration_writable_(const Declaring& d, std::span<const std::string> targe
 // `emit` sends the `declaration` record. -1: not applicable; else the exit code.
 using RunInstall = std::function<int(std::span<const std::string> targets, std::vector<InstalledTarget>&)>;
 using SetContext = std::function<void(const std::string& scope, bool declaration_follows, std::map<std::string, std::string> pins,
-                                      std::set<std::string> by_name)>;
+                                      std::set<std::string> by_name, bool keeps_platform)>;
 using EmitRecord = std::function<void(const nlohmann::json&)>;
 int install_declaring_(const Declaring& d, std::span<const std::string> targets, bool edit_declaration, bool locked,
                        const nlohmann::json* workspace, const RunInstall& run, const SetContext& set_context,
@@ -91,6 +92,7 @@ struct Updating {
     bool pinned { false };               // the constraint is a version alone
     bool newer { false };                // `newest` is newer than `within`
     std::optional<std::pair<int, int>> revision {};   // the one in use, packaged again since: what is here, and what the index has
+    std::string beside {};               // the newest of another platform of the order, where it is newer than `newest`
 };
 int update_declaring_(const Declaring& d, std::string_view package, const Updating& what,
                       const std::function<int(const std::string& target, bool edit_declaration)>& install);

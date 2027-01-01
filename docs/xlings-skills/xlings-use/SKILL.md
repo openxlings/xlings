@@ -17,6 +17,7 @@ xlings use gcc
 xlings use gcc --all
 xlings use duo 3-intel        # a version registered with the flavor `intel`; as `xlings use duo` lists it
 xlings use llvm 22 --strict
+xlings use jq --platform openkal   # the version in use, of another platform; `host` for this system's own
 xlings use zlib 4 --force     # although a version that follows it would be left outside its range
 xlings use node 22.11.0 -g     # in the shell's SubOS (`--global`), not the project's
 ```
@@ -33,6 +34,8 @@ xlings use node 22.11.0 -g     # in the shell's SubOS (`--global`), not the proj
 
 - Exit 0 means the version serves the program in this scope; `interface use_version` says it as
   `scope_change`.
+- A version that is installed for several platforms is answered by the SubOS's order of platforms; `--platform <name>`
+  names one.
 - "is registered by several": versions of several flavors or packages answer the request and none is the
   unflavored line of the official index; name one of those listed.
 - `xvm.not_in_subos`: the version is not installed in this scope

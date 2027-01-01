@@ -34,7 +34,7 @@ the store. A byte that is none of `A-Z a-z 0-9 . _ + - ~ =` is written `%XX`.
 | Field | Meaning |
 |---|---|
 | `format` | `1`. A record of another format is left as it is and named as unreadable |
-| `package`, `version` | the release; a registration that no package made is of the package `unowned:<name>` |
+| `package`, `version` | the release, its version with the platform where that is not the system's own: `1.8.1+openkal` (2027.1.2.1), which a reader of any age takes as a version; a registration that no package made is of the package `unowned:<name>` |
 | `key` | the version key ([`.xlings.json`](xlings-json.md)) where it is not `version` |
 | `groups` | the release's binding groups: the root and its key |
 | `commands`, `libraries`, `other` | by name: `at`, the place below the payload, and the fields of a version record that differ from what the release says |

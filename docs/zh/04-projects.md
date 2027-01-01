@@ -29,7 +29,7 @@ llvm  = { macosx = "20.1.7", windows = "19.1.0" }
 
 | 表 | 含义 |
 |---|---|
-| `[subos]` | 项目的名字（已发布的 SubOS 还有版本与描述） |
+| `[subos]` | 项目的名字（已发布的 SubOS 还有版本与描述），以及包从哪些平台取（见下） |
 | `[dependencies]` | 项目使用的包及其版本 |
 | `[envs]` | 项目的每个程序都得到的变量 |
 | `[policy]` | 项目的边界：网络、挂载、授权（见下） |
@@ -38,6 +38,22 @@ llvm  = { macosx = "20.1.7", windows = "19.1.0" }
 
 全部的表与键见 [`xlings.toml` 规范](../specs/xlings-toml.md)。这个 xlings 不认识的表或键会让作用在这个项目上的命令停下，
 并指出那一行和最近的合法名字：从不忽略。个人设置（`mirror`、`lang`、`theme`、`icons`）不属于项目：它们是 home 的文件里的 `[xlings]`。
+
+## 包从哪些平台取（2027.1.2.1+）
+
+```toml
+[subos]
+platforms = ["openkal", "host"]
+
+[dependencies]
+jq   = "1.8.1"
+llvm = { version = "23.1", platform = "host" }
+```
+
+`platforms` 是取包的顺序：这里先取包的 openkal 镜像，没有时取系统自己的发行。不写时系统自己的在前。`host` 就是所在的系统，
+因此同一份文件在每个系统上都成立。版本旁边的 `platform` 是要求：这个包只从那里取；`xlings install llvm --platform host`
+写出的就是这种形式。锁文件记录每个包取自哪个平台；一台机器锁定的镜像，在同一处理器的其他系统上就是同一个文件。改变顺序只影响
+重新解析的包；已经锁定的包用 `xlings install <package> --platform <platform>` 换平台。
 
 ## `install` 即添加，`xlings.lock` 记录解析
 

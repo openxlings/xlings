@@ -21,8 +21,23 @@ import xlings.core.view.scope;
 import luban.subos.situation;
 import luban.subos.home_view;
 import luban.subos.rootfs;
+import luban.platform.target;
+import mcpplibs.xpkg.platform;
+import mcpplibs.xpkg.format;
+import xlings.core.system;
+import xlings.core.platforms;
 
 namespace xlings {
+
+namespace {
+
+// A stated order of platforms with the machine's own by its name; what is stated and nothing starts is passed over when a
+// package is taken, not here.
+std::vector<std::string> taken_from_(std::span<const std::string> declared) {
+    return mcpplibs::xpkg::platform::effective_order(declared, platforms::own(), [](std::string_view) { return true; });
+}
+
+}  // namespace
 
 using detail_::file_stat_;
 
@@ -155,6 +170,7 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
         if (const auto r = json.find("runners"); r != json.end() && r->is_object())
             for (auto it = r->begin(); it != r->end(); ++it)
                 if (it.value().is_string()) projectDeclaredRunners_[it.key()] = it.value().get<std::string>();
+        projectDeclaredPlatforms_ = json.value("platforms", std::vector<std::string>{});
         projectDeclaredBindings_.clear();
         if (const auto r = json.find("bindings"); r != json.end() && r->is_object())
             for (auto it = r->begin(); it != r->end(); ++it)
@@ -190,8 +206,9 @@ void Config::load_project_config_from_dir_(const std::filesystem::path& dir) {
             // at a file inside the checkout.
             load_ui_prefs_from_json_(json);
             if (json.contains("workspace") && json["workspace"].is_object()) {
-                projectWorkspace_ = xvm::workspace_from_json(json["workspace"]);
-                projectDeclares_ = xvm::declared_packages(json["workspace"]);
+                const auto order = taken_from_(json.value("platforms", std::vector<std::string>{}));
+                projectWorkspace_ = xvm::workspace_from_json(json["workspace"], order);
+                projectDeclares_ = xvm::declared_packages(json["workspace"], order);
             }
             projectIndexRepos_ = parse_index_repos_json(json, mirror_);
             load_resource_servers_from_json_(json, projectResourceServers_);
@@ -414,13 +431,24 @@ namespace {
 // A declaration's value names the version it selects: `^16` is the highest installed version that meets it,
 // `1.0.0` is the record kept as `fixture:1.0.0` (design 2026-12-15 D116). What nothing installed meets stays as
 // written, so a declared version that is not installed is told as that.
-xvm::Workspace selecting_(xvm::Workspace ws) {
-    std::optional<xvm::VersionDB> db;
+// Where a program is here of several platforms, a version that names none is the one selected (`selections`, the last one
+// over the others), or else the first of the scope's order: a declaration says which version, and a `use` which platform.
+xvm::Workspace selecting_(xvm::Workspace ws, std::initializer_list<const xvm::Workspace*> selections) {
+    const auto& db = Config::versions_view();
     for (auto& [program, value] : ws) {
         if (value.empty()) continue;
-        if (const auto info = Config::find_vinfo(program); !info || info->versions.contains(value)) continue;
-        if (!db) db = Config::versions();
-        if (const auto chosen = xvm::match_version(*db, program, value); !chosen.empty()) value = chosen;
+        const auto* info = xvm::get_vinfo(db, program);
+        if (!info) continue;
+        const auto platform_of = [](const std::string& key) { return platforms::split(xvm::strip_namespace(key)).platform; };
+        const bool several = std::ranges::any_of(info->versions, [&](const auto& one) { return platforms::foreign(platform_of(one.first)); });
+        std::string selected;
+        if (several)
+            for (const auto* under : selections)
+                if (const auto it = under->find(program); it != under->end() && info->versions.contains(it->second)) selected = it->second;
+        if (info->versions.contains(value) && (!several || value == selected || !platform_of(value).empty())) continue;
+        std::vector<std::string> order;
+        if (several) order = selected.empty() ? Config::platforms() : Config::platforms_for(platform_of(selected));
+        if (const auto chosen = xvm::match_version(db, program, value, order); !chosen.empty()) value = chosen;
     }
     return ws;
 }
@@ -442,19 +470,20 @@ xvm::Workspace selecting_(xvm::Workspace ws) {
         const auto env = self.environment_layer_();
         if (!env) return self.globalWorkspace_;
         return selecting_(merged_workspace(self.globalWorkspace_, self.environment_choices_(env->dir), {},
-                                           ProjectSubosMode::Anonymous));
+                                           ProjectSubosMode::Anonymous), {&self.globalWorkspace_});
     }
-    return selecting_(merged_workspace(self.project_base_layer_(),
+    const auto& base = self.project_base_layer_();
+    return selecting_(merged_workspace(base,
                                        self.projectWorkspace_,
                                        self.projectSubosWorkspace_,
-                                       self.projectSubosMode_));
+                                       self.projectSubosMode_), {&base, &self.projectSubosWorkspace_});
 }
 
 [[nodiscard]] xvm::Workspace Config::own_workspace() {
     auto& self = instance_();
     self.ensure_global_workspace_();
     if (!self.acts_on_project_()) return effective_workspace();
-    return selecting_(merged_workspace({}, self.projectWorkspace_, self.projectSubosWorkspace_, self.projectSubosMode_));
+    return selecting_(merged_workspace({}, self.projectWorkspace_, self.projectSubosWorkspace_, self.projectSubosMode_), {&self.projectSubosWorkspace_});
 }
 
 [[nodiscard]] xvm::Workspace Config::selected_workspace() {
@@ -611,7 +640,14 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
     if (!declared) return std::nullopt;
     const auto it = declared->find(std::string(target));
     if (it == declared->end() || it->second.empty()) return std::nullopt;
-    return it->second;
+    // The version is the one the declaration selects; the platform is its own where it states one, and none otherwise:
+    // that of the release in use was chosen by the scope's order or by `use`.
+    const auto ns = xvm::get_namespace(it->second);
+    const auto version = xvm::strip_namespace(it->second);
+    const auto written = declares(ns.empty() ? std::string(target) : ns + ":" + std::string(target)).value_or(it->second);
+    const auto stated = platforms::split(xvm::strip_namespace(written)).platform;
+    if (stated.empty() && platforms::word(version).empty()) return it->second;
+    return xvm::make_ns_version(ns, platforms::with(platforms::bare(version), stated));
 }
 
 [[nodiscard]] std::optional<std::string> Config::declares(std::string_view package) {
@@ -627,6 +663,7 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
 [[nodiscard]] std::map<std::string, std::string> Config::runners() {
     auto& self = instance_();
     std::map<std::string, std::string> out;
+    if (const auto system = system_environment_(); !system.empty()) out = self.environment_declaration_(system).runners;
     if (const auto r = self.homeDeclared_.find("runners"); r != self.homeDeclared_.end() && r->is_object())
         for (auto it = r->begin(); it != r->end(); ++it)
             if (it.value().is_string()) out[it.key()] = it.value().get<std::string>();
@@ -634,6 +671,66 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
         for (const auto& [format, runner] : self.environment_declaration_(env->dir).runners) out[format] = runner;
     if (self.acts_on_project_())
         for (const auto& [format, runner] : self.projectDeclaredRunners_) out[format] = runner;
+    return out;
+}
+
+[[nodiscard]] bool Config::starts(std::string_view platform) {
+    namespace xp = mcpplibs::xpkg::platform;
+    if (!platforms::foreign(platform)) return true;
+    const auto system = Config::system();
+    const auto format = xp::format_of(platform, system.arch);
+    // A home for another machine: what starts a program there is asked there. An image has a loader on every system.
+    if (Config::foreign_system() || format == mcpplibs::xpkg::format::kOk) return true;
+    for (const auto& [stated, runner] : Config::runners())
+        if (mcpplibs::xpkg::format::canonical(stated) == format) return true;
+    for (const auto& [target, info] : Config::versions_view())
+        for (const auto& [key, data] : info.versions)
+            for (const auto& [runs, command] : data.runs)
+                if (mcpplibs::xpkg::format::canonical(runs) == format) return true;
+    return false;
+}
+
+// The environment of the Luban system a person's own home is a view of; empty: there is none below this home.
+[[nodiscard]] std::filesystem::path Config::system_environment_() {
+    const auto name = system_scope();
+    return name.empty() ? std::filesystem::path{} : luban::subos::HomeView{instance_().paths_.systemLayer}.instance(name);
+}
+
+// What an environment states, else what the system it is a view of does: a person's own home in a Luban system takes its
+// packages in the system's order, which that file says once for everyone.
+[[nodiscard]] std::vector<std::string> Config::declared_platforms_of_(const std::filesystem::path& environment) {
+    auto& self = instance_();
+    if (const auto& own = self.environment_declaration_(environment).platforms; !own.empty()) return own;
+    const auto system = system_environment_();
+    return system.empty() ? std::vector<std::string>{} : self.environment_declaration_(system).platforms;
+}
+
+[[nodiscard]] std::vector<std::string> Config::declared_platforms() {
+    auto& self = instance_();
+    if (self.acts_on_project_() && !self.projectDeclaredPlatforms_.empty()) return self.projectDeclaredPlatforms_;
+    const auto env = self.environment_layer_();
+    return env ? declared_platforms_of_(env->dir) : std::vector<std::string>{};
+}
+
+[[nodiscard]] std::vector<std::string> Config::platforms() {
+    return mcpplibs::xpkg::platform::effective_order(declared_platforms(), platforms::own(), [](std::string_view p) { return Config::starts(p); });
+}
+
+[[nodiscard]] std::vector<std::string> Config::platforms_of(const std::filesystem::path& environment) {
+    return mcpplibs::xpkg::platform::effective_order(declared_platforms_of_(environment), platforms::own(),
+                                                     [](std::string_view p) { return Config::starts(p); });
+}
+
+[[nodiscard]] platforms::Here Config::here() {
+    const auto order = platforms();
+    const bool stated = Config::foreign_system() || platforms::own() == mcpplibs::xpkg::platform::kOpenkal;
+    return {stated ? Config::system().str() : luban::platform::host().str(), order};
+}
+
+[[nodiscard]] std::vector<std::string> Config::platforms_for(std::string_view platform) {
+    std::vector<std::string> out{platforms::named(platform)};
+    for (auto& one : Config::platforms())
+        if (one != out.front()) out.push_back(std::move(one));
     return out;
 }
 
@@ -681,8 +778,10 @@ void Config::set_declaring(std::map<std::string, std::string> pending) { instanc
     if (const auto file = view::environment_declaration(environment); std::filesystem::is_regular_file(file, ec)) {
         out.file = file;
         if (auto d = view::read(file, view::Declares::Environment)) {
-            out.workspace = xvm::workspace_from_json(d->settings["workspace"]);
-            out.packages = xvm::declared_packages(d->settings["workspace"]);
+            out.platforms = d->settings.value("platforms", std::vector<std::string>{});
+            const auto order = taken_from_(out.platforms);
+            out.workspace = xvm::workspace_from_json(d->settings["workspace"], order);
+            out.packages = xvm::declared_packages(d->settings["workspace"], order);
             if (const auto r = d->settings.find("runners"); r != d->settings.end() && r->is_object())
                 for (auto it = r->begin(); it != r->end(); ++it)
                     if (it.value().is_string()) out.runners[it.key()] = it.value().get<std::string>();

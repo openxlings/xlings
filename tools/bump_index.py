@@ -7,7 +7,8 @@ Luban OS's packages (luban, luban-os, xdesk) are released from their own reposit
 (luban-os/*, design 2026-12-11 supplement three).
 
 Its versions have one writer, this release (xlings design 2026-10-23 part 3, R1;
-design 2026-12-16 supplement eight D137): each platform block of the recipe gets
+design 2026-12-16 supplement eight D137). The `.okb` is the images every system starts: where the
+recipe has an `openkal` block, which the systems inherit (design 2027-01-01 §5.7), that block gets
 
     ["latest"] = { ref = "<version>" },
     ["<version>"] = {
@@ -19,8 +20,9 @@ design 2026-12-16 supplement eight D137): each platform block of the recipe gets
     },
 
 from the release's `xlings-<version>.okb.sha256` sidecar (`gh release download`,
-or the files in --sha256-dir). The `.okb` is one file for every platform and
-architecture, so every arch in every platform block records the same digest.
+or the files in --sha256-dir). The `.okb` is one file for every architecture, so
+every arch records the same digest. A recipe without an `openkal` block gets the
+entry in the block of each system.
 The platform single-file archives are legacy install-script compatibility and
 are not written into the index. A missing sidecar writes nothing; a block that
 already has the version is left alone, so a second run changes nothing; an older
@@ -37,6 +39,7 @@ from pathlib import Path
 # recipe -> platform block -> the architectures the index lists in that block.
 # The `.okb` is one file across all platforms and architectures; each listed arch
 # gets the same digest.
+IMAGES = {"openkal": ("x86_64", "aarch64")}
 XLINGS = {
     "pkgs/x/xlings.lua": {
         "linux": ("x86_64", "aarch64"),
@@ -92,7 +95,7 @@ def okb_entry(version, digest, arches, indent="                "):
 
 
 def with_version(text, recipe, version, digest):
-    for platform, arches in XLINGS[recipe].items():
+    for platform, arches in (IMAGES if block_span(text, "openkal") else XLINGS[recipe]).items():
         span = block_span(text, platform)
         if not span:
             raise SystemExit(f"{recipe}: no {platform} block under xpm; nothing written")

@@ -3,7 +3,8 @@
 // program that holds only a path (a build cache, a project file) asks the same questions as the
 // package manager.
 //
-//   <store>/<namespace>-x-<name>/<version>     a payload (a package without namespace: <name>)
+//   <store>/<namespace>-x-<name>/<version>     a payload (a package without namespace: <name>); one for another
+//                                              platform than the system's own: <version>+<platform>
 export module libxlings.layout;
 
 import std;

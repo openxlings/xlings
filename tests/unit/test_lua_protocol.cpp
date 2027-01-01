@@ -38,6 +38,14 @@ UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     package.xpm.deps["linux"] = {"fixture:lib@>=2", "host:compiler@4"};
     package.xpm.exports["linux"].runtime = {.loader = "ld", .libdirs = {"lib64"}, .abi = "musl", .host_libdirs = {"lib"}};
     package.xpm.inherits = {{"ubuntu", "linux"}};
+    // An image's table, what starts its programs, and what one entry states of its own.
+    package.xpm.runner_deps["openkal"] = "xim:okrun@>=0.10.0";
+    package.xpm.dep_binds["linux"].runtime["fixture:lib"] = "follow";
+    auto& image = package.xpm.entries["openkal"]["1.2.3"];
+    image.runtime_deps = {"fixture:data"};
+    image.runtime_deps_stated = image.deps_written = true;
+    image.runner_dep = "xim:okrun@^0.11";
+    image.dep_binds.runtime["fixture:data"] = "bound";
     package.runs["ok"] = {.program = "tool", .command = {"${program}", "--", "${file}"}};
     package.presents["luban"] = {.program = "tool", .command = {"${program}", "__present", "${scope}"}};
     const auto restored = protocol::package(protocol::encode(package));
@@ -49,6 +57,13 @@ UTest LuaProtocol__PreservesArchitectureResourcesAndAllDependencyDomains{"LuaPro
     expect(eq(restored.xpm.platform_source_mirrors.at("linux").at("GLOBAL"), "global"));
     expect(eq(restored.xpm.runtime_deps, package.xpm.runtime_deps));
     expect(eq(restored.xpm.build_deps, package.xpm.build_deps));
+    expect(eq(restored.xpm.runner_deps, package.xpm.runner_deps));
+    expect(restored.xpm.dep_binds == package.xpm.dep_binds);
+    const auto& taken = restored.xpm.entries.at("openkal").at("1.2.3");
+    expect(eq(taken.runtime_deps, image.runtime_deps));
+    expect(taken.runtime_deps_stated && !taken.build_deps_stated && taken.deps_written);
+    expect(eq(taken.runner_dep, image.runner_dep));
+    expect(taken.dep_binds == image.dep_binds);
     expect(eq(restored.xpm.exports.at("linux").runtime.abi, "musl"));
     expect(eq(restored.xpm.exports.at("linux").runtime.host_libdirs, package.xpm.exports.at("linux").runtime.host_libdirs));
     // What a package declares the host runs crosses whole: a presenter read in the worker presents.

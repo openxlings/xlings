@@ -8,6 +8,7 @@ import libxlings.home;
 import libxlings.events;
 import xlings.core.config;
 import xlings.core.log;
+import xlings.core.said;
 import xlings.core.diag;
 import xlings.core.view.declaration;
 import luban.journal;
@@ -151,7 +152,8 @@ Outcome run_(std::optional<std::string_view> environment, const libxlings::Call&
     stream.set_structured(true);
     stream.set_interactive(false);
     stream.set_can_confirm(false);
-    stream.on_event([&](const Event& event) {
+    stream.on_event([&](const Event& given) {
+        const auto event = said(given);
         std::lock_guard lock(heard);
         if (const auto* data = std::get_if<DataEvent>(&event)) out.data.push_back(*data);
         else if (const auto* error = std::get_if<ErrorEvent>(&event)) out.error = *error;
@@ -180,7 +182,8 @@ Outcome run_apart(const libxlings::Call& call, const Body& body) {
     stream.set_structured(true);
     stream.set_interactive(false);
     stream.set_can_confirm(false);
-    stream.on_event([&](const Event& event) {
+    stream.on_event([&](const Event& given) {
+        const auto event = said(given);
         std::lock_guard lock(heard);
         if (const auto* data = std::get_if<DataEvent>(&event)) out.data.push_back(*data);
         else if (const auto* error = std::get_if<ErrorEvent>(&event)) out.error = *error;

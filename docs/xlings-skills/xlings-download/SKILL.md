@@ -14,6 +14,7 @@ the other machine `xlings install --from <dir>` installs from it.
 ```
 xlings download gcc@16 cmake --to ./bundle --with-index
 xlings download node --to ./bundle --host windows-x86_64
+xlings download jq --to ./bundle --platform openkal
 xlings install --from ./bundle gcc -y
 ```
 
@@ -21,7 +22,8 @@ xlings install --from ./bundle gcc -y
 
 - Reads the synced index; downloads archives from the network.
 - Writes only the directory given by `--to` (required); installs nothing.
-- `--host <os-arch>` picks the archives of another platform.
+- `--host <os-arch>` picks the archives of another system; `--platform <name>` takes the packages from that platform
+  (`openkal`), with what starts them on the host.
 
 ## Refusals
 

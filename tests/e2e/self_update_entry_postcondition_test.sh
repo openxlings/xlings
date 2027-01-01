@@ -44,6 +44,7 @@ entry_door() {
 #!/bin/sh
 # XLINGS_DOOR_LOADER_V1
 [ "\$1" = "--version" ] && { echo "xlings $1"; exit 0; }
+[ "\$1" = "__entry-loader" ] && { echo "xlings $RUNNING"; exit 0; }   # an image it starts says its own release
 exec "$XLINGS_BIN" "\$@"
 EOF
     chmod 0755 "$HOME_DIR/bin/xlings"
@@ -148,5 +149,47 @@ if echo "$out" | grep -qF "xlings use xlings $RUNNING"; then
     echo "$out"; fail "self doctor names \`xlings use xlings $RUNNING\`, which left the entry where it is"
 fi
 log "  ok: the install script named, not \`use\`"
+
+# ── A release taken from `openkal`: its record names the platform, the entry the version alone ──────
+# The recipe's systems have no row any more (design 2027-01-01 §5.7); the release is that of `xpm.openkal`.
+log "scenario 4: the release is an image's"
+mkdir -p "$LOCAL_INDEX_DIR/pkgs/o"
+cat > "$LOCAL_INDEX_DIR/pkgs/o/okrun.lua" <<'LUA'
+package = { spec = "1", name = "okrun", description = "starts images", type = "package", archs = {"x86_64", "aarch64"},
+  xpm = { linux = { ["0.10.5"] = {} }, macosx = { ["0.10.5"] = {} } } }
+import("xim.libxpkg.pkginfo")
+function install() os.mkdir(pkginfo.install_dir()) io.writefile(path.join(pkginfo.install_dir(), "okrun"), "") return true end
+LUA
+python3 - "$FIXTURE_PKG" "$RUNNING" <<'PY'
+import re, sys
+path, version = sys.argv[1:]
+text = open(path).read()
+text, n = re.subn(r"        linux   = .*\n        macosx  = .*\n",
+                  '        openkal = { deps = { runner = "xim:okrun@>=0.10.0" }, ["latest"] = { ref = "%s" }, ["%s"] = {} },\n' % (version, version), text)
+assert n == 1
+native = 'xvm.add("xlings", { bindir = path.join(pkginfo.install_dir(), "bin") })'
+assert text.count(native) == 1
+text = text.replace(native, 'xvm.add("xlings", { file = "bin/xlings", format = "ok" })')
+open(path, "w").write(text)
+PY
+rm -f "$LOCAL_INDEX_DIR/.xlings-index-cache.json"
+entry_door "$RUNNING"
+set +e
+out="$(RUN self update 2>&1)"
+rc=$?
+set -e
+[[ "$rc" -eq 0 ]] || { echo "$out"; fail "self update to an image's release: expected 0, got $rc"; }
+[[ -d "$HOME_DIR/data/xpkgs/xim-x-xlings/$RUNNING+openkal" ]] || { echo "$out"; fail "the release of openkal was not taken"; }
+set +e
+out="$(RUN self doctor 2>&1)"
+rm_out="$(RUN remove "xim:xlings@$RUNNING" --platform openkal -y 2>&1)"
+rm_rc=$?
+set -e
+if echo "$out" | grep -qF "but this subos has"; then
+    echo "$out"; fail "self doctor takes the platform of the record for another version"
+fi
+[[ "$rm_rc" -ne 0 ]] || { echo "$rm_out"; fail "the release in use was removed"; }
+[[ -d "$HOME_DIR/data/xpkgs/xim-x-xlings/$RUNNING+openkal" ]] || { echo "$rm_out"; fail "the release in use is gone"; }
+log "  ok: updated, no drift, not removed while in use"
 
 log "PASS: self_update_entry_postcondition_test"

@@ -34,7 +34,7 @@ range (`"16"`, `"^16.1"`, `">=16 <17"`), or a table of those per platform (`linu
 
 | Table | Meaning |
 |---|---|
-| `[subos]` | the project's name (and, for a published SubOS, its version and description) |
+| `[subos]` | the project's name (and, for a published SubOS, its version and description), and where its packages are taken from (below) |
 | `[dependencies]` | the packages the project uses, and their versions |
 | `[envs]` | variables every program of the project gets |
 | `[policy]` | the project's boundary: network, mounts, grants (below) |
@@ -45,6 +45,24 @@ Every table and key is in the [`xlings.toml` specification](specs/xlings-toml.md
 table or key this xlings does not know stops the commands that act on the project,
 with the line and the nearest name: it is never ignored. A person's settings
 (`mirror`, `lang`, `theme`, `icons`) are not a project's: they are `[xlings]` in the home's file.
+
+## Where packages are taken from (2027.1.2.1+)
+
+```toml
+[subos]
+platforms = ["openkal", "host"]
+
+[dependencies]
+jq   = "1.8.1"
+llvm = { version = "23.1", platform = "host" }
+```
+
+`platforms` is the order packages are taken from: here an openkal image where the package has one, else the
+system's own release. Without it the system's own come first. `host` is the system itself, whichever it is, so
+the file holds on every one. `platform` beside a version is a requirement: that package is taken from nowhere
+else. `xlings install llvm --platform host` writes that form. The lock keeps the platform each package came
+from, and an image one machine locked is the same file on every other of that processor. A changed order
+applies to what is resolved anew; a locked package moves with `xlings install <package> --platform <platform>`.
 
 ## `install` adds, `xlings.lock` records
 

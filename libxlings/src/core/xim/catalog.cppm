@@ -12,6 +12,7 @@ import xlings.core.xim.repo;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.semver;
 import luban.platform.target;
+import xlings.core.platforms;
 
 namespace xpkg = mcpplibs::xpkg;
 
@@ -46,6 +47,8 @@ struct PackageMatch {
     std::string rawName;
     std::string name;
     std::string version;
+    // The platform it is taken from, as the recipe's table has it (xpkg §4.10); empty where no version was chosen.
+    std::string platform;
     // Why `version` is not the newest: that one needs a newer client (its
     // min_client). Empty when it is the newest, or one was asked for.
     std::string passedOver;
@@ -77,6 +80,12 @@ struct PackageMatch {
     // platform table with a `ref` that is not a version (design 2026-11-27
     // §7.3). Empty for a version, a range or no version at all.
     std::string alias;
+    // The version as records and targets name this release: `23.1.3+openkal` beside the machine's own `23.1.3`.
+    [[nodiscard]] std::string version_key() const { return platforms::key(platform, version); }
+    // The release as a target that names it and no other one (`xim:llvm@23.1.3+linux`); the package where no version is known.
+    [[nodiscard]] std::string target() const {
+        return version.empty() ? canonicalName : canonicalName + "@" + platforms::exact(version_key());
+    }
 };
 
 // #374: a single index repo that could not be loaded during rebuild
@@ -109,7 +118,7 @@ std::string package_store_name(std::string_view namespaceName, std::string_view 
 
 std::string package_scope_label(PackageScope scope);
 
-// The parsed shape of a command-line coordinate: `[ns:]name[@version]`.
+// The parsed shape of a command-line coordinate: `[ns:]name[@version[+platform]]`.
 //
 // Exported because the coordinate is now produced in more than one place --
 // `self doctor` synthesises remedies -- and a renderer that cannot be checked
@@ -119,6 +128,7 @@ struct ParsedPackageTarget {
     std::string raw;
     std::string name;
     std::string version;
+    std::string platform;   // the one it names (xlings.core.platforms); empty: by the scope's order
     std::string namespaceName;
     bool explicitNamespace { false };
 };
@@ -138,6 +148,8 @@ std::string format_ambiguous_candidates(std::string_view target,
 struct DeclaringRepo {
     std::string repoName;
     PackageScope scope { PackageScope::Global };
+    // The platform the declaring package is taken from: what it needs is looked for there first.
+    std::string platform {};
 };
 
 // A dependency the declaring index does not provide, offered by more than one
@@ -157,6 +169,7 @@ struct ParsedTarget_ {
     std::string raw;
     std::string name;
     std::string version;
+    std::string platform;
     std::string namespaceName;
     bool explicitNamespace { false };
 };
@@ -354,14 +367,14 @@ private:
     static std::vector<PackageMatch>
     build_matches_(const RepoState& state,
                    const detail_::ParsedTarget_& parsed,
-                   const std::string& platform,
+                   std::span<const std::string> order,
                    std::string_view arch,
                    bool forSearch = false,
                    std::vector<Unreadable>* unreadable = nullptr,
                    std::string_view own = {});
 
     std::vector<PackageMatch> collect_matches_(const std::string& target,
-                                               const std::string& platform,
+                                               std::span<const std::string> order,
                                                std::string_view arch) const;
 
     // Which platforms DO have a build of this target, for the case where
@@ -439,6 +452,13 @@ public:
     void announce_demotion_(const std::string& target,
                             const PackageMatch& chosen) const;
 
+    // Whether a version in use answers a request that names no platform and is asked of `order`: it is of the first of
+    // these platforms that has the package. One of a later platform was chosen for another scope, or another package.
+    [[nodiscard]] bool stands(const std::string& package, std::string_view version, std::span<const std::string> order,
+                              std::string_view arch = {});
+
+    // `platform`: the one it is taken from; empty is the scope's order (Config::platforms), the first that has
+    // what is asked for. A platform the target names itself (`gcc@16.1.0+openkal`) is the only one asked.
     // `arch`: the architecture the version is taken for (select_version_);
     // empty is this process's, host_architecture().
     std::expected<PackageMatch, std::string>

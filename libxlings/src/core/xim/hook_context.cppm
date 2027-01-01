@@ -17,6 +17,7 @@ export namespace xlings::xim {
 struct HookScope {
     std::string pkg_name;               // empty for a script
     std::string version;
+    std::string platform {};            // the one the package is taken from; empty: the machine's own
     std::filesystem::path recipe;       // the recipe, for its index; empty for a script
     std::filesystem::path install_dir;  // the payload's directory; empty for a script
     // What system.xpkgdir() answers. Two entries give it two meanings, kept as

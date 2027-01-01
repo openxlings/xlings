@@ -133,6 +133,22 @@ std::expected<Json, ReadError> merge_dependencies_(const std::vector<Item>& item
     return out;
 }
 
+// The order packages are taken from: the file's own, else the one the SubOSes it is built on agree about.
+std::expected<Json, ReadError> merge_platforms_(const std::vector<Item>& items) {
+    const auto of = [](const Item& item) { return item.declaration.settings.value("platforms", Json::array()); };
+    if (auto own = of(items.back()); !own.empty()) return own;
+    const Item* first = nullptr;
+    for (const auto& item : items) {
+        if (of(item).empty()) continue;
+        if (!first) { first = &item; continue; }
+        if (of(*first) == of(item)) continue;
+        return std::unexpected(conflict_(items.back().file, 0, "platforms", std::format(
+            "platforms is {} in {} and {} in {}; set it in {} to say which holds", of(*first).dump(), first->file.filename().string(),
+            of(item).dump(), item.file.filename().string(), items.back().file.filename().string())));
+    }
+    return first ? of(*first) : Json::array();
+}
+
 // `[[index]]`: a source by name; the file's own wins over what it is built on, and two that differ are the file's to settle.
 std::expected<Json, ReadError> merge_indexes_(const std::vector<Item>& items) {
     Json out = Json::array();
@@ -211,17 +227,28 @@ std::vector<std::string> variants(const fs::path& root) {
     return out;
 }
 
-std::vector<lock::Declared> declared_on(const Json& workspace, std::string_view platform) {
+std::vector<lock::Declared> declared_on(const Json& workspace, const platforms::Here& here) {
     std::vector<lock::Declared> out;
     if (!workspace.is_object()) return out;
-    const auto os = std::string(platform.substr(0, platform.find('-')));
+    const auto order = here.platforms();
+    const auto machine = here.machine().substr(0, here.machine().find('-'));
     for (auto it = workspace.begin(); it != workspace.end(); ++it) {
         std::string constraint;
         if (it->is_string()) constraint = it->get<std::string>();
         else if (it->is_object()) {
-            if (const auto p = it->find(os); p != it->end() && p->is_string()) constraint = p->get<std::string>();
-            else if (const auto d = it->find("default"); d != it->end() && d->is_string()) constraint = d->get<std::string>();
-            else continue;
+            const auto of = [&](std::string_view key) -> std::optional<std::string> {
+                const auto p = it->find(key);
+                return p != it->end() && p->is_string() ? std::optional(p->get<std::string>()) : std::nullopt;
+            };
+            std::optional<std::string> found;
+            for (const auto& platform : order)
+                if (auto text = of(platform)) {
+                    found = platform == machine ? std::move(*text) : platforms::with(*text, platform);
+                    break;
+                }
+            if (!found) found = of("default");
+            if (!found) continue;
+            constraint = std::move(*found);
         }
         else continue;   // a person's .xlings.json may hold what declares nothing
         out.push_back({it.key(), constraint});
@@ -231,6 +258,12 @@ std::vector<lock::Declared> declared_on(const Json& workspace, std::string_view 
 
 std::optional<std::string> join_constraints(std::string_view a, std::string_view b) {
     if (a == b) return std::string(a);
+    // A platform that one of them states is what both are for; two that differ are no one release's.
+    if (const auto pa = platforms::split(a), pb = platforms::split(b); !pa.platform.empty() || !pb.platform.empty()) {
+        if (!pa.platform.empty() && !pb.platform.empty() && pa.platform != pb.platform) return std::nullopt;
+        const auto joined = join_constraints(pa.version, pb.version);
+        return joined.transform([&](const std::string& text) { return platforms::with(text, platforms::word(!pa.platform.empty() ? a : b)); });
+    }
     const auto ra = semver::parse_range(a), rb = semver::parse_range(b);
     if (!ra || !rb) return std::nullopt;   // a name the index keys, and another: nothing holds for both
     const auto exact = [](const semver::Range& r) -> const semver::Constraint* {
@@ -297,6 +330,8 @@ std::expected<Composed, ReadError> compose(const fs::path& file) {
         if (!indexes) return std::unexpected(indexes.error());
         out.settings["index_repos"] = std::move(*indexes);
     }
+    if (auto platforms = merge_platforms_(items); !platforms) return std::unexpected(platforms.error());
+    else if (!platforms->empty()) out.settings["platforms"] = std::move(*platforms);
     // The boundary is the file's own (D124): a SubOS it is built on does not loosen or tighten it.
     if (const auto p = out.declaration.settings.find("policy"); p != out.declaration.settings.end()) out.settings["policy"] = *p;
     for (auto it = items.rbegin(); it != items.rend(); ++it) {

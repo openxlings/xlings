@@ -221,6 +221,8 @@ fs::path door_of(const fs::path& package, std::string_view system) {
 }
 
 int compare_versions(std::string_view a, std::string_view b) {
+    // The platform of a release (`2027.1.2.2+openkal`) is no part of its order.
+    a = a.substr(0, a.find('+')), b = b.substr(0, b.find('+'));
     const auto next = [](std::string_view& s) {
         const auto dot = s.find('.');
         auto part = s.substr(0, dot);

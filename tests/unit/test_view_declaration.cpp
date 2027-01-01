@@ -110,7 +110,7 @@ UTest ViewDeclaration__WhatItCannotReadIsNamedWithItsLine{"ViewDeclaration.WhatI
     refused_("[dependencies]\nmcpp = \n", Declares::Project, "xlings.toml:2");               // not TOML: its line
     // The shortest texts a parser may read past its tokens on: refused like any other, with their line.
     for (const auto* text : {"[}", "[[[", "m=[}", "e=\"\"\n[."}) refused_(text, Declares::Project, "is not TOML");
-    refused_("[dependencies]\nnode = { solaris = \"1\" }\n", Declares::Project, "platform 'solaris' is not linux, macosx, windows or default");
+    refused_("[dependencies]\nnode = { solaris = \"1\" }\n", Declares::Project, "platform 'solaris' is not linux, macosx, windows, openkal or default");
     refused_("[dependencies]\nnode = { linux = \"1\", path = \"x\" }\n", Declares::Project, "names a SubOS by");
     refused_("[dependencies]\ngcc = \">=\"\n", Declares::Project, "is not a version or a constraint");
     refused_("[dependencies]\n\"a:b:c\" = \"1\"\n", Declares::Project, "is not a package");
@@ -227,4 +227,28 @@ UTest ViewDeclaration__APersonsJsonIsWrittenAsTheSameToml{"ViewDeclaration.APers
         expect(fatal(!static_cast<bool>(unmapped))) << key;
         expect(eq(unmapped.error(), std::string(key)));
     }
+}};
+
+// Where packages are taken from is said for the whole SubOS, or for one package beside its version (XT-50, XT-51).
+UTest ViewDeclaration__PlatformsAreAnOrderAndAPropertyOfAnEntry{"ViewDeclaration.PlatformsAreAnOrderAndAPropertyOfAnEntry", tag{"area:scope"}, clause{"PLATFORM-ORDER"}, clause{"PLATFORM-STATED"}, [] {
+    const auto d = view::read(file_("xlings.toml", R"([subos]
+platforms = ["openkal", "host"]
+
+[dependencies]
+jq = "1.8.1"
+llvm = { version = "^23", platform = "openkal" }
+node = { linux = "24", openkal = "22", default = "20" }
+)"));
+    expect(fatal(static_cast<bool>(d))) << (d ? "" : d.error().message);
+    expect(d->subos->platforms == std::vector<std::string>{"openkal", "host"});
+    expect(d->settings["platforms"] == Json::array({"openkal", "host"})) << d->settings.dump();
+    expect(eq(d->settings["workspace"]["jq"].get<std::string>(), "1.8.1"));
+    expect(eq(d->settings["workspace"]["llvm"].get<std::string>(), "^23+openkal"));
+    expect(eq(d->settings["workspace"]["node"]["openkal"].get<std::string>(), "22"));
+    (void)refused_("[subos]\nplatforms = \"openkal\"\n", view::Declares::Project, "platforms is the order packages are taken from");
+    (void)refused_("[subos]\nplatforms = [\"beos\"]\n", view::Declares::Project, "'beos' is not a platform");
+    (void)refused_("[subos]\nplatforms = [\"host\", \"host\"]\n", view::Declares::Project, "host is in platforms twice");
+    (void)refused_("[dependencies]\nllvm = { version = \"23\", platform = \"beos\" }\n", view::Declares::Project, "llvm's platform 'beos' is not");
+    (void)refused_("[dependencies]\nllvm = { platform = \"openkal\" }\n", view::Declares::Project, "version = ");
+    (void)refused_("[dependencies]\nllvm = { version = \"23\", platform = \"openkal\", linux = \"22\" }\n", view::Declares::Project, "and nothing else");
 }};

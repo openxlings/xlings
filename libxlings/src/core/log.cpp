@@ -3,6 +3,7 @@ module xlings.core.log;
 import std;
 import mcpplibs.mwrap.libc.macros;
 import luban.platform;
+import xlings.core.platforms;
 import mcpplibs.cliui.glyph;
 import mcpplibs.cliui.prose;
 import mcpplibs.cliui.screen;
@@ -174,7 +175,10 @@ void write_plain_(const Line& line, std::string_view plain) {
 }
 
 void say_(const Line& given, std::string_view fileTag) {
+    // Said as a person reads it: a release's platform beside its version, and not in it.
+    const auto text = platforms::said(given.text), note = platforms::said(given.note), shown = platforms::said(given.shown);
     Line line = given;
+    line.text = text, line.note = note, line.shown = shown;
     line.context = gContext_;
     line.err = given.err || gStdoutReserved_;
     const auto plain = plain_(line);
@@ -185,8 +189,9 @@ void say_(const Line& given, std::string_view fileTag) {
     write_to_file_(fileTag, plain);
 }
 
-void record(Level level, std::string_view plain, const std::function<bool()>& shown) {
+void record(Level level, std::string_view given, const std::function<bool()>& shown) {
     if (level < gLevel_ && level != Level::Error) return;
+    const auto plain = platforms::said(given);
     if (!luban::platform::is_tui_mode()) {
         const Line line{.form = Form::Log, .level = level, .text = plain};
         if (const auto sink = current_sink_()) sink(line, plain);

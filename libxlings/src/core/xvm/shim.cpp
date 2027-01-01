@@ -998,53 +998,67 @@ std::filesystem::path program_file_(const VData& vdata, const std::string& xling
     return payload_root_of_(expand_path(vdata.path, xlings_home)) / relative;
 }
 
+std::expected<std::vector<std::string>, CannotStart> start_words(
+    const std::string& program, const std::string& version, const VData& data, const std::function<const VersionDB&()>& db,
+    const Workspace& active, const std::map<std::string, std::string>& runners, const std::string& xlings_home) {
+    namespace fs = std::filesystem;
+    if (!data.alias.empty()) return std::vector<std::string>{};
+    const auto payload_file = [&] {
+        auto file = program_file_(data, xlings_home);
+        return file.empty() ? resolve_executable(program, data.path, xlings_home) : file;
+    };
+    const auto missing = [&](const fs::path& file) {
+        return CannotStart{std::format("{} {}'s file is not in its payload: {}", program, version, file.string()),
+                           std::format("xlings install {}@{} --reconfig", program, strip_namespace(version))};
+    };
+    if (runner::native(data.format, runners)) {
+        auto file = payload_file();
+        if (file.empty()) return std::unexpected(missing(expand_path(data.path, xlings_home)));
+        return std::vector{file.string()};
+    }
+    // An ok program the entry's libokrun runs, as its shim record would have it: started through
+    // the entry's okrun role, which every loader entry has. Measured: before this, the first start
+    // after an install (no record yet) refused with "xim:okrun is not installed".
+    if (data.format == "ok" && runner::entry_runs_ok(runners, data.runner, xself::entry_okrun())) {
+        const auto entry = xself::xlings_binary_in_home(xlings_home);
+        const auto file = program_file_(data, xlings_home);
+        if (xself::entry_supports_loader(entry) && !file.empty() && fs::exists(file)) {
+            log::debug("runner for {} (ok): the entry's okrun ({})", program, entry.string());
+            return runner::command_line(runner::entry_okrun_command(), entry.string(), file.string(), program);
+        }
+    }
+    const auto chosen = runner::resolve(db(), active, runners, data.format, data.runner);
+    if (!chosen)
+        return std::unexpected(CannotStart{std::format("{} {} is a program of format '{}': {}", program, version, data.format, chosen.error().message),
+                                           chosen.error().install});
+    const auto& choice = **chosen;
+    const auto* runnerData = get_vdata(db(), choice.target, choice.versionKey);
+    const auto runnerProgram = runnerData ? resolve_executable(choice.command.program, runnerData->path, xlings_home) : fs::path{};
+    if (runnerProgram.empty())
+        return std::unexpected(CannotStart{std::format("{}'s runner {}@{} has no program '{}'", program, choice.package, choice.version, choice.command.program),
+                                           std::format("xlings install {}@{} --reconfig", choice.package, choice.version)});
+    const auto file = payload_file();
+    if (file.empty() || !fs::exists(file)) return std::unexpected(missing(file));
+    log::debug("runner for {} ({}): {}@{}, {}", program, data.format, choice.package, choice.version, choice.why);
+    return runner::command_line(choice.command, runnerProgram.string(), file.string(), program);
+}
+
 // A program of `vdata.format`, started by its runner.
 int run_through_runner_(const std::string& program_name, const std::string& version, const VData& vdata,
                         const Workspace& workspace, const std::map<std::string, std::string>& table,
                         const std::string& xlings_home, int argc, char* argv[], int depth) {
-    // An ok program the entry's libokrun runs, as its shim record would have it: started through
-    // the entry's okrun role, which every loader entry has. Measured: before this, the first start
-    // after an install (no record yet) refused with "xim:okrun is not installed".
-    if (vdata.format == "ok" && runner::entry_runs_ok(table, vdata.runner, xself::entry_okrun())) {
-        const auto entry = xself::xlings_binary_in_home(xlings_home);
-        auto file = program_file_(vdata, xlings_home);
-        if (xself::entry_supports_loader(entry) && !file.empty() && std::filesystem::exists(file)) {
-            log::debug("runner for {} (ok): the entry's okrun ({})", program_name, entry.string());
-            auto args = runner::command_line(runner::entry_okrun_command(), entry.string(), file.string(), program_name);
-            for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-            xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
-            return become_or_run_(args, Config::display_path(entry), 1);
-        }
-    }
-    const auto db = Config::versions();
-    auto chosen = runner::resolve(db, workspace, table, vdata.format, vdata.runner);
-    if (!chosen) {
-        log::error("xlings: {} {} is a program of format '{}': {}", program_name, version, vdata.format, chosen.error().message);
-        if (!chosen.error().install.empty()) log::error("  hint: {}", chosen.error().install);
+    std::optional<VersionDB> db;
+    auto args = start_words(program_name, version, vdata, [&]() -> const VersionDB& { return db ? *db : db.emplace(Config::versions()); },
+                            workspace, table, xlings_home);
+    if (!args) {
+        log::error("xlings: {}", args.error().message);
+        if (!args.error().install.empty()) log::error("  hint: {}", args.error().install);
         return 1;
     }
-    const auto& choice = **chosen;
-    const auto* runnerData = get_vdata(db, choice.target, choice.versionKey);
-    const auto runnerProgram = runnerData ? resolve_executable(choice.command.program, runnerData->path, xlings_home)
-                                          : std::filesystem::path{};
-    if (runnerProgram.empty()) {
-        log::error("xlings: {}'s runner {}@{} has no program '{}'", program_name, choice.package, choice.version,
-                   choice.command.program);
-        log::error("  hint: xlings install {}@{} --reconfig", choice.package, choice.version);
-        return 1;
-    }
-    auto file = program_file_(vdata, xlings_home);
-    if (file.empty()) file = resolve_executable(program_name, vdata.path, xlings_home);
-    if (file.empty() || !std::filesystem::exists(file)) {
-        log::error("xlings: {} {}'s file is not in its payload: {}", program_name, version, file.string());
-        log::error("  hint: xlings install {}@{} --reconfig", program_name, strip_namespace(version));
-        return 1;
-    }
-    log::debug("runner for {} ({}): {}@{}, {}", program_name, vdata.format, choice.package, choice.version, choice.why);
-    auto args = runner::command_line(choice.command, runnerProgram.string(), file.string(), program_name);
-    for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+    const auto shown = Config::display_path(args->front());
+    for (int i = 1; i < argc; ++i) args->emplace_back(argv[i]);
     xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
-    return become_or_run_(args, Config::display_path(runnerProgram), 1);
+    return become_or_run_(*args, shown, 1);
 }
 
 int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {

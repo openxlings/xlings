@@ -53,6 +53,7 @@ import luban.subos.manifest;
 import luban.subos.tools;
 import xlings.core.profile;
 import xlings.core.xvm.commands;
+import xlings.core.platforms;
 import xlings.core.xvm.shim;
 import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
@@ -93,7 +94,8 @@ std::optional<PackageMatch> installed_from_records_(std::string_view target, std
     match.query = std::string(target);
     match.rawName = name;
     match.name = name;
-    match.version = ver;
+    match.version = std::string(platforms::bare(ver));
+    match.platform = platforms::named(platforms::split(ver).platform);
     match.namespaceName = ns;
     match.canonicalName = canonical_package_name(ns, name);
     match.repoName = "installed";
@@ -109,7 +111,6 @@ std::optional<PackageMatch> installed_from_records_(std::string_view target, std
 }  // namespace
 
 std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(const std::string& name) {
-    auto platform = detect_platform_();
     auto currentWorkspacePath = Config::workspace_config_path();
 
     auto parse_target = [](std::string target) {
@@ -153,19 +154,19 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
     std::string recipeUnavailableProviderVersion;
 
     if (catalog_) {
-        auto match = catalog_->resolve_target(resolvedTarget, platform);
+        auto match = catalog_->resolve_target(resolvedTarget, platforms::own());
         if (match) {
             resolvedMatch = *match;
             pkgFile = match->pkgFile;
             installDir = (match->storeRoot.empty() ? (Config::paths().dataDir / "xpkgs") : match->storeRoot)
                 / detail_::effective_store_name_(*match)
-                / match->version;
+                / match->version_key();
         } else if (auto recorded = installed_from_records_(targetName, requestedVersion)) {
             // No index has it, the scope's records do: the removal runs from
             // them and the payload's kept recipe.
             resolvedMatch = *recorded;
             pkgFile = recorded->pkgFile;
-            installDir = recorded->storeRoot / detail_::effective_store_name_(*recorded) / recorded->version;
+            installDir = recorded->storeRoot / detail_::effective_store_name_(*recorded) / recorded->version_key();
             // A payload of a client that kept no recipe beside it: there is
             // none to run, which is not a recipe that cannot be read.
             recipeUnavailable = pkgFile.empty() && kept_recipe(installDir).has_value();
@@ -233,7 +234,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                 resolvedMatch->name)
             : resolvedMatch->canonicalName)
         : (recipeUnavailable ? recipeUnavailableProvider : targetName);
-    auto detachVersion = resolvedMatch ? resolvedMatch->version : requestedVersion;
+    auto detachVersion = resolvedMatch ? resolvedMatch->version_key() : requestedVersion;
     // The registrations the scope sees: in a project the home's too, where a package the shell has as well is registered.
     // The project's alone gave another package's registration for it, or none, and the scope's selection stayed.
     // One copy for the scans below: `Config::versions()` returns it by value, and asking it once per entry made one of
@@ -250,7 +251,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         // package need not register its own name (`tealdeer` is `tldr`).
         // Asked for its own name alone, one in use in another SubOS was used
         // by nobody, and its payload was deleted there.
-        if (auto at = xvm::registration_of_package(versionDb, executingProvider, resolvedMatch->version))
+        if (auto at = xvm::registration_of_package(versionDb, executingProvider, resolvedMatch->version_key()))
             std::tie(detachTarget, detachVersion) = std::move(*at);
         else detachVersion = xvm::make_ns_version(
             detail_::effective_version_namespace_(
@@ -258,12 +259,12 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
                 resolvedMatch->namespaceName,
                 resolvedMatch->name,
                 resolvedMatch->canonicalName,
-                resolvedMatch->version,
+                resolvedMatch->version_key(),
                 installDir),
-            resolvedMatch->version);
+            resolvedMatch->version_key());
     }
     auto executingProviderVersion = resolvedMatch
-        ? resolvedMatch->version
+        ? resolvedMatch->version_key()
         : (recipeUnavailable ? recipeUnavailableProviderVersion
                              : xvm::strip_namespace(detachVersion));
 
@@ -386,7 +387,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         if (!resolvedMatch) return Config::forget_configured(executingProvider + "@" + executingProviderVersion);
         return Config::forget_configured(configured_identity(
             resolvedMatch->namespaceName, resolvedMatch->name,
-            resolvedMatch->version));
+            resolvedMatch->version_key()));
     };
 
     if (stillReferenced) {
@@ -447,6 +448,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         ctx = make_execution_context({
             .pkg_name = resolvedMatch ? resolvedMatch->name : name,
             .version = resolvedMatch ? resolvedMatch->version : std::string{},
+            .platform = resolvedMatch ? resolvedMatch->platform : std::string{},
             .recipe = pkgFile,
             .install_dir = installDir,
             .xpkg_dir = pkgFile.parent_path(),
@@ -524,6 +526,7 @@ std::expected<Installer::UninstallOutcome, std::string> Installer::uninstall(con
         }
 
         xvm_ops = executor.xvm_operations();
+        if (resolvedMatch) xvm_ops = operations_of_platform(std::move(xvm_ops), resolvedMatch->platform);
     } else {
         // Said to the user once, with the outcome (cmd_remove).
         log::debug("{}: no index provides its recipe anymore; withdrawing its "

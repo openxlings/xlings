@@ -61,6 +61,7 @@ import luban.http;
 import xlings.core.xvm.db;
 import xlings.core.xvm.graph;
 import xlings.core.xvm.runner;
+import xlings.core.platforms;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.lock;
 import xlings.core.xvm.commands;
@@ -84,14 +85,13 @@ namespace subosmf = luban::subos::manifest;
 std::expected<bool, std::string>
 selected_payloadless_config_has_uninstall_(
         PackageCatalog& catalog,
-        const PackageMatch& match,
-        std::string_view platform) {
+        const PackageMatch& match) {
     auto package = catalog.load_package(match);
     if (!package) return std::unexpected(package.error());
     if (package->type != xpkg::PackageType::Config) return false;
 
     const auto hasDeps = [&](const auto& deps) {
-        auto it = deps.find(std::string(platform));
+        auto it = deps.find(match.platform);
         return it != deps.end() && !it->second.empty();
     };
     if (hasDeps(package->xpm.deps)
@@ -105,7 +105,7 @@ selected_payloadless_config_has_uninstall_(
         : match.storeRoot;
     const auto installDir = storeRoot
         / package_store_name(match.namespaceName, match.name)
-        / match.version;
+        / match.version_key();
     // The recipe the payload kept (either layout), as the removal runs it.
     const auto kept = kept_recipe(installDir);
     if (!kept) return std::unexpected(kept.error());
@@ -118,7 +118,7 @@ selected_payloadless_config_has_uninstall_(
 
     // The index is the recipe's, also when the snapshot is what runs (as the
     // removal itself does).
-    auto context = make_execution_context({ .recipe = match.pkgFile });
+    auto context = make_execution_context({ .platform = match.platform, .recipe = match.pkgFile });
     auto executor = lua_boundary::create_executor(recipe, context);
     if (!executor) return std::unexpected(executor.error());
     return executor->has_hook(xpkg::HookType::Uninstall);
@@ -158,9 +158,9 @@ std::vector<std::string> needed_by_none(PackageCatalog& catalog) {
     std::set<std::string> here, needed;
     for (const auto& rec : collect_inventory(catalog, /*allSubos=*/false)) {
         here.insert(rec.canonicalName);
-        const auto match = catalog.resolve_target(rec.canonicalName + "@" + rec.version, detect_platform());
+        const auto match = catalog.resolve_target(rec.canonicalName + "@" + rec.version, platforms::own());
         if (!match) continue;
-        const auto text = luban::platform::read_file(match->storeRoot / package_store_name(match->namespaceName, match->name) / match->version / ".xlings-resolution.json");
+        const auto text = luban::platform::read_file(match->storeRoot / package_store_name(match->namespaceName, match->name) / match->version_key() / ".xlings-resolution.json");
         const auto record = nlohmann::json::parse(text.value_or(""), nullptr, false);
         for (const auto& one : record.is_object() ? record.value("deps", nlohmann::json::array()) : nlohmann::json::array())
             if (const auto name = one.is_object() ? one.value("name", std::string{}) : std::string{}; name != rec.canonicalName) needed.insert(name);
@@ -174,7 +174,6 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
                                             std::string_view targetBare,
                                             std::string_view targetCanonical) {
     std::vector<Dependent> dependents;
-    const auto platform = detect_platform();
     const IsTarget_ is_target{catalog, std::string(targetBare), std::string(targetCanonical)};
 
     // Current subos only. A package installed in another subos resolves
@@ -185,7 +184,7 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
         if (is_target(rec.canonicalName)) continue;
 
         auto depMatch = catalog.resolve_target(
-            rec.canonicalName + "@" + rec.version, platform);
+            rec.canonicalName + "@" + rec.version, platforms::own());
         if (!depMatch) continue;
         // What this consumer's install actually resolved, when it recorded it.
         // Read before the recipe: the recipe says what it ASKED for, the record
@@ -194,7 +193,7 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
         if (!targetCanonical.empty()) {
             const auto record = depMatch->storeRoot
                 / package_store_name(depMatch->namespaceName, depMatch->name)
-                / depMatch->version / ".xlings-resolution.json";
+                / depMatch->version_key() / ".xlings-resolution.json";
             std::error_code rec_ec;
             if (std::filesystem::is_regular_file(record, rec_ec)) {
                 auto doc = nlohmann::json::parse(
@@ -219,10 +218,10 @@ std::vector<Dependent> direct_dependents_of(PackageCatalog& catalog,
         // precedence `info` uses. Build deps are irrelevant here: they are
         // not on the consumer's runtime search path.
         const std::vector<std::string>* list = nullptr;
-        if (auto it = depPkg->xpm.runtime_deps.find(platform);
+        if (auto it = depPkg->xpm.runtime_deps.find(depMatch->platform);
             it != depPkg->xpm.runtime_deps.end() && !it->second.empty()) {
             list = &it->second;
-        } else if (auto it2 = depPkg->xpm.deps.find(platform);
+        } else if (auto it2 = depPkg->xpm.deps.find(depMatch->platform);
                    it2 != depPkg->xpm.deps.end() && !it2->second.empty()) {
             list = &it2->second;
         }
@@ -294,7 +293,6 @@ RemovalCheck removal_check(PackageCatalog& catalog,
                            std::span<const std::string> alsoGoing) {
     namespace fs = std::filesystem;
     RemovalCheck out;
-    const auto platform = detect_platform();
     const IsTarget_ is_target{catalog, std::string(targetBare), std::string(targetCanonical)};
     const auto constraint_of = [](std::string_view spec) {
         auto at = spec.find('@');
@@ -347,10 +345,10 @@ RemovalCheck removal_check(PackageCatalog& catalog,
 
     for (const auto& rec : collect_inventory(catalog, /*allSubos=*/false)) {
         if (is_target(rec.canonicalName)) continue;
-        auto depMatch = catalog.resolve_target(rec.canonicalName + "@" + rec.version, platform);
+        auto depMatch = catalog.resolve_target(rec.canonicalName + "@" + rec.version, platforms::own());
         if (!depMatch) continue;
         const auto consumerDir = depMatch->storeRoot
-            / package_store_name(depMatch->namespaceName, depMatch->name) / depMatch->version;
+            / package_store_name(depMatch->namespaceName, depMatch->name) / depMatch->version_key();
 
         // What its install resolved, when it recorded it.
         std::error_code rec_ec;
@@ -401,10 +399,10 @@ RemovalCheck removal_check(PackageCatalog& catalog,
         auto depPkg = catalog.load_package(*depMatch);
         if (!depPkg) continue;
         const std::vector<std::string>* list = nullptr;
-        if (auto it = depPkg->xpm.runtime_deps.find(platform);
+        if (auto it = depPkg->xpm.runtime_deps.find(depMatch->platform);
             it != depPkg->xpm.runtime_deps.end() && !it->second.empty()) {
             list = &it->second;
-        } else if (auto it2 = depPkg->xpm.deps.find(platform);
+        } else if (auto it2 = depPkg->xpm.deps.find(depMatch->platform);
                    it2 != depPkg->xpm.deps.end() && !it2->second.empty()) {
             list = &it2->second;
         }
@@ -479,16 +477,16 @@ int cmd_remove_resolved_(const std::string& target,
         displayVersion = resolveTarget.substr(at + 1);
     }
 
-    auto match = catalog.resolve_target(resolveTarget, detect_platform());
+    auto match = catalog.resolve_target(resolveTarget, platforms::own());
     // Where the store keeps it, for the postcondition below (said before the removal changes
     // anything the match refers to).
     std::filesystem::path removedPayload;
     if (match)
         removedPayload = (match->storeRoot.empty() ? Config::paths().dataDir / "xpkgs" : match->storeRoot)
-                         / package_store_name(match->namespaceName, match->name) / match->version;
+                         / package_store_name(match->namespaceName, match->name) / match->version_key();
     if (match) {
         displayName = match->canonicalName;
-        displayVersion = match->version;
+        displayVersion = match->version_key();
         // Refuse to "remove" a version whose payload isn't on disk. The
         // earlier version of this check only fired when the user pinned
         // a version — under the theory that installer.uninstall would
@@ -510,7 +508,7 @@ int cmd_remove_resolved_(const std::string& target,
             // `remove --force` cleans up, and another package's record of this
             // version is not it.
             const bool hasDbRecord = !xvm::key_of_package(Config::versions(), match->name, match->canonicalName,
-                                                          match->version).empty();
+                                                          match->version_key()).empty();
             if (!hasDbRecord) {
                 log::warn("{}@{} is not installed", displayName, displayVersion);
                 return 0;
@@ -530,8 +528,9 @@ int cmd_remove_resolved_(const std::string& target,
         // first, and `xlings self uninstall` removes xlings itself.
         if (xvm::is_xlings_binary(match->name)) {
             const auto active = xvm::get_active_version(Config::effective_workspace(), "xlings");
-            const bool running = match->version == Info::VERSION;
-            if (running || match->version == active) {
+            // The same release may be here of two platforms: then the one in use is kept, and the other may go.
+            const bool running = match->version == Info::VERSION && platforms::bare(xvm::strip_namespace(active)) != match->version;
+            if (running || match->version_key() == active) {
                 log::error("{}@{} {}; it is not removed", match->canonicalName, match->version,
                            running ? "is the running xlings" : "is the version the home's entry starts");
                 log::next("xlings use xlings <version>", "choose another version first, then remove this one");
@@ -577,8 +576,8 @@ int cmd_remove_resolved_(const std::string& target,
         if (match && !match->version.empty()) {
             const auto storeRoot = match->storeRoot.empty()
                 ? Config::paths().dataDir / "xpkgs" : match->storeRoot;
-            check = removal_check(catalog, targetBare, match->canonicalName, match->version,
-                storeRoot / package_store_name(match->namespaceName, match->name) / match->version);
+            check = removal_check(catalog, targetBare, match->canonicalName, match->version_key(),
+                storeRoot / package_store_name(match->namespaceName, match->name) / match->version_key());
         } else {
             for (auto& d : direct_dependents_of(catalog, targetBare)) {
                 check.blockers.push_back({d.name, d.version, "linked", {}});
@@ -872,7 +871,7 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
                 if (xvm::registration_of_package(Config::versions(), id, version)) return true;
                 const auto at = catalog.resolve_target(
                     std::format("{}@{}", id.contains(':') ? id : std::format("{}:{}", xvm::kDefaultNamespace, id), version),
-                    detect_platform());
+                    platforms::own());
                 return at && at->installed;
             };
             bool payloadOnDisk = here
@@ -924,11 +923,11 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
                 //       cannot exist.
                 const bool explicitVersion = target.contains('@');
                 auto selected = catalog.resolve_target(
-                    target, detect_platform());
+                    target, {});
                 std::expected<bool, std::string> executable = false;
                 if (selected) {
                     executable = selected_payloadless_config_has_uninstall_(
-                        catalog, *selected, detect_platform());
+                        catalog, *selected);
                 }
                 if (!selected || !executable) {
                     const auto reason = selected ? executable.error()
@@ -1039,8 +1038,25 @@ int cmd_remove_in_scope_(const std::string& named, bool yes,
         log::next(std::format("xlings remove {} --all", id), "or remove all of them");
         return 2;
     };
-    if (target.find('@') != std::string::npos) {
-        resolveTargets = { targetAt(target.substr(target.find('@') + 1)) };
+    if (const auto at = target.find('@'); at != std::string::npos) {
+        // A version several platforms have here names no release by itself: which one goes is the person's to say
+        // (design 2027-01-01 §4).
+        auto asked = target.substr(at + 1);
+        if (platforms::split(asked).platform.empty()) {
+            const auto here = packages_here(id);
+            const auto* mine = of_package(here);
+            std::vector<std::string> same;
+            for (const auto& v : mine ? mine->versions : std::vector<std::string>{})
+                if (platforms::bare(v) == asked) same.push_back(v);
+            if (same.size() > 1) {
+                log::error("{} {} is installed for {} platforms in {}; say which one", id, asked, same.size(), place_());
+                for (const auto& v : same)
+                    log::next(std::format("xlings remove {}@{} --platform {}", id, asked, platforms::named(platforms::split(v).platform)));
+                return 2;
+            }
+            if (same.size() == 1) asked = same.front();
+        }
+        resolveTargets = { targetAt(asked) };
     } else if (all) {
         // `--all`: every version this target has in the DB, highest
         // first, each going through the full pipeline below. Nothing
@@ -1237,7 +1253,8 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
     result.forgotten = gone;
     result.forgot = !dryRun;
     if (xvm::is_xlings_binary(bareName)) {
-        inUse.try_emplace(std::string(Info::VERSION), "the running xlings");
+        for (const auto& v : candidates)
+            if (platforms::bare(v) == Info::VERSION) inUse.try_emplace(v, "the running xlings");
     }
 
     std::vector<RemovalPlan::Going> going;
@@ -1247,12 +1264,12 @@ std::expected<RemovalPlan, int> plan_removal(const std::string& name, const std:
         } else if (auto it = inUse.find(v); it != inUse.end()) {
             keep.push_back({v, it->second});
         } else {
-            auto match = catalog.resolve_target(target_of(v), detect_platform());
+            auto match = catalog.resolve_target(target_of(v), platforms::own());
             fs::path dir;
             if (match) {
                 const auto store = match->storeRoot.empty()
                     ? Config::paths().dataDir / "xpkgs" : match->storeRoot;
-                dir = store / package_store_name(match->namespaceName, match->name) / v;
+                dir = store / package_store_name(match->namespaceName, match->name) / match->version_key();
             }
             const auto size = dir.empty() ? destructive_log::Size{} : destructive_log::measure(dir);
             going.push_back({.version = v, .dir = dir, .bytes = size.bytes, .files = size.files,

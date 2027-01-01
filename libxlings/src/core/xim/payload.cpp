@@ -6,6 +6,7 @@ import luban.platform;
 import luban.platform.target;
 import xlings.core.config;
 import xlings.core.log;
+import xlings.core.platforms;
 
 namespace xlings::xim {
 
@@ -122,8 +123,15 @@ std::string swept_payload_marker(const std::filesystem::path& dir) {
     return {};
 }
 
+// The platform a payload is of: its directory is named by the version and the platform beside it (`23.1.3+openkal`).
+static std::string platform_of_(const std::filesystem::path& dir) {
+    return platforms::named(platforms::split(dir.filename().string()).platform);
+}
+
 PayloadPlatform classify_payload_content(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
+    const auto wanted = platform_of_(dir);
+    if (wanted == "openkal") return PayloadPlatform::Unknown;
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return PayloadPlatform::Unknown;
 
@@ -137,7 +145,7 @@ PayloadPlatform classify_payload_content(const std::filesystem::path& dir) {
         const auto fmt = executable_format_(entry.path());
         if (fmt.empty()) continue;   // script, data, unrecognized
         ++examined;
-        if (fmt == host_platform_tag()) return PayloadPlatform::Host;
+        if (fmt == wanted) return PayloadPlatform::Host;
         sawForeign = true;
     }
     return sawForeign ? PayloadPlatform::Foreign : PayloadPlatform::Unknown;
@@ -167,7 +175,7 @@ PayloadPlatform classify_payload_platform(const std::filesystem::path& dir) {
             if (close != std::string::npos) {
                 const auto recorded =
                     content.substr(open + 1, close - open - 1);
-                return recorded == host_platform_tag()
+                return recorded == platform_of_(dir)
                     ? PayloadPlatform::Host : PayloadPlatform::Foreign;
             }
         }
@@ -246,7 +254,7 @@ int stamped_revision(const std::filesystem::path& dir) {
 }
 
 void write_payload_stamp(const std::filesystem::path& dir, std::string_view version,
-                         int registered, int revision) {
+                         int registered, int revision, std::string_view platform) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return;
@@ -259,7 +267,7 @@ void write_payload_stamp(const std::filesystem::path& dir, std::string_view vers
     auto text = std::format(
         "{{\n  \"os\": \"{}\",\n  \"version\": \"{}\",\n"
         "  \"xlings_version\": \"{}\"",
-        host_platform_tag(), version, Info::VERSION);
+        platforms::named(platform), version, Info::VERSION);
     if (registered != kRegisteredUnrecorded) {
         text += std::format(",\n  \"registered\": {}", registered);
     }

@@ -166,7 +166,7 @@ Common fields of a version record:
 
 | Field | Meaning |
 |---|---|
-| `path` | the payload directory, laid out `data/xpkgs/<ns>-x-<package>/<version>/...` |
+| `path` | the payload directory, laid out `data/xpkgs/<ns>-x-<package>/<version>/...`; a release of another platform than the system's own has the platform after the version, there and in its key: `1.8.1+openkal` (2027.1.2.1) |
 | `alias` | the real command it forwards to; an absolute path points outside the payload |
 | `envs` | environment variables set while this version is active |
 | `bindingGroup` | the release group: `provider` / `providerVersion` / `rootTarget` ... |

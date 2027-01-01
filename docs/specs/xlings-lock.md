@@ -41,7 +41,7 @@ dependency_of = ["xim:gcc"]
 |---|---|
 | `id` | the package as its install record names it: `<index>:<name>`; `xim:gcc` and `gcc` are one package |
 | `version` | exact |
-| `platform` | `<os>-<arch>` of the machine that resolved it (`linux-x86_64`, `macosx-arm64`, `windows-x86_64`) |
+| `platform` | the platform the package was taken from, with the processor: `<os>-<arch>` of the machine that resolved it (`linux-x86_64`, `macosx-arm64`, `windows-x86_64`), or `openkal-<arch>` for an image |
 | `index` | the index the recipe came from, and the snapshot of it this home had (`xim@2026.12.14.2`); the index's own name when it has no snapshot (a git or local index) |
 | `sha256` | the checksum the recipe gave the archive of this platform; absent when the recipe gives none (a package without a download) |
 | `dependency_of` | the declared packages whose closure holds this row, never the row's own package; empty for a package nothing declared needs |
@@ -61,6 +61,7 @@ dependency_of = ["xim:gcc"]
 | XL-8 | The lock is not part of the library's operations: `libxlings` installs and removes without declaring or locking, so a program that installs into a SubOS it does not own changes none of that SubOS's files | `SCOPE-LOCK` |
 | XL-9 | A program that reads a project's files without owning them (`libxlings::install::declared`, the `install_declared` capability) installs what the declaration and the files it is built on declare, with the versions their locks keep (XL-4), and writes neither file. Its own lock, when there is one, is checked first as XL-5 checks it: a lock that does not satisfy the declaration is `scope.lock_stale` with `xlings install`, and nothing is installed. Without a lock the constraints resolve and no lock is written | `SCOPE-LOCK` |
 | XL-10 | A declared bare name that led to another index's package is locked as that package, with the name in `declared_as`. The row keeps it: the name stands for that package in an install, in `--locked` and in a removal while the row is there, also when the default index has published a package of that name since. A lock written before 2026.12.28.1 has no `declared_as`; the next install resolves the name again and writes it | `PKG-DECLARED-IDENTITY` |
+| XL-11 | (2027.1.2.1) A row for `openkal-<arch>` holds on every system of that processor: what one machine locked as an image, another takes as it is. A package is answered by the row of the first platform of the SubOS's order (XT-50) that has one; `version` is the version alone in every row. The runner an image needs is a row of the system's own platform. A change of the order that no row meets is `scope.lock_stale` for `--locked` (XL-5) | `SCOPE-LOCK`, `PLATFORM-ORDER` |
 
 ## What is not here
 

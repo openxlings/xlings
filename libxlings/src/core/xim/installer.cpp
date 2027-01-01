@@ -11,6 +11,8 @@ import mcpplibs.xpkg;
 import mcpplibs.xpkg.loader;
 import mcpplibs.xpkg.compat;
 import mcpplibs.xpkg.executor;
+import mcpplibs.xpkg.platform;
+import xlings.core.platforms;
 import xlings.core.xim.libxpkg.types.type;
 import xlings.core.xim.compatibility;
 import xlings.core.xim.machine_rule;
@@ -109,7 +111,7 @@ std::filesystem::path node_payload_path(const PlanNode& node,
         return node.borrowedPayload;
     }
     return (node.storeRoot.empty() ? dataDir / "xpkgs" : node.storeRoot) /
-           package_store_name(node.namespaceName, node.name) / node.version;
+           package_store_name(node.namespaceName, node.name) / node.version_key();
 }
 
 
@@ -225,6 +227,39 @@ std::size_t attach_legacy_header_dir(
     return 1;
 }
 
+std::vector<mcpplibs::xpkg::XvmOp> operations_of_platform(std::vector<mcpplibs::xpkg::XvmOp> operations, std::string_view platform) {
+    if (!platforms::foreign(platform)) return operations;
+    const auto keyed = [&](std::string& version) {
+        const auto [ns, bare] = xvm::parse_ns_version(version);
+        if (!bare.empty() && platforms::split(bare).platform.empty()) version = xvm::make_ns_version(ns, platforms::key(platform, bare));
+    };
+    for (auto& operation : operations) {
+        keyed(operation.version);
+        if (const auto at = operation.binding.find('@'); at != std::string::npos) {
+            auto version = operation.binding.substr(at + 1);
+            keyed(version);
+            operation.binding.replace(at + 1, std::string::npos, version);
+        }
+    }
+    return operations;
+}
+
+std::vector<mcpplibs::xpkg::XvmOp> operations_of_platform(std::vector<mcpplibs::xpkg::XvmOp> operations, const PlanNode& node,
+                                                          const std::filesystem::path& payload) {
+    operations = operations_of_platform(std::move(operations), node.platform);
+    if (!platforms::foreign(node.platform)) return operations;
+    for (auto& operation : operations) {
+        if (operation.op != "add" || (!operation.type.empty() && operation.type != "program") || !operation.alias.empty()) continue;
+        if (operation.format.empty()) operation.format = mcpplibs::xpkg::platform::format_of(node.platform, Config::system().arch);
+        if (operation.file.empty()) {
+            const auto dir = operation.bindir.empty() ? payload : std::filesystem::path(operation.bindir);
+            operation.file = (dir / (operation.filename.empty() ? operation.name : operation.filename)).lexically_relative(payload).generic_string();
+        }
+        if (operation.runner.empty()) operation.runner = node.runner;
+    }
+    return operations;
+}
+
 std::expected<XpkgRegistrationPlan, XpkgRegistrationError>
 normalize_xpkg_registration_plan(
         const PlanNode& node,
@@ -275,7 +310,7 @@ normalize_xpkg_registration_plan(
             .provider = node.canonicalName.empty()
                 ? canonical_package_name(node.namespaceName, node.name)
                 : node.canonicalName,
-            .providerVersion = node.version,
+            .providerVersion = node.version_key(),
             // Owner hint for headers that do not name a group. Recipes
             // conventionally register a target under the package's own name,
             // so that target identifies which group the package's headers
@@ -309,7 +344,7 @@ normalize_xpkg_registration_plan(
             plan.effects.push_back({
                 .kind = XpkgFilesystemEffectKind::InstallHeaders,
                 .target = node.name,
-                .version = xvm::make_ns_version(versionNamespace, node.version),
+                .version = xvm::make_ns_version(versionNamespace, node.version_key()),
                 .sourceDir = operation.includedir,
             });
             continue;
@@ -323,7 +358,7 @@ normalize_xpkg_registration_plan(
         }
         if (operation.op != "add") continue;
         const auto rawVersion = operation.version.empty()
-            ? node.version
+            ? node.version_key()
             : operation.version;
         const auto kind =
             operation.type.empty() ? std::string{"program"} : operation.type;
@@ -1228,7 +1263,7 @@ std::string effective_version_namespace_(
         const std::filesystem::path& dataDir) {
     const auto payloadDir = node_payload_path(node, dataDir);
     return effective_version_namespace_(
-        db, node.namespaceName, node.name, node.canonicalName, node.version,
+        db, node.namespaceName, node.name, node.canonicalName, node.version_key(),
         payloadDir);
 }
 
@@ -1256,7 +1291,7 @@ std::string plan_key_(const PlanNode& node) {
         ? canonical_package_name(node.namespaceName, node.name)
         : node.canonicalName;
     if (node.version.empty()) return name;
-    return name + "@" + node.version;
+    return name + "@" + node.version_key();
 }
 
 // The plan node that `consumer`'s dependency `spec` resolved to.
@@ -1336,12 +1371,16 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
         }
         nlohmann::json record;
         const auto identity = node.canonicalName.empty()
-                                  ? configured_identity(node.namespaceName, node.name, node.version)
-                                  : std::format("{}@{}", node.canonicalName, node.version);
+                                  ? configured_identity(node.namespaceName, node.name, node.version_key())
+                                  : std::format("{}@{}", node.canonicalName, node.version_key());
         record["package"] = identity;
         // What the archive was checked against: the lock's proof that the same bytes come again.
         if (!sha256.empty()) record["sha256"] = sha256;
         record["deps"] = nlohmann::json::array();
+        // As its record has it: a dependency may be of another platform (what starts an image is).
+        const auto version_of = [](const mcpplibs::xpkg::ResolvedDep& dep) {
+            return platforms::key(platforms::split(fs::path(dep.install_dir).filename().string()).platform, dep.version);
+        };
         std::vector<std::string> specs;
         for (const auto& [spec, dep] : ctx.resolved_deps) {
             specs.push_back(spec);
@@ -1354,7 +1393,7 @@ save_resolution_(const PlanNode& node, const mcpplibs::xpkg::ExecutionContext& c
             });
             record["deps"].push_back({{"spec", dep.spec},
                                       {"name", dep.name},
-                                      {"version", dep.version},
+                                      {"version", version_of(dep)},
                                       {"install_dir", dep.install_dir},
                                       {"libdirs", dep.libdirs},
                                       {"source", dep.source},
@@ -1744,7 +1783,7 @@ void record_finding_(std::string_view package, std::string_view version, std::st
 
 void record_finding_(const PlanNode& node, std::string_view rule, const std::string& text,
                      const std::filesystem::path& payload) {
-    record_finding_(node.canonicalName.empty() ? node.name : node.canonicalName, node.version, rule, text,
+    record_finding_(node.canonicalName.empty() ? node.name : node.canonicalName, node.version_key(), rule, text,
                     payload);
 }
 

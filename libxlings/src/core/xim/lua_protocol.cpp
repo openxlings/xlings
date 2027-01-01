@@ -21,6 +21,13 @@ xpkg::ArchResource unpack_ArchResource(const Json& j) {
     j.at("mirrors").get_to(v.mirrors);
     return v;
 }
+Json pack(const xpkg::DepBinds& v) { return {{"runtime", v.runtime}, {"build", v.build}}; }
+xpkg::DepBinds unpack_DepBinds(const Json& j) {
+    xpkg::DepBinds v;
+    j.at("runtime").get_to(v.runtime);
+    j.at("build").get_to(v.build);
+    return v;
+}
 Json pack(const xpkg::PlatformResource& v) {
     Json j = Json::object();
     j["url"] = v.url;
@@ -34,6 +41,11 @@ Json pack(const xpkg::PlatformResource& v) {
     j["min_client"] = v.min_client;
     j["floor"] = v.floor;
     j["strip"] = v.strip;
+    if (v.runtime_deps_stated) j["runtime_deps"] = v.runtime_deps;
+    if (v.build_deps_stated) j["build_deps"] = v.build_deps;
+    if (v.dep_binds != xpkg::DepBinds{}) j["dep_binds"] = pack(v.dep_binds);
+    if (!v.runner_dep.empty()) j["runner_dep"] = v.runner_dep;
+    j["deps_written"] = v.deps_written;
     j["archs"] = Json::object();
     for (const auto& [k, item] : v.archs)
         j["archs"][k] = pack(item);
@@ -54,6 +66,12 @@ xpkg::PlatformResource unpack_PlatformResource(const Json& j) {
     // worker came back with no floor.
     if (j.contains("floor")) j.at("floor").get_to(v.floor);
     if (j.contains("strip")) j.at("strip").get_to(v.strip);
+    // What the entry states of its dependencies: before, one read in the worker had its platform's.
+    if ((v.runtime_deps_stated = j.contains("runtime_deps"))) j.at("runtime_deps").get_to(v.runtime_deps);
+    if ((v.build_deps_stated = j.contains("build_deps"))) j.at("build_deps").get_to(v.build_deps);
+    if (j.contains("dep_binds")) v.dep_binds = unpack_DepBinds(j.at("dep_binds"));
+    v.runner_dep = j.value("runner_dep", std::string{});
+    v.deps_written = j.value("deps_written", false);
     for (auto it = j.at("archs").begin(); it != j.at("archs").end(); ++it)
         v.archs.emplace(it.key(), unpack_ArchResource(it.value()));
     return v;
@@ -96,6 +114,9 @@ Json pack(const xpkg::PlatformMatrix& v) {
     j["runtime_deps"] = v.runtime_deps;
     j["build_deps"] = v.build_deps;
     j["inherits"] = v.inherits;
+    j["runner_deps"] = v.runner_deps;
+    j["dep_binds"] = Json::object();
+    for (const auto& [k, binds] : v.dep_binds) j["dep_binds"][k] = pack(binds);
     j["platform_strip"] = v.platform_strip;
     j["entries"] = Json::object();
     for (const auto& [k, items] : v.entries) {
@@ -119,6 +140,9 @@ xpkg::PlatformMatrix unpack_PlatformMatrix(const Json& j) {
     j.at("build_deps").get_to(v.build_deps);
     j.at("inherits").get_to(v.inherits);
     if (j.contains("platform_strip")) j.at("platform_strip").get_to(v.platform_strip);
+    if (j.contains("runner_deps")) j.at("runner_deps").get_to(v.runner_deps);
+    if (const auto binds = j.find("dep_binds"); binds != j.end())
+        for (auto it = binds->begin(); it != binds->end(); ++it) v.dep_binds.emplace(it.key(), unpack_DepBinds(it.value()));
     for (auto it = j.at("entries").begin(); it != j.at("entries").end(); ++it)
         for (auto entry = it.value().begin(); entry != it.value().end(); ++entry)
             v.entries[it.key()].emplace(entry.key(), unpack_PlatformResource(entry.value()));
@@ -239,6 +263,7 @@ Json pack(const xpkg::ExecutionContext& v) {
     j["pkg_name"] = v.pkg_name;
     j["version"] = v.version;
     j["platform"] = v.platform;
+    j["system"] = v.system;
     j["arch"] = v.arch;
     j["deps_list"] = v.deps_list;
     j["args"] = v.args;
@@ -273,6 +298,7 @@ xpkg::ExecutionContext unpack_ExecutionContext(const Json& j) {
     j.at("pkg_name").get_to(v.pkg_name);
     j.at("version").get_to(v.version);
     j.at("platform").get_to(v.platform);
+    v.system = j.value("system", std::string{});
     j.at("arch").get_to(v.arch);
     j.at("deps_list").get_to(v.deps_list);
     j.at("args").get_to(v.args);

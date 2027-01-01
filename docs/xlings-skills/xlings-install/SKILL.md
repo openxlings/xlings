@@ -23,6 +23,7 @@ xlings install jq --subos work -y
 xlings install pytest --subos ci -y
 xlings install local:mytool -y
 xlings install gcc --reconfig -y
+xlings install jq --platform openkal -y
 xlings install --from ./bundle gcc -y
 ```
 
@@ -44,6 +45,10 @@ confined (Linux), or not at all (`env.isolation_unavailable`).
   `--locked` (CI) refuses before installing anything when the lock does not satisfy the file
   (`scope.lock_stale`) or an archive's checksum changed (`scope.lock_unreproducible`); it takes no
   package and resolves nothing again.
+- `--platform <name>` takes the package from that platform alone: `openkal` (an image, which starts on every
+  system), `host` (this system's own release), or a system by its name. The entry then says so,
+  `jq = { version = "1.8.1", platform = "openkal" }`. Without it the SubOS's order decides (`[subos] platforms`), or
+  this system's own first and then openkal; `xlings.lock` has the platform it came to.
 - A file that cannot be written stops the install before it starts (`scope.declaration_not_writable`).
 - Output: `scope:`, `declared:` (file, key, value, change) and `locked:` fields; the `declaration`
   data event says the same to an interface client.
@@ -69,6 +74,8 @@ confined (Linux), or not at all (`env.isolation_unavailable`).
   fails with the declaration's way out; `interface install_packages` says it as `scope_change`.
 - Not in the index: the error lists the closest names and how old the
   index snapshot is; `xlings update` syncs it.
+- No release for the platform stated, or for any of the order: refused before anything is installed, naming the
+  platforms that have one. A platform whose programs nothing here starts is refused (exit 2).
 - `xvm.constraint_unsatisfied`: no version of the package meets the constraint; the newest there are
   and the two ways on are listed.
 - `scope.declaration_unreadable`: the SubOS's `xlings.toml` is named with its line; nothing is

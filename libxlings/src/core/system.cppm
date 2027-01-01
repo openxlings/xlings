@@ -11,16 +11,19 @@ import luban.platform.target;
 export namespace xlings {
 
 struct System {
-    std::string os;     // linux, macosx or windows
+    std::string os;     // linux, macosx or windows; openkal where the system starts images alone
     std::string arch;   // as the platform's packages spell it: x86_64; aarch64 on linux, arm64 elsewhere
     [[nodiscard]] std::string str() const { return os + "-" + arch; }
     bool operator==(const System&) const = default;
 };
 
-// This machine's, as this program is built.
+// This machine's, as this program is built; `openkal` where the program is an image that the system itself started, so
+// that no program of another system starts here (xpkg §4.10).
 [[nodiscard]] System machine_system();
+// The formats the machine's system starts itself (xpkg §3.7): its programs', and `ok` where it starts images.
+[[nodiscard]] std::vector<std::string> formats_started_here();
 
-// `<os>-<arch>` as a person states it: the os linux, macosx or windows, the architecture by any of its names.
+// `<os>-<arch>` as a person states it: the os linux, macosx, windows or openkal, the architecture by any of its names.
 [[nodiscard]] std::expected<System, std::string> parse_system(std::string_view text);
 
 // The same architecture under another of its names, or the same system.
@@ -50,24 +53,45 @@ std::optional<System> use_system(std::optional<System> system);
 module :private;
 
 import xlings.entry.record;
+import mcpplibs.os;
+import mcpplibs.xpkg.platform;
 
 namespace xlings {
 
+namespace {
+bool started_as_an_image_() {
+    if constexpr (mcpplibs::os::is_image) return !mcpplibs::os::env::loader();
+    else return false;
+}
+}  // namespace
+
 System machine_system() {
-    return {std::string(luban::platform::build().os), std::string(luban::platform::build().arch)};
+    System out{std::string(luban::platform::build().os), std::string(luban::platform::build().arch)};
+    if (started_as_an_image_()) out = {std::string(mcpplibs::xpkg::platform::kOpenkal), image_arch(out)};
+    return out;
+}
+
+std::vector<std::string> formats_started_here() {
+    const auto machine = machine_system();
+    std::vector<std::string> out{mcpplibs::xpkg::platform::format_of(machine.os, machine.arch)};
+    // A program of one processor on a machine of another, which emulates it: both start.
+    const auto& host = luban::platform::host();
+    if (machine.os == host.os)
+        if (auto other = mcpplibs::xpkg::platform::format_of(host.os, host.arch); other != out.front()) out.push_back(std::move(other));
+    return out;
 }
 
 std::expected<System, std::string> parse_system(std::string_view text) {
-    static constexpr std::array<std::string_view, 3> kSystems{"linux", "macosx", "windows"};
+    const auto systems = mcpplibs::xpkg::platform::names();
     const auto dash = text.find('-');
     const auto os = text.substr(0, dash);
-    if (dash == std::string_view::npos || dash + 1 >= text.size() || std::ranges::find(kSystems, os) == kSystems.end())
-        return std::unexpected(std::format("'{}' is not a system: <os>-<arch>, the os linux, macosx or windows", text));
+    if (dash == std::string_view::npos || dash + 1 >= text.size() || !std::ranges::contains(systems, os))
+        return std::unexpected(std::format("'{}' is not a system: <os>-<arch>, the os linux, macosx, windows or openkal", text));
     const auto given = text.substr(dash + 1);
     const auto* known = mcpplibs::xpkg::find_arch(given);
     if (!known) return std::unexpected(std::format("'{}' is not an architecture xlings knows", given));
     std::string arch(known->name);
-    if (arch == "aarch64" && os != "linux") arch = "arm64";
+    if (arch == "aarch64" && (os == "macosx" || os == "windows")) arch = "arm64";
     return System{std::string(os), std::move(arch)};
 }
 

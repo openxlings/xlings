@@ -43,7 +43,7 @@ SubOS's (`~/.xlings/subos/<name>/xlings.toml`). Most files hold only:
   (`xvm.pinned_by_declaration`; `install <package>@<version>` changes it). A program it does not
   declare comes from the shell's SubOS, marked `ambient`, unless `[policy]`,
   `XLINGS_CLOSED=1` or an entered SubOS closes that (`scope.not_in_subos`).
-- Other tables: `[subos]` (name), `[envs]`, `[policy]` (net, mounts, grants; Linux), `[runners]`,
+- Other tables: `[subos]` (name; `platforms`, the order packages are taken from: `["openkal", "host"]`), `[envs]`, `[policy]` (net, mounts, grants; Linux), `[runners]`,
   `[bindings]`, `[[index]]`. An unknown table or key stops the command and names the nearest valid one.
 - `subos new --project` starts a project, `subos new ci --project` adds `xlings.ci.toml` built on `xlings.toml`
   (`--subos ci` acts on it); `subos use [ci]` enters one (prompt `(name)`, `[name]` for a sandbox), `subos info` says where commands act.

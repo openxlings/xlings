@@ -351,6 +351,8 @@ SANDBOX-HOST-USERLAND
 # whatever the order of the archive's entries: on Windows it is made as a directory link once the
 # directory exists
 EXTRACT-DIR-LINKS
+# a hard link of an archive is made, wherever it is unpacked: below a volume of Windows by xlings itself
+EXTRACT-HARD-LINK
 # when a package is unpacked where symbolic links cannot be created, a relative file link can be
 # copied from a regular file written by that extraction, regardless of entry order
 EXTRACT-FILE-LINK-COPY
@@ -1158,6 +1160,15 @@ RUNNER-KEPT-VISIBLE
 # native is an alias of the full name <system>-<arch> of the kernel the environment runs on; a
 # runner declares the full names it runs
 FORMAT-FULL-NAME
+# the platforms of a scope, in the order it states them, choose where a package is taken from: the first
+# one that has a version that meets the request; nothing stated is the machine's own, then openkal
+PLATFORM-ORDER
+# a platform that is stated (--platform, a declaration's `platform`) is a constraint: no other is taken,
+# and what nothing here starts is refused before anything is installed
+PLATFORM-STATED
+# releases of one version of several platforms are installed beside each other; a selection, an update
+# and a removal are of one of them, and a removal that could mean two asks which
+PLATFORM-BESIDE
 # a scope's owner is overlay or a presenter's name; the command comes only from an installed
 # package's presents; a project scope is always overlay
 PRESENTER-BY-NAME

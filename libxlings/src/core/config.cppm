@@ -4,6 +4,7 @@ import std;
 
 import nlohmann.json;
 import luban.http;
+import xlings.core.platforms;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.lock;
@@ -16,7 +17,7 @@ import xlings.core.system;
 namespace xlings {
 
 export struct Info {
-    static constexpr std::string_view VERSION = "2027.1.1.2";
+    static constexpr std::string_view VERSION = "2027.1.2.1";
     static constexpr std::string_view REPO = "https://github.com/openxlings/xlings";
 };
 
@@ -386,6 +387,7 @@ private:
     std::vector<std::filesystem::path> projectFiles_;   // the declaration and what it is built on, nearest first
     std::map<std::string, std::string> declaring_;   // packages the running command is about to declare, with the value (empty: any)
     std::map<std::string, std::string> projectDeclaredRunners_;
+    std::vector<std::string> projectDeclaredPlatforms_;
     std::map<std::string, std::string> projectDeclaredBindings_;
     view::ReadError projectFailure_;
     // The home's xlings.toml (XT-3): its settings in .xlings.json's shape, or why it cannot be used.
@@ -402,6 +404,7 @@ private:
         xvm::Workspace workspace;
         std::map<std::string, std::string> packages;   // the same by package, as written
         std::map<std::string, std::string> runners;
+        std::vector<std::string> platforms;
         std::map<std::string, std::string> bindings;
         view::ReadError failure;
     };
@@ -1093,6 +1096,22 @@ public:
     // format to `native` or to its runner's package and version; the project's over its
     // environment's over the home's.
     [[nodiscard]] static std::map<std::string, std::string> runners();
+    // The platforms packages are taken from here, the first one first (xpkg §4.10): what the scope declares
+    // (`[subos] platforms`, the project's, else its environment's), else the machine's own and openkal, without those
+    // whose programs nothing starts here. `xlings.core.platforms` has the names.
+    [[nodiscard]] static std::vector<std::string> platforms();
+    // The order as it is stated; empty where nothing states one.
+    [[nodiscard]] static std::vector<std::string> declared_platforms();
+    // The same of an environment of the home, by its directory.
+    [[nodiscard]] static std::vector<std::string> platforms_of(const std::filesystem::path& environment);
+    [[nodiscard]] static std::vector<std::string> declared_platforms_of_(const std::filesystem::path& environment);
+    [[nodiscard]] static std::filesystem::path system_environment_();
+    // The same where a package of `platform` needs another one: that platform first.
+    [[nodiscard]] static std::vector<std::string> platforms_for(std::string_view platform);
+    // The same as the rows of a lock name them, for this machine.
+    [[nodiscard]] static platforms::Here here();
+    // Whether anything starts the programs of a platform here: the system, or a runner that is known.
+    [[nodiscard]] static bool starts(std::string_view platform);
     // How the scope binds a version to what it depends on (`[bindings]` of xlings.toml, XT-30):
     // `<package>.<dependency>` to `bound` or `follow`, the project's over its environment's over the home's.
     [[nodiscard]] static std::map<std::string, std::string> bindings();

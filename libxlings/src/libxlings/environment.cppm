@@ -30,11 +30,26 @@ struct Info {
     std::vector<Declarer> variables;
     std::string description;                // the environment's whole description (the record's `description`, JSON text)
     std::string note;                       // why it does not describe itself; empty when it does
+    // What its packages are taken from, the first one first: what it declares, else the system's own platform and
+    // openkal, without those whose programs nothing starts here. Feature `platforms`.
+    std::vector<std::string> platforms {};
 };
 
 // The scope's environment as the programs run in it see it. An environment that does not describe
 // itself is an Info with a note, not a problem. Feature `environment_info`.
 [[nodiscard]] Result<Info> info(const Scope& scope, const Call& call = {});
+
+// Where a program stands, in the values it was started with: the library reads no variable itself.
+struct Standing {
+    std::filesystem::path home;             // the home its commands act on (`XLINGS_HOME`); empty: none
+    std::string active;                     // the environment its shell is in (`XLINGS_ACTIVE_SUBOS`); empty: the home's current one
+    std::filesystem::path project;          // the directory of a project's `xlings.toml`; empty: none
+};
+
+// The order of platforms packages are taken from there, where a declaration states one: the nearest of the project's,
+// the environment's and the Luban system's. Empty: none does. It opens no home, so that a program which holds one may
+// ask it of another, and reads the declarations alone. Feature `platforms`.
+[[nodiscard]] std::vector<std::string> declared_platforms(const Standing& at);
 
 // One family's runtime in force after a pin.
 struct Runtime {

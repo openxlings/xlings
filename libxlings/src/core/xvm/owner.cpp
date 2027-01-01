@@ -1,6 +1,7 @@
 module xlings.core.xvm.owner;
 
 import std;
+import xlings.core.platforms;
 import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.bindings;
@@ -122,9 +123,12 @@ InstallCoordinate package_of(const VersionDB& db, const std::string& target, con
         out.version = strip_namespace(key);
         if (data) out.ns = record_namespace(key, *data);
         else out.ns = get_namespace(key);
+        auto of = platforms::split(out.version);
         if (const auto suffix = data ? "-" + data->flavor : std::string{};
-            suffix.size() > 1 && out.version.ends_with(suffix))
-            out.version.resize(out.version.size() - suffix.size());
+            suffix.size() > 1 && of.version.ends_with(suffix)) {
+            of.version.resize(of.version.size() - suffix.size());
+            out.version = platforms::key(of.platform, of.version);
+        }
     }
     if (out.ns.empty()) out.ns = kDefaultNamespace;
     return out;

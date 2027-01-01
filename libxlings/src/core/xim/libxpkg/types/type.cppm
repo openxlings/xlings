@@ -1,6 +1,7 @@
 export module xlings.core.xim.libxpkg.types.type;
 
 import std;
+import xlings.core.platforms;
 
 export namespace xlings::xim {
 
@@ -131,6 +132,8 @@ struct PlanNode {
     std::string rawName;
     std::string name;
     std::string version;
+    // The platform it is taken from, as the recipe's table has it (xpkg §4.10).
+    std::string platform;
     std::string namespaceName;
     std::string canonicalName;
     std::string repoName;
@@ -153,6 +156,9 @@ struct PlanNode {
     // the schema, both lists are equal to `deps` (loader-side fan-out).
     std::vector<std::string> runtime_deps;
     std::vector<std::string> build_deps;
+    // What starts its programs, as the recipe's `deps.runner` states it (xpkg §4.8): a program of a format the system
+    // does not start, and that names no runner of its own, has this one.
+    std::string runner;
     // The resolver's answer for each entry of runtime_deps and build_deps.
     std::vector<DepEdge> depEdges;
     // How this node was added to the plan: Build = a transitive
@@ -210,6 +216,9 @@ struct PlanNode {
     //                  payload is reinstalled against the plan's, in place.
     bool migrateRecord { false };
     std::string rebindReason;
+
+    // The version as records and targets name this release: `23.1.3+openkal` beside the machine's own `23.1.3`.
+    [[nodiscard]] std::string version_key() const { return platforms::key(platform, version); }
 
     // Explicit special members to work around GCC 15 module linker bug
     PlanNode() = default;

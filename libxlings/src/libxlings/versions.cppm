@@ -16,6 +16,7 @@ struct Version {
     bool active{false};                         // the one this scope runs
     std::filesystem::path path;                 // where it is installed, when it says
     bool from_system{false};                    // the system's, seen through this scope
+    std::string platform {};                    // the one it is a release for. Feature `platforms`
 };
 
 // The versions of one program in one scope.
@@ -32,7 +33,8 @@ struct ActivateOptions {
     bool force{false};      // switch although a dependent that follows the program does not allow that version
 };
 
-// Makes `version` the one `program` runs in this scope, and reports the scope after it.
+// Makes `version` the one `program` runs in this scope, and reports the scope after it. `1.8.1+openkal` names the release
+// of a platform, and `+openkal` the version in use on that platform.
 [[nodiscard]] Result<Change> activate(const Scope& scope, std::string_view program, std::string_view version,
                                       const ActivateOptions& options = {}, const Call& call = {});
 

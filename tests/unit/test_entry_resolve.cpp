@@ -167,6 +167,9 @@ UTest EntryResolve__UnregisteredScansByVersion{"EntryResolve.UnregisteredScansBy
     expect(rs::compare_versions("2026.12.17.1", "2026.12.5.3") > 0);
     expect(rs::compare_versions("0.4.52", "2026.7.1.1") < 0);
     expect(eq(rs::compare_versions("2026.12.5", "2026.12.5.0"), 0));
+    // The platform a release was taken from is no part of its order.
+    expect(rs::compare_versions("2027.1.2.10", "2027.1.2.2+openkal") > 0);
+    expect(eq(rs::compare_versions("2027.1.2.2+openkal", "2027.1.2.2"), 0));
 }};
 
 // The entry moves only forward (design 2026-12-17 D150): a door names the release it was built for

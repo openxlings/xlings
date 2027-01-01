@@ -6,6 +6,7 @@ import xlings.core.config;
 import xlings.core.system;
 import xlings.core.log;
 import xlings.core.xself;
+import xlings.core.platforms;
 import xlings.core.xim.payload;
 import luban.platform;
 import luban.platform.target;
@@ -96,7 +97,8 @@ mcpplibs::xpkg::ExecutionContext make_execution_context(const HookScope& scope) 
     mcpplibs::xpkg::ExecutionContext ctx;
     ctx.pkg_name = scope.pkg_name;
     ctx.version = scope.version;
-    ctx.platform = std::string(host_platform_tag());
+    ctx.platform = platforms::named(scope.platform);
+    ctx.system = platforms::own();
     // The home's host machine (design 2026-11-27 §5.1): the architecture of
     // the packages this client installs, pkginfo.arch() in a hook.
     ctx.arch = Config::system().arch;

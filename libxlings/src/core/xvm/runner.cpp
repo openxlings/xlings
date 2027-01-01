@@ -5,7 +5,9 @@ import xlings.core.xvm.types;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
 import xlings.core.semver;
+import xlings.core.system;
 import luban.platform.target;
+import mcpplibs.xpkg.format;
 
 namespace xlings::xvm::runner {
 
@@ -79,9 +81,11 @@ std::string host_format() {
 }
 
 bool native(std::string_view format, const std::map<std::string, std::string>& configured) {
-    if (format.empty() || format == "native" || format == host_format()) return true;
-    const auto it = configured.find(std::string(format));
-    return it != configured.end() && it->second == "native";
+    namespace xf = mcpplibs::xpkg::format;
+    if (format.empty() || format == xf::kNative) return true;
+    const auto name = xf::canonical(format);
+    if (std::ranges::contains(formats_started_here(), name)) return true;
+    return std::ranges::any_of(configured, [&](const auto& row) { return row.second == xf::kNative && xf::canonical(row.first) == name; });
 }
 
 // One grammar for a package and its constraint, the one `deps` uses (spec §4.8): `name`,

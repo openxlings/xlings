@@ -129,6 +129,22 @@ def test_macos_arm64_assets_are_the_index_aarch64():
         assert f'aarch64 = "{digest("xlings", "okb", "okb", NEW)}"' in mac, mac
 
 
+def test_the_images_of_every_system_are_written_once():
+    """A recipe with an `openkal` block, which the systems inherit beside their archives of before."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        path = work / "idx/pkgs/x/xlings.lua"
+        path.parent.mkdir(parents=True)
+        digests = {a: digest("xlings", "okb", "okb", OLD) for a in ("x86_64", "aarch64")}
+        systems = [f'        {p} = {{\n            inherits = "openkal",\n            ["0.1.0"] = "XLINGS_RES",\n        }},\n'
+                   for p in ("linux", "macosx", "windows")]
+        path.write_text(recipe([block("openkal", OLD, digests)] + systems))
+        before = path.read_text()
+        assert run(work, NEW, sidecars(work, NEW)).returncode == 0
+        new = entry(NEW, {a: digest("xlings", "okb", "okb", NEW) for a in ("x86_64", "aarch64")})
+        assert path.read_text() == before.replace(f'{{ ref = "{OLD}" }},\n', f'{{ ref = "{NEW}" }},\n' + new)
+
+
 def test_an_older_version_is_added_without_moving_latest():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

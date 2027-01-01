@@ -3,7 +3,7 @@
 <!-- Generated from the exported module interface units of libxlings/src/libxlings; do not edit by hand.
      Regenerate with: python3 tools/gen_libxlings_interface.py --write -->
 
-`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`, `install_declared`, `home_create_bundle`, `store_fetch`, `install_stages`, `network_trust_roots`.
+`api_level` 1. Features: `events`, `package_ref`, `home_open`, `layout`, `index_sync`, `index_stage`, `index_find`, `payload_status`, `install_plan`, `versions`, `remove_plan`, `installed_list`, `network_trust`, `home_door`, `worker`, `network_check`, `index_adopt`, `index_mirror`, `index_status`, `store_collect`, `store_upstreams`, `store_bundle`, `environment_info`, `runtime_pin`, `home_create`, `home_upgrade`, `scope_project`, `home_runner_entry`, `index_repos`, `home_status`, `call_variables`, `install_keep_selection`, `install_declared`, `home_create_bundle`, `store_fetch`, `install_stages`, `network_trust_roots`, `platforms`.
 
 The explanation of the interface, its rules and its errors is [libxlings](../specs/libxlings.md). This inventory lists what each public module exports; a name that is not here is not public.
 
@@ -18,7 +18,7 @@ The explanation of the interface, its rules and its errors is [libxlings](../spe
 | `libxlings.installed` | What a scope has opted into: the packages installed in it and the programs each provides. |
 | `libxlings.layout` | Where a package's payload is in a store, and whose payload a directory is: the store's layout as pure functions of paths and names. |
 | `libxlings.network` | The network as a home reaches it: what this process trusts, the endpoints the home's indexes are reached at, and one small request to one of them. |
-| `libxlings.package` | What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`. |
+| `libxlings.package` | What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`, and the platform a release of it is for. |
 | `libxlings.remove` | Taking packages out of a scope. |
 | `libxlings.resolve` | What a package reference means on this machine, without installing anything: which package and version it resolves to, where its payload is, and whether that payload is there, whole and current. |
 | `libxlings.store` | The home's store as a whole: collecting what nothing holds, the upstream homes it borrows payloads from and the copies it holds of theirs, and a directory that carries what an install needs to a machine without a network. |
@@ -33,7 +33,7 @@ What a program using libxlings asks before it relies on anything else: which con
 | Name | Kind | Declaration | |
 |---|---|---|---|
 | `api_level` | constant | `inline constexpr int api_level = 1` | The contract's level. |
-| `features` | constant | `inline constexpr std::array<std::string_view, 37> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", "install_declared", "home_create_bundle", "store_fetch", "install_stages", "network_trust_roots", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
+| `features` | constant | `inline constexpr std::array<std::string_view, 38> features{ "events", "package_ref", "home_open", "layout", "index_sync", "index_stage", "index_find", "payload_status", "install_plan", "versions", "remove_plan", "installed_list", "network_trust", "home_door", "worker", "network_check", "index_adopt", "index_mirror", "index_status", "store_collect", "store_upstreams", "store_bundle", "environment_info", "runtime_pin", "home_create", "home_upgrade", "scope_project", "home_runner_entry", "index_repos", "home_status", "call_variables", "install_keep_selection", "install_declared", "home_create_bundle", "store_fetch", "install_stages", "network_trust_roots", "platforms", }` | What this level offers beyond the names every level has: one word per capability a caller may need to test for, stable once published. |
 | `has_feature` | function | `[[nodiscard]] constexpr bool has_feature(std::string_view name)` |  |
 | `release` | function | `[[nodiscard]] std::string_view release()` | The xlings release this library is part of (`YYYY.M.D.N`). |
 
@@ -58,7 +58,13 @@ What one environment of a home is for the programs run in it, and the runtime th
 | `environment::Info::variables` | member | `std::vector<Declarer> variables` |  |
 | `environment::Info::description` | member | `std::string description` | the environment's whole description (the record's `description`, JSON text) |
 | `environment::Info::note` | member | `std::string note` | why it does not describe itself; empty when it does |
+| `environment::Info::platforms` | member | `std::vector<std::string> platforms {}` | What its packages are taken from, the first one first: what it declares, else the system's own platform and openkal, without those whose programs nothing starts here. |
 | `environment::info` | function | `[[nodiscard]] Result<Info> info(const Scope& scope, const Call& call = {})` | The scope's environment as the programs run in it see it. |
+| `environment::Standing` | struct | `struct Standing` | Where a program stands, in the values it was started with: the library reads no variable itself. |
+| `environment::Standing::home` | member | `std::filesystem::path home` | the home its commands act on (`XLINGS_HOME`); empty: none |
+| `environment::Standing::active` | member | `std::string active` | the environment its shell is in (`XLINGS_ACTIVE_SUBOS`); empty: the home's current one |
+| `environment::Standing::project` | member | `std::filesystem::path project` | the directory of a project's `xlings.toml`; empty: none |
+| `environment::declared_platforms` | function | `[[nodiscard]] std::vector<std::string> declared_platforms(const Standing& at)` | The order of platforms packages are taken from there, where a declaration states one: the nearest of the project's, the environment's and the Luban system's. |
 | `environment::Runtime` | struct | `struct Runtime` | One family's runtime in force after a pin. |
 | `environment::Runtime::tag` | member | `std::string tag` | linux-x86_64-glibc |
 | `environment::Runtime::package` | member | `std::string package` |  |
@@ -246,6 +252,8 @@ What a scope has opted into: the packages installed in it and the programs each 
 | `installed::Package::active` | member | `bool active{false}` | it provides a program this scope runs (set only for a package with programs) |
 | `installed::Package::degraded` | member | `bool degraded{false}` | installed, but its payload is not whole |
 | `installed::Package::from_system` | member | `bool from_system{false}` | the system's, seen through this scope |
+| `installed::Package::dir` | member | `std::filesystem::path dir {}` | its payload; empty where there is none. This and what follows: feature `platforms` |
+| `installed::Package::start` | member | `std::map<std::string, std::vector<std::string>> start {}` | What starts each program here: its words, the program's own arguments after them (an image's are its runner's). |
 | `installed::Listing` | struct | `struct Listing` | The packages of one scope. |
 | `installed::Listing::environment` | member | `std::string environment` |  |
 | `installed::Listing::packages` | member | `std::vector<Package> packages` |  |
@@ -253,7 +261,7 @@ What a scope has opted into: the packages installed in it and the programs each 
 
 ## `libxlings.layout`
 
-Where a package's payload is in a store, and whose payload a directory is: the store's layout as pure functions of paths and names. Nothing is read from a home and nothing is opened, so a program that holds only a path (a build cache, a project file) asks the same questions as the package manager. <store>/<namespace>-x-<name>/<version>     a payload (a package without namespace: <name>)
+Where a package's payload is in a store, and whose payload a directory is: the store's layout as pure functions of paths and names. Nothing is read from a home and nothing is opened, so a program that holds only a path (a build cache, a project file) asks the same questions as the package manager. <store>/<namespace>-x-<name>/<version>     a payload (a package without namespace: <name>); one for another platform than the system's own: <version>+<platform>
 
 | Name | Kind | Declaration | |
 |---|---|---|---|
@@ -292,7 +300,7 @@ The network as a home reaches it: what this process trusts, the endpoints the ho
 
 ## `libxlings.package`
 
-What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`. A value; nothing here reads the index.
+What a package is called: `[namespace:]name[@version]`, the same text a person types after `xlings install`, and the platform a release of it is for. A value; nothing here reads the index.
 
 | Name | Kind | Declaration | |
 |---|---|---|---|
@@ -300,10 +308,11 @@ What a package is called: `[namespace:]name[@version]`, the same text a person t
 | `PackageRef::ns` | member | `std::string ns` | the index namespace; empty: whichever index offers the name |
 | `PackageRef::name` | member | `std::string name` |  |
 | `PackageRef::version` | member | `std::string version` | empty: the newest the index offers |
+| `PackageRef::platform` | member | `std::string platform {}` | The platform it is a release for (`openkal`, or a system: `linux`, `macosx`, `windows`); empty: by the order of the scope in a request, and the system's own of what is installed. |
 | `PackageRef::operator==` | function | `bool operator==(const PackageRef&) const` |  |
-| `PackageRef::text` | function | `[[nodiscard]] std::string text() const` | `ns:name@version`, each part only when present. |
+| `PackageRef::text` | function | `[[nodiscard]] std::string text() const` | `ns:name@version`, each part only when present, and `+platform` after the version where it is stated. |
 | `PackageRef::coordinate` | function | `[[nodiscard]] std::string coordinate() const` | `ns:name` or `name`. |
-| `parse_package_ref` | function | `[[nodiscard]] Result<PackageRef> parse_package_ref(std::string_view text)` | `[ns:]name[@version]`. |
+| `parse_package_ref` | function | `[[nodiscard]] Result<PackageRef> parse_package_ref(std::string_view text)` | `[ns:]name[@version[+platform]]`. |
 
 ## `libxlings.remove`
 
@@ -411,6 +420,7 @@ The versions of one program installed in a scope, and which of them serves. List
 | `versions::Version::active` | member | `bool active{false}` | the one this scope runs |
 | `versions::Version::path` | member | `std::filesystem::path path` | where it is installed, when it says |
 | `versions::Version::from_system` | member | `bool from_system{false}` | the system's, seen through this scope |
+| `versions::Version::platform` | member | `std::string platform {}` | the one it is a release for. Feature `platforms` |
 | `versions::List` | struct | `struct List` | The versions of one program in one scope. |
 | `versions::List::program` | member | `std::string program` | the name asked |
 | `versions::List::environment` | member | `std::string environment` | the scope's environment, by name |

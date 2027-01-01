@@ -16,6 +16,10 @@ struct Package {
     bool active{false};                     // it provides a program this scope runs (set only for a package with programs)
     bool degraded{false};                   // installed, but its payload is not whole
     bool from_system{false};                // the system's, seen through this scope
+    std::filesystem::path dir {};           // its payload; empty where there is none. This and what follows: feature `platforms`
+    // What starts each program here: its words, the program's own arguments after them (an image's are its runner's). One
+    // that is started by more than words, an alias, is not in it.
+    std::map<std::string, std::vector<std::string>> start {};
 };
 
 // The packages of one scope.

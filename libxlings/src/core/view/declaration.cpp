@@ -33,9 +33,11 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 9> kSettings
     {"default_index", "xim"},
 }};
 
-constexpr std::array<std::string_view, 8> kSubosKeys{"name", "version", "description", "authors", "license", "kind", "from", "standalone"};
+constexpr std::array<std::string_view, 9> kSubosKeys{"name", "version", "description", "authors", "license", "kind", "from", "standalone", "platforms"};
+constexpr std::string_view kSubosKeyList = "name, version, description, authors, license, kind, from, standalone, platforms";
 constexpr std::array<std::string_view, 6> kPolicyKeys{"extends", "grants", "net", "proxy", "mounts", "no_degrade"};
-constexpr std::array<std::string_view, 4> kPlatforms{"linux", "macosx", "windows", "default"};
+constexpr std::array<std::string_view, 5> kPlatforms{"linux", "macosx", "windows", "openkal", "default"};
+constexpr std::array<std::string_view, 5> kPackagesFrom{"host", "openkal", "linux", "macosx", "windows"};
 
 // Names a client used before this vocabulary, with what each became: said where a person writes one.
 std::string retired_(std::string_view key) {
@@ -113,7 +115,7 @@ bool all_strings_(const toml::array& array) {
 // `[subos]`: the identity (D114).
 std::expected<Identity, ReadError> subos_(const Reader& r, const toml::node& node) {
     const auto* table = node.as_table();
-    if (!table) return std::unexpected(r.fail(node, "subos", "[subos] is a table: name, version, description, authors, license, kind, from, standalone"));
+    if (!table) return std::unexpected(r.fail(node, "subos", std::format("[subos] is a table: {}", kSubosKeyList)));
     Identity id;
     for (auto&& [key, value] : *table) {
         const auto k = std::string(key.str());
@@ -143,9 +145,21 @@ std::expected<Identity, ReadError> subos_(const Reader& r, const toml::node& nod
             const auto* array = value.as_array();
             if (!array || !all_strings_(*array)) f = r.fail(value, "subos.authors", "authors is a list of names");
             else for (auto&& a : *array) id.authors.push_back(*a.value<std::string>());
+        } else if (k == "platforms") {
+            const auto* array = value.as_array();
+            if (!array || array->empty() || !all_strings_(*array))
+                f = r.fail(value, "subos.platforms", "platforms is the order packages are taken from: [\"openkal\", \"host\"]");
+            else for (auto&& p : *array) {
+                const auto name = *p.value<std::string>();
+                if (!std::ranges::contains(kPackagesFrom, name))
+                    f = r.fail(p, "subos.platforms", std::format("'{}' is not a platform (host, openkal, linux, macosx, windows)", name), nearest(name, kPackagesFrom));
+                else if (std::ranges::contains(id.platforms, name))
+                    f = r.fail(p, "subos.platforms", std::format("{} is in platforms twice", name));
+                if (f) break;
+                id.platforms.push_back(name);
+            }
         } else {
-            f = r.fail(value, "subos." + k, std::format("'{}' is not a key of [subos] ({})", k,
-                       "name, version, description, authors, license, kind, from, standalone"), nearest(k, kSubosKeys));
+            f = r.fail(value, "subos." + k, std::format("'{}' is not a key of [subos] ({})", k, kSubosKeyList), nearest(k, kSubosKeys));
         }
         if (f) return std::unexpected(*f);
     }
@@ -175,7 +189,8 @@ std::expected<Json, ReadError> dependencies_(const Reader& r, const toml::node& 
         const auto* inner = value.as_table();
         if (!inner)
             return std::unexpected(r.fail(value, name, std::format(
-                "{}'s value is a constraint, or a table of constraints by platform (linux, macosx, windows, default)", name)));
+                "{}'s value is a constraint, {{ version = \"...\", platform = \"...\" }}, or a table of constraints by platform "
+                "(linux, macosx, windows, openkal, default)", name)));
         if (inner->contains("path")) {
             // A SubOS this one is built on (D123): a file beside this one, and nothing else in the table.
             const auto path = (*inner)["path"].value<std::string>();
@@ -191,12 +206,25 @@ std::expected<Json, ReadError> dependencies_(const Reader& r, const toml::node& 
             bases.push_back({.key = name, .file = file_name, .line = r.line(value)});
             continue;
         }
+        if (inner->contains("version") || inner->contains("platform")) {
+            // The version and the platform it is taken from, as one text (xlings.core.platforms): `23.1.3+openkal`.
+            const auto version = (*inner)["version"].value<std::string>(), platform = (*inner)["platform"].value<std::string>();
+            const bool others = std::ranges::any_of(*inner, [](auto&& kv) { return kv.first.str() != "version" && kv.first.str() != "platform"; });
+            if (others || !version || !(*inner)["version"].is_string() || !valid_constraint(*version))
+                return std::unexpected(r.fail(value, name, std::format(
+                    "{} is {{ version = \"<version or constraint>\", platform = \"<platform>\" }}, and nothing else", name)));
+            if (platform && !std::ranges::contains(kPackagesFrom, *platform))
+                return std::unexpected(r.fail(value, name, std::format(
+                    "{}'s platform '{}' is not host, openkal, linux, macosx or windows", name, *platform), nearest(*platform, kPackagesFrom)));
+            out[name] = platforms::with(*version, platform.value_or(""));
+            continue;
+        }
         Json byPlatform = Json::object();
         for (auto&& [platform, constraint] : *inner) {
             const auto p = std::string(platform.str());
             if (std::ranges::find(kPlatforms, p) == kPlatforms.end())
                 return std::unexpected(r.fail(constraint, name, std::format(
-                    "{}'s platform '{}' is not linux, macosx, windows or default", name, p), nearest(p, kPlatforms)));
+                    "{}'s platform '{}' is not linux, macosx, windows, openkal or default", name, p), nearest(p, kPlatforms)));
             const auto text = constraint.value<std::string>();
             if (!constraint.is_string() || !text || !valid_constraint(*text))
                 return std::unexpected(r.fail(constraint, name, std::format(
@@ -544,6 +572,7 @@ std::expected<Declaration, ReadError> read(const fs::path& file, Declares of) {
             auto id = subos_(r, value);
             if (!id) return std::unexpected(id.error());
             d.subos = std::move(*id);
+            if (!d.subos->platforms.empty()) d.settings["platforms"] = d.subos->platforms;
             continue;
         }
         if (k == "extensions") {
