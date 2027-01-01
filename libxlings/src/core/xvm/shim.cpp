@@ -1046,13 +1046,19 @@ std::expected<std::vector<std::string>, CannotStart> start_words(
 // A program of `vdata.format`, started by its runner.
 int run_through_runner_(const std::string& program_name, const std::string& version, const VData& vdata,
                         const Workspace& workspace, const std::map<std::string, std::string>& table,
-                        const std::string& xlings_home, int argc, char* argv[], int depth) {
+                        const std::string& xlings_home, const std::string& active_subos_dir, int argc, char* argv[], int depth) {
     std::optional<VersionDB> db;
     auto args = start_words(program_name, version, vdata, [&]() -> const VersionDB& { return db ? *db : db.emplace(Config::versions()); },
                             workspace, table, xlings_home);
     if (!args) {
         log::error("xlings: {}", args.error().message);
         if (!args.error().install.empty()) log::error("  hint: {}", args.error().install);
+        return 1;
+    }
+    // What its package states for it (`envs`), which its runner passes on. Its own directory is not put into PATH: what
+    // lies there is a program of this format, which nothing on this system starts by its name.
+    if (auto vanishing = setup_envs(vdata, "", xlings_home, active_subos_dir)) {
+        report_vanishing_reference_(program_name, *vanishing);
         return 1;
     }
     const auto shown = Config::display_path(args->front());
@@ -1723,7 +1729,7 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // chosen from the records and the scope's format table, its command from the runner package's
     // own declaration.
     if (const auto table = Config::runners(); !runner::native(vdata->format, table))
-        return run_through_runner_(program_name, resolved_version, *vdata, workspace, table, xlings_home, argc, argv, depth);
+        return run_through_runner_(program_name, resolved_version, *vdata, workspace, table, xlings_home, active_subos_dir, argc, argv, depth);
 
     auto exe_path = program_file_(*vdata, xlings_home);
     if (exe_path.empty()) exe_path = resolve_executable(exec_name, vdata->path, xlings_home);

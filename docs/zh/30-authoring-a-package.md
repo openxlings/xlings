@@ -75,7 +75,8 @@ xlings config --remove-xpkg hello
   包写明用哪个运行器：`deps = { runner = "xim:okrun@>=0.10.0" }`。条目不需要写 `format`；与系统发行共用的安装钩子
   用 `pkginfo.platform()` 区分，`system.platform()` 是所在机器的（[xpkg §4.10](../specs/xpkg.md)）。
 - **`archs`** 是各条目所列架构的并集，用于搜索；索引会检查它。
-- **钩子**：`config()` 注册程序（`xvm.add`）、库和环境——声明了 `programs` 的包要注册它们；
+- **钩子**：`config()` 注册程序（`xvm.add`）、库和环境——声明了 `programs` 的包要注册它们，注册所写的 `file`
+  不在载荷里时安装失败（2027.1.2.2+）；
   `uninstall()` 撤销 `config()` 做过而 xlings 不会自己撤销的事。hook 只要不返回 `false`、不报错就是成功。
   载荷保存安装时的 recipe 以及它导入的索引 lib，卸载运行的就是这一份：`uninstall()` 撤销的是它自己那次安装
   做过的事，不管索引那时是什么样。
