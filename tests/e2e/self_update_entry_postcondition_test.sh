@@ -151,7 +151,8 @@ fi
 log "  ok: the install script named, not \`use\`"
 
 # ── A release taken from `openkal`: its record names the platform, the entry the version alone ──────
-# The recipe's systems have no row any more (design 2027-01-01 §5.7); the release is that of `xpm.openkal`.
+# The recipe's systems have no row any more (design 2027-01-01 §5.7); the release is that of `xpm.openkal`. Its image lies
+# apart from a door, as in the release: `bin/xlings` of a payload is the door a home takes, and the candidate may be one.
 log "scenario 4: the release is an image's"
 mkdir -p "$LOCAL_INDEX_DIR/pkgs/o"
 cat > "$LOCAL_INDEX_DIR/pkgs/o/okrun.lua" <<'LUA'
@@ -169,7 +170,10 @@ text, n = re.subn(r"        linux   = .*\n        macosx  = .*\n",
 assert n == 1
 native = 'xvm.add("xlings", { bindir = path.join(pkginfo.install_dir(), "bin") })'
 assert text.count(native) == 1
-text = text.replace(native, 'xvm.add("xlings", { file = "bin/xlings", format = "ok" })')
+text = text.replace(native, 'xvm.add("xlings", { file = "bin/xlings.oke", format = "ok" })')
+placed = 'path.join(bindir, "xlings"))'
+assert text.count(placed) == 1
+text = text.replace(placed, 'path.join(bindir, "xlings.oke"))')
 open(path, "w").write(text)
 PY
 rm -f "$LOCAL_INDEX_DIR/.xlings-index-cache.json"
