@@ -55,7 +55,7 @@ REC=$(gh api "repos/openxlings/xim-pkgindex/contents/pkgs/x/xlings.lua?ref=main"
         --jq '.content' 2>/dev/null | base64 -d 2>/dev/null)
 if [ -z "$REC" ]; then bad "could not read pkgs/x/xlings.lua"; else
   plats="linux macosx windows"
-  printf '%s' "$REC" | grep -qE '^        openkal = \{' && plats=openkal
+  grep -qE '^        openkal = \{' <<<"$REC" && plats=openkal   # no pipe: it would end at the match, and `pipefail` reads that as none
   for plat in $plats; do
     line=$(printf '%s' "$REC" | awk -v p="$plat" '
       $0 ~ "^[[:space:]]*"p"[[:space:]]*=" {inb=1}
