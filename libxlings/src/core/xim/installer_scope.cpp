@@ -26,6 +26,7 @@ import xlings.core.xim.completion_adapters;
 import xlings.core.log;
 import luban.platform;
 import luban.platform.target;
+import mcpplibs.os;
 import xlings.core.config;
 import xlings.core.home_config;
 import xlings.core.system;
@@ -52,6 +53,7 @@ import xlings.core.xvm.registration;
 import xlings.core.xvm.materialize;
 import xlings.core.xvm.switch_plan;
 import xlings.core.xvm.runner;
+import xlings.core.platforms;
 import xlings.core.xvm.errors;
 import xlings.core.xvm.inspect;
 import luban.subos.manifest;
@@ -321,7 +323,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
         if (std::filesystem::exists(docPath, ec)) {
             return std::unexpected(std::format("[xim] {} is not readable JSON; refusing to record "
                        "subos env declarations for {}@{}",
-                       docPath.string(), canonical, node.version));
+                       docPath.string(), canonical, node.version_key()));
         }
         nlohmann::json fresh;
         fresh["workspace"] = nlohmann::json::object();
@@ -425,13 +427,13 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
         if (!mf::is_binding(op->binding)) {
             return std::unexpected(std::format("[xim] {}@{} declared env '{}' with binding '{}' "
                        "(expected <name>@<version>); nothing recorded",
-                       canonical, node.version, op->var, op->binding));
+                       canonical, node.version_key(), op->var, op->binding));
         }
         const auto owner = mf::binding_name(op->binding);
         if (owner != node.name && owner != canonical) {
             return std::unexpected(std::format("[xim] {}@{} declared env '{}' for '{}', which it does "
                        "not own; nothing recorded",
-                       canonical, node.version, op->var, op->binding));
+                       canonical, node.version_key(), op->var, op->binding));
         }
         // B5 / B3: a declaration that can put our code into someone else's
         // process is a privileged operation, and install is the only moment a
@@ -451,7 +453,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
         // human-is-watching moment is the first one, and a CHANGED value is a
         // new declaration by this test.
         if (mf::is_privileged_env(op->var, op->value) && !already_recorded(*op)) {
-            log::warn("[xim] {}@{} declares {} = {}", canonical, node.version,
+            log::warn("[xim] {}@{} declares {} = {}", canonical, node.version_key(),
                       op->var, op->value);
             // warn-ok: the declaration is applied; this is its risk, said to the user
             log::warn("      This variable can load code from our payload into "
@@ -514,7 +516,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
                   "xvm version, so nothing else could say which is live)",
                   Config::paths().activeSubos.empty()
                       ? std::string{"default"} : Config::paths().activeSubos,
-                  canonical, node.version, binding);
+                  canonical, node.version_key(), binding);
         log::info("      Its payload is untouched -- the store keeps every "
                   "installed version. To keep both active, use separate subos.");
     }
@@ -523,7 +525,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
 
     if (auto findings = mf::validate_block(*doc); !findings.empty()) {
         return std::unexpected(std::format("[xim] recording env declarations for {}@{} would leave an "
-                   "invalid subos manifest: {}", canonical, node.version,
+                   "invalid subos manifest: {}", canonical, node.version_key(),
                    mf::describe(findings.front().kind)));
     }
 
@@ -533,7 +535,7 @@ std::expected<void, std::string> apply_subos_env_ops_(const std::vector<mcpplibs
         return std::unexpected(std::format("[xim] failed to write {}: {}", docPath.string(), e.what()));
     }
     log::debug("[xim] recorded {} subos env declaration(s) for {}@{}",
-               declarations.size(), canonical, node.version);
+               declarations.size(), canonical, node.version_key());
     return {};
 }
 
@@ -573,19 +575,40 @@ xvm::Neighbours::Change change_of_(const PlanNode& node, const std::vector<mcppl
 
 }  // namespace
 
+namespace {
+// A program of the payload that the system starts itself can be started, whatever its archive recorded of it: an image is
+// data in the archive of a build, and a program where the system starts images.
+void can_be_started_(const mcpplibs::xpkg::XvmOp& operation, const std::filesystem::path& payload) {
+    namespace fs = std::filesystem;
+    if (operation.op != "add" || (!operation.type.empty() && operation.type != "program") || !operation.alias.empty()) return;
+    if (operation.format.empty() || !xvm::runner::native(operation.format, Config::runners())) return;
+    auto relative = operation.file;
+    constexpr std::string_view arch = "${arch}";
+    for (auto at = relative.find(arch); at != relative.npos; at = relative.find(arch)) relative.replace(at, arch.size(), image_arch(Config::system()));
+    const auto file = !relative.empty() ? payload / relative
+        : operation.bindir.empty() ? fs::path{} : fs::path(operation.bindir) / (operation.filename.empty() ? operation.name : operation.filename);
+    const auto inside = file.lexically_normal().lexically_relative(payload.lexically_normal());
+    std::error_code ec;
+    if (file.empty() || inside.empty() || *inside.begin() == ".." || !fs::is_regular_file(file, ec)) return;
+    if ((fs::status(file, ec).permissions() & fs::perms::owner_exec) == fs::perms::none && !ec) (void)mcpplibs::os::fs::set_executable(file, true);
+}
+}  // namespace
+
 std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, const std::filesystem::path& dataDir,
                                                          mcpplibs::xpkg::PackageExecutor& executor, bool useAfterInstall,
                                                          const home::layers::BorrowPlan* borrowed,
                                                          const std::function<void(const InstallStatus&)>& onStatus) {
     stages::Timed timed(stages::Stage::Register);
-    const auto xvmOps = executor.xvm_operations();
+    const auto xvmOps = operations_of_platform(executor.xvm_operations(), node, node_payload_path(node, dataDir));
+    if (!borrowed)
+        for (const auto& operation : xvmOps) can_be_started_(operation, node_payload_path(node, dataDir));
     const auto scope = Config::xvm_artifact_subos_dir();
     const auto homeDir = Config::paths().homeDir.string();
     const auto versionNamespace = effective_version_namespace_(package_records_(node), node, dataDir);
     auto registration =
         normalize_xpkg_registration_plan(node, xvmOps, versionNamespace, dataDir, useAfterInstall);
     if (!registration) {
-        return std::unexpected(std::format("xvm registration refused for {}@{}: {}", node.name, node.version,
+        return std::unexpected(std::format("xvm registration refused for {}@{}: {}", node.name, node.version_key(),
                    registration.error().message));
     }
     registration->batch.servedBefore = ServedBefore::commands();
@@ -624,11 +647,11 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
             return std::unexpected(std::format("{}", source.error()));
         }
         auto checked = home::layers::plan_borrow_package(
-            *source, dbBefore, registration->batch.provider, node.version);
+            *source, dbBefore, registration->batch.provider, node.version_key());
         if (!checked || !*checked || (**checked).requestedPayload != node.borrowedPayload) {
             return std::unexpected(std::format("{}: the checked system release changed before configuration", node.name));
         }
-        systemRecord = release_mark(source->home, registration->batch.provider, node.version);
+        systemRecord = release_mark(source->home, registration->batch.provider, node.version_key());
         for (const auto& [target, imported] : borrowed->registrations) {
             const bool requested = borrowed->requestedMembers.contains(target);
             if (requested && !declarativeBorrow)
@@ -701,7 +724,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
         }
     }
     attach_legacy_header_dir(candidateDb, node.name,
-                             xvm::make_ns_version(versionNamespace, node.version),
+                             xvm::make_ns_version(versionNamespace, node.version_key()),
                              metadata->effects);
     // What this package's own registration restored is not a repair: gcc's
     // reinstall registers `c++@16.1.0` again, and the scope ends where it
@@ -750,7 +773,7 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
 
     std::vector<std::string> unreadable;
     auto pinning = profile::find_subos_pinning_version(Config::paths().homeDir, node.name,
-                                                             node.version, &unreadable, Config::paths().activeSubos);
+                                                             node.version_key(), &unreadable, Config::paths().activeSubos);
     for (const auto& name : unreadable)
         log::warn("{}: unreadable workspace; its sysroot was not refreshed; run xlings self doctor --subos {}", name, name);
     for (auto& subos : pinning) {
@@ -831,10 +854,10 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
 // failure is the node's, E_FOREIGN_MACHINE; nothing is registered.
 std::optional<std::string> foreign_machine_(const PlanNode& node, const std::filesystem::path& dataDir,
                                             mcpplibs::xpkg::PackageExecutor& executor, bool useAfterInstall) {
-    if (!luban::platform::on_linux()) return std::nullopt;
+    if (!luban::platform::on_linux() || platforms::foreign(node.platform)) return std::nullopt;
     const auto payload = node_payload_path(node, dataDir);
     auto registration = normalize_xpkg_registration_plan(
-        node, executor.xvm_operations(),
+        node, operations_of_platform(executor.xvm_operations(), node, payload),
         effective_version_namespace_(package_records_(node), node, dataDir), dataDir, useAfterInstall);
     // A registration that cannot be normalized is refused by the publish
     // that follows, with its own reason.
@@ -843,7 +866,7 @@ std::optional<std::string> foreign_machine_(const PlanNode& node, const std::fil
         payload, registration->batch, node.exports.loader, node.exports.libdirs,
         Config::paths().homeDir.string(), node.exports.libdirs_declared));
     if (foreign.empty()) return std::nullopt;
-    return machine_rule::describe(std::format("{}@{}", node.name, node.version), foreign);
+    return machine_rule::describe(std::format("{}@{}", node.name, node.version_key()), foreign);
 }
 
 bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir, mcpplibs::xpkg::PackageExecutor& executor, mcpplibs::xpkg::ExecutionContext& ctx, std::function<void(const InstallStatus&)> onStatus, bool useAfterInstall, std::string* failureMessage,
@@ -869,7 +892,7 @@ bool run_config_hook_(const PlanNode& node, const std::filesystem::path& dataDir
     ScopedCurrentDir_ configCwd(borrowed ? std::filesystem::path{} : ctx.install_dir);
     ctx.hook_log = hook_log_path_(
         node.canonicalName.empty() ? node.name : node.canonicalName,
-        node.version, "config");
+        node.version_key(), "config");
     mcpplibs::xpkg::HookResult hookResult;
     {
         HookHeartbeat_ heartbeat(onStatus, node.name, plan_key_(node),

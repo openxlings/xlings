@@ -75,7 +75,8 @@ std::string pin_target_to_subos(const std::string& target,
 
 // Resolve targets into a full install plan.
 //
-// platform: "linux", "windows", "macosx"
+// platform: the one everything is taken from, `linux` or `openkal`; empty is the scope's order
+// (Config::platforms), which is what a command asks. Each node has the one it was taken from.
 //
 // `subosVersionOf` is what makes dependency expansion aware of the workspace it is
 // expanding into. Without it every unpinned dependency resolves to the
@@ -94,13 +95,13 @@ resolve(PackageCatalog& catalog,
         const std::string& hostArch = host_architecture(),
         // Whether a dependency at an earlier revision is replaced too, and not only what `targets` name.
         bool renew = false,
-        // A package whose programs the hooks run by, put before every other one the plan installs. Where no index
-        // has it the plan is as it is without: a hook that starts nothing needs none.
+        // A package whose programs the hooks run by, put before every other one the plan installs where one of their
+        // recipes may start a shell. Where no index has it the plan is as it is without.
         const std::string& hookTools = hook_tools::wanted());
 
 // Where a usable payload is not at the index's revision, the node is described by the recipe the payload keeps: what it
 // exports and configures is what is there, and not what the index's newer recipe would have made (design 2026-12-29
 // D275). The index's recipe describes one that kept none.
-void describe_by_payload(PlanNode& node, const std::filesystem::path& payload, std::string_view platform);
+void describe_by_payload(PlanNode& node, const std::filesystem::path& payload);
 
 } // namespace xlings::xim

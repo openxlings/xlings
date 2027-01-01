@@ -2,6 +2,7 @@ export module xlings.core.xim.commands;
 
 import std;
 import nlohmann.json;
+import xlings.core.platforms;
 import xlings.core.xim.libxpkg.types.type;
 import mcpplibs.xpkg;
 import mcpplibs.xpkg.executor;
@@ -188,6 +189,11 @@ int apply_removal(const RemovalPlan& plan, bool yes, EventStream& stream);
 int cmd_why(const std::string& target, const std::string& dep,
             EventStream& stream);
 
+// A platform a caller states for its targets (`--platform openkal`), put to each of them: `llvm@23` is then
+// `llvm@23+openkal`, and nothing below reads an option. Nothing for an empty word. An error, for a person, where the word
+// is no platform, where a target names another, or, with `starts`, where nothing starts its programs here.
+[[nodiscard]] std::expected<void, std::string> take_platform(std::span<std::string> targets, std::string_view word, bool starts);
+
 // allInStore: when non-null, set to whether every requested payload was
 // already in the store, which is the install plan's own answer. `update` reads
 // it to say "is in the store" and "active: a -> b" instead of "upgraded".
@@ -224,6 +230,7 @@ struct InstallContext {
     bool declaration_follows { false };       // a declaration line comes after the conclusion
     std::map<std::string, std::string> pins;  // package (`duo`, `intel:duo`) -> the locked version
     std::set<std::string> by_name;            // the packages a person asked for with no version
+    bool keeps_platform { false };            // an update: what is here stays on its platform while the package has it
 };
 void set_install_context(InstallContext context);
 const InstallContext& install_context();
@@ -256,7 +263,7 @@ bool installed_within(const std::string& package, const std::string& constraint,
 
 // What an install of a declaration asks for (`view::declared::targets`), for the command line.
 std::vector<std::string> declared_targets(const nlohmann::json& workspace, const std::filesystem::path& file,
-                                          std::string_view platform);
+                                          const platforms::Here& here);
 
 // The package a name stands for in the indexes, written in full; the name itself when the indexes do not say.
 std::string full_name(const std::string& name);
@@ -285,8 +292,11 @@ struct UpdateChoice {
     // The constraint is a version alone, as `install` writes the one it resolved: it admits nothing newer.
     bool pinned { false };
     std::optional<Repackaged> repackaged;   // `within`, where it is the one in use
+    std::string beside;     // the newest of another platform of the scope's order, where it is newer than `newest`
     [[nodiscard]] bool newer() const;    // `newest` is newer than `within`
 };
+// A release of another platform of the scope's order that is newer than `match`: an update stays on its platform, and says it.
+std::optional<PackageMatch> newer_beside(PackageCatalog& catalog, const PackageMatch& match);
 std::optional<UpdateChoice> update_choice(const std::string& package, const std::string& constraint, EventStream& stream);
 
 // An install that is one step of another command (`subos new`): in this
@@ -434,8 +444,7 @@ RemovalCheck removal_check(PackageCatalog& catalog,
 std::expected<bool, std::string>
 selected_payloadless_config_has_uninstall_(
         PackageCatalog& catalog,
-        const PackageMatch& match,
-        std::string_view platform);
+        const PackageMatch& match);
 
 // RAII guard for acting on a named subos for a scoped stretch of code, then
 // restoring both halves of "which subos is current": the XLINGS_ACTIVE_SUBOS
@@ -489,8 +498,9 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
 // disk in xpkgs/" — that's *globally* installed and shared across
 // subos. The new C2 schema stores per-subos opt-in via
 // `workspace_installed`, so the subos-scoped list intersects the two.
-// Emits `installed_packages` (the scope and each package: interface-ndjson-v1 §7), then renders it.
-int cmd_list(const std::string& filter, EventStream& stream, bool all = false);
+// Emits `installed_packages` (the scope and each package: interface-ndjson-v1 §7), then renders it. `starts`: with
+// the words that start each program, which a program reads and the rendered list has no use for.
+int cmd_list(const std::string& filter, EventStream& stream, bool all = false, bool starts = true);
 
 // === info command ===
 // `allVersions`: every version there is; `everything`: every fact as well, which a terminal shows the usual ones of.

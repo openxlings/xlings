@@ -22,6 +22,13 @@ Tools now();
 // `kPackage` where a plan has to bring it, else empty: this system has a shell of its own.
 std::string wanted();
 
+// Whether the hooks of a recipe may start a shell, by what its text calls: a command line, a pipe, or a library of its
+// index, which may. The plan brings `kPackage` for such a recipe alone. A recipe that starts one in a way its text does
+// not show is told what is missing when it does (lua_boundary).
+bool may_start_a_shell(std::string_view recipe);
+// The same of the recipe in a file; one that cannot be read may.
+bool may_start_a_shell(const std::filesystem::path& recipe);
+
 }  // namespace xlings::xim::hook_tools
 
 module :private;
@@ -54,6 +61,25 @@ Tools now() {
     const auto programs = shell->parent_path();
     return {.shell = *shell, .programs = programs,
             .from = std::format("{}@{}", kPackage, programs.parent_path().filename().string())};
+}
+
+bool may_start_a_shell(std::string_view recipe) {
+    constexpr std::array<std::string_view, 9> calls{"os.exec", "os.run", "os.iorun", "io.popen", "system.exec", "system.run", "system.unix_api",
+                                                    "libxpkg.utils", "libxpkg.elfpatch"};
+    if (std::ranges::any_of(calls, [&](std::string_view call) { return recipe.contains(call); })) return true;
+    // `import("xim.libxpkg.fs")` is the host's; any other one is a file of the index.
+    constexpr std::string_view import = "import";
+    for (auto at = recipe.find(import); at != recipe.npos; at = recipe.find(import, at + import.size())) {
+        const auto name = recipe.find_first_not_of(" \t(", at + import.size());
+        if (name == recipe.npos || (recipe[name] != '"' && recipe[name] != '\'')) continue;
+        if (!recipe.substr(name + 1).starts_with("xim.libxpkg.")) return true;
+    }
+    return false;
+}
+
+bool may_start_a_shell(const std::filesystem::path& recipe) {
+    const auto text = luban::platform::read_file(recipe);
+    return !text || may_start_a_shell(std::string_view(*text));
 }
 
 std::string wanted() { return system_has_shell_() ? std::string{} : std::string(kPackage); }

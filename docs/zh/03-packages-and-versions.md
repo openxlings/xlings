@@ -145,6 +145,23 @@ xlings use duo intel:3.0.0       # intel:duo, registered without one
 xlings remove intel:duo          # by the package, whatever its command's version is called
 ```
 
+### 一个版本的多个平台（2027.1.2.1+）
+
+一个包可以有给系统的发行（`linux`、`macosx`、`windows`），也可以有给 `openkal` 的：它是镜像，在每一个系统上都能启动。
+平台是与版本并列的属性，不是版本的一部分。不说明平台时取系统自己的发行；没有时取 openkal 的。
+
+```bash
+xlings install jq --platform openkal     # the image, declared as { version = "1.8.1", platform = "openkal" }
+xlings install jq --platform host        # the system's own again
+xlings use jq --platform openkal         # the same version, the image
+xlings remove jq@1.8.1 --platform linux  # one of the two
+```
+
+为两个平台安装的同一版本在存储里各有一份，并列存放。`use` 在两者之间切换并保持版本，前提是 SubOS 的声明两者都允许：声明写明了平台时，
+用 `install` 改变它，与写明版本时相同。`update` 留在正在使用的平台上；
+`remove jq@1.8.1` 会问要删的是哪一个。启动镜像的程序（`okrun`）随第一个需要它的包一起安装。优先取 openkal 包的 SubOS
+在声明里写明顺序（[项目](04-projects.md#包从哪些平台取2027121)）。
+
 ### 查看已安装的包
 
 ```bash

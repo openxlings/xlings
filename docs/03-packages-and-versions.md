@@ -176,6 +176,28 @@ xlings use duo intel:3.0.0       # intel:duo, registered without one
 xlings remove intel:duo          # by the package, whatever its command's version is called
 ```
 
+### Releases for several platforms (2027.1.2.1+)
+
+A package can have a release for the system (`linux`, `macosx`, `windows`) and
+one for `openkal`, an image that starts on each of them. The platform is a
+property beside the version, and no part of it. Without a word about it the
+system's own release is taken, and an openkal one where there is no other.
+
+```bash
+xlings install jq --platform openkal     # the image, declared as { version = "1.8.1", platform = "openkal" }
+xlings install jq --platform host        # the system's own again
+xlings use jq --platform openkal         # the same version, the image
+xlings remove jq@1.8.1 --platform linux  # one of the two
+```
+
+A version installed for two platforms is there twice, each beside the other.
+`use` changes between the two and keeps the version, as far as the SubOS's declaration
+admits both: one that states a platform is changed by `install`, as one that states a
+version is. `update` stays on the platform in use, and `remove jq@1.8.1` asks which of the two is meant. What starts an
+image (`okrun`) is installed with the first one that needs it. A SubOS that
+takes packages from openkal first says so in its declaration
+([Projects](04-projects.md#where-packages-are-taken-from-2027121)).
+
 ### What is installed
 
 ```bash

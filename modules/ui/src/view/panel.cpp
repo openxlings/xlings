@@ -127,13 +127,21 @@ void show_package_(const json& j) {
     add(what, "homepage", homepage.empty() ? repo : homepage);
     if (all && repo != homepage) add(what, "repo", repo);
     add(what, "license", joined_(facts, "licenses"));
-    many(what, "available", "available", facts.value("all_versions", false));
+    // Where programs of several platforms start here, a version that not all of them have says which do.
+    if (auto versions = list_(facts, "available"); !versions.empty()) {
+        if (const auto on = facts.find("available_on"); on != facts.end())
+            for (auto& version : versions)
+                if (const auto which = joined_(*on, version.front().text); !which.empty()) version.push_back({std::format(" ({})", which), Role::Muted, false, true});
+        what.push_back({.label = "available", .list = std::move(versions), .folded = !facts.value("all_versions", false)});
+    }
+    if (const auto why = facts.value("platform_why", ""); !why.empty())
+        what.push_back({.label = "platform", .value = {{facts.value("platform", "")}}, .remark = {{why, Role::Muted}}});
     if (all) many(what, "aliases", "aliases", true);
     many(what, "requires", "runtime_deps", all);
     if (all) many(what, "to build", "build_deps", true);
     if (all) {
         // The rows without a place of their own above.
-        constexpr std::array<std::string_view, 18> placed{"description", "homepage", "repo", "licenses", "available", "aliases", "deps", "runtime deps", "build deps",
+        constexpr std::array<std::string_view, 19> placed{"description", "homepage", "repo", "licenses", "available", "aliases", "deps", "runtime deps", "build deps", "selected platform",
                                                           "selected version", "selected installed", "repair", "active", "from", "revision", "installed", "subos", "extensions"};
         for (const char* part : {"fields", "extra_fields"})
             for (auto& f : fields_(j.value(part, json::array()), true))

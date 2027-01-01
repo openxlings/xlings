@@ -188,7 +188,7 @@ switching the xlings version) exits 13 inside, with the command to run outside.
 | `--net` | | the host's own services | out |
 |---|---|---|---|
 | `host` | the host's network | reachable | the host |
-| `nat` | its own network namespace, joined by pasta; `--publish 8080:80` | not reachable (`--allow host-loopback` to allow) | the host's address |
+| `nat` | its own network, joined by pasta (from the index, at the first start that needs it); names are resolved by the host's resolver; `--publish 8080:80` | not reachable (`--allow host-loopback` to allow) | the host's address |
 | `none` | only lo | not reachable | none |
 | `proxy` | only lo; a SOCKS5h entry at `127.0.0.1:1080` hands each connection to the declared proxy | not reachable | the proxy |
 
@@ -254,7 +254,7 @@ others warn.
 
 | Backend | How | Gives | Does not give | Chosen |
 |---|---|---|---|---|
-| **openkal** | the start itself: the program is given its directories, a process space and a network, and nothing else (Linux ≥ 5.12) | `dev`, a declared environment, a hook held to its files | a neutral host name, `nat`, `proxy`, devices and host sockets, `tmpfs` and `image` storage, a system's own root | by default, where it holds all that is asked. No other program takes part |
+| **openkal** | the start itself: the program is given its directories, a process space and a network, and nothing else (Linux ≥ 5.12) | `dev`, every `--net`, a declared environment, a hook held to its files | a neutral host name, devices and host sockets, `tmpfs` and `image` storage, a system's own root | by default, where it holds all that is asked. No other program takes part |
 | **bwrap** | namespaces | every preset | — | what openkal does not give: a root-owned `/usr/lib/xlings/bwrap`, the distribution's, then the index's |
 | **landlock** | the Landlock LSM (Linux ≥ 5.13), no namespaces | a write fence: only the instance, `/dev`, `/proc` and writable mounts | hiding files, pid / net / identity; host sockets stay reachable — not a boundary for untrusted code | only with `--sandbox landlock` |
 | **proot** | ptrace | a filesystem view | a security boundary | `--sandbox proot`, or where neither of the first two can start |

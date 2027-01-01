@@ -2,6 +2,7 @@ module xlings.core.view.declaration;
 
 import std;
 import tomlplusplus;
+import xlings.core.platforms;
 
 namespace xlings::view::edit {
 
@@ -140,6 +141,30 @@ std::string quote(std::string_view value) {
     return out + "\"";
 }
 
+// A value as the file has it: a constraint, or one with its platform (`^23+openkal`) as the table of both.
+std::string written(std::string_view value) {
+    const auto platform = platforms::word(value);
+    return platform.empty() ? quote(value) : std::format("{{ version = {}, platform = {} }}", quote(platforms::bare(value)), quote(platform));
+}
+
+toml::table table_of(std::string_view value) {
+    return toml::table{{"version", platforms::bare(value)}, {"platform", platforms::word(value)}};
+}
+
+// `{ version = "^23", platform = "openkal" }` as the one text it is; nothing for a table by platform.
+std::optional<std::string> with_platform(std::string_view value) {
+    try {
+        const auto parsed = toml::parse(std::format("v = {}", value));
+        const auto* table = parsed["v"].as_table();
+        const auto version = table ? (*table)["version"].value<std::string>() : std::nullopt;
+        if (!version) return std::nullopt;
+        const auto platform = (*table)["platform"].value<std::string>();
+        return platforms::with(*version, platform.value_or(""));
+    } catch (const toml::parse_error&) {
+        return std::nullopt;
+    }
+}
+
 // The string a basic or literal string value holds; empty when the value is not a string.
 std::string string_of(std::string_view value) {
     if (value.size() < 2 || (value.front() != '"' && value.front() != '\'')) return {};
@@ -173,7 +198,10 @@ bool kept(std::string_view before, std::string_view after, const Change& change,
     std::string existing;
     for (const auto& name : spellings)
         if (old && old->contains(name)) { existing = name; break; }
-    if (change.kind == Change::Kind::Set) expected.insert_or_assign(existing.empty() ? change.key : existing, change.value);
+    const auto name = existing.empty() ? change.key : existing;
+    if (change.kind == Change::Kind::Set && !platforms::word(change.value).empty())
+        expected.insert_or_assign(name, table_of(change.value));
+    else if (change.kind == Change::Kind::Set) expected.insert_or_assign(name, change.value);
     else for (const auto& name : spellings) expected.erase(name);
     const auto* got = b.get_as<toml::table>("dependencies");
     if (!got && !expected.empty()) return false;
@@ -203,7 +231,7 @@ std::expected<Edited, std::string> apply(std::string_view text, const Change& ch
     const auto refuse = [&](std::string_view why) -> std::expected<Edited, std::string> {
         return std::unexpected(std::format("{}; to do it by hand, {}", why,
                                            change.kind == Change::Kind::Set
-                                               ? std::format("write `{} = {}` under [dependencies]", spell_key(change.key), quote(change.value))
+                                               ? std::format("write `{} = {}` under [dependencies]", spell_key(change.key), written(change.value))
                                                : std::format("delete the `{}` entry of [dependencies]", spell_key(change.key))));
     };
     try {
@@ -258,12 +286,13 @@ std::expected<Edited, std::string> apply(std::string_view text, const Change& ch
     };
     if (entry < lines.size()) {
         const auto value = std::string(lines[entry].body.substr(valueFrom, valueTo - valueFrom));
-        out.outcome.before = value.front() == '{' ? value : string_of(value);
+        const auto stated = value.front() == '{' ? with_platform(value) : std::nullopt;
+        out.outcome.before = value.front() == '{' ? stated.value_or(value) : string_of(value);
         if (change.kind == Change::Kind::Remove) {
             join(entry);
             for (std::size_t i = entry + 1; i < lines.size(); ++i) { result += lines[i].body; result += lines[i].eol; }
             out.outcome.kind = Outcome::Kind::Removed;
-        } else if (value.front() == '{') {
+        } else if (value.front() == '{' && !stated) {
             return refuse(std::format("{} is declared by platform on line {}, which a command does not rewrite", spell_key(change.key), entry + 1));
         } else if (out.outcome.before == change.value) {
             out.text = std::string(text);
@@ -273,7 +302,7 @@ std::expected<Edited, std::string> apply(std::string_view text, const Change& ch
         } else {
             join(entry);
             result += lines[entry].body.substr(0, valueFrom);
-            result += quote(change.value);
+            result += written(change.value);
             result += lines[entry].body.substr(valueTo);
             result += lines[entry].eol;
             for (std::size_t i = entry + 1; i < lines.size(); ++i) { result += lines[i].body; result += lines[i].eol; }
@@ -284,7 +313,7 @@ std::expected<Edited, std::string> apply(std::string_view text, const Change& ch
         out.text = std::string(text);
         return out;   // nothing to remove
     } else {
-        const auto added = std::format("{} = {}", spell_key(change.key), quote(change.value));
+        const auto added = std::format("{} = {}", spell_key(change.key), written(change.value));
         if (header < lines.size()) {
             // After the table's last entry, or its header when it has none.
             const std::size_t at = lastEntry + 1;

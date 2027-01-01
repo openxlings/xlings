@@ -2,6 +2,7 @@ module libxlings.layout;
 
 import std;
 import libxlings.package;
+import xlings.core.platforms;
 import xlings.core.xim.catalog;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
@@ -13,13 +14,14 @@ std::string store_name(const PackageRef& package) {
 }
 
 std::filesystem::path payload_dir(const std::filesystem::path& store, const PackageRef& package) {
-    return store / store_name(package) / package.version;
+    return store / store_name(package) / xlings::platforms::key(package.platform, package.version);
 }
 
 std::optional<PackageRef> payload_of(std::string_view dir) {
     const auto found = xlings::xvm::coordinate_from_payload_path(dir);
     if (!found || found->empty()) return std::nullopt;
-    return PackageRef{.ns = found->ns, .name = found->package, .version = found->version};
+    const auto release = xlings::platforms::split(found->version);
+    return PackageRef{.ns = found->ns, .name = found->package, .version = release.version, .platform = release.platform};
 }
 
 std::expected<std::vector<Entry>, std::string> entries(const std::filesystem::path& store) {

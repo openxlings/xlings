@@ -15,7 +15,7 @@ struct Change {
     Kind kind { Kind::Set };
     std::string key;      // the package as a new entry spells it: `gcc`, or `ns:name` (written quoted)
     std::vector<std::string> aliases;   // other spellings of the same package (`xim:gcc` for `gcc`): an entry under one is the entry
-    std::string value;    // Set: the constraint
+    std::string value;    // Set: the constraint, with the platform it is for where it states one (`^23+openkal`)
 };
 
 // What happened to the entry: `Added`, `Replaced` (with the value it had) or `Removed`; `Unchanged`

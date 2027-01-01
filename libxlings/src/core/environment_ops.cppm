@@ -59,7 +59,8 @@ int cmd_info(std::string_view name, EventStream& stream) {
                                .recoverable = false, .hint = "xlings subos list"});
         return 1;
     }
-    nlohmann::json record{{"environment", environment}, {"dir", dir.string()}, {"bin", (dir / "bin").string()}};
+    nlohmann::json record{{"environment", environment}, {"dir", dir.string()}, {"bin", (dir / "bin").string()},
+                          {"platforms", Config::platforms_of(dir)}};
     const auto manifest = dir / ".xlings.json";
     const auto text = luban::platform::read_file(manifest);
     const auto doc = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();

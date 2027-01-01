@@ -75,6 +75,8 @@ std::string swept_payload_marker(const std::filesystem::path& dir);
 // because "should this payload be stamped" must never be answered by reading
 // the stamp: a run that wrote one over a payload it did not actually install
 // would then confirm its own claim forever.
+// It is asked of the platform the payload's directory names (`23.1.3+openkal`), of none the machine's own. A payload of
+// openkal is read by its stamp alone: an image begins as a Linux program does, and is for no system.
 PayloadPlatform classify_payload_content(const std::filesystem::path& dir);
 
 PayloadPlatform classify_payload_platform(const std::filesystem::path& dir);
@@ -140,7 +142,8 @@ int stamped_revision(const std::filesystem::path& dir);
 void write_payload_stamp(const std::filesystem::path& dir,
                          std::string_view version,
                          int registered = kRegisteredUnrecorded,
-                         int revision = 0);
+                         int revision = 0,
+                         std::string_view platform = {});   // the one it is for; empty: the machine's own
 
 // The registrations a stamp counts are those of the home that installed the payload. A copy carried to another
 // home has none there yet: without the count it is configured as it stands, and not taken for an install that

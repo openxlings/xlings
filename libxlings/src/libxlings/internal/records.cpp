@@ -50,7 +50,7 @@ std::vector<std::string> strings_(const json& j, const char* key) {
 
 index::Package package_(const json& j) {
     index::Package p;
-    p.ref = {.ns = str_(j, "namespace"), .name = str_(j, "name"), .version = str_(j, "version")};
+    p.ref = {.ns = str_(j, "namespace"), .name = str_(j, "name"), .version = str_(j, "version"), .platform = str_(j, "platform")};
     p.index = str_(j, "index");
     p.description = str_(j, "description");
     p.status = str_(j, "status");
@@ -129,7 +129,7 @@ std::vector<resolve::Payload> payloads(std::string_view text, std::span<const Pa
             out.push_back(std::move(p));
             continue;
         }
-        p.package = PackageRef{.ns = str_(t, "namespace"), .name = str_(t, "name"), .version = str_(t, "version")};
+        p.package = PackageRef{.ns = str_(t, "namespace"), .name = str_(t, "name"), .version = str_(t, "version"), .platform = str_(t, "platform")};
         p.dir = str_(t, "payload_dir");
         const auto origin = str_(t, "origin");
         p.origin = origin == "local" ? resolve::Origin::local : origin == "upstream" ? resolve::Origin::upstream : resolve::Origin::absent;
@@ -178,7 +178,7 @@ versions::List version_list(std::string_view text, std::string_view program) {
                 version.erase(0, colon + 1);
             }
             list.versions.push_back({.ns = std::move(ns), .version = std::move(version), .active = bool_(v, "active"),
-                                     .path = str_(v, "path"), .from_system = bool_(v, "system")});
+                                     .path = str_(v, "path"), .from_system = bool_(v, "system"), .platform = str_(v, "platform")});
         }
     return list;
 }
@@ -191,11 +191,15 @@ installed::Listing installed_listing(std::string_view text) {
     if (const auto it = data.find("packages"); it != data.end() && it->is_array())
         for (const auto& row : *it) {
             installed::Package p;
-            p.ref = {.ns = str_(row, "namespace"), .name = str_(row, "name"), .version = str_(row, "version")};
+            p.ref = {.ns = str_(row, "namespace"), .name = str_(row, "name"), .version = str_(row, "version"), .platform = str_(row, "platform")};
             p.programs = strings_(row, "programs");
-            p.environment = str_(row, "subos");
+            const auto held = strings_(row, "subos");
+            p.environment = held.empty() || std::ranges::contains(held, listing.environment) ? listing.environment : held.front();
             p.active = bool_(row, "active");
-            p.degraded = bool_(row, "degraded");
+            p.degraded = !str_(row, "degraded").empty();   // the record says why
+            p.dir = str_(row, "payload_dir");
+            if (const auto start = row.find("start"); start != row.end() && start->is_object())
+                for (auto it = start->begin(); it != start->end(); ++it) p.start.emplace(it.key(), strings_(*start, it.key().c_str()));
             p.from_system = bool_(row, "system");
             listing.packages.push_back(std::move(p));
         }

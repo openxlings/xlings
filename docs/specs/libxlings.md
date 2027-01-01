@@ -73,18 +73,18 @@ declaration and its first comment sentence; this table says what each is for.
 |---|---|---|
 | `libxlings.version` | `api_level`, `features`, `has_feature`, `release` | no |
 | `libxlings.events` | `Problem`, `Result`, `Event`, `Observer`, `Cancel`, `Call` | no |
-| `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar | no |
+| `libxlings.package` | `PackageRef`: `[namespace:]name[@version]`, read and written by one grammar, and the platform a release is for (feature `platforms`, 2027.1.2.1) | no |
 | `libxlings.layout` | pure functions of paths and names: a payload's place in a store, whose payload a directory is, the payloads a store holds | no |
 | `libxlings.home` | `Home::open`, `OpenOptions` (the host door, feature `home_door`), `Home::create` with `CreateOptions` (indexes, mirror; features `home_create`, `home_upgrade`), `Home::project` (a project's scope with its state given; feature `scope_project`), `Home::status` (the binding state `self doctor` inspects; feature `home_status`) -- 2026.12.19.1; `Layout`, `Scope`, `Change` | claims the process; `create` makes or brings forward the home |
 | `libxlings.index` | `find`, `describe`, `sync`, `stage`; `adopt` a snapshot as an index's copy, `mirror`, `set_mirror`, `status`, `repos`, `add_repo`, `remove_repo` (features `index_adopt`, `index_mirror`, `index_status`, `index_repos`; 2026.12.19.1) | `sync`, `stage`, `adopt`, `set_mirror`, `add_repo`, `remove_repo` |
 | `libxlings.resolve` | `payloads`: what references mean here and the state of each payload | no |
 | `libxlings.install` | `plan`, `apply`; since 2026.12.29.2 `apply` extracts before the home is locked, and its events tell `register` (feature `install_stages`) | `apply` |
-| `libxlings.installed` | `list`: what a scope has opted into | no |
+| `libxlings.installed` | `list`: what a scope has opted into, and since 2027.1.2.1 each package's directory and the words that start its programs here (feature `platforms`) | no |
 | `libxlings.versions` | `list`, `activate` | `activate` |
 | `libxlings.remove` | `plan`, `apply`, `exact` | `apply`, `exact` |
 | `libxlings.network` | `set_trust_adopter`: how the program takes the home's `ca-certificates` bundle where it has no trust roots (feature `network_trust`); `set_trust_roots`: a bundle the program brings, the last that is taken (feature `network_trust_roots`, 2026.12.29.2); `endpoints` and `probe`, the connectivity check's two reads (feature `network_check`); 2026.12.19.1 | the adopter's choice |
 | `libxlings.store` | `collect` (its dry run is the plan), `upstreams`, `set_upstreams`, `duplicates`, `link_to_upstream`, `download` a bundle; `install::Options::bundle` installs from one (features `store_collect`, `store_upstreams`, `store_bundle`; 2026.12.19.1); `fetch` the files of packages for a system (feature `store_fetch`; 2026.12.25.1) | `collect`, `set_upstreams`, `link_to_upstream`, `download`, `fetch` |
-| `libxlings.environment` | `info`: an environment's directories, runtime and declared variables; `pin_runtime` (features `environment_info`, `runtime_pin`; 2026.12.19.1) | `pin_runtime` |
+| `libxlings.environment` | `info`: an environment's directories, runtime, declared variables and the order of platforms its packages are taken from (feature `platforms`); `declared_platforms`: that order where a program stands, asked of the declarations alone, before a home is opened and of a home that is not the open one (feature `platforms`); `pin_runtime` (features `environment_info`, `runtime_pin`; 2026.12.19.1) | `pin_runtime` |
 | `libxlings.worker` | `claims`, `run`: the program is the worker its fenced hooks run in (feature `worker`; 2026.12.19.1) | the hook's |
 
 Not in `api_level` 1 and reserved by name: an environment's shims and the creation of an environment. They are not offered by a lesser form; an operation is
@@ -128,6 +128,15 @@ same way: the links to `bin/xlings` are links to the runner afterwards, and the 
 given a newer version of its runner takes it alike: a name that is a link to (or, where the system makes no
 link, a copy of) another version of the runner's package the home holds is the home's, and starts the runner
 the home has now (*2026.12.21.2*; before, such a name went on starting the version it was made with).
+
+**The platform of a release (2027.1.2.1, feature `platforms`).** A package has releases for platforms
+([xpkg](xpkg.md) §4.10). `PackageRef::platform` is the one a reference is for: empty in a request, the scope's order
+decides ([xlings.toml](xlings-toml.md), XT-50); in an answer it is the one the release is of. `layout::payload_of` and
+`layout::payload_dir` read and write the directory of a release of another platform, whose name has the platform after
+the version. A program that starts tools of an environment asks `installed::list` once: each package has its directory,
+its platform and, for each program, the words that start it here, an image's runner included; no process is started and
+no state file is read for it. What an observer hears is said in a person's words: `jq@1.8.1 · openkal`, and
+`--platform openkal` in a command.
 
 **A project's scope (2026.12.19.1).** `Home::project(declaration, state)` is the scope of the SubOS a
 project's `xlings.toml` (or a variant `xlings.<name>.toml`) declares. Its state is in `state` when the

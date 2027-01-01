@@ -168,6 +168,24 @@ E2E EnvIsolation__ADeclaredIsolationStartsEveryProgramConfined{"EnvIsolation.ADe
     expect(eq(line_(released.out, "probe env="), "")) << released.transcript();
 }};
 
+// A network that is set up before a program runs has no step for it here: the program does not start,
+// where it was given the system's network without a word.
+E2E EnvIsolation__ANetworkThatNothingSetsUpStartsNoProgram{"EnvIsolation.ANetworkThatNothingSetsUpStartsNoProgram", tag{"area:scope"}, tag{"medium"}, clause{"ENV-SANDBOX-UNAVAILABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::bwrap, [] {
+    auto home = home_("env-isolation-nat");
+    expect(fatal(home.seed_sandbox_backend()));
+    const auto project = home.root() / "project";
+    for (const std::string net : {"net = 'nat'\n", "net = 'proxy'\nproxy = 'socks5h://127.0.0.1:9'\n"}) {
+        tk::write_file(project / "xlings.toml", "[dependencies]\nprobe = '1.0.0'\n\n[policy]\n" + net);
+        const auto taken = in_(home, project, {"install"});
+        expect(fatal(eq(taken.exit_code, 0))) << taken.transcript();
+        expect(ne(taken.transcript().find("none of them starts"), std::string::npos)) << taken.transcript();
+        const auto refused = program_(home, project, home.dir() / "subos" / "default" / "bin" / "probe", {project.string()});
+        expect(ne(refused.exit_code, 0)) << refused.transcript();
+        expect(eq(line_(refused.out, "probe nets="), "")) << refused.transcript();
+        expect(ne(refused.transcript().find("set up before a program runs"), std::string::npos)) << refused.transcript();
+    }
+}};
+
 E2E EnvIsolation__NothingHereCanHoldItAndTheProgramDoesNotStart{"EnvIsolation.NothingHereCanHoldItAndTheProgramDoesNotStart", tag{"area:scope"}, tag{"medium"}, clause{"ENV-SANDBOX-UNAVAILABLE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
     auto home = home_("env-isolation-none");
     const auto project = home.root() / "project";

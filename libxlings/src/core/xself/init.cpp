@@ -12,6 +12,7 @@ import luban.subos.roles;
 import luban.subos.service.generation;
 import luban.journal;
 import xlings.core.config;
+import xlings.core.platforms;
 import xlings.core.system;
 import xlings.core.view.scope;
 import xlings.core.home_config;
@@ -1033,7 +1034,8 @@ std::expected<void, std::string> ready_to_activate(const fs::path& home, const x
     const auto payload = fs::path(xvm::expand_path(version.path, home.string()));
     const auto launcher = payload_door(payload);
     const bool moves = !launcher.empty() && door_moves_forward(xlings_binary_in_home(home), launcher);
-    return probe_ok_image(home, payload / file, name, moves ? launcher : fs::path{});
+    // An image reports its release; the platform is the record's (`2027.1.2.2+openkal`).
+    return probe_ok_image(home, payload / file, platforms::bare(name), moves ? launcher : fs::path{});
 }
 
 std::expected<void, std::string> bootstrap_ok_home(const fs::path& home,
@@ -1812,8 +1814,12 @@ std::expected<bool, std::string> ensure_home_entry() {
     if (const auto entry = shim_entry_(); !entry.empty() || !gThisProgramIsXlings) return false;
     const auto place = home / "bin" / ("xlings" + std::string(luban::platform::exe_suffix()));
     if (!ensure_system_entry_link(home)) {
-        if constexpr (mcpplibs::os::is_image) {
-            const auto image = mcpplibs::os::env::image();
+        const auto image = mcpplibs::os::env::image();
+        if (image && std::ranges::contains(formats_started_here(), "ok")) {
+            // The system starts images itself: this one is the entry, and the commands are links to it.
+            if (!luban::platform::atomic_replace_executable(*image, place))
+                return std::unexpected(std::format("cannot write {}", Config::display_path(place)));
+        } else if constexpr (mcpplibs::os::is_image) {
             const auto door = luban::subos::door::program();
             std::error_code ec;
             if (!image || door.empty() || !fs::is_regular_file(door, ec))

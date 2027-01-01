@@ -216,9 +216,9 @@ copy_archive_file_(const std::filesystem::path& target,
 // one that is not, or that is not a regular file inside the destination,
 // is a malformed archive -- following it could copy a file from outside.
 std::expected<void, ExtractError>
-copy_linked_file_(const std::filesystem::path& target,
-                  const std::filesystem::path& path,
-                  const std::filesystem::path& root) {
+linked_file_is_here_(const std::filesystem::path& target,
+                     const std::filesystem::path& path,
+                     const std::filesystem::path& root) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (fs::symlink_status(target, ec).type() != fs::file_type::regular
@@ -230,7 +230,30 @@ copy_linked_file_(const std::filesystem::path& target,
                         "extracted earlier from this archive",
                         path.string(), target.string())});
     }
+    return {};
+}
+
+std::expected<void, ExtractError>
+copy_linked_file_(const std::filesystem::path& target,
+                  const std::filesystem::path& path,
+                  const std::filesystem::path& root) {
+    if (auto here = linked_file_is_here_(target, path, root); !here) return here;
     return copy_archive_file_(target, path, true);
+}
+
+// The link itself, where xlings walks the paths and not libarchive, which looks at every name of the linked file's path
+// whatever it is told: below a volume it asks for `C:` in the current directory, and no hard link was made there (#828).
+// The error of the file system where it makes none.
+std::expected<std::error_code, ExtractError>
+link_file_(const std::filesystem::path& target, const std::filesystem::path& path, const std::filesystem::path& root) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    if (!ec)
+        if (auto here = linked_file_is_here_(target, path, root); !here) return std::unexpected(std::move(here).error());
+    if (!ec) fs::remove(path, ec);
+    if (!ec) fs::create_hard_link(target, path, ec);
+    return ec;
 }
 
 struct DeferredFileLink {
@@ -701,6 +724,23 @@ extract_archive_detailed(const std::filesystem::path& archive,
                 cleanup();
                 return std::unexpected(std::move(copied).error());
             }
+            continue;
+        }
+
+        if (dataless_link && ownLinkWalk) {
+            const auto linked = detail_::link_file_(rebasedHl, rebased, canonicalDest);
+            if (linked && !*linked) continue;
+            if (!linked || !hard_link_refused(*linked)) {
+                cleanup();
+                return std::unexpected(!linked ? linked.error() : ExtractError{ExtractErrorKind::LocalWriteFailure,
+                    std::format("cannot link {} to {}: {}", rebased, rebasedHl, linked->message())});
+            }
+            if (refusal.empty()) refusal = linked->message();
+            if (auto copied = detail_::copy_linked_file_(rebasedHl, rebased, canonicalDest); !copied) {
+                cleanup();
+                return std::unexpected(std::move(copied).error());
+            }
+            ++copiedLinks;
             continue;
         }
 

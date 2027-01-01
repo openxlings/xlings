@@ -721,6 +721,18 @@ jobs:
             --pass BareRoot.WithoutAShellAnywhereOnlyTheHooksThatNeedOneFail \
             -- --program tests/e2e --case 'BareRoot.*'
 
+      # A private network on the system as a person has it: the restriction is on, and the repair gave the
+      # right to make a namespace to the program that holds an environment and to nothing of xlings.
+      - name: net=nat after the repair, with the restriction on
+        env:
+          XLINGS_TEST_NETWORK: '1'
+        run: |
+          bash tools/ci/xlings_tools.sh passt
+          python3 tools/ci/tests.py run --out target/mtest/linux-nat-restricted \
+            --caps linux,posix,xlings-bin,bwrap,sandbox,pasta,network \
+            --pass SubosNetworkE2E.NatNeedsNoOtherProgramThanTheOneTheSystemLetsMakeNamespaces \
+            -- --program tests/e2e --case 'SubosNetworkE2E.*'
+
       - name: Attach the run
         uses: actions/upload-artifact@v4
         if: always()

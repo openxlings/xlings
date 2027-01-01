@@ -24,6 +24,8 @@ import xlings.core.xim.lua_boundary;
 import xlings.core.xim.payload;
 import xlings.core.xim.install_state;
 import xlings.core.system;
+import xlings.core.platforms;
+import mcpplibs.xpkg.platform;
 import luban.runtime.cancellation;
 import nlohmann.json;
 
@@ -33,7 +35,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr std::array<std::string_view, 3> kHostSystems { "linux", "macosx", "windows" };
+constexpr std::array<std::string_view, 4> kHostSystems { "linux", "macosx", "windows", "openkal" };
 
 // `<dest>`, named by its content, from `<from>` (place_verified_: a reader
 // of the directory never sees half a file). One already there with the
@@ -121,8 +123,10 @@ Collected collect_(const InstallPlan& plan, const std::string& platform, const s
                    const DownloaderConfig& dlConfig) {
     Collected out;
     const auto dataDir = Config::paths().dataDir;
-    for (const auto& node : plan.nodes) {
-        const auto key = node.canonicalName + "@" + node.version;
+    for (auto node : plan.nodes) {
+        // For the host the archives are for, its own platform is the one that is not said.
+        const auto of = std::exchange(node.platform, node.platform == platform ? std::string{} : node.platform);
+        const auto key = node.canonicalName + "@" + node.version_key();
         if (node.isSystemPM) {
             out.skipped.push_back({key, "the system's package manager installs it"});
             continue;
@@ -137,13 +141,13 @@ Collected collect_(const InstallPlan& plan, const std::string& platform, const s
                                                      pkg->spec, max_supported_xpkg_spec)});
             continue;
         }
-        const auto compatibility = check_target_compatibility(*pkg, find_entry(*pkg, platform, node.version),
-                                                              platform, arch);
+        const auto compatibility = check_target_compatibility(*pkg, find_entry(*pkg, of, node.version),
+                                                              of, arch);
         if (!compatibility.supported) {
             out.refused.push_back({key, compatibility_error(node.canonicalName, compatibility)});
             continue;
         }
-        auto archive = archive_task_for(node, *pkg, platform, arch, dlConfig, dataDir);
+        auto archive = archive_task_for(node, *pkg, of, arch, dlConfig, dataDir);
         if (!archive) {
             out.refused.push_back({key, archive.error()});
             continue;
@@ -188,11 +192,11 @@ int cmd_fetch(std::span<const std::string> targets, const System& system, const 
         return refuse(ErrorCode::NotFound, "the package index could not be read: " + built.error(), "xlings update");
     std::vector<std::string> pinned;
     for (const auto& target : targets) {
-        auto match = catalog.resolve_target(target, system.os, system.arch);
+        auto match = catalog.resolve_target(target, {}, system.arch);
         if (!match) return refuse(ErrorCode::NotFound, match.error(), "xlings search <name> lists what the index has");
-        pinned.push_back(match->canonicalName + (match->version.empty() ? "" : "@" + match->version));
+        pinned.push_back(match->target());
     }
-    auto plan = resolve(catalog, pinned, system.os, {}, system.arch);
+    auto plan = resolve(catalog, pinned, {}, {}, system.arch);
     if (!plan || plan->has_errors())
         return refuse(ErrorCode::InvalidInput,
                       "dependency resolution failed: " + (plan ? plan->first_error() : plan.error()));
@@ -259,7 +263,7 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
             || std::ranges::find(kHostSystems, os) == kHostSystems.end()) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::InvalidInput,
-                .message = std::format("'{}' is not a host: <os>-<arch>, the os linux, macosx or windows", hostArg),
+                .message = std::format("'{}' is not a host: <os>-<arch>, the os linux, macosx, windows or openkal", hostArg),
                 .recoverable = true,
                 .hint = std::format("xlings download ... --host {}-{}", platform, arch),
             });
@@ -280,6 +284,9 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
     std::vector<std::string> targetVec;
     for (const auto& target : targets) {
         auto match = catalog->resolve_target(target, platform, arch);
+        // An image runs on every host; what starts it there is brought with it.
+        if (!match)
+            if (auto image = catalog->resolve_target(target, std::string(mcpplibs::xpkg::platform::kOpenkal), arch)) match = std::move(image);
         if (!match) {
             stream.emit(ErrorEvent{
                 .code = ErrorCode::NotFound,
@@ -289,7 +296,7 @@ int cmd_download(std::span<const std::string> targets, const fs::path& toArg, bo
             });
             return 1;
         }
-        targetVec.push_back(match->canonicalName + (match->version.empty() ? "" : "@" + match->version));
+        targetVec.push_back(match->target());
     }
     auto plan = resolve(*catalog, targetVec, platform, {}, arch);
     if (!plan || plan->has_errors()) {

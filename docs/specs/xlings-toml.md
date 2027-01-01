@@ -68,7 +68,7 @@ clause is named beside it; the IDs are the requirements of `tests/ledgers/`.
 | Clause | Text | Case |
 |---|---|---|
 | XT-31 | The tables are those of the vocabulary above and no others. A table not in it, a key not in a table's list, or a table the file's kind does not hold stops the commands that act on the scope; the message names the line, says what to write, and gives the vocabulary's nearest name when one is within two edits. A name an earlier xlings used (`[workspace]`, `[vars]`, `[isolation]`, `base`, `project`, a person's setting as a top-level key) is answered with what it became | `SCOPE-LEGACY-FILE` |
-| XT-32 | `[subos]` holds `name`, `version`, `description`, `authors`, `license`, `kind` (`view`, the default, or `rootfs`), `from` (the base of a `rootfs`, only with it) and `standalone` (XT-42). `name` is letters, digits, `.`, `_` and `-`, starting with a letter or a digit | `SCOPE-BASE` |
+| XT-32 | `[subos]` holds `name`, `version`, `description`, `authors`, `license`, `kind` (`view`, the default, or `rootfs`), `from` (the base of a `rootfs`, only with it), `standalone` (XT-42) and `platforms` (XT-50). `name` is letters, digits, `.`, `_` and `-`, starting with a letter or a digit | `SCOPE-BASE` |
 
 ### `[dependencies]`
 
@@ -77,14 +77,32 @@ clause is named beside it; the IDs are the requirements of `tests/ledgers/`.
 gcc   = "16.1.0"                                   # exact
 cmake = "^4"                                       # a range
 node  = { linux = "24.21.0", default = "22.11.0" } # by platform
+llvm  = { version = "23.1", platform = "openkal" } # of one platform (XT-51)
 "myteam:cpp-tools" = "1.2"                         # a package of another index
 ```
 
 | Clause | Text | Case |
 |---|---|---|
-| XT-14 | A key is a package: a bare name is a package of the default index, `"index:name"` (quoted: `:` is not a bare key's character) one of another. A bare name the default index has no package of is the only other index's package of that name, and is refused with the full names where there are several; the lock keeps the package it led to ([xlings.lock](xlings-lock.md), XL-10). Each entry is a package of its own: `duo` and `"intel:duo"` are both installed and locked, and a command both have is served by the one the scope's selection names, the default index's until `use` says otherwise (2026.12.28.1). A value is a constraint, or a table of constraints keyed by platform (`linux`, `macosx`, `windows`) with an optional `default`, resolved for the current platform; a table without the current platform and without `default` declares nothing on it | `SCOPE-BASE` |
+| XT-14 | A key is a package: a bare name is a package of the default index, `"index:name"` (quoted: `:` is not a bare key's character) one of another. A bare name the default index has no package of is the only other index's package of that name, and is refused with the full names where there are several; the lock keeps the package it led to ([xlings.lock](xlings-lock.md), XL-10). Each entry is a package of its own: `duo` and `"intel:duo"` are both installed and locked, and a command both have is served by the one the scope's selection names, the default index's until `use` says otherwise (2026.12.28.1). A value is a constraint, a table of constraints keyed by platform (`linux`, `macosx`, `windows`, `openkal`) with an optional `default`, read by the SubOS's order of platforms (XT-50): the first platform of the order the table has answers, and a table with none of them and without `default` declares nothing here; or a constraint and the platform it is for (XT-51) | `SCOPE-BASE` |
 | XT-33 | A constraint is the xpkg grammar and has one parser (`xlings.core.semver`, the one `install <package>@<constraint>`, `runner` and a recipe's `deps` use): an exact version (three fields or more), a prefix (`16`, `1.2.*`), `^`, `~`, comparisons joined by spaces (`>=16 <17`), or a version the index keys by name (`latest`). Text that is none of these is a file that cannot be used, with the value named | `SCOPE-BASE` |
 | XT-15 | A declared version that is not installed in the scope is `xvm.pinned_version_missing`, whose way out is `xlings install`. The dispatch must not run another version in its place | `SCOPE-PIN-PRECEDENCE` |
+
+### `platforms`: where packages are taken from
+
+```toml
+[subos]
+platforms = ["openkal", "host"]
+```
+
+A package has releases for platforms ([xpkg](xpkg.md) §4.10): `linux`, `macosx` and `windows`, whose programs the
+system of that name starts, and `openkal`, whose programs are images and start on each of them through a runner. A
+platform is a property of a release beside its version, and no part of it.
+
+| Clause | Text | Case |
+|---|---|---|
+| XT-50 | (2027.1.2.1) `platforms` is the order packages are taken from: for each package, the first platform of it that has a version for the constraint and this processor. Its values are `host` (the system xlings runs on), `openkal`, `linux`, `macosx` and `windows`, each once. Without it the order is the system's own platform, then `openkal`. A platform whose programs nothing here starts is passed over: it is neither the system's own nor one whose format `[runners]` or an installable runner starts. Where the system starts images alone, `host` is `openkal`. A project's order is its own, else the one of the files it is built on (XT-43), which must agree, else the one of the environment it is used in. An environment of a person's own home in a Luban system that states none takes its packages in the system's order | `PLATFORM-ORDER` |
+| XT-51 | (2027.1.2.1) `{ version = "<constraint>", platform = "<platform>" }` is a constraint for one platform: no other is taken, whatever the order says. `install <package> --platform <platform>` writes this form, and a later `install <package>@<version>` of that package keeps the platform; without `--platform` an entry is the version alone, and the lock has the platform it came to ([xlings.lock](xlings-lock.md), XL-11). A platform that is stated and cannot be had is refused before anything is installed | `PLATFORM-STATED` |
+| XT-52 | (2027.1.2.1) Releases of one version for several platforms are installed beside each other. A declaration and an install say which version; where both are there, the one in use stays in use, and `use <package> --platform <platform>` changes the platform and keeps the version. `update` stays on the platform in use. `remove <package>@<version>` of a version that is there of several platforms, with none stated, changes nothing and gives both commands (exit 2) | `PLATFORM-BESIDE` |
 
 ### `[envs]`
 
@@ -113,7 +131,7 @@ ok = "xim:okrun@0.7.3"
 | Clause | Text | Case |
 |---|---|---|
 | XT-19 | A key is a program format, a value a package and a version condition in the `deps` syntax. The file selects a runner; it never brings a command (commands come only from an installed package's `runs`) | `RUNNER-SCOPE-CONFIG` |
-| XT-19a | A value `native` starts that format on the SubOS's kernel (the format table); `native` itself is the kernel's full name `<system>-<arch>` (`linux-x86_64`). A project's table is over its SubOS's, a SubOS's over the home's | `FORMAT-NATIVE-REGISTER`, `FORMAT-FULL-NAME` |
+| XT-19a | A value `native` starts that format on the SubOS's kernel (the format table); `native` itself is the kernel's full name `<system>-<arch>` (`linux-x86_64`; a processor by any of its names, `linux-aarch64` and `linux-arm64` are one), and `ok` where the system starts images itself. A project's table is over its SubOS's, a SubOS's over the home's | `FORMAT-NATIVE-REGISTER`, `FORMAT-FULL-NAME` |
 
 ### `[policy]`
 
@@ -121,7 +139,7 @@ ok = "xim:okrun@0.7.3"
 [policy]
 extends    = "private"        # a preset: dev, private, locked
 grants     = ["gpu"]          # asked for at every start, within the preset's limit
-net        = "none"           # host, nat, none, proxy
+net        = "none"           # host, none; nat and proxy: XT-22a
 mounts     = [".:rw", "${home}/Android/Sdk:ro"]
 no_degrade = true
 ```
@@ -138,6 +156,7 @@ policy (`fetch`, `observe`, `identity`) are set on an instance's policy and are 
 | XT-20c | `grants` are within the preset's `grants_allowed`: `locked` allows none, so `extends = "locked"` with `grants = ["gpu"]` is refused as `env.grant_not_allowed` (exit 13), naming the line of the grant and of `extends`. A granted capability the host cannot give degrades and is said, unless `no_degrade`, which refuses the start. The grant is the requirement and the authorisation in one place | `ENV-SANDBOX-DECLARED` |
 | XT-21 | It only narrows, and takes effect only through `xlings install` (as XT-18) | `ENV-SANDBOX-DECLARED` |
 | XT-22 | When no back end on this machine can enforce it, the program must not start; the diagnostic is `env.isolation_unavailable` with a runnable way out. It must not run unconfined. The boundary is enforced by a kernel back end on Linux; on macOS and Windows it is refused with that said | `ENV-SANDBOX-UNAVAILABLE` |
+| XT-22a | `net = "nat"` and `net = "proxy"` are set up before a program runs, and a program of the SubOS is started as it is: where either is declared the program must not start (XT-22), and never finds the system's network instead. An instance's own policy has both (`subos config <name> --net`), for what `subos use`, `exec` and `start` begin | `ENV-SANDBOX-UNAVAILABLE` |
 
 ### `[bindings]`
 
@@ -206,7 +225,7 @@ goes, so a setting never travels with a repository.
 | XT-40 | A project's SubOSes are its files: `xlings.toml` is the default, `xlings.<name>.toml` the variant `<name>` (letters, digits, `_` and `-`). `xlings.toml` makes the directory a project (XT-1); a variant does not | `SCOPE-VARIANT` |
 | XT-41 | In a project, `--subos <name>` names the variant when `xlings.<name>.toml` is there, before a home SubOS of that name. `subos use <name>` enters it: the shell carries `XLINGS_PROJECT_SUBOS=<name>`, and the project's commands in it act on the variant. The variant's `[policy]` is the one that holds; `subos use <name>` takes no isolation flag | `SCOPE-VARIANT` |
 | XT-42 | A variant is built on `xlings.toml` unless it says otherwise. `name = { path = "<file>" }` in `[dependencies]` names a SubOS it is built on: a file beside the one that names it (`xlings.toml` or `xlings.<name>.toml`), nothing else in the table; naming one is leaving the default, and several are read in the order written. `[subos] standalone = true` is built on nothing. A file is built on once however often it is met. A cycle, a file that is not there, a path that is not a file beside this one and a file that names itself stop the commands that act on the SubOS, with the line | `SCOPE-VARIANT` |
-| XT-43 | What a SubOS is built on contributes its `[dependencies]`, `[envs]`, `[runners]`, `[bindings]` and `[[index]]`. It contributes no `[subos]`, `[policy]` or `[extensions]`: the identity and the boundary are the file's own. A home SubOS's file names no SubOS by path | `SCOPE-VARIANT` |
+| XT-43 | What a SubOS is built on contributes its `[dependencies]`, `[envs]`, `[runners]`, `[bindings]` and `[[index]]`. Of `[subos]` it contributes `platforms` alone (XT-50), and no `[policy]` or `[extensions]`: the identity and the boundary are the file's own. A home SubOS's file names no SubOS by path | `SCOPE-VARIANT` |
 | XT-44 | The constraints that the files put on one package must hold at once: they are joined into the comparators every one of them satisfies (an exact version that satisfies the others is that version; by platform, `default` applies where a file has no line for the platform). When no version can, the SubOS cannot be used: `env.dependency_conflict` names each file and line, the commands that act on it stop before anything changes, and the default and the other variants go on | `SCOPE-VARIANT` |
 | XT-45 | A variable, a runner, a binding or an index that two files it is built on set differently is for the SubOS's own file to settle: its own entry stands over what it is built on; with none, the files conflict as in XT-44. A file's own entry always stands over what it is built on | `SCOPE-VARIANT` |
 | XT-46 | `install` and `remove` act on one file: the entry is written to the SubOS's own file and recorded in its own lock, `xlings.<name>.lock` (`xlings.lock` for the default). That lock holds the closure of the whole SubOS on the platform and starts from the rows the locks of the files it is built on hold. A package that only a file it is built on declares is not removed from here (`scope.declaration_not_writable`, nothing changed): that file's SubOS removes it | `SCOPE-VARIANT` |

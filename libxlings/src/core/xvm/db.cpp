@@ -515,8 +515,8 @@ bool version_key_greater(const std::string& lhs, const std::string& rhs) {
         while (std::getline(iss, part, '.')) parts.push_back(part);
         return parts;
     };
-    const auto pa = split(strip_namespace(lhs));
-    const auto pb = split(strip_namespace(rhs));
+    const auto pa = split(std::string(platforms::bare(strip_namespace(lhs))));
+    const auto pb = split(std::string(platforms::bare(strip_namespace(rhs))));
     for (std::size_t i = 0; i < std::min(pa.size(), pb.size()); ++i) {
         int na = 0, nb = 0;
         std::from_chars(pa[i].data(), pa[i].data() + pa[i].size(), na);
@@ -647,6 +647,48 @@ std::string by_flavor_(const std::map<std::string, VData>& versions, const std::
     return left_open();
 }
 
+// THE PLATFORM RULE (xpkg §4.10). A key names the platform of its release (`23.1.3+openkal`); one that names none is of
+// the machine's own. A request that names a platform selects among that one's versions. One that names none is answered
+// by the first platform of `order` that has an answer, and by any other after them; without an order -- a key that is
+// looked up, and no request -- the machine's own come first.
+template <typename Pick>
+std::string by_platform_(const std::map<std::string, VData>& versions, const std::string& request, std::span<const std::string> order,
+                         Pick pick, std::vector<std::string>* several) {
+    const auto platform_of = [](const std::string& key) { return platforms::split(strip_namespace(key)).platform; };
+    const auto asked = platforms::split(strip_namespace(request));
+    const bool others = std::ranges::any_of(versions, [&](const auto& one) { return platforms::foreign(platform_of(one.first)); });
+    const auto plain = make_ns_version(get_namespace(request), asked.version);
+    if (!others) return platforms::foreign(asked.platform) ? std::string{} : by_flavor_(versions, plain, pick, several);
+
+    struct Platform { std::map<std::string, VData> versions; std::map<std::string, std::string> keys; };
+    std::map<std::string, Platform> of;
+    for (const auto& [key, data] : versions) {
+        auto& one = of[platforms::named(platform_of(key))];
+        const auto bare = make_ns_version(get_namespace(key), std::string(platforms::bare(strip_namespace(key))));
+        one.versions.emplace(bare, data);
+        one.keys.emplace(bare, key);
+    }
+    std::vector<std::string> wanted;
+    if (!asked.platform.empty()) {
+        wanted = {platforms::named(asked.platform)};
+    } else {
+        wanted.assign(order.begin(), order.end());
+        wanted.push_back(platforms::own());
+        for (const auto& [name, _] : of) wanted.push_back(name);
+    }
+    for (const auto& name : wanted) {
+        const auto at = of.find(name);
+        if (at == of.end()) continue;
+        std::vector<std::string> undecided;
+        const auto chosen = at->second.versions.contains(plain) ? plain : by_flavor_(at->second.versions, plain, pick, &undecided);
+        if (!chosen.empty()) return at->second.keys.at(chosen);
+        if (undecided.empty()) continue;
+        if (several) for (const auto& key : undecided) several->push_back(at->second.keys.at(key));
+        return {};
+    }
+    return {};
+}
+
 // The highest version of the default index's package, one side-loaded for it (`local:`) included, before another
 // index's: what `latest` names, and what serves in place of a version that was taken away -- which one version always
 // does, so this chooses where a request would be asked back.
@@ -660,13 +702,13 @@ std::string highest_(const std::vector<std::string>& keys, const std::string&, s
 
 } // namespace
 
-std::string pick_highest_version(const std::map<std::string, VData>& versions) {
-    return by_flavor_(versions, "latest", highest_, nullptr);
+std::string pick_highest_version(const std::map<std::string, VData>& versions, std::span<const std::string> order) {
+    return by_platform_(versions, "latest", order, highest_, nullptr);
 }
 
 std::string match_version(const VersionDB& db,
                           const std::string& target,
-                          const std::string& prefix) {
+                          const std::string& prefix, std::span<const std::string> order) {
     auto it = db.find(target);
     if (it == db.end()) return {};
 
@@ -676,20 +718,23 @@ std::string match_version(const VersionDB& db,
     // registration, in case the exact key is the owner-less half of a twin
     // pair. `use perl@5.44.0` used to land on that half and quietly leave the
     // release's binding group behind.
-    if (versions.contains(prefix)) {
+    // A request that names no platform is no key where its platforms have an order.
+    if (versions.contains(prefix) && (order.empty() || !platforms::split(strip_namespace(prefix)).platform.empty())) {
         return representative_version_key(db, target, prefix);
     }
-    const auto chosen = by_flavor_(versions, prefix, match_among_, nullptr);
+    // A platform and no version is the newest of that platform.
+    const bool any = !prefix.empty() && platforms::bare(strip_namespace(prefix)).empty();
+    const auto chosen = any ? by_platform_(versions, platforms::with("latest", platforms::word(prefix)), order, highest_, nullptr) : by_platform_(versions, prefix, order, match_among_, nullptr);
     return chosen.empty() ? std::string{} : representative_version_key(db, target, chosen);
 }
 
 std::vector<std::string> versions_matching(const VersionDB& db, const std::string& target,
-                                           const std::string& request) {
+                                           const std::string& request, std::span<const std::string> order) {
     auto it = db.find(target);
-    if (it == db.end() || it->second.versions.contains(request)) return {};
+    if (it == db.end() || (order.empty() && it->second.versions.contains(request))) return {};
     std::vector<std::string> several;
-    const auto chosen = request == "latest" ? by_flavor_(it->second.versions, request, highest_, &several)
-                                            : by_flavor_(it->second.versions, request, match_among_, &several);
+    const auto chosen = request == "latest" ? by_platform_(it->second.versions, request, order, highest_, &several)
+                                            : by_platform_(it->second.versions, request, order, match_among_, &several);
     return chosen.empty() ? several : std::vector<std::string>{};
 }
 
@@ -704,17 +749,21 @@ std::string shown_version(const std::map<std::string, VData>& versions, const st
 }
 
 bool names_a_version(const std::string& declared) {
-    const auto bare = strip_namespace(declared);
+    const auto bare = std::string(platforms::bare(strip_namespace(declared)));
     return !bare.empty() && !semver::parse_range(bare);
 }
 
-bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version) {
+bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version,
+                         std::span<const std::string> order) {
+    // `version` as a person typed it is the key it stands for.
+    const auto key = has_version(db, target, version) ? version : match_version(db, target, version, order);
+    const auto of = platforms::split(strip_namespace(key.empty() ? version : key)).platform;
+    const auto stated = platforms::split(strip_namespace(declared));
+    // A declaration that states the platform admits no other one's release; one that states none admits each.
+    if (!stated.platform.empty() && platforms::named(stated.platform) != platforms::named(of)) return false;
     if (declared == version || names_a_version(declared)) return true;
-    const auto chosen = match_version(db, target, declared);
-    if (chosen.empty()) return false;
-    if (chosen == version) return true;
-    // `version` as a person typed it: the key it stands for.
-    return !has_version(db, target, version) && match_version(db, target, version) == chosen;
+    const auto chosen = match_version(db, target, make_ns_version(get_namespace(declared), platforms::with(stated.version, platforms::named(of))), order);
+    return !chosen.empty() && (chosen == version || chosen == key);
 }
 
 std::string get_active_version(const Workspace& workspace,
@@ -1625,12 +1674,12 @@ nlohmann::json program_index_of(const nlohmann::json& versions) {
     return index;
 }
 
-Workspace workspace_from_json(const nlohmann::json& j) {
+Workspace workspace_from_json(const nlohmann::json& j, std::span<const std::string> order) {
     Workspace ws;
     if (!j.is_object()) return ws;
     std::map<std::string, std::string> declarer;   // command -> the package that declares it
     for (auto it = j.begin(); it != j.end(); ++it) {
-        auto resolved = resolve_platform_workspace_value_(it.value());
+        auto resolved = resolve_platform_workspace_value_(it.value(), order);
         if (!resolved) continue;
         // A package of another index is declared as "index:name"; the workspace names the program, and its
         // version names the index (`fixture:1.0.0`, as the registration is kept) -- design 2026-12-15 D115.
@@ -1647,11 +1696,11 @@ Workspace workspace_from_json(const nlohmann::json& j) {
     return ws;
 }
 
-std::map<std::string, std::string> declared_packages(const nlohmann::json& j) {
+std::map<std::string, std::string> declared_packages(const nlohmann::json& j, std::span<const std::string> order) {
     std::map<std::string, std::string> out;
     if (!j.is_object()) return out;
     for (auto it = j.begin(); it != j.end(); ++it)
-        if (auto resolved = resolve_platform_workspace_value_(it.value())) out[normalized_package(it.key())] = std::move(*resolved);
+        if (auto resolved = resolve_platform_workspace_value_(it.value(), order)) out[normalized_package(it.key())] = std::move(*resolved);
     return out;
 }
 

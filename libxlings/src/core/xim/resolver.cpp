@@ -18,6 +18,10 @@ import luban.platform;
 import luban.okelf;
 import xlings.core.profile;
 import xlings.core.xvm.db;
+import xlings.core.xvm.runner;
+import xlings.core.platforms;
+import mcpplibs.xpkg.platform;
+import mcpplibs.xpkg.format;
 import nlohmann.json;
 import xlings.core.abi;
 import luban.subos.home_view;
@@ -36,7 +40,7 @@ std::string node_key_(std::string_view canonicalName, std::string_view version) 
 }
 
 std::string node_key_(const PackageMatch& match) {
-    return node_key_(match.canonicalName, match.version);
+    return node_key_(match.canonicalName, match.version_key());
 }
 
 std::string pin_target_to_subos(const std::string& target,
@@ -51,6 +55,9 @@ std::string pin_target_to_subos(const std::string& target,
     if (activeVersion != xvm::strip_namespace(versionHint) && !versionHint.empty()
         && exactKey && exactKey(target))
         return target;
+    // A release of another platform than the one asked for answers nothing (xpkg §4.10).
+    if (const auto asked = platforms::split(versionHint).platform;
+        !asked.empty() && asked != platforms::named(platforms::split(activeVersion).platform)) return target;
     return namePart + "@" + activeVersion;
 }
 
@@ -59,7 +66,7 @@ std::expected<void, std::string> require_install_tool(InstallPlan& plan,
     auto nodes = plan.nodes;
     std::unordered_map<std::string, std::size_t> indices;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-        const auto key = node_key_(nodes[i].canonicalName, nodes[i].version);
+        const auto key = node_key_(nodes[i].canonicalName, nodes[i].version_key());
         if (!indices.emplace(key, i).second)
             return std::unexpected("duplicate installation node: " + key);
     }
@@ -167,7 +174,7 @@ std::string links_outside_(const fs::path& payload, const std::vector<fs::path>&
 void scope_evidence_(InstallPlan& plan) {
     if (!installs_into_root_()) return;
     std::unordered_map<std::string, const PlanNode*> byKey;
-    for (const auto& n : plan.nodes) byKey[node_key_(n.canonicalName, n.version)] = &n;
+    for (const auto& n : plan.nodes) byKey[node_key_(n.canonicalName, n.version_key())] = &n;
     // Compared as the file system sees them: a home reached through a link
     // records one spelling and plans with the other.
     const auto same_file = [](const fs::path& p) {
@@ -177,7 +184,7 @@ void scope_evidence_(InstallPlan& plan) {
     };
     const auto dir_of = [&](const PlanNode& n) {
         const auto store = n.storeRoot.empty() ? Config::paths().dataDir / "xpkgs" : n.storeRoot;
-        return same_file(store / package_store_name(n.namespaceName, n.name) / n.version);
+        return same_file(store / package_store_name(n.namespaceName, n.name) / n.version_key());
     };
     std::vector<std::string> unreadable;
     const auto snapshots = profile::load_subos_snapshots(Config::paths().homeDir, &unreadable);
@@ -190,7 +197,7 @@ void scope_evidence_(InstallPlan& plan) {
         std::map<std::string, const PlanNode*> depByName;
         for (const auto& edge : node.depEdges) {
             if (edge.kind == DepKind::Build) continue;
-            if (auto it = byKey.find(edge.nodeKey); it != byKey.end()) {
+            if (auto it = byKey.find(edge.nodeKey); it != byKey.end() && it->second->platform == node.platform) {
                 deps.push_back(dir_of(*it->second));
                 depByName[it->second->canonicalName] = it->second;
             }
@@ -236,7 +243,7 @@ void scope_evidence_(InstallPlan& plan) {
                 auto inst = snap.workspace.installed.find(pkgBare);
                 if (inst == snap.workspace.installed.end()
                     || std::ranges::none_of(inst->second, [&](const std::string& v) {
-                           return xvm::strip_namespace(v) == node.version; })) continue;
+                           return xvm::strip_namespace(v) == node.version_key(); })) continue;
                 if (xvm::strip_namespace(xvm::get_active_version(snap.workspace.active, bare)) == version) {
                     plan.errors.push_back(std::format(
                         "{}@{} is linked against {}@{}, which subos '{}' still uses; this root needs it "
@@ -257,10 +264,38 @@ void scope_evidence_(InstallPlan& plan) {
     }
 }
 
+namespace {
+
+// What a package's programs are started by on the system `on`, as a dependency: nothing where it starts them itself.
+// The scope's `[runners]` come before what the package states, and an image nobody states a runner for has okrun.
+std::string runner_on_(const std::string& stated, std::string_view platform, std::string_view on) {
+    if (platform.empty() || platform == on) return {};
+    const auto format = mcpplibs::xpkg::platform::format_of(platform, Config::system().arch);
+    for (const auto& [name, runner] : Config::runners()) {
+        if (mcpplibs::xpkg::format::canonical(name) != format) continue;
+        if (runner == "native") return {};
+        const auto condition = xvm::runner::parse_condition(runner);
+        if (!condition || condition->package.empty()) break;
+        const auto version = condition->exact.empty() ? condition->range : condition->exact;
+        return version.empty() ? condition->package : condition->package + "@" + version;
+    }
+    if (!stated.empty()) return stated;
+    return format == mcpplibs::xpkg::format::kOk ? "xim:okrun" : std::string{};
+}
+
+// The same dependency, of one platform: `xim:okrun@>=0.10` of linux is `xim:okrun@>=0.10+linux`.
+std::string of_platform_(const std::string& spec, std::string_view platform) {
+    const auto at = spec.find('@');
+    if (at != std::string::npos && !platforms::split(spec.substr(at + 1)).platform.empty()) return spec;
+    return platforms::stated(spec, platform);
+}
+
+}  // namespace
+
 // The package's own exports for this platform (xpm.<platform>.exports.runtime). An empty `loader` means "this package
 // doesn't provide a dynamic linker"; predicate-driven elfpatch reads this.
-static void read_exports_(PlanNode& node, const mcpplibs::xpkg::Package& pkg, const std::string& platform) {
-    auto exIt = pkg.xpm.exports.find(platform);
+static void read_exports_(PlanNode& node, const mcpplibs::xpkg::Package& pkg) {
+    auto exIt = pkg.xpm.exports.find(node.platform);
     if (exIt != pkg.xpm.exports.end()) {
         node.exports.loader  = exIt->second.runtime.loader;
         node.exports.libdirs = exIt->second.runtime.libdirs;
@@ -281,17 +316,17 @@ static void read_exports_(PlanNode& node, const mcpplibs::xpkg::Package& pkg, co
     }
 }
 
-void describe_by_payload(PlanNode& node, const std::filesystem::path& payload, std::string_view platform) {
+void describe_by_payload(PlanNode& node, const std::filesystem::path& payload) {
     const int recorded = stamped_revision(payload);
     if (recorded == kRevisionUnrecorded || recorded == node.revision) return;
     node.newerRevision = std::exchange(node.revision, recorded);
     const auto kept = kept_recipe(payload);
     if (!kept || !*kept) return;
     const auto pkg = load_native_recipe(**kept, node.canonicalName);
-    if (!pkg || !find_entry(*pkg, platform, node.version)) return;
+    if (!pkg || !find_entry(*pkg, node.platform, node.version)) return;
     node.pkgFile = **kept;
     node.exports = {};
-    read_exports_(node, *pkg, std::string(platform));
+    read_exports_(node, *pkg);
     node.programs = pkg->programs;
     node.runs.clear();
     for (const auto& [format, command] : pkg->runs) node.runs[format] = {command.program, command.command};
@@ -301,12 +336,12 @@ void describe_by_payload(PlanNode& node, const std::filesystem::path& payload, s
 static void judge_configured_(PlanNode& node) {
     if (!node.alreadyInstalled) return;
     const auto identity =
-        configured_identity(node.namespaceName, node.name, node.version);
+        configured_identity(node.namespaceName, node.name, node.version_key());
     node.configuredHere = configured_verdict(
         Config::configured_revision(identity),
         node.revision, Config::scope_versions(),
         Config::workspace_installed(),
-        node.namespaceName, node.name, node.version,
+        node.namespaceName, node.name, node.version_key(),
         node.hostFacts, Config::host_facts_record(identity)).configured;
 }
 
@@ -391,13 +426,17 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             }
         }
         // A bare name in a recipe is its own index's package first; which one it is, is asked before its version.
+        // And one of another platform than the package that needs it stands in only where there is none of its own.
         const SubosVersionFn versionHere = !subosVersionOf ? SubosVersionFn{} : [&](const std::string& package) {
-            return subosVersionOf(catalog.full_name(package, declarer));
+            const auto full = catalog.full_name(package, declarer);
+            auto active = subosVersionOf(full);
+            if (!declarer || active.empty()) return active;
+            return catalog.stands(full, active, Config::platforms_for(declarer->platform), hostArch) ? active : std::string{};
         };
         const auto pinned = pin_target_to_subos(spec, versionHere, [&](const std::string& t) {
             const auto hint = parse_target_(t).second;
             const auto exact = lookup(t);
-            return exact && xvm::strip_namespace(exact->version) == xvm::strip_namespace(hint);
+            return exact && (exact->version == platforms::split(xvm::strip_namespace(hint)).version);
         });
         auto resolved = lookup(pinned);
         if (!resolved && pinned != target) {
@@ -445,6 +484,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
         node.rawName = match.rawName;
         node.name = match.name;
         node.version = match.version;
+        node.platform = match.platform;
         node.namespaceName = match.namespaceName;
         node.canonicalName = match.canonicalName;
         node.repoName = match.repoName;
@@ -462,10 +502,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
         // the same run that reinstalled it. Same predicate, both places.
         const auto payloadDir = match.storeRoot
             / package_store_name(match.namespaceName, match.name)
-            / match.version;
+            / match.version_key();
         node.alreadyInstalled = match.installed && !match.payloadForeign
             && !installation_state(
-                   ledgerIndex, match.namespaceName, match.name, match.version,
+                   ledgerIndex, match.namespaceName, match.name, match.version_key(),
                    payloadDir)
                    .is_incomplete();
         node.kind = kind;
@@ -477,7 +517,7 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             // unsupported target" contract, but only for a resource that
             // enumerates its architectures and does not list this one -- a
             // package-level `archs` union is never enough to stop a plan.
-            const auto* entry = find_entry(*pkg, platform, node.version);
+            const auto* entry = find_entry(*pkg, node.platform, node.version);
 
             // A payload of another packaging revision plans as not installed,
             // like a foreign or an incomplete one, so its artifact is
@@ -494,10 +534,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
                     node.alreadyInstalled = false;
                     node.staleReason = verdict.reason();
                 } else if (verdict.stale) {
-                    describe_by_payload(node, payloadDir, platform);
-                    if (auto own = load_native_recipe(node.pkgFile, node.canonicalName); own && find_entry(*own, platform, node.version)) {
+                    describe_by_payload(node, payloadDir);
+                    if (auto own = load_native_recipe(node.pkgFile, node.canonicalName); own && find_entry(*own, node.platform, node.version)) {
                         pkg = std::move(own);
-                        entry = find_entry(*pkg, platform, node.version);
+                        entry = find_entry(*pkg, node.platform, node.version);
                     }
                 }
             }
@@ -505,11 +545,11 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             // so the plan and the run cannot disagree about whether an
             // already-installed closure has anything left to do (#632). The
             // scope's own DB and installed[]: the scope is what config writes.
-            if (auto facts = pkg->host_facts.find(platform); facts != pkg->host_facts.end())
+            if (auto facts = pkg->host_facts.find(node.platform); facts != pkg->host_facts.end())
                 node.hostFacts = facts->second;
             judge_configured_(node);
             const auto compatibility = check_target_compatibility(
-                *pkg, entry, platform, hostArch);
+                *pkg, entry, node.platform, hostArch);
             if (!compatibility.supported) {
                 // Recorded, and the walk goes on with the siblings: the
                 // refusal names every node of the closure that has no
@@ -530,14 +570,21 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
 
             // The version's dependencies: its entry's `deps` where it states them, by field,
             // else its platform's (libxpkg 0.0.73, spec §4.8).
-            const auto declared = mcpplibs::xpkg::resolve_deps(pkg->xpm, platform, node.version);
+            const auto declared = mcpplibs::xpkg::resolve_deps(pkg->xpm, node.platform, node.version);
             node.runtime_deps = declared.runtime;
+            node.runner = declared.runner;
+            // What starts its programs, where the system does not: a package of the machine's own platform (§4.10).
+            // A platform that is only looked at (`download --host`) is answered for the machine it is fetched for.
+            const auto machine = platform.empty() ? platforms::own() : platform;
+            const auto startedBy = runner_on_(declared.runner, node.platform, machine);
+            if (!startedBy.empty() && !std::ranges::contains(node.runtime_deps, startedBy)) node.runtime_deps.push_back(startedBy);
+            if (node.runner.empty()) node.runner = startedBy;
             node.build_deps = declared.build;
-            node.deps = declared.runtime;
+            node.deps = node.runtime_deps;
             for (const auto& dep : declared.build)
                 if (std::ranges::find(node.deps, dep) == node.deps.end()) node.deps.push_back(dep);
 
-            read_exports_(node, *pkg, platform);
+            read_exports_(node, *pkg);
 
             // What the recipe promises this package provides. Verified after
             // the whole install completes -- not here -- because a package may
@@ -550,10 +597,11 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
                                                        : DepKind::Runtime;
             // The recipe's own index is where its bare names are looked up.
             const DeclaringRepo self{ .repoName = match.repoName,
-                                      .scope    = match.scope };
+                                      .scope    = match.scope,
+                                      .platform = match.platform };
             for (auto& dep : node.runtime_deps) {
                 std::string depKey;
-                if (expand(dep, path, rt_kind, &self, &depKey)) {
+                if (expand(dep == startedBy ? of_platform_(dep, machine) : dep, path, rt_kind, &self, &depKey)) {
                     const auto bind = declared.binds.find(dep);
                     node.depEdges.push_back({ .spec = dep, .kind = rt_kind,
                                               .nodeKey = std::move(depKey),
@@ -588,8 +636,10 @@ resolve(PackageCatalog& catalog, std::span<const std::string> targets, const std
             expand(target, path, DepKind::Runtime, nullptr, nullptr);
         }
         toolKey.clear();
-        const bool installs = std::ranges::any_of(nodeMap, [](const auto& one) { return !one.second.alreadyInstalled; });
-        if (std::vector<std::string> path; !hookTools.empty() && installs && catalog.resolve_target(hookTools, platform, hostArch))
+        const bool installs = !hookTools.empty() && std::ranges::any_of(nodeMap, [](const auto& one) {
+            return !one.second.alreadyInstalled && hook_tools::may_start_a_shell(one.second.pkgFile);
+        });
+        if (std::vector<std::string> path; installs && catalog.resolve_target(hookTools, platform, hostArch))
             expand(hookTools, path, DepKind::Build, nullptr, &toolKey);
     } while (again && !plan.has_errors());
 

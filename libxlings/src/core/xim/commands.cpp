@@ -61,6 +61,8 @@ import luban.platform.target;
 import luban.http;
 import xlings.core.xvm.db;
 import xlings.core.xvm.runner;
+import xlings.core.platforms;
+import mcpplibs.xpkg.platform;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.lock;
 import xlings.core.xvm.commands;
@@ -151,7 +153,7 @@ bool confirmed_or_refused_(EventStream& stream, std::string id,
 std::optional<std::string> index_repo_of(std::string_view package, CatalogAccess access) {
     auto& catalog = get_catalog(access);
     if (!catalog.is_loaded()) return std::nullopt;
-    auto match = catalog.resolve_target(std::string(package), detect_platform());
+    auto match = catalog.resolve_target(std::string(package), {});
     if (!match) return std::nullopt;
     return match->repoName;
 }
@@ -160,7 +162,7 @@ std::optional<std::string> index_version_of(std::string_view package,
                                             CatalogAccess access, std::string* passedOver) {
     auto& catalog = get_catalog(access);
     if (!catalog.is_loaded()) return std::nullopt;
-    auto match = catalog.resolve_target(std::string(package), detect_platform());
+    auto match = catalog.resolve_target(std::string(package), {});
     if (!match || match->version.empty()) return std::nullopt;
     if (passedOver) *passedOver = match->passedOver;
     return match->version;
@@ -170,14 +172,13 @@ std::optional<std::string> index_runtime_abi_of(std::string_view package,
                                                 CatalogAccess access) {
     auto& catalog = get_catalog(access);
     if (!catalog.is_loaded()) return std::nullopt;
-    const auto platform = detect_platform();
-    auto match = catalog.resolve_target(std::string(package), platform);
+    auto match = catalog.resolve_target(std::string(package), {});
     if (!match) return std::nullopt;
     // A second round trip, and cheap: the catalog is a process-wide singleton
     // that the version query above already built.
     auto pkg = catalog.load_package(*match);
     if (!pkg) return std::nullopt;
-    auto it = pkg->xpm.exports.find(platform);
+    auto it = pkg->xpm.exports.find(match->platform);
     if (it == pkg->xpm.exports.end()) return std::nullopt;
     if (it->second.runtime.abi.empty()) return std::nullopt;
     return it->second.runtime.abi;
@@ -406,6 +407,22 @@ int cmd_why(const std::string& target, const std::string& dep,
     return 0;
 }
 
+std::expected<void, std::string> take_platform(std::span<std::string> targets, std::string_view word, bool starts) {
+    if (word.empty()) return {};
+    if (word != mcpplibs::xpkg::platform::kHost && !mcpplibs::xpkg::platform::known(word))
+        return std::unexpected(std::format("'{}' is not a platform: host, openkal, linux, macosx or windows", word));
+    if (starts && !Config::starts(word))
+        return std::unexpected(std::format("nothing starts the programs of {} here: [runners] in xlings.toml names the package that does", word));
+    for (auto& target : targets) {
+        const auto at = target.find('@');
+        const auto said = at == std::string::npos ? std::string{} : platforms::split(target.substr(at + 1)).platform;
+        if (!said.empty() && said != platforms::named(word))
+            return std::unexpected(std::format("{} is of {}, and {} is asked for", target, said, word));
+        target = platforms::stated(target, word);
+    }
+    return {};
+}
+
 // ── install_targets: what each request of one install resolved to ──────
 //
 // A client that asks for `libglvnd@1.7` has, without this, no way to learn
@@ -439,7 +456,8 @@ std::string install_targets_payload_(std::span<const InstallTargetReport_> targe
             {"request",     t.request},
             {"namespace",   t.namespaceName},
             {"name",        t.name},
-            {"version",     t.version},
+            {"version",     platforms::bare(t.version)},
+            {"platform",    t.version.empty() ? std::string{} : platforms::named(platforms::split(t.version).platform)},
             {"revision",    t.revision},
             {"status",      t.status},
             {"payload_dir", payloadDir},
@@ -572,13 +590,22 @@ ErrorEvent not_found_event(const PackageCatalog& catalog, const std::string& tar
     const bool missing = message.contains("not found");
     ErrorEvent e{.code = ErrorCode::NotFound, .message = std::move(message), .recoverable = true,
                  .hint = "searched repos: [" + names + "]; run `xlings update` if the package was just published"};
-    if (!missing) return e;
-
     const auto at = target.find('@');
     const auto name = target.substr(0, at);
+    // The platform asked for has none of it: another one of the order that has it is a command away.
+    if (const auto stated = platforms::named(at == target.npos ? std::string{} : platforms::split(target.substr(at + 1)).platform); stated != platforms::named({}) || !missing)
+        for (const auto& other : Config::platforms())
+            if (const auto same = platforms::unstated(target); other != stated && catalog.resolve_target(same, other))
+                e.next.emplace_back(std::format("xlings install {}", platforms::stated(same, other)), std::format("it is there for {}", other));
+    if (!e.next.empty()) e.hint = std::format("{}: {}", e.next.front().second, e.next.front().first);
+    if (!missing) return e;
+
     const auto known = at == std::string::npos ? std::nullopt : std::optional(catalog.resolve_target(name, platform));
     if (known && *known) {
-        e.summary = std::format("{} has no version {}", name, target.substr(at + 1));
+        const auto asked = platforms::split(target.substr(at + 1));
+        e.summary = asked.version.empty() ? std::format("{} has nothing for {}", name, asked.platform)
+                  : platforms::foreign(asked.platform) ? std::format("{} has no version {} for {}", name, asked.version, asked.platform)
+                                                       : std::format("{} has no version {}", name, asked.version);
         e.facts.emplace_back("newest", (*known)->version);
         e.next.emplace_back(std::format("xlings info {} --all-versions", name), "every version of it");
     } else {
@@ -1254,7 +1281,7 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     if (!target.empty() && !indexOnly) {
         auto& local = get_catalog();
         if (local.is_loaded()) {
-            if (auto match = local.resolve_target(target, detect_platform())) {
+            if (auto match = local.resolve_target(target, {})) {
                 if (version_in_use(match->canonicalName).version.empty()) {
                     nlohmann::json plan;
                     plan["name"] = match->canonicalName;
@@ -1378,7 +1405,18 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
 
     if (target.empty() || indexOnly) return 0;
 
-    auto match = catalog.resolve_target(target, detect_platform());
+    // What is used is of a platform, and is updated on it (xpkg §4.10); only where the package has none of it any more is
+    // it taken by the scope's order again, which is then said.
+    const auto used = [&] {
+        const auto version = version_in_use(catalog.full_name(target.substr(0, target.find('@')))).version;
+        return version.empty() ? std::string{} : platforms::named(platforms::split(version).platform);
+    }();
+    auto match = catalog.resolve_target(target, used);
+    if (!match && !used.empty())
+        if (auto other = catalog.resolve_target(target, {})) {
+            log::warn("{} has nothing for {} any more; it is taken from {}", other->canonicalName, used, other->platform);
+            match = std::move(other);
+        }
     if (!match) {
         log::error("{}", match.error());
         return 1;
@@ -1388,7 +1426,7 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     std::string following;
     if (target.find('@') == std::string::npos) {
         if (const auto alias = Config::alias_of(match->canonicalName); !alias.empty()) {
-            if (auto along = catalog.resolve_target(match->canonicalName + "@" + alias, detect_platform())) {
+            if (auto along = catalog.resolve_target(match->canonicalName + "@" + alias, match->platform)) {
                 match = std::move(along);
                 following = alias;
             } else {
@@ -1401,8 +1439,14 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
 
     // As it is typed: the default index's package by its bare name.
     const auto spelled = xvm::normalized_package(match->canonicalName);
-    auto latest = match->version;
+    auto latest = match->version_key();
     const auto [currentActive, serves] = version_in_use(match->canonicalName);
+    // The platform in use stays; one that is further is the person's to choose.
+    const auto say_what_is_beside = [&] {
+        if (platforms::split(target.substr(std::min(target.find('@'), target.size()))).platform.empty())
+            if (const auto other = newer_beside(catalog, *match))
+                log::next(std::format("xlings update {}", platforms::stated(spelled, other->platform)), std::format("{} is there for {}", other->version, other->platform));
+    };
 
     nlohmann::json planPayload;
     planPayload["name"]    = match->canonicalName;
@@ -1422,6 +1466,7 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     if (currentActive == latest && !packaged) {
         log::result("{}@{} is already the latest{}", match->canonicalName, currentActive,
                      following.empty() ? std::string{} : " " + following);
+        say_what_is_beside();
         return 0;
     }
     const auto what = packaged ? std::format("{}@{} from revision {} to {}", match->canonicalName, latest, packaged->installed, packaged->available)
@@ -1445,7 +1490,7 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     // never re-prompt regardless). useAfterInstall because update by
     // definition moves the active pointer forward to the new version -- the
     // package's own: a command another package provides stays with it (D248).
-    std::vector<std::string> installTargets = { spelled + "@" + latest };
+    std::vector<std::string> installTargets = { spelled + "@" + platforms::exact(latest) };
     bool inStore = false;
     auto rc = cmd_install(installTargets, /*yes=*/true, /*noDeps=*/false, stream,
                           /*forceGlobal=*/false, /*cancel=*/nullptr,
@@ -1479,6 +1524,7 @@ int update_(const std::string& named, bool yes, EventStream& stream, bool indexO
     else
         log::changed(std::format("upgraded {}: {} -> {}", match->canonicalName, currentActive, latest), now, was);
     log::next(std::format("xlings remove {}@{}", spelled, currentActive), "the old version is still here");
+    say_what_is_beside();
     return 0;
 }
 
@@ -1512,7 +1558,10 @@ std::vector<xvm::NamedPackage> packages_here(const std::string& package, const s
 }
 
 std::expected<std::string, std::vector<std::string>> installed_target(const std::string& target, const std::string& subos) {
-    const auto [_, name, version, __, named] = parse_package_target(target);
+    const auto parsed = parse_package_target(target);
+    const auto& name = parsed.name;
+    const auto version = platforms::with(parsed.version, parsed.platform);
+    const bool named = parsed.explicitNamespace;
     if (named || name.empty()) return target;
     auto here = packages_here(name, subos);
     const auto has = [&](const xvm::NamedPackage& p) {
@@ -1528,7 +1577,11 @@ std::expected<std::string, std::vector<std::string>> installed_target(const std:
 
 std::expected<std::string, std::vector<std::string>> removal_target(const std::string& target, const std::string& subos) {
     auto meant = installed_target(target, subos);
-    const auto [_, command, version, ns, named] = parse_package_target(target);
+    const auto parsed = parse_package_target(target);
+    const auto& command = parsed.name;
+    const auto& version = parsed.version;
+    const auto& ns = parsed.namespaceName;
+    const bool named = parsed.explicitNamespace;
     if (!meant || !version.empty() || !packages_here(target, subos).empty()) return meant;
     const ScopedSubosOverride scope(subos);
     const auto db = Config::versions();

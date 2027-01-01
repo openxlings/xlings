@@ -92,6 +92,10 @@ xlings config --remove-xpkg hello
   version, a range or `latest` is answered among the versions of the
   host's architecture (2026.12.20.1+), so a version only some architectures
   have is an entry that lists them; the recipe does not delete it on load.
+- **A release for `openkal`** is a table of its own, `xpm.openkal` (2027.1.2.1+): its program is an image, started on
+  every system through a runner, which the package names: `deps = { runner = "xim:okrun@>=0.10.0" }`. The entry needs no
+  `format`; an install hook that is the same for the systems' releases asks `pkginfo.platform()`, and
+  `system.platform()` is the machine's ([xpkg §4.10](specs/xpkg.md)).
 - **`archs`** is the union of what the entries list, for search; the index
   checks it.
 - **Hooks**: `config()` registers programs (`xvm.add`), libraries and
@@ -213,7 +217,8 @@ xlings config --remove-xpkg hello
   program goes as a list (`system.exec({ program, argument })`), without a shell. A
   line of shell is run by the system's `/bin/sh`; on a Linux that has none (a root
   just made, a container of one program), the plan brings the index's `busybox`
-  first, and its shell and programs serve the hook (2026.12.29.2). Write for what
+  first, and its shell and programs serve the hook (2026.12.29.2) -- where a recipe
+  it installs runs a program at all, which its text says (2027.1.2.1). Write for what
   busybox and GNU both understand, and prefer the interface.
 - **What a hook runs in.** A hook sees the system its package is installed into:
   the machine in xlings' own use, the Luban host machine on Windows and macOS (a

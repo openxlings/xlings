@@ -100,6 +100,19 @@ UTest InstallState__FailedInstallIsIncompleteAndRerunsTheHook{"InstallState.Fail
     fs::remove_all(home);
 }};
 
+// The marker is of the payload's platform, which its directory names: an unfinished image is unfinished, and not for
+// another platform.
+UTest InstallState__AFailedInstallOfAnotherPlatformIsIncomplete{"InstallState.AFailedInstallOfAnotherPlatformIsIncomplete", [] {
+    const auto home = make_temp_root("failed-openkal");
+    const auto dir = payload_dir(home, "xim", "demo", "1.0+openkal");
+    write_file(dir / "demo.okb", "partial");
+    xim::write_payload_failure_marker(dir, "1.0", "install hook returned false");
+
+    expect(static_cast<bool>(xim::stamped_incomplete(dir)));
+    expect(xim::classify_payload_platform(dir) == xim::PayloadPlatform::Host);
+    fs::remove_all(home);
+}};
+
 // The same failure, with nothing unpacked at all. Both shapes a failed install
 // leaves must reach the same verdict, or the retry depends on how far the hook
 // got before it died.

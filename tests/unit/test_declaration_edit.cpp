@@ -126,3 +126,17 @@ UTest DeclarationEdit__WhatItCannotDoSafelyItRefusesWithTheLineToWrite{"Declarat
     // A multi-line value.
     refused("[dependencies]\ngcc = \"\"\"\n16\"\"\"\n", {.key = "gcc", .value = "2"}, "is not one this editor reads");
 }};
+
+// The platform beside a version is a key of its own (XT-51): it is written and changed without touching the rest, and an
+// entry with one constraint for each platform is not rewritten as one version.
+UTest DeclarationEdit__ThePlatformIsWrittenBesideTheVersion{"DeclarationEdit.ThePlatformIsWrittenBesideTheVersion", tag{"area:scope"}, clause{"SCOPE-DECLARATION-EDIT"}, clause{"PLATFORM-STATED"}, [] {
+    const auto added = with_set_(kHand, "llvm", "23.1.3+openkal");
+    expect(added.contains("llvm = { version = \"23.1.3\", platform = \"openkal\" }\n")) << added;
+    const auto moved = with_set_(added, "llvm", "23.1.4+host");
+    expect(moved.contains("llvm = { version = \"23.1.4\", platform = \"host\" }\n")) << moved;
+    expect(with_set_(moved, "llvm", "23.1.4").contains("llvm = \"23.1.4\"\n"));
+    const auto stated = with_set_(kHand, "gcc", "16.1.0+openkal");
+    expect(stated.contains("gcc   = { version = \"16.1.0\", platform = \"openkal\" }   # pinned for the release")) << stated;
+    expect(!edit::apply(kHand, {.kind = edit::Change::Kind::Set, .key = "node", .value = "25+openkal"}).has_value());
+    expect(!with_remove_(added, "llvm").contains("llvm"));
+}};

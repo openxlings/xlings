@@ -6,6 +6,7 @@ export module xlings.core.view.declared;
 
 import std;
 import nlohmann.json;
+import xlings.core.platforms;
 
 export namespace xlings::view::declared {
 
@@ -14,16 +15,16 @@ struct Ask {
     std::vector<std::pair<std::string, std::string>> pins;    // the locks' versions, by package
 };
 
-// What an install of a declaration asks for: every package its `[dependencies]` (`workspace`) declares on `platform`,
+// What an install of a declaration asks for: every package its `[dependencies]` (`workspace`) declares `here`,
 // one a bare name led to as its lock beside `file` names it. Two packages with a command of one name are two targets;
 // the one that serves it now, else the default index's, comes after the other, as an install of a declaration lets
 // the last serve (design 2026-12-27 §9.2, §9.3: D246, D248).
-std::vector<std::string> targets(const nlohmann::json& workspace, const std::filesystem::path& file, std::string_view platform);
+std::vector<std::string> targets(const nlohmann::json& workspace, const std::filesystem::path& file, const platforms::Here& here);
 
-// The ask of the project's SubOS the configuration has selected, on `platform`. Its own lock, when
+// The ask of the project's SubOS the configuration has selected, `here`. Its own lock, when
 // there is one, is checked first (XL-5): a lock that does not satisfy the declaration, or a
 // declaration that cannot be used, is said (a diagnostic) and the answer is the exit code 1.
-std::expected<Ask, int> ask(std::string_view platform);
+std::expected<Ask, int> ask(const platforms::Here& here);
 
 // Its [envs] and [policy] taken into the scope's state, as `install` takes them: 0, or 1 said.
 int take();

@@ -22,11 +22,11 @@ namespace tk = luban::testkit;
 
 namespace {
 
-std::string ustar_entry(std::string_view name, char type, std::string_view link, std::string_view data) {
+std::string ustar_entry(std::string_view name, char type, std::string_view link, std::string_view data, std::string_view mode = {}) {
     std::string h(512, '\0');
     auto put = [&](std::size_t at, std::string_view v) { std::copy(v.begin(), v.end(), h.begin() + static_cast<std::ptrdiff_t>(at)); };
     put(0, name);
-    put(100, type == '5' ? "0000755" : "0000644");
+    put(100, !mode.empty() ? mode : type == '5' ? "0000755" : "0000644");
     put(108, "0000000");
     put(116, "0000000");
     put(124, std::format("{:011o}", data.size()));
@@ -185,4 +185,39 @@ UTest ExtractLinks__TheTwoWalksMakeTheSameTreeOfAnArchiveWithoutDirectoryMembers
     }
     expect(fatal(ne(trees[0].size(), std::size_t{0})));
     expect(trees[0] == trees[1]) << "libarchive's walk and xlings' walk made different trees";
+}};
+
+// The path of a destination on Windows begins with a volume, and libarchive looked `C:` up as a name for the file a hard
+// link is to (#828, item 1): no archive with one was unpacked there by an image. `LinkWalk::Own` is that destination's
+// way on any host.
+UTest ExtractLinks__AHardLinkIsMadeWhereXlingsWalksThePath{"ExtractLinks.AHardLinkIsMadeWhereXlingsWalksThePath", tag{"area:xim"}, clause{"EXTRACT-HARD-LINK"}, [] {
+    auto home = tk::Home::isolated("extract-hard-links");
+    const auto archive = home.root() / "hard-links.tar";
+    {
+        std::ofstream out(archive, std::ios::binary);
+        out << ustar_entry("lib/libform.so.7.0", '0', "", "a library\n", "0000444")
+            << ustar_entry("lib/libformw.so.7.0", '1', "lib/libform.so.7.0", "")
+            << ustar_entry("lib/more/libform.so", '1', "lib/libform.so.7.0", "")   // in a directory no entry names
+            << std::string(1024, '\0');
+    }
+    for (const auto walk : {xlings::xim::ExtractOptions::LinkWalk::Auto, xlings::xim::ExtractOptions::LinkWalk::Own}) {
+        xlings::xim::ExtractOptions options;
+        options.linkWalk = walk;
+        const auto place = home.root() / (walk == xlings::xim::ExtractOptions::LinkWalk::Own ? "own" : "auto");
+        auto r = xlings::xim::extract_archive_detailed(archive, place, options);
+        expect(fatal(static_cast<bool>(r.has_value()))) << r.error().message;
+        expect(eq(tk::read_file(*r / "lib/libformw.so.7.0"), "a library\n"));
+        expect(eq(tk::read_file(*r / "lib/more/libform.so"), "a library\n"));
+        expect(eq(fs::hard_link_count(*r / "lib/libform.so.7.0"), 3u));
+    }
+
+    // A link to what this archive did not bring is refused.
+    const auto outside = home.root() / "outside.tar";
+    {
+        std::ofstream out(outside, std::ios::binary);
+        out << ustar_entry("there", '2', "..", "") << ustar_entry("name", '1', "there/hard-links.tar", "") << std::string(1024, '\0');
+    }
+    xlings::xim::ExtractOptions options;
+    options.linkWalk = xlings::xim::ExtractOptions::LinkWalk::Own;
+    expect(!xlings::xim::extract_archive_detailed(outside, home.root() / "refused", options).has_value());
 }};

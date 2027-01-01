@@ -204,6 +204,13 @@ std::size_t attach_legacy_header_dir(
         const std::string& version,
         const std::vector<XpkgFilesystemEffect>& effects);
 
+// What a hook asked to register, for a package of another platform than the machine's own: the versions name the platform,
+// as its records do, and a program whose format the recipe does not state is one of that platform's (xpkg §4.10).
+// A package of the machine's own platform is left as it is.
+std::vector<mcpplibs::xpkg::XvmOp> operations_of_platform(std::vector<mcpplibs::xpkg::XvmOp> operations, std::string_view platform);
+std::vector<mcpplibs::xpkg::XvmOp> operations_of_platform(std::vector<mcpplibs::xpkg::XvmOp> operations, const PlanNode& node,
+                                                          const std::filesystem::path& payload);
+
 std::expected<XpkgRegistrationPlan, XpkgRegistrationError>
 normalize_xpkg_registration_plan(
         const PlanNode& node,

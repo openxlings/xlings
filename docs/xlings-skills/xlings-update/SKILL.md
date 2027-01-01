@@ -13,6 +13,7 @@ index keys by name (`lts`) moves with the index. An exact version admits only it
 the package moves to the newest one and the declaration is written anew; in a project the file is not
 changed, and the output names the command that declares the newer version. A package that is not
 installed is not installed by update: the output names the install command, and the network is not asked.
+The package stays on the platform it is used from; `--platform <name>` moves it to another.
 
 ## Examples
 
@@ -20,6 +21,7 @@ installed is not installed by update: the output names the install command, and 
 xlings update
 xlings update cmake -y
 xlings update gcc@16 -y
+xlings update jq --platform openkal -y
 xlings update -v              # each index's step
 ```
 

@@ -7,13 +7,13 @@ import xlings.core.view.declared;
 import xlings.core.config;
 import xlings.runtime;
 import luban.runtime.cancellation;
-import luban.platform.target;
+import xlings.core.platforms;
 
 namespace xlings::xim {
 
 std::vector<std::string> declared_targets(const nlohmann::json& workspace, const std::filesystem::path& file,
-                                          std::string_view platform) {
-    return view::declared::targets(workspace, file, platform);
+                                          const platforms::Here& here) {
+    return view::declared::targets(workspace, file, here);
 }
 
 int cmd_install_declared(EventStream& stream, luban::runtime::CancellationToken* cancel, bool reconfig) {
@@ -23,7 +23,7 @@ int cmd_install_declared(EventStream& stream, luban::runtime::CancellationToken*
                                .recoverable = false, .hint = "xlings subos new --project"});
         return 2;
     }
-    auto asked = view::declared::ask(Config::foreign_system() ? Config::system().str() : luban::platform::host().str());
+    auto asked = view::declared::ask(Config::here());
     if (!asked) return asked.error();
     if (!asked->targets.empty()) {
         InstallContext context;

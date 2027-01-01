@@ -163,7 +163,7 @@ int run(const mcpplibs::cmdline::ParsedArgs& args,
                                                    "store_collect", "store_upstreams", "store_bundle",
                                                    "environment_info", "runtime_pin", "home_create", "repo_records",
                                                    "install_keep_selection", "install_declared", "home_create_bundle",
-                                                   "install_stages", "domain_prepare", "subos_enters", "generations"}}}).dump()
+                                                   "install_stages", "domain_prepare", "subos_enters", "generations", "platforms"}}}).dump()
                   << "\n" << std::flush;
         return 0;
     }

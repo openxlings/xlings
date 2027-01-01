@@ -1,6 +1,7 @@
 module xlings.core.xvm.commands;
 
 import std;
+import xlings.core.platforms;
 import xlings.core.view.transaction;
 import xlings.core.config;
 import xlings.core.system;
@@ -67,6 +68,32 @@ bool sysroot_source_is_local_(const fs::path& src) {
 }
 
 namespace {
+// The key a request names among a target's versions: the newest (`latest`), the version in use on another platform
+// (`+openkal`: a platform and no version), or a version, a prefix or a constraint. Without a platform it is answered by
+// the scope's order.
+std::string key_asked_for_(const VersionDB& db, const std::string& target, const std::string& request) {
+    const auto info = db.find(target);
+    if (info == db.end()) return {};
+    const auto [ns, rest] = parse_ns_version(request);
+    const auto asked = platforms::split(rest);
+    const auto order = asked.platform.empty() ? Config::platforms() : std::vector{platforms::named(asked.platform)};
+    const auto newest = [&] {
+        auto key = pick_highest_version(info->second.versions, order);
+        const bool other = !asked.platform.empty() && platforms::named(platforms::split(strip_namespace(key)).platform) != order.front();
+        return other ? std::string{} : key;
+    };
+    if (asked.version == "latest") return newest();
+    if (!asked.version.empty() || asked.platform.empty()) {
+        // A key is a key: what a command of xlings itself asks for names its platform by naming none.
+        if (const auto exact = match_version(db, target, request); exact == request) return exact;
+        return match_version(db, target, request, order);
+    }
+    const auto now = std::string(platforms::bare(strip_namespace(get_active_version(Config::effective_workspace(), target))));
+    if (!now.empty())
+        if (auto same = match_version(db, target, make_ns_version(ns, platforms::exact(platforms::key(asked.platform, now)))); !same.empty()) return same;
+    return newest();
+}
+
 fs::path materialization_root_(const fs::path& destination, std::span<const materialize::AssetClaim> claims = {}) {
     const auto scope = fs::absolute(Config::paths().subosDir).lexically_normal();
     const auto path = fs::absolute(destination).lexically_normal();
@@ -226,9 +253,7 @@ bool runtime_activation_refused_(const VersionDB& db,
 
     const auto it = db.find(target);
     if (it == db.end() || it->second.versions.empty()) return false;
-    const auto resolved = requestedVersion == "latest"
-        ? pick_highest_version(it->second.versions)
-        : match_version(db, target, requestedVersion);
+    const auto resolved = key_asked_for_(db, target, requestedVersion);
     if (resolved.empty()) return false;
 
     bool payloadExists = false;
@@ -416,21 +441,23 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     // A prefix is read as `use` reads it (`1.2` is the 1.2.0 installed), so `use clice 1.2` under a
     // declared `1.2.0` selects it, as a declared `1.0` admits `use clice 1.0.0` (#776).
     const auto asked = [&] {
-        const auto resolved = version.empty() ? std::string{} : match_version(Config::versions(), target, version);
+        const auto resolved = version.empty() ? std::string{} : key_asked_for_(Config::versions(), target, version);
         return resolved.empty() ? version : resolved;
     }();
     if (const auto declared = Config::declared_version(target);
-        declared && !version.empty() && !declaration_selects(Config::versions(), target, *declared, asked)) {
+        declared && !version.empty() && !declaration_selects(Config::versions(), target, *declared, asked, Config::platforms())) {
         const auto origin = Config::version_origin(target);
-        std::vector<diag::Action> ways{ { "change the declaration and install it", std::format("xlings install {}@{}", target, version) } };
+        // A platform that is asked for alone is asked of the version in use.
+        const auto wanted = platforms::bare(version).empty() && !platforms::bare(asked).empty() ? platforms::exact(strip_namespace(asked)) : version;
+        std::vector<diag::Action> ways{ { "change the declaration and install it", std::format("xlings install {}@{}", target, wanted) } };
         // In a project the shell's SubOS is another layer; an environment's own declaration has
         // no layer above it to switch in (XT-3).
         if (Config::has_project_config() && origin.declarer == "this project")
-            ways.push_back({ "or in the shell's SubOS instead", std::format("xlings use {} {} -g", target, version) });
+            ways.push_back({ "or in the shell's SubOS instead", std::format("xlings use {} {} -g", target, wanted) });
         diag::emit({
             .code    = "xvm.pinned_by_declaration",
             .summary = std::format("{} is {} in {}'s declaration, so {} would not run here",
-                                   target, *declared, origin.declarer.empty() ? "this scope" : origin.declarer, version),
+                                   target, *declared, origin.declarer.empty() ? "this scope" : origin.declarer, wanted),
             .source  = origin.source,
             .facts   = { { "to switch", "xlings install writes the new version into the declaration" } },
             .actions = std::move(ways),
@@ -476,10 +503,8 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         auto owned = db.at(target);
         std::erase_if(owned.versions, [](const auto& entry) { return !entry.second.sourceHome.empty(); });
         const VersionDB preferred{{target, std::move(owned)}};
-        resolved = version == "latest" ? pick_highest_version(preferred.at(target).versions)
-                                       : match_version(preferred, target, version);
-        if (resolved.empty()) resolved = version == "latest" ? pick_highest_version(db.at(target).versions)
-                                                            : match_version(db, target, version);
+        resolved = key_asked_for_(preferred, target, version);
+        if (resolved.empty()) resolved = key_asked_for_(db, target, version);
     }
     const auto* existing = resolved.empty() ? nullptr : get_vdata(db, target, resolved);
     if (resolved.empty() || (existing && !existing->sourceHome.empty())) {
@@ -492,10 +517,7 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
                 log::error("{}: borrowed registration belongs to a different system layer", target);
                 return 1;
             }
-            const auto chosen = has_target(layer->versions, target)
-                ? (version == "latest" ? pick_highest_version(layer->versions.at(target).versions)
-                                        : match_version(layer->versions, target, version))
-                : std::string{};
+            const auto chosen = key_asked_for_(layer->versions, target, version);
             if (!chosen.empty()) {
                 auto closure = home::layers::plan_borrow(*layer, db, target, chosen);
                 if (!closure) { log::error("{}", closure.error()); return 1; }
@@ -527,7 +549,7 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
         if (!has_target(db, target)) {
             log::error("[xlings:use] '{}' not found in version database", target);
             log::error("  hint: install it first with `xlings install {}`", target);
-        } else if (const auto several = versions_matching(db, target, version); !several.empty()) {
+        } else if (const auto several = versions_matching(db, target, version, Config::platforms()); !several.empty()) {
             // Several distributions, or several indexes' packages, answer the request and none is the unflavored
             // line of the default index (xpkg §7.2, D247): which one is the user's to say.
             const auto& registered = db.at(target).versions;
@@ -574,20 +596,26 @@ int cmd_use_(const std::string& target, const std::string& version, EventStream&
     if (!borrowed && filter_to_subos_installed_(db, target, {resolved}).empty()) {
         const auto origin = Config::version_origin(target);
         // The package that records `target@resolved`, if a record proves one;
-        // `target` itself is a program name and may not be installable.
+        // `target` itself is a program name and may not be installable. Its platform is said where the version alone
+        // would be read as another one's here.
+        const auto order = Config::platforms();
+        const auto ns = get_namespace(resolved);
+        const auto version_alone = make_ns_version(ns, std::string(platforms::bare(strip_namespace(resolved))));
+        const auto suggested = match_version(db, target, version_alone, order) == resolved ? resolved : make_ns_version(ns, platforms::exact(strip_namespace(resolved)));
         std::string installCoordinate;
-        {
-            const auto dbNow = Config::versions();
-            if (auto owner = recorded_owner(dbNow, target, resolved)) {
-                installCoordinate = owner->canonical();
-            }
+        if (auto owner = recorded_owner(db, target, resolved)) {
+            installCoordinate = owner->canonical();
+            if (suggested != resolved) installCoordinate = platforms::stated(installCoordinate, platforms::word(suggested));
         }
+        // What the declaration asks for is this release, and not another that is asked for beside it.
+        const auto wanted = Config::declared_version(target);
+        const bool declares = origin.fromDeclaration && wanted && match_version(db, target, *wanted, order) == resolved;
         diag::emit(not_in_subos({
             .target            = target,
             .subos             = Config::subos_scope().name,
-            .suggestedVersion  = resolved,
-            .source            = origin.source,
-            .fromProject       = origin.fromDeclaration,
+            .suggestedVersion  = suggested,
+            .source            = declares ? origin.source : std::string{},
+            .fromProject       = declares,
             .declarer          = origin.declarer,
             .nothingChanged    = true,
             .installCoordinate = std::move(installCoordinate),
@@ -1040,6 +1068,10 @@ void emit_version_panel_(const std::string& target,
                          EventStream& stream) {
     auto db = Config::versions();
     nlohmann::json fieldsJson = nlohmann::json::array();
+    std::vector<std::string> labels;
+    for (const auto& ver : candidates.versions) labels.push_back(shown_of_(db, target, ver));
+    labels = platforms::told_apart(std::move(labels));
+    auto label = labels.begin();
     for (auto& ver : candidates.versions) {
         auto vdata = get_vdata(db, target, ver);
         std::string path_info;
@@ -1051,12 +1083,13 @@ void emit_version_panel_(const std::string& target,
         // Where it comes from in a view: the system's store, the system's choice.
         if (candidates.system.contains(ver)) path_info = ver == candidates.systemActive ? "(system, in use)" : "(system)";
         bool highlight = (ver == candidates.active);
-        fieldsJson.push_back({{"label", shown_of_(db, target, ver)}, {"value", path_info}, {"highlight", highlight}});
+        fieldsJson.push_back({{"label", *label++}, {"value", path_info}, {"highlight", highlight}});
     }
     // The record (interface-ndjson-v1 §7), then the panel rendered from the same rows.
     nlohmann::json versions = nlohmann::json::array();
     for (const auto& ver : candidates.versions) {
-        nlohmann::json row{{"version", ver}, {"active", ver == candidates.active}};
+        nlohmann::json row{{"version", platforms::bare(ver)}, {"platform", platforms::named(platforms::split(strip_namespace(ver)).platform)},
+                           {"active", ver == candidates.active}};
         if (const auto* vdata = get_vdata(db, target, ver); vdata && !vdata->path.empty()) row["path"] = vdata->path;
         if (candidates.system.contains(ver)) row["system"] = true;
         versions.push_back(std::move(row));
@@ -1076,7 +1109,8 @@ int cmd_list_versions(const std::string& target, EventStream& stream, bool all) 
     emit_version_panel_(target, *candidates, stream);
     if (candidates->versions.size() > 1) {
         nlohmann::json tip;
-        tip["message"] = std::format("xlings use {} <version>", target);
+        const bool several = std::ranges::any_of(candidates->versions, [](const std::string& key) { return !platforms::word(key).empty(); });
+        tip["message"] = std::format("xlings use {} <version>{}", target, several ? " --platform <platform>" : "");
         stream.emit(DataEvent{"tip", tip.dump()});
     }
     return 0;

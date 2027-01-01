@@ -71,6 +71,9 @@ xlings config --remove-xpkg hello
   在那台机器上下载之前就被拒绝；宿主要从载荷里运行的文件必须是宿主的机器
   （[载荷规则](../specs/payload-rules.md)，规则 M）。不写版本、写范围或写 `latest` 的请求，在宿主架构的版本中回答
   （2026.12.20.1+），所以只有部分架构才有的版本，写成列出这些架构的条目；配方不在加载时删除它。
+- **给 `openkal` 的发行**是单独的一张表 `xpm.openkal`（2027.1.2.1+）：它的程序是镜像，在每个系统上经运行器启动，
+  包写明用哪个运行器：`deps = { runner = "xim:okrun@>=0.10.0" }`。条目不需要写 `format`；与系统发行共用的安装钩子
+  用 `pkginfo.platform()` 区分，`system.platform()` 是所在机器的（[xpkg §4.10](../specs/xpkg.md)）。
 - **`archs`** 是各条目所列架构的并集，用于搜索；索引会检查它。
 - **钩子**：`config()` 注册程序（`xvm.add`）、库和环境——声明了 `programs` 的包要注册它们；
   `uninstall()` 撤销 `config()` 做过而 xlings 不会自己撤销的事。hook 只要不返回 `false`、不报错就是成功。
@@ -140,7 +143,7 @@ xlings config --remove-xpkg hello
 - **hook 启动什么。** 常见的工作接口自己完成，不启动程序：`fs.chmod`、`fs.extract`、`fs.copy`、`fs.symlink`、
   `fs.list`。启动程序用列表（`system.exec({ program, argument })`），不经过 shell。一行 shell 由系统的 `/bin/sh`
   运行；Linux 上没有它时（刚制作的根、只有一个程序的容器），计划先安装索引的 `busybox`，由它的 shell 与程序为 hook
-  服务（2026.12.29.2）。只写 busybox 与 GNU 都理解的用法，并优先使用接口。
+  服务（2026.12.29.2）；所安装的配方都不启动程序时不安装它，这一点由配方的文本得出（2027.1.2.1）。只写 busybox 与 GNU 都理解的用法，并优先使用接口。
 - **hook 在什么里运行。** hook 看到的是包所安装进的那个系统：xlings 自用时是这台机器，Windows、macOS 上是
   Luban host machine（静态的 xlings、busybox 与环境的运行时，没有这台电脑的任何工具），系统里是那个系统。
   这个根在标准 loader 路径（`/lib64/ld-linux-x86-64.so.2`、`/lib/ld-linux-aarch64.so.1`）上有 glibc 时，

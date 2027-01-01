@@ -7,6 +7,7 @@ import xlings.core.diag;
 import xlings.core.log;
 import xlings.core.view.declaration;
 import xlings.core.view.envs;
+import xlings.core.platforms;
 import xlings.core.view.isolation;
 import xlings.core.xvm.db;
 import xlings.core.xvm.owner;
@@ -24,14 +25,14 @@ std::filesystem::path declaration_() {
 }
 
 // The versions the locks keep (XL-4): the files the SubOS is built on first, its own rows over theirs.
-std::vector<std::pair<std::string, std::string>> kept_(const std::vector<fs::path>& files, std::string_view platform) {
+std::vector<std::pair<std::string, std::string>> kept_(const std::vector<fs::path>& files, const platforms::Here& here) {
     std::vector<std::pair<std::string, std::string>> out;
     for (const auto& file : files | std::views::reverse) {
         std::error_code ec;
         if (!fs::is_regular_file(lock_file(file), ec)) continue;
         const auto held = lock::read(lock_file(file));
         if (!held) continue;
-        for (const auto& [id, version] : lock::pins(*held, platform)) {
+        for (const auto& [id, version] : lock::pins(*held, here)) {
             const auto at = std::ranges::find_if(out, [&](const auto& p) { return p.first == id; });
             if (at == out.end()) out.emplace_back(id, version);
             else at->second = version;
@@ -41,14 +42,14 @@ std::vector<std::pair<std::string, std::string>> kept_(const std::vector<fs::pat
 }
 
 // Its own lock against the declaration (XL-5); a file that is not there is no lock.
-bool stale_(const fs::path& declaration, const nlohmann::json& workspace, std::string_view platform) {
+bool stale_(const fs::path& declaration, const nlohmann::json& workspace, const platforms::Here& here) {
     const auto file = lock_file(declaration);
     std::error_code ec;
     if (!fs::is_regular_file(file, ec)) return false;
     const auto held = lock::read(file);
     std::string why;
     if (!held) why = held.error();
-    else if (const auto problems = lock::check(*held, platform, declared_on(workspace, platform)); !problems.empty())
+    else if (const auto problems = lock::check(*held, here, declared_on(workspace, here)); !problems.empty())
         why = problems.front().why + (problems.size() > 1 ? std::format(" (and {} more)", problems.size() - 1) : "");
     if (why.empty()) return false;
     diag::emit({
@@ -94,9 +95,9 @@ std::string serving_(const std::string& command) {
 
 }  // namespace
 
-std::vector<std::string> targets(const nlohmann::json& workspace, const fs::path& file, std::string_view platform) {
+std::vector<std::string> targets(const nlohmann::json& workspace, const fs::path& file, const platforms::Here& here) {
     const auto held = lock::read(lock_file(file));
-    auto out = lock::targets(held ? *held : lock::Lock{}, platform, declared_on(workspace, platform));
+    auto out = lock::targets(held ? *held : lock::Lock{}, here, declared_on(workspace, here));
     std::map<std::string, int> declared;
     for (const auto& target : out) ++declared[command_of_(target)];
     for (const auto& [command, count] : declared) {
@@ -112,14 +113,14 @@ std::vector<std::string> targets(const nlohmann::json& workspace, const fs::path
     return out;
 }
 
-std::expected<Ask, int> ask(std::string_view platform) {
+std::expected<Ask, int> ask(const platforms::Here& here) {
     const auto declaration = declaration_();
     const auto composed = composed_(declaration);
     if (!composed) return std::unexpected(1);
     const auto workspace = composed->settings.value("workspace", nlohmann::json::object());
-    if (stale_(declaration, workspace, platform)) return std::unexpected(1);
-    return Ask{.targets = targets(workspace, declaration, platform),
-               .pins = kept_(composed->files, platform)};
+    if (stale_(declaration, workspace, here)) return std::unexpected(1);
+    return Ask{.targets = targets(workspace, declaration, here),
+               .pins = kept_(composed->files, here)};
 }
 
 int take() {

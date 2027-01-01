@@ -40,7 +40,7 @@ bool default_config(const PlanNode& node,
     auto storeName = package_store_name(node.namespaceName, node.name);
     auto targetScript = (node.storeRoot.empty() ? (dataDir / "xpkgs") : node.storeRoot)
         / storeName
-        / node.version
+        / node.version_key()
         / (node.name + ".lua");
 
     // QUOTED: the shim reads this alias as words, and an unquoted path splits

@@ -22,7 +22,7 @@ Install packages
 
 Effect: `reversible`; scope: `subos`
 
-Options: `-g, --global` — Install into the shell's home SubOS, not into this project; `-u, --use` — Activate installed version; `--locked` — Install what xlings.lock says and refuse when it does not satisfy xlings.toml, resolving nothing again; `--no-declare` — Install without writing xlings.toml or xlings.lock; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
+Options: `-g, --global` — Install into the shell's home SubOS, not into this project; `-u, --use` — Activate installed version; `--locked` — Install what xlings.lock says and refuse when it does not satisfy xlings.toml, resolving nothing again; `--no-declare` — Install without writing xlings.toml or xlings.lock; `--platform <NAME>` — Take it from this platform: openkal, host, linux, macosx or windows; default the order of the environment; `--reconfig` — Run the configuration step again, even where it already ran; `--subos <NAME>` — Install into this subos instead of the current one; `--system` — Install into the system layer (/xlings): every user of this machine gets it; `--from <DIR>` — Take archives from DIR first and resolve with the index snapshots it carries (xlings download --to)
 
 ## `xlings download [packages]...` (more)
 
@@ -30,7 +30,7 @@ Write the archives packages need, and the indexes that name them, to a directory
 
 Effect: `external`; scope: `host`
 
-Options: `--to <DIR>` — The directory they are written to (required); `--with-index` — Also write a snapshot of every index that resolved them; `--host <OS-ARCH>` — The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one
+Options: `--to <DIR>` — The directory they are written to (required); `--with-index` — Also write a snapshot of every index that resolved them; `--platform <NAME>` — Take them from this platform: openkal, host, linux, macosx or windows; default the host's own, then openkal; `--host <OS-ARCH>` — The host they are for (linux-x86_64, macosx-arm64, windows-x86_64); default this one
 
 ## `xlings remove <package> [version]`
 
@@ -38,13 +38,15 @@ Remove a package
 
 Effect: `irreversible`; scope: `subos`
 
-Options: `-g, --global` — Act on the shell's home SubOS, not on this project; `--no-declare` — Remove it without taking it out of xlings.toml and xlings.lock; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this SubOS only, instead of the current one (in a project: its xlings.<name>.toml, before a home SubOS of that name); `--unused` — Remove every installed version that no SubOS or project uses; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --unused or --older-than: list what would be removed, and change nothing
+Options: `-g, --global` — Act on the shell's home SubOS, not on this project; `--no-declare` — Remove it without taking it out of xlings.toml and xlings.lock; `--platform <NAME>` — The release of this platform (openkal, host, linux, macosx, windows), where a version is here of several; `--force` — Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails; `--all` — Remove every installed version, not just the active one; `--all-subos` — Remove from every subos that has it installed; `--subos <NAME>` — Act on this SubOS only, instead of the current one (in a project: its xlings.<name>.toml, before a home SubOS of that name); `--unused` — Remove every installed version that no SubOS or project uses; `--older-than <VERSION>` — Remove every installed version older than VERSION that nothing uses; `--dry-run` — With --unused or --older-than: list what would be removed, and change nothing
 
 ## `xlings update [package] [version]`
 
 Update package index or package
 
 Effect: `reversible`; scope: `home`
+
+Options: `--platform <NAME>` — Move it to this platform: openkal, host, linux, macosx or windows; default the one it is of
 
 ## `xlings search [keyword]`
 
@@ -68,7 +70,7 @@ Show package information
 
 Effect: `read`; scope: `home`
 
-Options: `-a, --all` — Show everything: all versions, dependencies, paths and bindings; `--all-versions` — Show every available version; `--json` — Print the result as JSON on stdout (package_info)
+Options: `-a, --all` — Show everything: all versions, dependencies, paths and bindings; `--all-versions` — Show every available version; `--platform <NAME>` — What it has for this platform: openkal, host, linux, macosx or windows; `--json` — Print the result as JSON on stdout (package_info)
 
 ## `xlings why <package> [dep]` (more)
 
@@ -84,7 +86,7 @@ Switch tool version
 
 Effect: `reversible`; scope: `subos`
 
-Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release; `--force` — Switch although a version that follows this tool would be left outside its range; `-g, --global` — Switch in the shell's SubOS, not the project's
+Options: `-a, --all` — Show every subos; `--strict` — Require a coherent release; `--platform <NAME>` — The release of this platform (openkal, host, linux, macosx, windows); the version stays unless one is named; `--force` — Switch although a version that follows this tool would be left outside its range; `-g, --global` — Switch in the shell's SubOS, not the project's
 
 ## `xlings config`
 

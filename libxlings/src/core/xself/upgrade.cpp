@@ -19,6 +19,7 @@ import xlings.compat.self_registration;
 import xlings.compat.data_tree;
 import xlings.home.format;
 import xlings.core.home;
+import xlings.core.platforms;
 import xlings.core.home_identity;
 import luban.subos.manifest;
 import luban.subos.home_view;
@@ -39,7 +40,7 @@ bool installed_(std::string_view version) {
     const auto* info = xvm::get_vinfo(db, "xlings");
     if (!info) return false;
     for (const auto& [key, _] : info->versions)
-        if (xvm::strip_namespace(key) == version) return true;
+        if (platforms::bare(xvm::strip_namespace(key)) == version) return true;
     return false;
 }
 

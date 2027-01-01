@@ -73,6 +73,8 @@ import xlings.core.semver;
 import xlings.core.destructive_log;
 import xlings.core.utils;
 import xlings.core.admin_steps;
+import xlings.core.platforms;
+import mcpplibs.xpkg.platform;
 import xlings.core.abi;
 
 using mcpplibs::mwrap::libc::macros::stdout;
@@ -86,7 +88,7 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
     if (!loaded) return 1;
     auto& catalog = *loaded;
 
-    auto results = catalog.search(keyword, detect_platform());
+    auto results = catalog.search(keyword, {});
     nlohmann::json itemsJson = nlohmann::json::array();
     // What a program reads (Luban's quick start: the desktops to offer): the
     // same matches with what each is, beside the list a person reads.
@@ -98,7 +100,7 @@ int cmd_search(const std::string& keyword, EventStream& stream, const std::strin
         std::string desc = pkg ? pkg->description : "";
         itemsJson.push_back({match.canonicalName, desc});
         nlohmann::json item{{"package", match.canonicalName}, {"namespace", match.namespaceName}, {"name", match.name},
-                            {"version", match.version}, {"index", match.repoName}, {"description", desc},
+                            {"version", match.version}, {"platform", platforms::named(match.platform)}, {"index", match.repoName}, {"description", desc},
                             {"categories", pkg ? nlohmann::json(pkg->categories) : nlohmann::json::array()}};
         if (pkg) {
             item["status"] = status_name_(pkg->status);
@@ -188,7 +190,7 @@ OtherScopes leave_out_other_scopes(std::vector<InstalledPackageRecord>& rows) {
 
 }  // namespace
 
-int cmd_list(const std::string& filter, EventStream& stream, bool all) {
+int cmd_list(const std::string& filter, EventStream& stream, bool all, bool starts) {
     auto* loaded = ensure_catalog(stream, CatalogNeed::Local);
     if (!loaded) return 1;
     auto& catalog = *loaded;
@@ -281,7 +283,7 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
     // failure through whatever tried to run it, in an error message that names
     // the missing command and never names xlings.
     const auto& ws = Config::effective_workspace();
-    const auto& db = Config::versions();
+    const auto& db = Config::versions_view();
 
     // A recipe that declares no `programs` (ninja, node, cmake) still registers what it installs, and
     // the registration names its package: those are its programs here. Without them the row could not
@@ -331,6 +333,13 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             || xvm::strip_namespace(release) == row.version;
     };
 
+    const auto runners = Config::runners();
+    const auto order = Config::platforms();
+    // Whether a program is here of more than the system's own platform.
+    const auto several = [&](const std::string& program) {
+        const auto at = db.find(program);
+        return at != db.end() && std::ranges::any_of(at->second.versions, [](const auto& one) { return !platforms::word(one.first).empty(); });
+    };
     nlohmann::json listItems = nlohmann::json::array();
     std::size_t inactive = 0;
     for (auto& match : installed) {
@@ -343,8 +352,22 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
         // `package.programs` promise installer.cppm:1847 verifies.
         std::string status;
         const auto bareName = match.canonicalName.substr(match.canonicalName.find(':') + 1);
-        const bool declaredHere = Config::declares(match.canonicalName) == match.version
-            || Config::declared_version(bareName) == match.version;
+        // A declared version is the release in use where the declaration admits it, and else the one it would select.
+        const auto is_this = [&](const std::optional<std::string>& declared) {
+            if (!declared) return false;
+            if (*declared == match.version && platforms::word(match.version) == platforms::word(*declared) && !several(bareName)) return true;
+            // No program has the package's name: its programs in effect say which release the declaration is.
+            if (const auto said = platforms::split(*declared); !db.contains(bareName))
+                return said.version == platforms::bare(match.version)
+                    && (said.platform.empty() || said.platform == platforms::split(match.version).platform)
+                    && std::ranges::any_of(match.programs, [&](std::string_view program) { return served_by_this_row(program, match); });
+            const auto active = ws.find(bareName);
+            const auto chosen = active != ws.end() && xvm::declaration_selects(db, bareName, *declared, active->second, order)
+                ? active->second : xvm::match_version(db, bareName, *declared, order);
+            return !chosen.empty() && xvm::strip_namespace(chosen) == match.version
+                && xvm::key_of_package(db, bareName, match.canonicalName, match.version) == chosen;
+        };
+        const bool declaredHere = is_this(Config::declares(match.canonicalName)) || is_this(Config::declared_version(bareName));
         if (!match.payloadPresent && xvm::key_of_package(db, bareName, match.canonicalName, match.version).empty()
             && !xvm::has_version(db, bareName, match.version) && declaredHere) {
             status = "not installed";   // it is here by its declaration alone
@@ -388,9 +411,19 @@ int cmd_list(const std::string& filter, EventStream& stream, bool all) {
             status = match.degradedReason.empty() ? std::string("system") : status + " \u00b7 system";
         listItems.push_back({match.canonicalName + "@" + match.version,
                              desc, status});
+        const auto release = platforms::split(match.version);
         nlohmann::json row{{"package", match.canonicalName}, {"namespace", match.namespaceName},
-                           {"name", match.name}, {"version", match.version}, {"programs", match.programs},
-                           {"subos", match.suboses}};
+                           {"name", match.name}, {"version", release.version}, {"platform", platforms::named(release.platform)},
+                           {"programs", match.programs}, {"subos", match.suboses}};
+        if (match.payloadPresent) row["payload_dir"] = match.payloadPath.string();
+        // What starts each program here, for a client that starts them itself and no process to ask for it.
+        for (const auto& program : starts ? match.programs : std::vector<std::string>{}) {
+            const auto key = xvm::key_of_package(db, program, match.canonicalName, match.version);
+            const auto* data = key.empty() ? nullptr : xvm::get_vdata(db, program, key);
+            if (!data) continue;
+            const auto words = xvm::start_words(program, key, *data, [&]() -> const xvm::VersionDB& { return db; }, ws, runners, homeDir);
+            if (words && !words->empty()) row["start"][program] = *words;
+        }
         if (!match.programs.empty())
             row["active"] = std::ranges::any_of(match.programs, [&](std::string_view program) {
                 return served_by_this_row(program, match);
@@ -475,11 +508,10 @@ int cmd_payload_status(std::span<const std::string> targets, EventStream& stream
     auto* loaded = ensure_catalog(stream, CatalogNeed::Local);
     if (!loaded) return 1;
     auto& catalog = *loaded;
-    const auto platform = detect_platform();
     nlohmann::json list = nlohmann::json::array();
     int rc = 0;
     for (const auto& target : targets) {
-        auto match = catalog.resolve_target(target, platform);
+        auto match = catalog.resolve_target(target, {});
         if (!match) {
             list.push_back({{"request", target}, {"error", match.error()}});
             rc = 1;
@@ -488,16 +520,17 @@ int cmd_payload_status(std::span<const std::string> targets, EventStream& stream
         int revision = 0;
         int floor = 0;
         if (auto pkg = catalog.load_package(*match))
-            if (const auto* entry = find_entry(*pkg, platform, match->version)) {
+            if (const auto* entry = find_entry(*pkg, match->platform, match->version)) {
                 revision = entry->revision;
                 floor = entry->floor;
             }
-        const auto dir = match->storeRoot / package_store_name(match->namespaceName, match->name) / match->version;
+        const auto dir = match->storeRoot / package_store_name(match->namespaceName, match->name) / match->version_key();
         auto row = payload_state_(dir, revision, floor);
         row["request"] = target;
         row["namespace"] = match->namespaceName;
         row["name"] = match->name;
         row["version"] = match->version;
+        row["platform"] = match->platform;
         row["revision"] = revision;
         list.push_back(std::move(row));
     }
@@ -539,7 +572,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     if (!loaded) return 1;
     auto& catalog = *loaded;
 
-    const auto infoPlatform = forPlatform.empty() ? detect_platform() : forPlatform;
+    const auto& infoPlatform = forPlatform;   // empty: by the scope's order
     auto match = catalog.resolve_target(target, infoPlatform);
     if (!match) {
         // The same name, two answers.
@@ -577,7 +610,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
             }
             std::vector<std::string> names;
             for (const auto& f : fuzzy) {
-                names.push_back(f.canonicalName + "@" + f.version);
+                names.push_back(f.canonicalName + "@" + f.version_key());
             }
             // Offered when somebody can answer -- `info` is a query, so
             // picking one shows it rather than installing anything.
@@ -635,6 +668,12 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         arr.push_back({{"label", label}, {"value", value}, {"highlight", hl}});
     };
 
+    const auto joined = [](const std::vector<std::string>& names) {
+        std::string out;
+        for (const auto& name : names) out += (out.empty() ? "" : ", ") + name;
+        return out;
+    };
+
     nlohmann::json fieldsJson = nlohmann::json::array();
     // The same facts without a layout, for a frontend that chooses which to show and where they stand.
     nlohmann::json facts{{"coordinate", match->canonicalName}, {"description", pkg->description}, {"homepage", pkg->homepage}, {"repo", pkg->repo},
@@ -674,11 +713,18 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
         addField(fieldsJson, "archs", archStr);
     }
 
-    auto platform = infoPlatform;
+    const auto& platform = match->platform;
     auto platformIt = pkg->xpm.entries.find(platform);
     // The platform's concrete versions, newest first: rows here, and the
     // `package` object's `versions` for a program (feature `package_versions`).
     std::vector<std::string> versions;
+    // Every platform it has versions for, and those of them whose programs start here.
+    std::vector<std::string> has, starting;
+    for (const auto& [name, entries] : pkg->xpm.entries)
+        if (!entries.empty() && mcpplibs::xpkg::platform::known(name)) has.push_back(name);
+    std::ranges::sort(has);
+    std::ranges::copy_if(has, std::back_inserter(starting), [](const std::string& name) { return Config::starts(name); });
+    const bool stated = !infoPlatform.empty() || (target.contains('@') && !platforms::split(target.substr(target.find('@') + 1)).platform.empty());
     if (platformIt != pkg->xpm.entries.end()) {
         // Concrete versions and aliases used to share one comma-joined
         // `versions` row, so `latest` and the version it points at appeared
@@ -709,14 +755,29 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
             }
             return result;
         };
-        auto verStr = join_wrapped(versions,
-            allVersions || everything ? versions.size() : std::size_t{8});
+        // Where programs of several platforms start here and none was asked for, the versions of each of them are shown,
+        // and of one that not all of them have, which do.
+        auto shown = versions;
+        std::map<std::string, std::vector<std::string>> of;
+        if (starting.size() > 1 && !stated) {
+            for (const auto& name : starting)
+                for (const auto& [ver, res] : pkg->xpm.entries.at(name))
+                    if (res.ref.empty() && !version_order::is_internal_key(ver)) of[ver].push_back(name);
+            shown.assign_range(of | std::views::keys);
+            version_order::sort_desc(shown);
+            std::erase_if(of, [&](const auto& one) { return one.second.size() == starting.size(); });
+            facts["available_on"] = of;
+        }
+        facts["available"] = shown;
+        for (auto& ver : shown)
+            if (const auto on = of.find(ver); on != of.end()) ver += std::format(" ({})", joined(on->second));
+        auto verStr = join_wrapped(shown,
+            allVersions || everything ? shown.size() : std::size_t{8});
         auto aliasStr = join_wrapped(aliases, aliases.size());
         // `available` rather than `versions`: the panel's second half also
         // had a row called `versions`, meaning the locally installed ones.
         if (!verStr.empty())   addField(fieldsJson, "available", verStr);
         if (!aliasStr.empty()) addField(fieldsJson, "aliases", aliasStr);
-        facts["available"] = versions;
         facts["aliases"] = aliases;
     }
 
@@ -762,7 +823,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     const auto packageInstalled = !rows.empty();
     const auto selectedInstalled = std::ranges::any_of(rows,
         [&](const auto& record) {
-            return record.version == xvm::strip_namespace(match->version);
+            return record.version == match->version_key();
         });
     // Two labels, not three, and neither of them is a bare `installed`: the
     // detail section below already has a row by that name listing the
@@ -778,10 +839,24 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     // people to it.
     const auto selectedIncomplete = std::ranges::any_of(rows,
         [&](const auto& record) {
-            return record.version == xvm::strip_namespace(match->version)
+            return record.version == match->version_key()
                 && record.incomplete;
         });
     addField(fieldsJson, "selected version", match->version);
+    // Every platform it has versions for, and the one it is taken from here (xpkg §4.10): said where there is a choice,
+    // and where what is taken is not the machine's own.
+    {
+        facts["platform"] = platform;
+        facts["platforms"] = has;
+        if (starting.size() > 1 || platforms::foreign(platform)) {
+            const auto why = stated ? std::string("as asked for")
+                           : Config::declared_platforms().empty() ? std::format("the first of {}", joined(Config::platforms()))
+                                                                  : std::format("the first of {}, as declared here", joined(Config::platforms()));
+            facts["platform_why"] = why;
+            addField(fieldsJson, "platforms", joined(has));
+            addField(fieldsJson, "selected platform", std::format("{} ({})", platform, why));
+        }
+    }
     addField(fieldsJson, "selected installed",
              !packageInstalled ? "no (package not installed)"
              : selectedIncomplete ? "incomplete (payload present, not registered)"
@@ -790,8 +865,8 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
     if (selectedIncomplete) {
         addField(fieldsJson, "repair",
                  std::format("xlings install {}@{}",
-                             match->canonicalName, match->version));
-        facts["incomplete"] = match->version;
+                             match->canonicalName, match->version_key()));
+        facts["incomplete"] = match->version_key();
     }
 
     nlohmann::json extraJson = nlohmann::json::array();
@@ -818,7 +893,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
             }
             // Packaged again since: a dependency stays at the revision it has while the recipe's floor allows it.
             const auto version = serving ? serving->version : std::string(xvm::strip_namespace(activeVer));
-            if (const auto* entry = find_entry(*pkg, platform, version))
+            if (const auto at = platforms::split(version); const auto* entry = find_entry(*pkg, platforms::named(at.platform), at.version))
                 if (const auto verdict = payload_revision_verdict(storePath / version, entry->revision, entry->floor); verdict.stale) {
                     addField(extraJson, "revision", std::format("{} (the index has {})", verdict.recorded, verdict.recipe));
                     facts["packaged"] = {{"version", version}, {"installed", verdict.recorded}, {"available", verdict.recipe}, {"usable", verdict.usable}};
@@ -834,15 +909,16 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                 != xvm::normalized_package(match->canonicalName);
         });
         version_order::sort_desc(allVers);
-        facts["installed"] = allVers;
+        const auto shown = platforms::told_apart(allVers);
+        facts["installed"] = shown;
         if (!allVers.empty()) {
             std::string verList;
-            for (auto& v : allVers) {
+            for (std::size_t i = 0; i < allVers.size(); ++i) {
                 if (!verList.empty()) verList += ", ";
-                verList += v;
+                verList += shown[i];
                 // Spelled out rather than a bare `*`, which needed a legend
                 // the panel never printed.
-                if (v == activeVer) verList += " (active)";
+                if (allVers[i] == activeVer) verList += " (active)";
             }
             addField(extraJson, "installed", verList);
         }
@@ -924,7 +1000,7 @@ int cmd_info(const std::string& target, EventStream& stream, bool allVersions, c
                         : pkg->type == Type::Template ? "template" : pkg->type == Type::Config ? "config" : "package";
         infoPayload["package"] = {
             {"package", match->canonicalName}, {"namespace", match->namespaceName}, {"name", match->name},
-            {"version", match->version}, {"index", match->repoName}, {"description", pkg->description},
+            {"version", match->version}, {"platform", match->platform}, {"index", match->repoName}, {"description", pkg->description},
             {"type", type},
             {"categories", pkg->categories}, {"keywords", pkg->keywords}, {"archs", pkg->archs},
             {"status", pkg->status == mcpplibs::xpkg::PackageStatus::Stable       ? "stable"

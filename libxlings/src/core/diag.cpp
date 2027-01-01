@@ -2,6 +2,7 @@ module xlings.core.diag;
 
 import std;
 import xlings.core.log;
+import xlings.core.platforms;
 import xlings.core.version_order;
 import xlings.core.diag.codes;
 import luban.journal;
@@ -21,7 +22,18 @@ void set_front(std::function<bool(const Diagnostic&)> front) { gFront_ = std::mo
 
 void show_codes(bool shown) { gShowCodes_ = shown; }
 
-void emit(const Diagnostic& d) {
+namespace {
+// As a person reads it, whoever is told: a release's platform is beside its version, and a command can be run as it stands.
+Diagnostic said_(Diagnostic d) {
+    d.summary = platforms::said(d.summary), d.source = platforms::said(d.source);
+    for (auto& fact : d.facts) fact.label = platforms::said(fact.label), fact.value = platforms::said(fact.value);
+    for (auto& action : d.actions) action.label = platforms::said(action.label), action.command = platforms::said(action.command);
+    return d;
+}
+}  // namespace
+
+void emit(const Diagnostic& given) {
+    const auto d = said_(given);
     // The invariants are checked HERE, not only in the unit test.
     //
     // `validate()` was written first and called only from tests, which meant it

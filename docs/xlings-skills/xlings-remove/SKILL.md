@@ -25,6 +25,7 @@ xlings remove jq --all-subos -y
 xlings remove gcc --unused --dry-run
 xlings remove gcc --older-than 16 --dry-run
 xlings remove broken --force -y
+xlings remove jq@1.8.1 --platform linux -y
 ```
 
 ## Reads, writes, network
@@ -44,6 +45,8 @@ xlings remove broken --force -y
   naming `xlings remove ripgrep` and `xlings remove gh`.
 - A name without a namespace is the package of that name installed in the scope, the official index's when several
   are. `xim.ambiguous_target`: several others are and it is not; the error has the command for each (exit 2).
+- A version that is installed for several platforms: nothing changes and the command for each is given (exit 2);
+  `--platform <name>` says which.
 - `xim.remove_absent`: not installed in this scope; the error names the
   scope that has it and the command (`--subos <name>`).
 - Other packages depend on it, or programs of a format it runs that no other

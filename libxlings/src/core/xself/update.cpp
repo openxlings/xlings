@@ -4,6 +4,7 @@ import std;
 import xlings.core.utils;
 import xlings.core.config;
 import xlings.core.home;
+import xlings.core.platforms;
 import xlings.core.entry_binary;
 import xlings.core.xself.init;
 import xlings.core.xvm.db;
@@ -178,7 +179,13 @@ int cmd_update(bool user) {
     // same `xvm::cmd_use`, and the second one resolving to what the first one
     // already activated is idempotent, not a race. What was removed is the
     // second DECISION about whether to switch, not the second call.
-    rc = luban::platform::exec("xlings use xlings latest");
+    //
+    // A release of another platform is named: `latest` alone is the newest of the first platform of the scope's order
+    // that has one here, and where the index has the client as an image only, that is the release updated from.
+    Config::reload_state();
+    const auto landed = platforms::split(xvm::strip_namespace(xvm::get_active_version(Config::effective_workspace(), "xlings")));
+    rc = luban::platform::exec(platforms::foreign(landed.platform)
+        ? std::format("xlings use xlings {} --platform {}", landed.version, landed.platform) : std::string("xlings use xlings latest"));
     if (rc != 0) {
         log::error("installed xlings@latest but could not activate it");
         log::error("  hint: run `xlings use xlings latest` to see why");
@@ -235,7 +242,8 @@ int cmd_update(bool user) {
     // What a user runs is the entry, so the entry is asked; one that does not answer, or answers
     // another version, fails the update with the way that measurably recovers the home.
     if (const auto active = xvm::get_active_version(Config::effective_workspace(), "xlings"); !active.empty()) {
-        const auto want = active.substr(active.find(':') == std::string::npos ? 0 : active.find(':') + 1);
+        // What an entry reports is the release; the platform it was taken from is the record's.
+        const auto want = std::string(platforms::bare(xvm::strip_namespace(active)));
         const auto entry = entry_binary::path_of(Config::paths().homeDir);
         std::error_code ec;
         // A home made to be run elsewhere has no entry that answers here.
@@ -256,10 +264,12 @@ int cmd_update(bool user) {
     if (const auto active =
             xvm::get_active_version(Config::effective_workspace(), "xlings");
         !active.empty()) {
+        // The default namespace is not said, as nowhere else.
+        const auto said = [](std::string_view key) { return key.starts_with("xim:") ? key.substr(4) : key; };
         if (active == activeBefore)
-            log::done("xlings  {} is the latest", active);
+            log::done("xlings  {} is the latest", said(active));
         else
-            log::done("xlings  {} -> {}", activeBefore.empty() ? "none" : activeBefore, active);
+            log::done("xlings  {} -> {}", activeBefore.empty() ? "none" : said(activeBefore), said(active));
     }
 
     // Did the SHIMS land on it too? (#615)

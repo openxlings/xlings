@@ -156,11 +156,20 @@ bool explicit_yes_(const nlohmann::json& json) {
 
 }  // namespace
 
+namespace {
+// `platform` of a request, put to its targets as `--platform` is.
+bool of_platform_(const nlohmann::json& json, std::span<std::string> targets, bool starts, EventStream& stream) {
+    const auto taken = xim::take_platform(targets, json.value("platform", std::string{}), starts);
+    if (!taken) stream.emit(ErrorEvent{.code = ErrorCode::InvalidInput, .message = taken.error(), .recoverable = false});
+    return taken.has_value();
+}
+}  // namespace
+
 auto InstallPackages::spec() const -> CapabilitySpec {
     return {
         .name = "install_packages",
         .description = "Install one or more packages",
-        .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"global":{"type":"boolean","description":"Install to global scope"},"useAfterInstall":{"type":"boolean","description":"Activate the installed version even if another version is currently active"},"keepSelection":{"type":"boolean","description":"Select no version in the scope, not even the first of a program: the payload is used by its path"},"reconfig":{"type":"boolean","description":"Run the configuration step again, even for packages already configured in this scope"},"subos":{"type":"string","description":"Install into this subos; a Luban system installs where it lives"}},"required":["targets"]})",
+        .inputSchema = R"({"type":"object","properties":{"platform":{"type":"string","description":"The platform the packages are taken from: host, openkal, linux, macosx or windows"},"targets":{"type":"array","items":{"type":"string"},"description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"global":{"type":"boolean","description":"Install to global scope"},"useAfterInstall":{"type":"boolean","description":"Activate the installed version even if another version is currently active"},"keepSelection":{"type":"boolean","description":"Select no version in the scope, not even the first of a program: the payload is used by its path"},"reconfig":{"type":"boolean","description":"Run the configuration step again, even for packages already configured in this scope"},"subos":{"type":"string","description":"Install into this subos; a Luban system installs where it lives"}},"required":["targets"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -176,6 +185,7 @@ auto InstallPackages::execute(Params params, EventStream& stream, luban::runtime
     if (json.contains("targets") && json["targets"].is_array()) {
         for (auto& t : json["targets"]) targets.push_back(t.get<std::string>());
     }
+    if (!of_platform_(json, targets, true, stream)) return exit_result(2);
     if (refuse_no_deps_(json, stream)) return exit_result(2);
     bool yes = json.value("yes", false);
     bool global = json.value("global", false);
@@ -262,7 +272,7 @@ auto InstallDeclared::execute(Params params, EventStream& stream, luban::runtime
 auto DownloadPackages::spec() const -> CapabilitySpec {
     return {.name = "download_packages",
             .description = "Write every archive the packages' closures download on this machine, the index snapshots that resolved them and the manifest into a directory, for an install where there is no network",
-            .inputSchema = R"JSON({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"}},"to":{"type":"string"}},"required":["targets","to"]})JSON",
+            .inputSchema = R"JSON({"type":"object","properties":{"platform":{"type":"string","description":"The platform the packages are taken from: host, openkal, linux, macosx or windows"},"targets":{"type":"array","items":{"type":"string"}},"to":{"type":"string"}},"required":["targets","to"]})JSON",
             .outputSchema = R"({"type":"object"})", .destructive = true, .records = {"bundle_written"}};
 }
 
@@ -274,6 +284,7 @@ auto DownloadPackages::execute(Params params, EventStream& stream) -> Result {
     std::vector<std::string> targets;
     for (const auto& target : args["targets"])
         if (target.is_string()) targets.push_back(target.get<std::string>());
+    if (!of_platform_(args, targets, false, stream)) return exit_result(2);
     return exit_result(xim::cmd_download(targets, args["to"].get<std::string>(), /*withIndex=*/true, {}, stream));
 }
 
@@ -281,7 +292,7 @@ auto PlanInstall::spec() const -> CapabilitySpec {
     return {
         .name = "plan_install",
         .description = "Resolve targets and report what install_packages WOULD do (no download, no install)",
-        .inputSchema = R"({"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"}},"global":{"type":"boolean"}},"required":["targets"]})",
+        .inputSchema = R"({"type":"object","properties":{"platform":{"type":"string","description":"The platform the packages are taken from: host, openkal, linux, macosx or windows"},"targets":{"type":"array","items":{"type":"string"}},"global":{"type":"boolean"}},"required":["targets"]})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = false, .reads = true, .records = {"install_plan"},
     };
@@ -293,7 +304,7 @@ auto PlanInstall::execute(Params params, EventStream& stream) -> Result {
     if (json.contains("targets") && json["targets"].is_array()) {
         for (auto& t : json["targets"]) targets.push_back(t.get<std::string>());
     }
-    if (refuse_no_deps_(json, stream)) return exit_result(2);
+    if (refuse_no_deps_(json, stream) || !of_platform_(json, targets, true, stream)) return exit_result(2);
     bool global = json.value("global", false);
     return exit_result(xim::cmd_install(targets, /*yes=*/true, /*noDeps=*/false, stream,
                                          global, /*cancel=*/nullptr, /*dryRun=*/true));
@@ -303,7 +314,7 @@ auto RemovePackage::spec() const -> CapabilitySpec {
     return {
         .name = "remove_package",
         .description = "Remove one package or one specific version; with unused, every version nothing uses; with older_than, those older than it",
-        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"force":{"type":"boolean","description":"Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},"all":{"type":"boolean","description":"Every installed version, not just the active one"},"subos":{"type":"string","description":"This subos only, instead of the current one; \"*\": every subos that has it"},"older_than":{"type":"string","description":"Remove every installed version of target older than this one that nothing uses (target is a name)"},"unused":{"type":"boolean","description":"Remove every installed version of target that nothing uses: not active in any subos or project, not linked by a dependent (target is a name)"},"dry_run":{"type":"boolean","description":"With older_than or unused: report the remove_plan only"}},"required":["target"]})JSON",
+        .inputSchema = R"JSON({"type":"object","properties":{"platform":{"type":"string","description":"The platform whose release is removed: host, openkal, linux, macosx or windows"},"target":{"type":"string","description":"Format: name, name@version, or namespace:name@version"},"yes":{"type":"boolean","description":"Auto-confirm without prompting"},"force":{"type":"boolean","description":"Remove even if packages depend on it, the recipe is gone, or its uninstall hook fails"},"all":{"type":"boolean","description":"Every installed version, not just the active one"},"subos":{"type":"string","description":"This subos only, instead of the current one; \"*\": every subos that has it"},"older_than":{"type":"string","description":"Remove every installed version of target older than this one that nothing uses (target is a name)"},"unused":{"type":"boolean","description":"Remove every installed version of target that nothing uses: not active in any subos or project, not linked by a dependent (target is a name)"},"dry_run":{"type":"boolean","description":"With older_than or unused: report the remove_plan only"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -344,15 +355,16 @@ auto RemovePackage::execute(Params params, EventStream& stream) -> Result {
         }
         subosScope = name;
     }
-    return exit_result(
-        xim::cmd_remove(json.value("target", ""), yes, stream, force, all, subosScope));
+    std::string target = json.value("target", "");
+    if (!of_platform_(json, {&target, 1}, false, stream)) return exit_result(2);
+    return exit_result(xim::cmd_remove(target, yes, stream, force, all, subosScope));
 }
 
 auto UpdatePackages::spec() const -> CapabilitySpec {
     return {
         .name = "update_packages",
         .description = "Update package index or upgrade a specific package to the latest declared version",
-        .inputSchema = R"({"type":"object","properties":{"target":{"type":"string","description":"Package name to upgrade, or omit to refresh the index only"},"yes":{"type":"boolean","description":"Auto-confirm the upgrade prompt"}}})",
+        .inputSchema = R"({"type":"object","properties":{"platform":{"type":"string","description":"The platform the package moves to: host, openkal, linux, macosx or windows"},"target":{"type":"string","description":"Package name to upgrade, or omit to refresh the index only"},"yes":{"type":"boolean","description":"Auto-confirm the upgrade prompt"}}})",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -361,7 +373,9 @@ auto UpdatePackages::spec() const -> CapabilitySpec {
 auto UpdatePackages::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     bool yes = json.value("yes", false);
-    return exit_result(xim::cmd_update(json.value("target", ""), yes, stream));
+    std::string target = json.value("target", "");
+    if (!target.empty() && !of_platform_(json, {&target, 1}, true, stream)) return exit_result(2);
+    return exit_result(xim::cmd_update(target, yes, stream));
 }
 
 auto ListPackages::spec() const -> CapabilitySpec {
@@ -383,7 +397,7 @@ auto PackageInfo::spec() const -> CapabilitySpec {
     return {
         .name = "package_info",
         .description = "Get detailed package info: versions, install status, metadata. Use namespace:name format (e.g. xim:gcc)",
-        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Package in namespace:name format, e.g. xim:gcc"},"platform":{"type":"string","description":"Whose build is described: linux, macosx, windows (default: this machine's)"}},"required":["target"]})JSON",
+        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Package in namespace:name format, e.g. xim:gcc"},"platform":{"type":"string","description":"Whose build is described: host, openkal, linux, macosx or windows (default: the one an install takes)"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = false, .reads = true, .records = {"package_info"},
     };
@@ -660,7 +674,7 @@ auto UseVersion::spec() const -> CapabilitySpec {
     return {
         .name = "use_version",
         .description = "Switch to a specific version of a package. Use plain name (e.g. gcc not xim:gcc)",
-        .inputSchema = R"JSON({"type":"object","properties":{"target":{"type":"string","description":"Plain package name, e.g. gcc, node"},"version":{"type":"string","description":"Version to switch to, e.g. 15, 22"}},"required":["target","version"]})JSON",
+        .inputSchema = R"JSON({"type":"object","properties":{"platform":{"type":"string","description":"The platform whose release is used; the version may then be empty, the one in use: host, openkal, linux, macosx or windows"},"target":{"type":"string","description":"Plain package name, e.g. gcc, node"},"version":{"type":"string","description":"Version to switch to, e.g. 15, 22"}},"required":["target"]})JSON",
         .outputSchema = R"({"type":"object","properties":{"exitCode":{"type":"integer"}}})",
         .destructive = true,
     };
@@ -669,7 +683,10 @@ auto UseVersion::spec() const -> CapabilitySpec {
 auto UseVersion::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
     const auto target = json.value("target", "");
-    const int rc = xvm::cmd_use_in_scope(target, json.value("version", ""), stream);
+    // As `use <target> <version> --platform <platform>`: the version in use where none is stated.
+    std::string asked = std::format("{}@{}", target, json.value("version", ""));
+    if (!of_platform_(json, {&asked, 1}, true, stream)) return exit_result(2);
+    const int rc = xvm::cmd_use_in_scope(target, asked.substr(asked.find('@') + 1), stream);
     // Activation is a use site of the package's configuration (xpkg host_facts).
     if (rc == 0) xim::reconcile_host_facts({}, target, stream);
     return exit_result(rc);

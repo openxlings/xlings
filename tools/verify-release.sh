@@ -48,11 +48,15 @@ for a in $(printf '%s\n' "$ASSETS" | grep -v '\.sha256$'); do
   else bad "$a  computed=$mine sidecar=$theirs"; fi
 done
 
-note "3. index 'latest' on xim-pkgindex main, all three platforms"
+# The okb is the images every system starts: a recipe with a table of them has the release there alone, and the systems
+# inherit it; one without has it in the table of each system.
+note "3. index 'latest' on xim-pkgindex main"
 REC=$(gh api "repos/openxlings/xim-pkgindex/contents/pkgs/x/xlings.lua?ref=main" \
         --jq '.content' 2>/dev/null | base64 -d 2>/dev/null)
 if [ -z "$REC" ]; then bad "could not read pkgs/x/xlings.lua"; else
-  for plat in linux macosx windows; do
+  plats="linux macosx windows"
+  printf '%s' "$REC" | grep -qE '^        openkal = \{' && plats=openkal
+  for plat in $plats; do
     line=$(printf '%s' "$REC" | awk -v p="$plat" '
       $0 ~ "^[[:space:]]*"p"[[:space:]]*=" {inb=1}
       inb && /\["latest"\][[:space:]]*=/ {print; exit}')

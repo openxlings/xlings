@@ -38,6 +38,7 @@ src/cli.cpp xlings.core.log
 src/cli.cpp xlings.core.notice
 src/cli.cpp xlings.core.owner_commands
 src/cli.cpp xlings.core.profile
+src/cli.cpp xlings.core.said
 src/cli.cpp xlings.core.subos
 src/cli.cpp xlings.core.subos.ports
 src/cli.cpp xlings.core.subos.root
@@ -60,6 +61,7 @@ src/cli.cpp xlings.core.xvm.commands
 src/cli.cpp xlings.core.xvm.db
 src/cli.cpp xlings.core.xvm.types
 src/cli.cppm xlings.cli.spec
+src/cli.cppm xlings.core.platforms
 src/cli.cppm xlings.core.subos
 src/cli.cppm xlings.core.xself
 src/cli_render.cpp xlings.core.config

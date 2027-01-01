@@ -16,6 +16,7 @@ xlings info cmake
 xlings info gcc@16
 xlings info gcc --all
 xlings info gcc --all-versions
+xlings info jq --platform openkal
 xlings info cmake --json     # the record package_info
 ```
 
@@ -25,6 +26,8 @@ xlings info cmake --json     # the record package_info
 - Reads the synced index and the home's records. Changes nothing.
 - In a SubOS, `from` names the file and key that selects the active version (a declaration in
   `xlings.toml`, or a selection); `(ambient)` marks one the shell's SubOS gives, not the project.
+- `platforms` are those the package has a release for; what is shown is the one this SubOS would take, or the one
+  `--platform` names.
 - A dependency the version follows is marked `(follow)`; one that is not marked is bound to the version it was
   installed with.
 

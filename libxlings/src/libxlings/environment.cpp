@@ -7,6 +7,7 @@ import libxlings.home;
 import xlings.libapi;
 import xlings.runtime;
 import xlings.core.environment_ops;
+import xlings.core.standing;
 
 namespace libxlings::environment {
 
@@ -27,6 +28,9 @@ Result<Info> info(const Scope& scope, const Call& call) {
     Info info{.environment = r.value("environment", std::string{}), .dir = r.value("dir", std::string{}),
               .bin = r.value("bin", std::string{}), .runtime = r.value("runtime", std::string{}),
               .note = r.value("note", std::string{})};
+    if (const auto order = r.find("platforms"); order != r.end() && order->is_array())
+        for (const auto& one : *order)
+            if (one.is_string()) info.platforms.push_back(one.get<std::string>());
     if (r.contains("description")) info.description = r["description"].dump();
     if (r.contains("variables") && r["variables"].is_array())
         for (const auto& row : r["variables"]) {
@@ -40,6 +44,10 @@ Result<Info> info(const Scope& scope, const Call& call) {
             info.variables.push_back(std::move(d));
         }
     return info;
+}
+
+std::vector<std::string> declared_platforms(const Standing& at) {
+    return xlings::standing::declared_platforms({.home = at.home, .active = at.active, .project = at.project});
 }
 
 Result<std::vector<Runtime>> pin_runtime(const Scope& scope, std::string_view runtime, const Call& call) {

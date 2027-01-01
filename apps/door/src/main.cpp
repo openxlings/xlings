@@ -324,7 +324,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2027.1.1.2";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2027.1.2.1";
 
 // This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
 // taken as a domain's dispatcher by it.
@@ -1046,11 +1046,6 @@ int main(int argc, char* argv[]) {
         std::vector<std::string> args;
         for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
         return luban::subos::session::session_init(args);
-    }
-    if (argc >= 2 && std::string_view(argv[1]) == "__netns") {
-        std::vector<std::string> args;
-        for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
-        return luban::subos::session::network_holder(args);
     }
     if (argc == 3 && std::string_view(argv[1]) == "__carried-files") {
         const auto carried = carried_data();

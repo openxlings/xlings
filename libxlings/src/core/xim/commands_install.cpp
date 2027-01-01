@@ -66,6 +66,7 @@ import luban.platform.target;
 import luban.http;
 import xlings.core.xvm.db;
 import xlings.core.xvm.runner;
+import xlings.core.platforms;
 import xlings.core.xvm.owner;
 import xlings.core.xvm.lock;
 import xlings.core.xvm.commands;
@@ -91,35 +92,37 @@ constexpr std::chrono::seconds kBeforeAnAnswer{20};
 
 // A constraint no version of an existing package meets (design 2026-12-15 D128): the newest ones there are,
 // the index they are of, and the two ways on. False when the target is no constraint on a package of the index.
-// The versions of a package of the index for a platform, newest first; empty when it has none or is not there.
-std::vector<std::string> index_versions_(PackageCatalog& catalog, const std::string& name, const std::string& platform,
+// The versions a package of the index has on the platform it is taken from -- the one `name` states, else the first of
+// the scope's order that has it --, newest first; empty when it has none or is not there.
+std::vector<std::string> index_versions_(PackageCatalog& catalog, const std::string& name,
                                          std::optional<PackageMatch>* found = nullptr) {
     std::vector<std::string> versions;
-    const auto any = catalog.resolve_target(name, platform);
+    const auto any = catalog.resolve_target(name, {});
     if (!any) return versions;
     if (found) *found = *any;
     const auto pkg = catalog.load_package(*any);
     if (!pkg) return versions;
-    if (const auto entries = pkg->xpm.entries.find(platform); entries != pkg->xpm.entries.end())
+    if (const auto entries = pkg->xpm.entries.find(any->platform); entries != pkg->xpm.entries.end())
         for (const auto& [version, resource] : entries->second)
             if (!version_order::is_internal_key(version) && resource.ref.empty()) versions.push_back(version);
     version_order::sort_desc(versions);
     return versions;
 }
 
-bool constraint_unsatisfied_(PackageCatalog& catalog, const std::string& target, const std::string& platform) {
+bool constraint_unsatisfied_(PackageCatalog& catalog, const std::string& target) {
     const auto at = target.find('@');
     if (at == std::string::npos) return false;
+    const auto [platform, constraint] = platforms::split(target.substr(at + 1));
     const auto name = target.substr(0, at);
-    const auto constraint = target.substr(at + 1);
     if (!semver::parse_range(constraint)) return false;
     std::optional<PackageMatch> any;
-    const auto versions = index_versions_(catalog, name, platform, &any);
+    const auto versions = index_versions_(catalog, platform.empty() ? name : platforms::stated(name, platform), &any);
     if (versions.empty() || !any) return false;
     const auto newest = versions.front();
     diag::emit({
         .code    = "xvm.constraint_unsatisfied",
-        .summary = std::format("no version of {} satisfies \"{}\"", name, constraint),
+        .summary = platforms::foreign(platform) ? std::format("no version of {} for {} satisfies \"{}\"", name, platform, constraint)
+                                                : std::format("no version of {} satisfies \"{}\"", name, constraint),
         .facts   = { diag::candidates("newest", versions, 2), { "index", any->repoName.empty() ? "xim" : any->repoName } },
         .actions = { { "fetch the newest index", "xlings update" },
                      { "take the newest", std::format("xlings install {}@{}", name, newest) } },
@@ -133,48 +136,64 @@ bool constraint_unsatisfied_(PackageCatalog& catalog, const std::string& target,
 std::string newest_within(const std::string& package, const std::string& constraint, EventStream& stream) {
     auto* loaded = ensure_catalog(stream, CatalogNeed::Synced);
     if (!loaded) return {};
-    const auto platform = detect_platform();
-    if (!semver::parse_range(constraint)) {
-        if (const auto named = loaded->resolve_target(package + "@" + constraint, platform); named && !named->version.empty())
-            return constraint;
+    const auto [platform, asked] = platforms::split(constraint);
+    if (!semver::parse_range(asked)) {
+        if (const auto found = loaded->resolve_target(package + "@" + constraint, {}); found && !found->version.empty())
+            return platforms::key(found->platform, asked);
     }
-    for (const auto& version : index_versions_(*loaded, package, platform))
-        if (semver::satisfies_expr(version, constraint)) return version;
-    constraint_unsatisfied_(*loaded, package + "@" + constraint, platform);
+    std::optional<PackageMatch> of;
+    for (const auto& version : index_versions_(*loaded, platform.empty() ? package : platforms::stated(package, platform), &of))
+        if (semver::satisfies_expr(version, asked)) return platforms::key(of->platform, version);
+    constraint_unsatisfied_(*loaded, package + "@" + constraint);
     return {};
 }
 
 std::optional<Repackaged> repackaged(PackageCatalog& catalog, const PackageMatch& match) {
     const auto package = catalog.load_package(match);
-    const auto* entry = package ? find_entry(*package, detect_platform(), match.version) : nullptr;
+    const auto* entry = package ? find_entry(*package, match.platform, match.version) : nullptr;
     if (!entry) return std::nullopt;
     const auto store = match.storeRoot.empty() ? Config::paths().dataDir / "xpkgs" : match.storeRoot;
-    const auto verdict = payload_revision_verdict(store / package_store_name(match.namespaceName, match.name) / match.version, entry->revision, entry->floor);
+    const auto verdict = payload_revision_verdict(store / package_store_name(match.namespaceName, match.name) / match.version_key(), entry->revision, entry->floor);
     return verdict.stale ? std::optional(Repackaged{ verdict.recorded, verdict.recipe }) : std::nullopt;
 }
 
 bool UpdateChoice::newer() const { return !newest.empty() && version_order::compare(newest, within) > 0; }
 
+std::optional<PackageMatch> newer_beside(PackageCatalog& catalog, const PackageMatch& match) {
+    for (const auto& platform : Config::platforms()) {
+        if (platform == match.platform) continue;
+        auto other = catalog.resolve_target(match.canonicalName, platform);
+        if (other && version_order::compare(other->version, match.version) > 0) return *other;
+    }
+    return std::nullopt;
+}
+
 std::optional<UpdateChoice> update_choice(const std::string& package, const std::string& constraint, EventStream& stream) {
-    UpdateChoice choice{.within = newest_within(package, constraint, stream)};
-    if (choice.within.empty()) return std::nullopt;
     auto* loaded = ensure_catalog(stream, CatalogNeed::Synced);
     if (!loaded) return std::nullopt;
-    const auto match = loaded->resolve_target(package, detect_platform());
+    // What is used stays on its platform while the package has something for it (xpkg §4.10).
+    const auto here = version_in_use(loaded->full_name(package)).version;
+    auto used = here.empty() || !platforms::split(constraint).platform.empty() ? platforms::split(constraint).platform
+                                                                              : platforms::named(platforms::split(here).platform);
+    if (!used.empty() && !loaded->resolve_target(package, used)) used.clear();
+    UpdateChoice choice{.within = newest_within(package, used.empty() ? constraint : platforms::with(platforms::bare(constraint), used), stream)};
+    if (choice.within.empty()) return std::nullopt;
+    const auto match = loaded->resolve_target(package, used);
     if (!match) {
         log::error("{}", match.error());
         return std::nullopt;
     }
     choice.package = match->canonicalName;
     choice.name = match->name;
-    choice.newest = match->version;
+    choice.newest = match->version_key();
+    if (const auto other = newer_beside(*loaded, *match)) choice.beside = other->version_key();
     const auto now = version_in_use(match->canonicalName);
     choice.active = now.version;
     choice.serves = now.serves || now.version.empty();
-    choice.pinned = choice.within == constraint && semver::parse(constraint).has_value();
+    choice.pinned = platforms::bare(choice.within) == platforms::bare(constraint) && semver::parse(platforms::bare(constraint)).has_value();
     if (choice.active == choice.within) {
         auto used = *match;
-        used.version = choice.within;
+        used.version = platforms::bare(choice.within);
         choice.repackaged = repackaged(*loaded, used);
     }
     return choice;
@@ -290,7 +309,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             + " scope): " + w.error});
     }
 
-    auto platform = detect_platform();
+    const std::string platform;   // the scope's order, but where a target states one
     std::vector<std::string> targetVec(targets.begin(), targets.end());
     std::vector<PackageMatch> requestedMatches;
     // C2 (#366 UX): allow at most one on-demand index refresh per install call.
@@ -373,7 +392,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         const auto of = [&](const std::string& key) -> std::string {
             const auto owner = xvm::package_of(db, name, key);
-            return xvm::normalized_package(owner.ns + ":" + owner.package) == package ? owner.version : std::string{};
+            return xvm::normalized_package(owner.ns + ":" + owner.package) == package ? platforms::exact(owner.version) : std::string{};
         };
         if (auto version = of(active); !version.empty()) return version;
         // Another package provides the command here; the newest of this one that this scope took in is what it has.
@@ -390,12 +409,14 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // What the environment's lock keeps comes first: an install resolves a locked package to the
         // locked version while the declaration still admits it (design 2026-12-15 D117).
         if (const auto& pins = install_context().pins; !pins.empty())
-            if (const auto it = pins.find(package); it != pins.end()) return it->second;
+            if (const auto it = pins.find(package); it != pins.end()) return platforms::exact(it->second);
         const auto name = package.substr(package.rfind(':') + 1);
         auto active = version_here_(package, name);
         // A package asked for by another name of it may serve the command of that name alone.
         if (const auto spelled = asked.substr(asked.rfind(':') + 1); active.empty() && spelled != name)
             active = version_here_(package, spelled);
+        // In use in another scope, and not what this one's order of platforms gives.
+        if (!active.empty() && !Config::declared_platforms().empty() && !catalog.stands(package, active, Config::platforms())) active.clear();
 
         // Scoped by construction rather than by consulting a list of runtime
         // package names: the only name this tier answers for is the one this
@@ -403,7 +424,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         if (!declaredRuntime_.empty()
             && xvm::normalized_package(subosmf::binding_name(declaredRuntime_)) == package) {
             const std::string declared{subosmf::binding_version(declaredRuntime_)};
-            if (!active.empty() && active != declared
+            if (!active.empty() && platforms::bare(active) != platforms::bare(declared)
                 && !declaredConflictReported_) {
                 // Said out loud rather than resolved silently. Reaching here
                 // means something already installed a different libc into a
@@ -416,9 +437,9 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                           "resolving to the declared one. `xlings subos "
                           "runtime set <binding>` to change what this subos "
                           "runs on.",
-                          declaredRuntime_, name, active);
+                          declaredRuntime_, name, platforms::bare(active));
             }
-            return declared;
+            return platforms::exact(declared);
         }
         return active;
     };
@@ -427,12 +448,19 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             const auto at = target.find('@');
             if (at == std::string::npos) return false;
             const auto exact = catalog.resolve_target(target, platform);
-            return exact && xvm::strip_namespace(exact->version)
-                == xvm::strip_namespace(target.substr(at + 1));
+            return exact && exact->version == platforms::bare(xvm::strip_namespace(target.substr(at + 1)));
         });
     };
 
+    // An update takes a package from the platform it is of here, while it has something for it.
+    const auto platform_kept_ = [&](const std::string& target) -> std::string {
+        if (!install_context().keeps_platform) return {};
+        const auto here = version_in_use(catalog.full_name(target.substr(0, target.find('@')))).version;
+        return here.empty() ? std::string{} : platforms::named(platforms::split(here).platform);
+    };
     const auto resolve_pinned_ = [&](const std::string& target, const std::string& pinned) {
+        if (const auto kept = platform_kept_(target); !kept.empty())
+            if (auto same = catalog.resolve_target(target, kept)) return same;
         auto match = catalog.resolve_target(pinned, platform);
         if (!match && pinned != target) {
             // Active version no longer in the catalog (xpm declaration changed
@@ -443,9 +471,6 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         return match;
     };
 
-    const auto coordinate_ = [](const PackageMatch& match) {
-        return match.version.empty() ? match.canonicalName : match.canonicalName + "@" + match.version;
-    };
 
     // What the plan would install, as it is shown.
     //
@@ -458,13 +483,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         for (auto& node : shown.nodes) {
             if (!node.alreadyInstalled) {
                 std::string nameVer = node.canonicalName;
-                if (!node.version.empty()) nameVer += "@" + node.version;
+                if (!node.version.empty()) nameVer += "@" + node.version_key();
                 std::string note;
                 if (!node.staleReason.empty()) {
                     note = "reinstall: " + node.staleReason;
                 } else if (!node.rebindReason.empty()) {
                     note = "reinstall: " + node.rebindReason;
-                } else if (node.kind == DepKind::Build && node_key_(node.canonicalName, node.version) == shown.hookTools) {
+                } else if (node.kind == DepKind::Build && node_key_(node.canonicalName, node.version_key()) == shown.hookTools) {
                     note = "runs the hooks: this system has no /bin/sh";
                 }
                 planPackages.push_back({nameVer, note, node.revision});
@@ -534,10 +559,15 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     Fetching own;
     auto& [agreed, fetched, unpacking] = ahead_() ? *ahead_() : own;
     // An extraction's progress reaches the interface at every percent; the terminal gets a line on the hook heartbeat's
-    // cadence (after 10 s, then every 30 s), so a short extraction prints nothing.
+    // cadence (after 10 s, then every 30 s), so a short extraction prints nothing. An archive may be extracted again under
+    // the lock (where the hook's place is another file system): that is a second one, with a clock of its own.
     struct ExtractClock { std::chrono::steady_clock::time_point start, next; };
     std::map<std::string, ExtractClock> extractClocks;
     std::mutex extractMutex;   // several at once, before the home is locked
+    const auto extraction_begins = [&](const std::string& what) {
+        std::lock_guard guard(extractMutex);
+        extractClocks.erase(what);
+    };
     const auto said_extracting = [&](const std::string& what, const std::string& message, std::size_t done, std::size_t total) {
         std::lock_guard guard(extractMutex);
         stream.emit(ProgressEvent{ .phase = "extract", .percent = static_cast<float>(done) / static_cast<float>(std::max<std::size_t>(total, 1)),
@@ -561,7 +591,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 const auto match = resolve_pinned_(target, pin_to_subos_if_satisfies_(target));
                 if (!match) break;
                 matches.push_back(*match);
-                pinned.push_back(coordinate_(*match));
+                pinned.push_back(match->target());
             }
         };
         resolve_targets_();
@@ -585,7 +615,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     for (std::size_t i = 0; report && i < matches.size() && i < report->size(); ++i) {
                         (*report)[i].namespaceName = matches[i].namespaceName;
                         (*report)[i].name = matches[i].name;
-                        (*report)[i].version = matches[i].version;
+                        (*report)[i].version = matches[i].version_key();
                     }
                     return rc;
                 }
@@ -696,7 +726,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         }
         if (!match) {
             // The package is there and nothing in it meets the constraint: the newest versions, and the way on.
-            if (constraint_unsatisfied_(catalog, target, platform)) return 1;
+            if (constraint_unsatisfied_(catalog, target)) return 1;
             // A recipe there and not readable: why, and where to look -- never
             // a guess among other names (design 2026-10-20 WuXian §13.2, H26).
             if (match.error().contains("could not be read")) {
@@ -828,14 +858,14 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // Without this, pin_to_subos_if_satisfies_ above is silently undone
         // when the resolver picks the catalog's highest-declared version for
         // bare-name targets.
-        target = coordinate_(*match);
+        target = match->target();
         // One match per request, in request order, so the count so far is
         // this request's index.
         if (report && requestedMatches.size() < report->size()) {
             auto& entry = (*report)[requestedMatches.size()];
             entry.namespaceName = match->namespaceName;
             entry.name = match->name;
-            entry.version = match->version;
+            entry.version = match->version_key();
         }
         requestedMatches.push_back(*match);
     }
@@ -871,12 +901,13 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 };
                 if (const auto it = system->workspace.active.find(m.name); it != system->workspace.active.end()
                     && is_this(xvm::package_of(system->versions, m.name, it->second))
-                    && (!versioned || xvm::version_key_matches(m.version, it->second))) {
+                    && (!versioned || xvm::version_key_matches(m.version_key(), it->second))) {
                     // The system's own: a bare name takes the version it has.
                     if (!versioned) {
                         const auto v = xvm::package_of(system->versions, m.name, it->second).version;
-                        m.version = v;
-                        targetVec[i] = m.canonicalName + "@" + v;
+                        m.version = std::string(platforms::bare(v));
+                        m.platform = platforms::named(platforms::split(v).platform);
+                        targetVec[i] = m.target();
                     }
                     provided.push_back(i);
                     continue;
@@ -885,18 +916,18 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 // being there: systems that share a store (one home's) each
                 // take a payload in for themselves, and a view borrows only
                 // what its system registers.
-                const auto payload = system->sourceHome / "data" / "xpkgs" / package_store_name(m.namespaceName, m.name) / m.version;
+                const auto payload = system->sourceHome / "data" / "xpkgs" / package_store_name(m.namespaceName, m.name) / m.version_key();
                 // Its programs in the system's workspace, or -- a package with
                 // none (a library, data) -- its configuration recorded there.
                 const auto installed = system->workspace.installed.find(m.name);
                 const bool registered = (installed != system->workspace.installed.end()
                     && std::ranges::any_of(installed->second, [&](const std::string& v) {
-                           return xvm::version_key_matches(m.version, v) && is_this(xvm::package_of(system->versions, m.name, v));
+                           return xvm::version_key_matches(m.version_key(), v) && is_this(xvm::package_of(system->versions, m.name, v));
                        }))
-                    || system->workspace.configured.contains(m.canonicalName + "@" + m.version);
+                    || system->workspace.configured.contains(m.canonicalName + "@" + m.version_key());
                 if (!(registered && std::filesystem::is_directory(payload, ec) && payload_has_content(payload)
                       && !stamped_incomplete(payload)))
-                    missing.push_back(m.canonicalName + "@" + m.version);
+                    missing.push_back(m.canonicalName + "@" + m.version_key());
             }
             // A project takes even what the system provides: the version it declares is its own once it is set up there.
             if (provided.size() == requestedMatches.size() && !Config::changes_a_project()) {
@@ -961,8 +992,8 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             const auto at = targets[i].find('@');
             const auto asked = requestedMatches[i].canonicalName + (at == std::string::npos ? std::string{} : targets[i].substr(at));
             if (const auto match = resolve_pinned_(asked, pin_to_subos_if_satisfies_(asked))) requestedMatches[i] = *match;
-            targetVec[i] = coordinate_(requestedMatches[i]);
-            if (report && i < report->size()) (*report)[i].version = requestedMatches[i].version;
+            targetVec[i] = requestedMatches[i].target();
+            if (report && i < report->size()) (*report)[i].version = requestedMatches[i].version_key();
         }
         planResult = resolve(catalog, targetVec, platform, subos_version_of_, host_architecture(), reconfig);
     }
@@ -992,7 +1023,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     }
 
     auto plan_key = [](const PackageMatch& match) {
-        return match.canonicalName + "@" + match.version;
+        return match.canonicalName + "@" + match.version_key();
     };
     const auto plan_node_of = [&](const PackageMatch& match) -> const PlanNode* {
         const auto key = plan_key(match);
@@ -1078,7 +1109,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     ? Config::paths().dataDir / "xpkgs" : node->storeRoot;
                 entry.payloadDir = storeRoot
                     / package_store_name(node->namespaceName, node->name)
-                    / node->version;
+                    / node->version_key();
             }
             const auto it = outcomes.find(plan_key(match));
             entry.status = it == outcomes.end() ? "failed"
@@ -1123,6 +1154,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
     bool aliasesChanged = false;
     auto activate_requested_targets = [&]() {
         auto db = Config::versions();
+        const auto order = Config::platforms();
         // Of several packages asked for that have a command of one name, one serves it (D248): the last with --use, as
         // of several versions; else the default index's, or the first. The others are said to be installed beside it.
         std::map<std::string, const PackageMatch*> server;
@@ -1160,7 +1192,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // shim on the previous one (#776).
             auto active = xvm::get_active_version(Config::selected_workspace(), match.name);
             // A declaration's constraint (`^16`) is served by the highest installed version it admits.
-            if (!active.empty() && !xvm::has_version(db, match.name, active)) active = xvm::match_version(db, match.name, active);
+            if (!active.empty() && !xvm::has_version(db, match.name, active)) active = xvm::match_version(db, match.name, active, order);
             const bool servedThen = servedBefore.contains(match.name);
             // Only switch when nothing is active yet for this program OR the
             // user passed --use to force activation. Otherwise preserve the
@@ -1170,16 +1202,20 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             // once, with the declaration's way out (design 2026-12-11 §5.4, §5.6).
             // The key the version is registered under: another index's package keeps its namespace in it
             // (`fixture:2.0.0`), and its flavor (`fixture:2.0.0-x`); the default index's keeps neither but the flavor.
-            auto key = xvm::key_of_package(db, match.name, match.canonicalName, match.version);
-            if (key.empty()) key = xvm::make_ns_version(detail_::version_namespace_(match.namespaceName), match.version);
+            auto key = xvm::key_of_package(db, match.name, match.canonicalName, match.version_key());
+            if (key.empty()) key = xvm::make_ns_version(detail_::version_namespace_(match.namespaceName), match.version_key());
             const auto declared = Config::declared_version(match.name);
-            const bool admitted = declared && xvm::declaration_selects(db, match.name, *declared, key);
+            const bool admitted = declared && xvm::declaration_selects(db, match.name, *declared, key, order);
             const bool keptOut = declared && !admitted;
             const bool already = !active.empty() && active == key;
             // The declaration selects this version, by its name or as the newest its constraint admits (`22`): what is
             // declared is what runs (design 2026-12-11 §5.4), so the selection follows it as a first install's does. Left
             // behind, the name declared ran the one version and the package's other programs the other.
-            const bool declaredHere = admitted && (!xvm::names_a_version(*declared) || xvm::strip_namespace(*declared) == match.version);
+            // Of two platforms of the version it declares, the one in use stays in use.
+            const bool beside = !active.empty() && platforms::bare(active) == platforms::bare(key)
+                && declared && xvm::declaration_selects(db, match.name, *declared, active, order);
+            const bool declaredHere = admitted && !beside
+                && (!xvm::names_a_version(*declared) || platforms::bare(xvm::strip_namespace(*declared)) == match.version);
             if (selection_kept()) {
                 // Asked to select nothing (keepSelection): the payload is used by its path.
             } else if ((active.empty() || !servedThen || useAfterInstall || declaredHere) && !already && !keptOut && !another
@@ -1192,7 +1228,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                     stream.emit(ErrorEvent{
                         .code = ErrorCode::Unsupported,
                         .message = std::format("{}@{} is installed, not activated in this subos (see above)",
-                                               match.canonicalName, match.version),
+                                               match.canonicalName, match.version_key()),
                         .recoverable = true,
                     });
                 }
@@ -1202,7 +1238,7 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
                 // success while `clang++` stayed on 22.1.8, so the version
                 // the user asked for was installed and unreachable.
                 const auto& registered = db.at(match.name).versions;
-                log::println("{}@{} installed, but '{}' still resolves to {}", match.canonicalName, match.version, match.name,
+                log::println("{}@{} installed, but '{}' still resolves to {}", match.canonicalName, match.version_key(), match.name,
                              xvm::shown_version(registered, active));
                 log::next(std::format("xlings use {} {}", match.name, xvm::shown_version(registered, key)), "to switch");
             }
@@ -1227,16 +1263,16 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         // both were true, so the store is named for what it is.
         for (auto& m : requestedMatches) {
             if (useAfterInstall)
-                log::changed(std::format("{}@{} is in the store{}", m.canonicalName, m.version, scope_said),
-                             std::format("{}@{} installed{}", m.canonicalName, m.version, scope_said), "nothing to download");
+                log::changed(std::format("{}@{} is in the store{}", m.canonicalName, m.version_key(), scope_said),
+                             std::format("{}@{} installed{}", m.canonicalName, m.version_key(), scope_said), "nothing to download");
             else if (selection_kept())
-                log::result("{}@{} is in the store", m.canonicalName, m.version);
+                log::result("{}@{} is in the store", m.canonicalName, m.version_key());
             else {
-                log::result("{}@{} is already installed{}", m.canonicalName, m.version, scope_said);
+                log::result("{}@{} is already installed{}", m.canonicalName, m.version_key(), scope_said);
                 // Asked for by name alone, what is here answers; that a newer one exists is not left for the person to find out.
                 if (install_context().by_name.contains(m.name))
-                    if (const auto newest = catalog.resolve_target(m.canonicalName, platform); newest && !newest->version.empty()
-                        && version_order::compare(xvm::strip_namespace(m.version), xvm::strip_namespace(newest->version)) < 0)
+                    if (const auto newest = catalog.resolve_target(m.canonicalName, m.platform); newest && !newest->version.empty()
+                        && version_order::compare(m.version, newest->version) < 0)
                         log::next(std::format("xlings update {}", m.name), std::format("{} is available", newest->version));
             }
         }
@@ -1276,7 +1312,11 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
         if (report != nullptr && !useAfterInstall) {
             std::string coords;
             for (const auto& m : requestedMatches) {
-                coords += " " + m.canonicalName + (m.version.empty() ? "" : "@" + m.version);
+                // Named with its platform where the version alone is another platform's release.
+                auto coordinate = m.canonicalName + (m.version.empty() ? "" : "@" + m.version);
+                const auto reached = catalog.resolve_target(coordinate, platform);
+                if (!reached || platforms::named(reached->platform) != platforms::named(m.platform)) coordinate = m.target();
+                coords += " " + coordinate;
             }
             // std::string, not the `const char*` a ternary of literals makes:
             // libc++ under `import std` deduces a wide format string for that
@@ -1319,7 +1359,10 @@ int install_(std::span<const std::string> targets, bool yes, bool noDeps,
             case InstallPhase::Downloading:
                 break;  // TUI progress bar handles this
             case InstallPhase::Extracting: {
-                if (status.message.empty()) break;  // the phase's start
+                if (status.message.empty()) {  // the phase's start
+                    extraction_begins(status.planKey.empty() ? status.name : status.planKey);
+                    break;
+                }
                 const auto done = nodesDone.load();
                 said_extracting(status.planKey.empty() ? status.name : status.planKey, status.message, done,
                                 std::max(nodesWithWork, done));

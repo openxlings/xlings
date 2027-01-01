@@ -61,7 +61,7 @@ bool default_config(const PlanNode& node,
     auto storeName = package_store_name(node.namespaceName, node.name);
     auto installDir = (node.storeRoot.empty() ? (dataDir / "xpkgs") : node.storeRoot)
         / storeName
-        / node.version;
+        / node.version_key();
     auto bindir = (installDir / "bin").string();
 
     // Register so `xlings list` / `xlings info` / `xlings uninstall` work

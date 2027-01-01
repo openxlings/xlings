@@ -1,6 +1,7 @@
 export module xlings.core.view.declaration:lock;
 
 import std;
+import xlings.core.platforms;
 
 // `xlings.lock`: the resolution an environment's declaration led to (design 2026-12-15 D117, the
 // specification docs/specs/xlings-lock.md). One row per package and platform; a command writes it, a
@@ -40,11 +41,16 @@ std::string render(const Lock& lock);
 // The file written when its text differs (atomically); whether it was written.
 std::expected<bool, std::string> write(const std::filesystem::path& file, const Lock& lock);
 
-const Row* find(const Lock& lock, std::string_view id, std::string_view platform);
+// A row is of one platform; what is asked is asked for a machine, whose packages may be taken from several: the row of
+// the first of them that has one answers.
+using platforms::Here;
+const Row* find(const Lock& lock, std::string_view id, const Here& here);
+// The version a row holds, as a record of that machine has it: `23.1.3+openkal` for an image.
+std::string version_of(const Row& row, const Here& here);
 
 // The row of a declared package by the key the declaration has for it. A bare key is the default index's package,
 // unless a row says it was declared so: the lock keeps the package the name led to, whatever the indexes publish since.
-const Row* declared_row(const Lock& lock, std::string_view key, std::string_view platform);
+const Row* declared_row(const Lock& lock, std::string_view key, const Here& here);
 
 // A package of an install and the packages it needs, as the install records state them.
 struct Node {
@@ -53,18 +59,19 @@ struct Node {
     std::string index;
     std::string sha256;
     std::vector<std::string> deps;           // ids of the nodes it needs
+    std::string platform {};                 // the one it was taken from; empty: the machine's own
 };
 
 // A declared package's closure on a platform replaces what the lock held for it: the rows only it
 // needed go, the rows others need stay, and its nodes are rows with it among their `dependency_of`.
 // `closure[0]` is the declared package; `declared` is every package the declaration names (the
 // declared ones are rows even when nothing else needs them); `key` is the one of them that led to it.
-void record(Lock& lock, std::string_view platform, std::span<const Node> closure, std::span<const std::string> declared,
+void record(Lock& lock, const Here& here, std::span<const Node> closure, std::span<const std::string> declared,
             std::string_view key = {});
 
 // A declared package leaves the declaration (`declared` is what remains): its contribution is dropped
 // as above, and with it the row of its own that nothing else needs.
-void forget(Lock& lock, std::string_view platform, std::string_view declared_id, std::span<const std::string> declared);
+void forget(Lock& lock, const Here& here, std::string_view declared_id, std::span<const std::string> declared);
 
 struct Delta {
     int added { 0 };
@@ -89,17 +96,17 @@ struct Problem {
 
 // Whether the lock satisfies the declaration on a platform: each declared package has a row on it whose
 // version meets the constraint. A lock with rows only for other platforms is `NoPlatform`.
-std::vector<Problem> check(const Lock& lock, std::string_view platform, std::span<const Declared> declared);
+std::vector<Problem> check(const Lock& lock, const Here& here, std::span<const Declared> declared);
 
 // The version the lock gives a declared package on a platform when it still meets the constraint.
-std::optional<std::string> pinned(const Lock& lock, std::string_view platform, const Declared& declared);
+std::optional<std::string> pinned(const Lock& lock, const Here& here, const Declared& declared);
 
 // The packages the lock gives a version for on a platform, by `normalize`d id: what a resolver is told to keep. Two
 // packages of one name are two entries, and neither's version is the other's.
-std::map<std::string, std::string> pins(const Lock& lock, std::string_view platform);
+std::map<std::string, std::string> pins(const Lock& lock, const Here& here);
 
 // What a declaration asks an install for on a platform: each package with its constraint (`intel:duo@^3`), a key the
 // lock bound to another index's package as that package.
-std::vector<std::string> targets(const Lock& lock, std::string_view platform, std::span<const Declared> declared);
+std::vector<std::string> targets(const Lock& lock, const Here& here, std::span<const Declared> declared);
 
 }  // namespace xlings::view::lock

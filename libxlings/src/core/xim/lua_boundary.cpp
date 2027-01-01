@@ -1104,6 +1104,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         // The trace of every program (observe=full) is a filter of the backend's process: bwrap's alone.
         if (luban::platform::on_linux() && (fence || full_trace))
             request.preferred = fence ? luban::subos::spec::Backend::Landlock : luban::subos::spec::Backend::Bwrap;
+        if (p.net == luban::subos::policy::Net::Nat) luban::subos::network::place_resolver(home);
         auto compiled = luban::subos::backend::compile(p, home, capabilities, request);
         if (!compiled) {
             std::string reason = not_by_openkal.empty() ? "Lua worker isolation unavailable" : not_by_openkal;
@@ -1374,7 +1375,7 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         auto pasta = sandbox.net_nat ? luban::subos::backend::provider::pasta_args(sandbox, luban::subos::door::user_ids())
                                      : std::vector<std::string>{};
         const auto proxy_url = sandbox.net_proxy ? sandbox.proxy_url : std::string{};
-        if (within) {
+        if (within && !sandbox.net_nat && !sandbox.net_proxy) {
             // Held by openkal, in an image and natively alike: no program of the system takes part.
             auto child = luban::subos::worker::Process::launch(command, env, {}, {}, std::move(within));
             if (!child)
@@ -1385,10 +1386,12 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
         if constexpr (mcpplibs::os::is_openkal) {
             // An image asks the host door's program to start it; the door holds its unit, its
             // relay and its audits, and hands back the exchange (S2c).
-            auto handed = luban::subos::door::confine_start({.argv = command, .env = env, .pasta = std::move(pasta),
+            auto handed = luban::subos::door::confine_start({.argv = command, .within = within, .env = env, .pasta = std::move(pasta),
                                                       .proxy_url = proxy_url, .trace = full_trace,
                                                       .audit_log = w->audit_state->path,
                                                       .audit_required = w->audit_state->required});
+            if (!handed && within)
+                return launch(declared, package, context, build, hook_logs, readonly_payload, layer_only, runtime_mounts, handed.error());
             if (!handed)
                 return std::unexpected(handed.error());
             w->process.emplace(luban::subos::worker::Process::adopt(std::move(handed->first), std::move(handed->second)));
@@ -1398,9 +1401,11 @@ launch(const luban::subos::policy::Policy& declared, const fs::path& package,
             if (!watch)
                 return std::unexpected(watch.error());
             auto& [network, trace] = *watch;
-            // nat: bwrap runs in the namespace the holder makes, which pasta joins (SF7).
-            if (!network.pasta.empty()) command = luban::subos::session::in_private_network(command);
-            auto child = luban::subos::worker::Process::launch(command, env, network, trace);
+            if (!network.pasta.empty() && !within) command = luban::subos::session::in_private_network(std::move(command));
+            const bool by_openkal = within.has_value();
+            auto child = luban::subos::worker::Process::launch(command, env, network, trace, std::move(within));
+            if (!child && by_openkal)
+                return launch(declared, package, context, build, hook_logs, readonly_payload, layer_only, runtime_mounts, child.error());
             if (!child)
                 return std::unexpected(child.error());
             w->process.emplace(std::move(*child));

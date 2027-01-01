@@ -1,6 +1,6 @@
 # The xpkg format
 
-> Status: in force. This is the specification of libxpkg 0.0.80.
+> Status: in force. This is the specification of libxpkg 0.0.81.
 > Source: libxpkg `docs/spec/xpkg.md` (https://github.com/openxlings/libxpkg),
 > where it is edited. A copy, byte for byte the one of the libxpkg version
 > xlings builds with, is xlings `docs/specs/xpkg.md`
@@ -180,7 +180,7 @@ starting with a letter, then letters, digits, `-` and `_`.
 |---|---|
 | `native` | the host kernel's own format; a host's built-in row, never declared |
 | `ok` | an openkal image or okb |
-| `<system>-<architecture>` | a platform's executable format by its full name: `linux-x86_64`, `linux-arm64`, `macos-arm64`, `windows-x86_64`. `native` is an alias of the full name of the kernel the environment runs on |
+| `<system>-<architecture>` | a platform's executable format by its full name: `linux-x86_64`, `linux-arm64`, `macos-arm64`, `windows-x86_64`. Another spelling of the system or the architecture is read as this one (`linux-aarch64`, `macosx-arm64`; libxpkg 0.0.81). `native` is an alias of the full name of the kernel the environment runs on |
 | any other | a format a runner package introduces by declaring it in `runs` (`jar`, `wasm`) |
 
 An okb is started at the image its manifest names as the entry. One that holds
@@ -206,6 +206,17 @@ A runner that declares a full name (`runs = { ["linux-x86_64"] = ... }`)
 starts that platform's programs where the host is another one; where it is
 available is its own platform table's business. A full name that is the host's
 own is `native`, whatever runner declares it.
+
+**What starts a file (libxpkg 0.0.81).** The formats the system starts itself
+are `native` and, where the system starts images, `ok`. For a file of another
+format a host takes the shortest chain of runners from its format to one of
+those: a runner starts the format it declares and is itself a program of the
+platform it was installed from. The words are each runner's `command` around
+the next; the program's arguments follow them. Where no chain leads to a
+program the system starts, the file is not startable there, and a host says so
+before it downloads it. libxpkg computes it (`mcpplibs.xpkg.format`: `way`,
+`command`, and `recognize` for what a file is by its first bytes), so that
+every host gives one answer; it opens no file and starts no process.
 
 ### 3.8 `hook_access` (libxpkg 0.0.80)
 
@@ -238,8 +249,8 @@ hook_access = { "user" },
 
 ## 4. `xpm`
 
-`xpm` maps a platform name (`linux`, `macosx`, `windows`) to that platform's
-table. A host reads the table of its own platform.
+`xpm` maps a platform name (`linux`, `macosx`, `windows`, `openkal`) to that
+platform's table. Which table a host reads is §4.10.
 
 ### 4.1 A platform's table
 
@@ -401,6 +412,7 @@ index has a `2.44` key.
 deps = { "node", "npm" }                                   -- runtime and build alike
 deps = { runtime = { "python" }, build = { "cmake", "ninja" } }
 deps = { runtime = { "a@>=1 <4", { "plugin-host@^2", bind = "follow" } } }
+deps = { runner = "xim:okrun@>=0.10.0" }                  -- what starts its programs (libxpkg 0.0.81)
 ```
 
 - `runtime`: activated in the workspace after the install. `build`: in the
@@ -432,6 +444,12 @@ deps = { runtime = { "a@>=1 <4", { "plugin-host@^2", bind = "follow" } } }
   constraint excludes. `bind` is meaningful only for `runtime`; on `build` it is
   an error (`bind-on-build`), and a word other than the two is an error
   (`bind-unknown`).
+- **The runner (libxpkg 0.0.81).** `runner` names what starts the package's
+  programs: a runtime dependency where the system does not start their format
+  itself (§3.7), and none where it does. A program registered without a
+  `runner` of its own (§7.1) has this one. A loader before 0.0.81 passes over
+  the word; on an entry (not on a platform) it reads the lists beside it as
+  empty, so a version that older hosts read too has its runner on the platform.
 - **An entry's `deps` (libxpkg 0.0.73)** has the shape of a platform's and replaces
   the platform's by field: a field the entry writes (`runtime`, `build`; the array
   form writes both) is the version's whole list for that field, and a field it does
@@ -445,7 +463,7 @@ deps = { runtime = { "a@>=1 <4", { "plugin-host@^2", bind = "follow" } } }
 
 ### 4.9 Resolution
 
-For the host's platform, architecture and the version asked for:
+For the platform the package is taken from (§4.10), the architecture and the version asked for:
 
 1. follow `ref` to the entry it ends at;
 2. a per-architecture map: the host's architecture's `{ url, sha256 }`, or no
@@ -463,6 +481,48 @@ followed, an inherited entry keeping its own `deps`).
 
 A multi-architecture entry without the host's checksum is no artifact for it.
 An entry with no hash at all downloads unverified (for old recipes' sake).
+
+### 4.10 Platforms (libxpkg 0.0.81)
+
+A platform is what a package is made for. `linux`, `macosx`, `windows` and
+`openkal` are equals: an ok image is no system's program, and one table of it
+serves every system. A release is a package, a platform and a version; the
+platform is no part of the version, whose order and ranges are what they were.
+
+```lua
+xpm = {
+    openkal = {
+        deps = { runner = "xim:okrun@>=0.10.0" },
+        ["1.0.0"] = { url = "https://…/foo-1.0.0.okb", sha256 = { x86_64 = "<h>", aarch64 = "<h>" } },
+    },
+    linux = { ["1.1.0"] = { … } },
+}
+```
+
+- **The order.** An environment states the platforms packages are taken from,
+  in order; none stated is the machine's own platform, then `openkal`. The word
+  `host` in a declaration is the machine's own platform; a record, a lock and
+  an answer say that platform's name. Where the system starts images alone, the
+  machine's own platform is `openkal`.
+- **What starts here.** A platform whose programs nothing starts here (§3.7) is
+  left out of the order. What is left is the *effective order*.
+- **The choice.** A request is answered by the first platform of the effective
+  order whose table answers it: its newest version where none is asked for
+  (§4.3, §4.4), a version or a range where that platform has one. A platform
+  that is stated -- by the command, by the declaration's entry of the package,
+  by the record of an installed release -- is the only one asked.
+- **Dependencies** are taken from the package's own platform first, then by
+  the effective order. A library is taken from the package's own platform only.
+- **Refusal.** Where no platform answers, a host names the platforms that have
+  the package before it downloads anything.
+- **Hooks.** `pkginfo.platform()` and `os.host()` are the platform the package
+  is taken from; `system.platform()` is the machine's.
+- **What starts an image** is a dependency only where the system does not start
+  images itself: `xpm.openkal` states it as its `runner` (§4.8), with the
+  versions its programs need.
+- **Older hosts** read the table of their own system. An index that serves them
+  keeps `linux = { inherits = "openkal", deps = { "xim:okrun@…" } }`, and the
+  same for `macosx` and `windows`.
 
 ## 5. Lifecycle
 
@@ -597,6 +657,7 @@ its own:
   environment. On Windows a list naming a batch file is refused.
 - `pkginfo.platform()` and `pkginfo.arch()` are the install's platform and
   architecture, facts the host gives; a recipe does not probe the machine.
+  The machine's own platform is `system.platform()` (libxpkg 0.0.81, §4.10).
 - The checker reports every name of the compatibility layer in a recipe of
   spec 3 as an error, with what replaces it.
 
@@ -837,7 +898,8 @@ this format, as findings with their lines:
 | `strip` | error in spec 3, else warning | a `strip` that is no component count, or one a host does not read |
 | `build-hook` | warning | `build()` in spec 3 |
 | `dropped` | warning | a field the loader dropped (§3.4, §3.5, §3.6) |
-| `runner-dep` | error | a program's `runner` names a package that a platform's runtime `deps` do not (libxpkg 0.0.70) |
+| `runner-dep` | error | a program's `runner` names a package that neither `deps.runner` nor the runtime `deps` of a platform name (libxpkg 0.0.70); for `openkal`, that `deps.runner` does not (§4.10) |
+| `openkal-runner-dep` | warning | `xpm.openkal` has what starts images among its runtime `deps` (libxpkg 0.0.81) |
 | `deps-min-client` | error | an entry with `deps` of its own, or with deps written as tables, states no `min_client` of at least `2026.12.14.1` (libxpkg 0.0.73) |
 | `deps-on-alias` | error | `deps` on an alias (libxpkg 0.0.73) |
 | `bind-on-build` | error | `bind` on a build dependency (libxpkg 0.0.73) |

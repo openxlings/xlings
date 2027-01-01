@@ -1,12 +1,12 @@
-# NDJSON Interface Protocol v1.27
+# NDJSON Interface Protocol v1.28
 
-> Status: in force; protocol 1.27 since xlings 2026.12.31.1. Implemented in
+> Status: in force; protocol 1.28 since xlings 2027.1.2.1. Implemented in
 > `src/interface.cpp`; `xlings interface --list` is the authoritative schema.
 
 ## 1. Overview
 
 `xlings interface` is the structured API for programs: IDE plugins, CI scripts
-and AI agents talk to xlings over standard IO. The protocol is **1.27**, over NDJSON
+and AI agents talk to xlings over standard IO. The protocol is **1.28**, over NDJSON
 (newline-delimited JSON).
 
 | Protocol | xlings | Change |
@@ -39,6 +39,7 @@ and AI agents talk to xlings over standard IO. The protocol is **1.27**, over ND
 | 1.25 | 2026.12.25.1 | added: `download_progress`'s `files[].cached`: the file was in the download cache or in an archive directory and nothing was fetched, so a share of bytes counts without it (§6.3.2) |
 | 1.26 | 2026.12.29.2 | added: `register` progress events, and `extract` events of archives extracted before the home is locked (§6.1.2); `install_summary.timing`; `install_plan.kept` (feature `install_stages`); `update_summary.revision {from, to}`, where the version in use was packaged again; `domain_prepare` and its record `domain` (feature `domain_prepare`; §7.9); `subos new --owner` reads `enters` (feature `subos_enters`; [Roots](../12-roots-and-generations.md)) |
 | 1.27 | 2026.12.31.1 | added: `prepare_generation`, `take_generation`, `drop_generation` and `keep_generation`, a change of a system's packages made whole and then put in effect, with the records `generation` and `generation_refused`; `environment_info.generations` (feature `generations`; §7.10); `installed_packages`' `in_effect: false`, a package the system's declaration names and the generation in effect does not have; `subos_list`'s `systems`, the names of the systems their owner keeps in domains of the home, which have no entry in it |
+| 1.28 | 2027.1.2.1 | added: the platform of a release, beside its version, in `package_info`, `packages`, `installed_packages`, `install_targets` and `payload_status` (`platform`), and `platforms` in the `info_panel` of `package_info`; `install_packages`, `download_packages`, `remove_package`, `update_packages` and `use_version` take `platform` (feature `platforms`) |
 
 A minor version only adds: a 1.0 client reads 1.1 output unchanged. 1.11 is the
 one exception in meaning, not in shape: 1.10's `complete` also required the
@@ -424,6 +425,7 @@ resolved ones still carry `namespace`, `name`, `version`.
 | version | string | the version resolved; empty when unresolved |
 | revision | integer | the packaging revision the recipe declares for it |
 | status | string | `installed` (by this run) / `already_present` (its current payload was there) / `refused` (1.20: a gate refused it, nothing changed) / `failed` |
+| platform | string | (1.28) the platform the release is for: `linux`, `macosx`, `windows` or `openkal`; empty where nothing was resolved |
 | payload_dir | string | the payload directory, absolute; empty when `failed` |
 | complete | bool | (1.10+) the payload is there, holds something and records no failure: an install that reported success and left nothing is `false`. 1.10 also required the recipe's revision; 1.11 reports that as `current` |
 | origin | string | (1.10+) `local` / `upstream` (a link entry, [`.xlings.json` `upstreams`](xlings-json.md)) / `absent` |
@@ -638,9 +640,9 @@ by kind); warnings and errors go to stderr.
 
 | Record | Emitted by | Payload |
 |---|---|---|
-| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, programs, subos, active?, degraded?, declared?, system?}`; `programs` are those the recipe declares, or, where it declares none, those the package registered; `active` only for a package with programs. A package that another SubOS or a project alone uses is not in the list of this one, though the store both share holds it (*2026.12.29.1*); `list --all` has every SubOS's |
+| `installed_packages` | `list_packages`, `xlings list` | `scope` (`{kind: "subos", name}` or `{kind: "project", dir, base}`) and `packages`: `{package, namespace, name, version, platform, programs, subos, payload_dir?, start?, active?, degraded?, declared?, system?}`; `start` has for each program the words that start it here, its own arguments after them (1.28); `programs` are those the recipe declares, or, where it declares none, those the package registered; `active` only for a package with programs. A package that another SubOS or a project alone uses is not in the list of this one, though the store both share holds it (*2026.12.29.1*); `list --all` has every SubOS's |
 | `package_info` | `package_info`, `xlings info` | the package: `package`, `namespace`, `name`, `version`, `index`, `description`, `type`, `categories`, `keywords`, `archs`, `status`, `versions`, `extensions` |
-| `installed_versions` | `list_installed_versions` | `target`, `subos`, `versions`: `{version, active, path?, system?}` |
+| `installed_versions` | `list_installed_versions` | `target`, `subos`, `versions`: `{version, platform, active, path?, system?}` |
 | `resolutions` | `xlings why` | `target`, `resolutions`: `{package, deps}`, each dep as its resolution record wrote it |
 | `home_config` | `xlings self config` | the settings by key: `home`, `data`, `subos_dir`, `active_subos`, `bin`, `mirror`, `lang`, `effective_lang`, `ui_mode`, `theme`, `interactive`, `archives`, `index_repos`; in a project `project_data` and `project_index_repos` |
 | `profile_generations` | `xlings profile list` | `subos`, `current`, `generations`: `{number, created, reason, packages}` |
@@ -699,6 +701,7 @@ version database is shared by every subos of the home.
 | Field | |
 |---|---|
 | `package`, `namespace`, `name`, `version`, `index` | its coordinate and the index it resolves in |
+| `platform` | the platform this is the release of: `linux`, `macosx`, `windows` or `openkal` (feature `platforms`, 1.28) |
 | `description`, `categories`, `keywords`, `archs` | the recipe's (`archs` and `keywords` in search results) |
 | `status` | `"dev"`, `"stable"` or `"deprecated"`: the recipe's (before 2026.10.19.2 a recipe read in the worker reported `"dev"`) |
 | `extensions` | the recipe's `extensions`, as written: an object keyed by namespace (`xpkg.md` §3.4). Absent when it has none |

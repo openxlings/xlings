@@ -29,6 +29,7 @@ struct Identity {
     std::string kind { "view" };   // `view`, or `rootfs` (a system whose base is `from`)
     std::string from;
     bool standalone { false };     // a variant built on nothing, not even xlings.toml (D123)
+    std::vector<std::string> platforms;   // what packages are taken from, in order; none: the machine's own, then openkal
     bool operator==(const Identity&) const = default;
 };
 
@@ -48,7 +49,7 @@ struct Declaration {
     std::vector<Basis> bases;
     // xlings' own keys, in the shape `.xlings.json` gives them (the loader reads one shape):
     // workspace (`[dependencies]`), envs, runners, bindings (`<package>.<dependency>` to a kind),
-    // policy, index_repos (`[[index]]`), and the home's settings (`[xlings]`): mirror, lang, uiMode,
+    // policy, platforms (of `[subos]`), index_repos (`[[index]]`), and the home's settings (`[xlings]`): mirror, lang, uiMode,
     // theme, tui, XLINGS_RES, xim.
     nlohmann::json settings = nlohmann::json::object();
     // `[extensions.<owner>]`: kept, never interpreted.

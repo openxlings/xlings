@@ -58,6 +58,7 @@ import luban.subos.manifest;
 import luban.subos.tools;
 import xlings.core.profile;
 import xlings.core.xvm.commands;
+import xlings.core.platforms;
 import xlings.core.xvm.shim;
 import xlings.core.xim.libxpkg.types.script;
 import xlings.core.xim.libxpkg.types.subos;
@@ -75,7 +76,7 @@ std::optional<std::pair<std::filesystem::path, const Upstream*>> upstream_payloa
     for (const auto& u : Config::upstreams()) {
         if (!u.namespaces.empty() && std::ranges::find(u.namespaces, node.namespaceName) == u.namespaces.end())
             continue;
-        const auto dir = u.store / package_store_name(node.namespaceName, node.name) / node.version;
+        const auto dir = u.store / package_store_name(node.namespaceName, node.name) / node.version_key();
         std::error_code ec;
         if (fs::is_directory(dir, ec) && payload_has_content(dir) && !stamped_incomplete(dir)
             && stamped_revision(dir) != kRevisionUnrecorded && payload_revision_verdict(dir, node.revision, node.floor).usable
@@ -103,7 +104,6 @@ std::expected<std::optional<home::layers::Snapshot>, std::string> system_snapsho
 std::vector<DownloadTask> Installer::archives_to_fetch(const InstallPlan& plan, const DownloaderConfig& dlConfig) {
     std::vector<DownloadTask> tasks;
     const auto dataDir = Config::paths().dataDir;
-    const auto platform = detect_platform_();
     const std::string arch = mcpplibs::xpkg::normalize_arch(detail_::detect_arch_());
     const auto below = system_snapshot_();
     if (!below) return tasks;   // execute() says why
@@ -112,7 +112,7 @@ std::vector<DownloadTask> Installer::archives_to_fetch(const InstallPlan& plan, 
         if (*below && !node.isSystemPM && node.pkgType != 3) {
             const auto borrowed = home::layers::plan_borrow_package(**below, Config::versions(),
                 node.canonicalName.empty() ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName,
-                node.version);
+                node.version_key());
             if (!borrowed || *borrowed) continue;
         }
         std::error_code ec;
@@ -122,9 +122,9 @@ std::vector<DownloadTask> Installer::archives_to_fetch(const InstallPlan& plan, 
             continue;
         const auto pkg = load_native_recipe(node.pkgFile, node.canonicalName);
         if (!pkg || !xpkg_spec_support(pkg->spec).supported
-            || !check_target_compatibility(*pkg, find_entry(*pkg, platform, node.version), platform, arch).supported)
+            || !check_target_compatibility(*pkg, find_entry(*pkg, platforms::named(node.platform), node.version), platforms::named(node.platform), arch).supported)
             continue;
-        auto archive = archive_task_for(node, *pkg, platform, arch, dlConfig, dataDir);
+        auto archive = archive_task_for(node, *pkg, platforms::named(node.platform), arch, dlConfig, dataDir);
         if (archive && *archive && !is_git_url((*archive)->url)) tasks.push_back(std::move(**archive));
     }
     return tasks;
@@ -176,8 +176,6 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     // dry run, which returns before execute() is ever called.
     recover_parked_payloads(dataDir / "stale");
 
-    auto platform = detect_platform_();
-
     auto below = filesOnly_ ? decltype(system_snapshot_()){} : system_snapshot_();
     if (!below) return std::unexpected(below.error());
     const auto systemSnapshot = std::move(*below);
@@ -199,23 +197,23 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 (systemSnapshot->sourceHome / "data" / "xpkgs").lexically_normal());
             const bool systems = !rel.empty() && *rel.begin() != "..";
             if (localStatus.type() != std::filesystem::file_type::not_found && !*sourceMount && !systems) {
-                log::debug("{}@{}: this view has its own payload ({})", node.name, node.version, localPayload.string());
+                log::debug("{}@{}: this view has its own payload ({})", node.name, node.version_key(), localPayload.string());
                 continue;
             }
             const auto provider = node.canonicalName.empty()
                 ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName;
             auto choice = home::layers::plan_borrow_package(
-                *systemSnapshot, Config::versions(), provider, node.version);
+                *systemSnapshot, Config::versions(), provider, node.version_key());
             if (!choice) return std::unexpected(choice.error());
             if (!*choice) {
-                log::debug("{}@{}: the system's store ({}) registers no {}@{}", node.name, node.version,
-                           systemSnapshot->home.string(), provider, node.version);
+                log::debug("{}@{}: the system's store ({}) registers no {}@{}", node.name, node.version_key(),
+                           systemSnapshot->home.string(), provider, node.version_key());
                 continue;
             }
             auto& selected = **choice;
             if (const auto revision = payload_revision_verdict(selected.requestedPayload, node.revision, node.floor);
                 !revision.usable) {
-                return std::unexpected(provider + "@" + node.version + ": system payload " +
+                return std::unexpected(provider + "@" + node.version_key() + ": system payload " +
                     revision.reason() + "; its owner must reinstall with --reconfig");
             }
             if (classify_payload_platform(selected.requestedPayload) == PayloadPlatform::Foreign)
@@ -226,7 +224,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             node.sourceHome = systemSnapshot->sourceHome;
             node.sourceScope = systemSnapshot->scope;
             node.storeRoot = selected.requestedPayload.parent_path().parent_path();
-            describe_by_payload(node, selected.requestedPayload, platform);
+            describe_by_payload(node, selected.requestedPayload);
             borrowedPlans.emplace(detail_::plan_key_(node), std::move(selected));
         }
     }
@@ -250,7 +248,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             std::error_code ec;
             if (const auto target = luban::platform::dir_link_target(local)) {
                 if (!fs::exists(local, ec)) {
-                    log::info("{}@{}: its upstream payload is gone; installing it here", node.name, node.version);
+                    log::info("{}@{}: its upstream payload is gone; installing it here", node.name, node.version_key());
                     fs::remove(local, ec);
                     node.alreadyInstalled = false;
                 } else if (std::ranges::any_of(upstreams, [&](const Upstream& u) { return within(u.store, *target); })) {
@@ -265,13 +263,13 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             fs::create_directories(local.parent_path(), ec);
             std::string why;
             if (!luban::platform::create_dir_link(candidate, local, why)) {
-                log::debug("{}@{}: cannot link {} ({}); installing it here", node.name, node.version,
+                log::debug("{}@{}: cannot link {} ({}); installing it here", node.name, node.version_key(),
                            candidate.string(), why);
                 continue;
             }
             node.upstreamPayload = candidate;
-            describe_by_payload(node, candidate, platform);
-            log::debug("{}@{}: from upstream {}", node.name, node.version, u->home.string());
+            describe_by_payload(node, candidate);
+            log::debug("{}@{}: from upstream {}", node.name, node.version_key(), u->home.string());
         }
     }
 
@@ -283,7 +281,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         for (const auto& node : plan.nodes)
             if (!node.isSystemPM && node.pkgType != 3 && node.borrowedPayload.empty() && node.upstreamPayload.empty()
                 && !node.alreadyInstalled)
-                left += (left.empty() ? "" : " ") + (node.canonicalName.empty() ? node.name : node.canonicalName) + "@" + node.version;
+                left += (left.empty() ? "" : " ") + (node.canonicalName.empty() ? node.name : node.canonicalName) + "@" + node.version_key();
         if (!left.empty())
             return std::unexpected("not in the system's store: " + left + " -- sudo xlings install " + left);
     }
@@ -366,6 +364,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // darwin-arm64 tarball is installable on arm64 no matter what the
         // union says, and a V1 recipe with an under-declared union must
         // not be refused on the strength of a field nothing ever enforced.
+        const auto platform = platforms::named(node.platform);
         const auto* entry = find_entry(*pkg, platform, node.version);
         const auto compatibility = check_target_compatibility(
             *pkg, entry, platform, hostArch);
@@ -403,7 +402,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
     const auto states_a_resource_ = [&](const PlanNode& node) {
         const auto pkg = load_native_recipe(node.pkgFile, node.canonicalName);
         if (!pkg) return true;
-        const auto archive = archive_task_for(node, *pkg, platform,
+        const auto archive = archive_task_for(node, *pkg, platforms::named(node.platform),
                                               mcpplibs::xpkg::normalize_arch(detail_::detect_arch_()), dlConfig, dataDir);
         return !archive || archive->has_value();
     };
@@ -557,6 +556,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         auto ctx = make_execution_context({
             .pkg_name = node.name,
             .version = node.version,
+            .platform = node.platform,
             .recipe = node.pkgFile,
             .install_dir = node_payload_path(node, dataDir),
             .xpkg_dir = node.pkgFile.parent_path(),
@@ -631,7 +631,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         const auto needs = [&](const auto& of) {
             return std::ranges::any_of(node.runtime_deps, [&](const std::string& spec) {
                 const auto* d = detail_::dep_node_for_(plan, node, spec);
-                return d && of(*d);
+                return d && d->platform == node.platform && of(*d);
             });
         };
         const auto states = [](const PlanNode& d) { return abi::states_family(d.name, d.exports.abi); };
@@ -656,7 +656,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         }
         for (auto& dep_spec : node.runtime_deps) {
             const auto* d = detail_::dep_node_for_(plan, node, dep_spec);
-            if (!scopeBinding || !d || abi::is_cxx_runtime(d->name)) continue;
+            if (!scopeBinding || !d || d->platform != node.platform || abi::is_cxx_runtime(d->name)) continue;
             if (auto p = abi::provider_at(d->name, d->version, node_payload_path(*d, dataDir)))
                 if (auto f = abi::family_of(*p)) scopeFamily = f->tag;
         }
@@ -694,6 +694,11 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 r.source      = dep_ver.empty()            ? "plan-any"
                               : dep_ver == depNode.version ? "plan-exact"
                                                            : "plan-range";
+                // A program of another platform -- what starts this package's -- has no library for it to load.
+                if (depNode.platform != node.platform) {
+                    ctx.resolved_deps[dep_spec] = std::move(r);
+                    continue;
+                }
                 if (!depNode.exports.libdirs.empty() || depNode.exports.libdirs_declared) {
                     // Declared: these, and `{}` is none (a sysroot's target
                     // libraries are on no consumer's search path).
@@ -798,7 +803,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                     mcpplibs::xpkg::ResolvedDep dep;
                     dep.spec = entry.at("spec").get<std::string>();
                     dep.name = entry.at("name").get<std::string>();
-                    dep.version = entry.at("version").get<std::string>();
+                    dep.version = std::string(platforms::bare(entry.at("version").get<std::string>()));
                     dep.install_dir = entry.at("install_dir").get<std::string>();
                     dep.libdirs = entry.at("libdirs").get<std::vector<std::string>>();
                     // Bound through the environment's runtime (part 3 §4): the
@@ -880,7 +885,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         for (const auto hook : {"installed", "build", "install", "config", "uninstall"}) {
             hookLogs.push_back(detail_::hook_log_path_(
                 node.canonicalName.empty() ? node.name : node.canonicalName,
-                node.version, hook));
+                node.version_key(), hook));
         }
         // A linked payload's config() runs as an installed payload's does on
         // every reconfigure -- it registers, it does not write the payload --
@@ -955,7 +960,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 const auto archive = ctx.install_file;
                 const auto runtimeDir = !lent.unpack_in.empty() ? lent.unpack_in : archive.parent_path() / std::format(
                     "{}-{}-{}", node.namespaceName.empty() ? std::string("xim") : node.namespaceName,
-                    node.name, node.version);
+                    node.name, node.version_key());
                 std::error_code dirEc;
                 (void)mcpplibs::os::fs::remove_tree(runtimeDir);
                 // Extracted already, where it can be moved here whole: a hook's own scratch is another file system.
@@ -1047,7 +1052,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         }
         if (foreignPayload) {
             log::warn("{}: installed payload is not for {} — reinstalling",
-                      node.name, host_platform_tag());
+                      node.name, platforms::named(node.platform));
             // warn-ok: says why the reinstall that follows happens
             log::warn("  payload: {}",
                       Config::display_path(ctx.install_dir));
@@ -1118,9 +1123,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // The node's version is the entry the plan chose: that version,
             // not one it is a prefix of -- a 2.44.3 this command just
             // installed is not the entry 2.44 (#739, design 2026-11-27 §7.1).
-            auto resolved = xvm::key_of_package(db, node.name, node.canonicalName, node.version);
+            auto resolved = xvm::key_of_package(db, node.name, node.canonicalName, node.version_key());
             if (resolved.empty())
-                resolved = xvm::resolve_exact_version_key(db, node.name, node.version).value_or(std::string{});
+                resolved = xvm::resolve_exact_version_key(db, node.name, node.version_key()).value_or(std::string{});
             if (!resolved.empty()) {
                 bool payload_ok = true;
                 bool payload_is_ours = true;
@@ -1176,12 +1181,12 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         std::string unchanged = "the installed payload is unchanged";
         if (payloadInstalled && !foreignPayload && !readOnlyPayload) {
             const auto state = installation_state(
-                ledgerIndex, node.namespaceName, node.name, node.version,
+                ledgerIndex, node.namespaceName, node.name, node.version_key(),
                 ctx.install_dir);
             if (state.is_incomplete()) {
                 log::warn("[{}@{}] previous install left an incomplete "
                           "state ({}); running its install hook again",
-                          node.name, node.version, state.reason);
+                          node.name, node.version_key(), state.reason);
                 payloadInstalled = false;
             }
         }
@@ -1195,7 +1200,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 ? RevisionVerdict{}
                 : payload_revision_verdict(ctx.install_dir, node.revision, node.floor);
             revision.stale || (payloadInstalled && !node.rebindReason.empty())) {
-            log::info("reinstalling {}@{}: {}", node.name, node.version,
+            log::info("reinstalling {}@{}: {}", node.name, node.version_key(),
                       revision.stale ? revision.reason() : node.rebindReason);
             unchanged = std::format("the installed payload (revision {}) is unchanged", revision.recorded);
             payloadInstalled = false;
@@ -1230,7 +1235,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             }
             if (!why.empty()) {
                 const auto message = std::format("{}; {}", why, unchanged);
-                log::error("[{}@{}] {}", node.name, node.version, message);
+                log::error("[{}@{}] {}", node.name, node.version_key(), message);
                 if (onStatus) onStatus({ node.name, InstallPhase::Failed, 0.0f, message });
                 continue;
             }
@@ -1249,17 +1254,17 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             bool done = node.kind == DepKind::Build;
             if (!done) {
                 const auto identity = configured_identity(
-                    node.namespaceName, node.name, node.version);
+                    node.namespaceName, node.name, node.version_key());
                 const auto verdict = configured_verdict(
                     Config::configured_revision(identity),
                     node.revision, Config::scope_versions(),
                     Config::workspace_installed(),
-                    node.namespaceName, node.name, node.version,
+                    node.namespaceName, node.name, node.version_key(),
                     node.hostFacts, Config::host_facts_record(identity));
                 done = verdict.configured;
                 if (!done) {
                     log::debug("[{}@{}] configuring in this scope: {}",
-                               node.name, node.version, verdict.reason);
+                               node.name, node.version_key(), verdict.reason);
                 }
             }
             if (done) {
@@ -1271,7 +1276,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                                .payloadReused = true });
                 }
                 log::debug("{}@{} already configured in this scope",
-                           node.name, node.version);
+                           node.name, node.version_key());
                 continue;
             }
         }
@@ -1378,7 +1383,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // terminal the progress output owns; a failure prints its tail.
             ctx.hook_log = detail_::hook_log_path_(
                 node.canonicalName.empty() ? node.name : node.canonicalName,
-                node.version, "install");
+                node.version_key(), "install");
             mcpplibs::xpkg::HookResult hookResult;
             {
                 detail_::HookHeartbeat_ heartbeat(onStatus, node.name, planKey,
@@ -1586,11 +1591,12 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             && classify_payload_content(ctx.install_dir)
                    != PayloadPlatform::Foreign) {
             write_payload_stamp(ctx.install_dir, node.version,
-                                kRegisteredUnrecorded, node.revision);
+                                kRegisteredUnrecorded, node.revision, node.platform);
         }
 
-        // Apply elfpatch auto-patching if the install hook enabled it
-        if (!payloadInstalled) {
+        // Apply elfpatch auto-patching if the install hook enabled it. An image loads nothing of a system.
+        const bool ofThisSystem = !platforms::foreign(node.platform);
+        if (!payloadInstalled && ofThisSystem) {
             // Ensure binDir is in PATH so elfpatch can find patchelf.
             //
             // Deliberately left in place for the rest of the process, and now
@@ -1662,7 +1668,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                            "payload -- report it with the two paths above");
                 const auto failure = std::format(
                     "{}@{}: loader/libc payload mismatch in {} binary(ies)",
-                    node.name, node.version, bad.size());
+                    node.name, node.version_key(), bad.size());
                 // One node's refusal, reported as one node's failure.
                 //
                 // This used to `return std::unexpected(...)`, the shape the
@@ -1820,7 +1826,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
         // outcome (§15 item 6 of design 2026-11-27); the command counts them,
         // `-v` shows each, and <home>/logs/findings.ndjson keeps them.
         int nodeFindings = 0;
-        if (!payloadInstalled && node.pkgType != 3 /* Config */) {
+        if (!payloadInstalled && ofThisSystem && node.pkgType != 3 /* Config */) {
             const auto rep = closurecheck::scan_payload(
                 ctx.install_dir, dataDir / "xpkgs", host_glibc_recorded());
             const auto finding = [&](std::string_view rule, const std::string& text) {
@@ -1862,10 +1868,10 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             const auto registered = count_ledger_registrations(
                 Config::versions_of_package(node.canonicalName.empty()
                     ? canonical_package_name(node.namespaceName, node.name) : node.canonicalName),
-                node.namespaceName, node.name, node.version);
+                node.namespaceName, node.name, node.version_key());
             if (!readOnlyPayload) {
                 write_payload_stamp(ctx.install_dir, node.version, registered,
-                                    node.revision);
+                                    node.revision, node.platform);
             }
 
             // Only here, after every step that can fail: the record is what
@@ -1876,7 +1882,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
             // configures again next time.
             if (node.kind != DepKind::Build) {
                 const auto identity = configured_identity(
-                    node.namespaceName, node.name, node.version);
+                    node.namespaceName, node.name, node.version_key());
                 Config::mark_configured(identity, node.revision);
                 // The facts config() just read, as they read now: the record
                 // a use site checks them against (xim::host_facts).
@@ -1890,6 +1896,7 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                 .rawName = node.rawName,
                 .name = node.name,
                 .version = node.version,
+                .platform = node.platform,
                 .namespaceName = node.namespaceName,
                 .canonicalName = node.canonicalName,
                 .repoName = node.repoName,
@@ -1939,9 +1946,9 @@ std::expected<void, std::string> Installer::execute(const InstallPlan& requested
                        .hookLogs = std::move(nodeHookLogs) });
         }
         if (payloadInstalled) {
-            log::debug("{}@{} mapping to current subos", node.name, node.version);
+            log::debug("{}@{} mapping to current subos", node.name, node.version_key());
         } else {
-            log::debug("{}@{} installed successfully", node.name, node.version);
+            log::debug("{}@{} installed successfully", node.name, node.version_key());
         }
     }
 

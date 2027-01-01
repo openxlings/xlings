@@ -6,6 +6,7 @@ import xlings.core.xvm.types;
 import nlohmann.json;
 import luban.platform;
 import xlings.core.system;
+import xlings.core.platforms;
 
 export namespace xlings::xvm {
 
@@ -53,7 +54,7 @@ std::string normalized_package(std::string_view package);
 struct InstallCoordinate {
     std::string ns;        // "" when the package is unnamespaced
     std::string package;   // the PACKAGE name, not the xvm target
-    std::string version;   // bare version, never carries the namespace
+    std::string version;   // never carries the namespace; names the platform where it is not the machine's own
 
     [[nodiscard]] bool empty() const;
 
@@ -262,7 +263,7 @@ void apply_twin_merge_to_db(VersionDB& db, const TwinMerge& merge);
 // answers for the same set depending on how it happened to be built.
 bool version_key_greater(const std::string& lhs, const std::string& rhs);
 
-std::string pick_highest_version(const std::map<std::string, VData>& versions);
+std::string pick_highest_version(const std::map<std::string, VData>& versions, std::span<const std::string> order = {});
 
 // Fuzzy version match: "15" -> "15.1.0", "ns:14.2" -> "ns:14.2.0"
 // Matching priority:
@@ -276,12 +277,12 @@ std::string pick_highest_version(const std::map<std::string, VData>& versions);
 // pick_highest_version answers `latest` by the same flavor rule.
 std::string match_version(const VersionDB& db,
                           const std::string& target,
-                          const std::string& prefix);
+                          const std::string& prefix, std::span<const std::string> order = {});
 
 // The versions a request could mean when nothing chooses among them: of several flavors, or of several packages of
 // other indexes, and none of the unflavored line or the default index. What `use` names instead of choosing.
 std::vector<std::string> versions_matching(const VersionDB& db, const std::string& target,
-                                           const std::string& request);
+                                           const std::string& request, std::span<const std::string> order = {});
 
 // A version key as it is listed: the flavor tells two distributions apart, so the namespace the key carries beside it
 // is left out (`3.0.0-intel` for `intel:3.0.0-intel`) unless another version of this program would read the same.
@@ -293,7 +294,8 @@ bool names_a_version(const std::string& declared);
 
 // Whether a version a command would select is what a declaration's value already selects: that version, or the
 // highest installed one a constraint (`^16`) admits (design 2026-12-15 D116); a name the index keys selects any.
-bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version);
+bool declaration_selects(const VersionDB& db, const std::string& target, const std::string& declared, const std::string& version,
+                         std::span<const std::string> order = {});
 
 // Get the active version for a target from a workspace
 std::string get_active_version(const Workspace& workspace,
@@ -512,30 +514,24 @@ nlohmann::json program_index_of(const nlohmann::json& versions);
 // std::nullopt when the value has no matching platform key and no
 // `default` key — caller decides whether to skip or error.
 inline std::optional<std::string>
-resolve_platform_workspace_value_(const nlohmann::json& value) {
+resolve_platform_workspace_value_(const nlohmann::json& value, std::span<const std::string> order = {}) {
     if (value.is_string()) {
         return value.get<std::string>();
     }
     if (!value.is_object()) {
         return std::nullopt;
     }
-    if (const auto os = current_system().os; !os.empty()) {
-        auto platformIt = value.find(os);
-        if (platformIt != value.end() && platformIt->is_string()) {
-            return platformIt->get<std::string>();
-        }
-    }
-    if (auto defaultIt = value.find("default");
-        defaultIt != value.end() && defaultIt->is_string()) {
-        return defaultIt->get<std::string>();
-    }
-    return std::nullopt;
+    return platforms::constraint([&](std::string_view key) -> std::optional<std::string> {
+        const auto it = value.find(key);
+        return it != value.end() && it->is_string() ? std::optional(it->get<std::string>()) : std::nullopt;
+    }, order);
 }
 
-Workspace workspace_from_json(const nlohmann::json& j);
+// `order`: the platforms packages are taken from, for a value that is a table by platform.
+Workspace workspace_from_json(const nlohmann::json& j, std::span<const std::string> order = {});
 
 // The same declaration by package: `normalized_package` to its version or constraint, one entry for each declared.
-std::map<std::string, std::string> declared_packages(const nlohmann::json& j);
+std::map<std::string, std::string> declared_packages(const nlohmann::json& j, std::span<const std::string> order = {});
 
 nlohmann::json workspace_to_json(const Workspace& ws);
 

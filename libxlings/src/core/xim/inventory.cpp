@@ -2,6 +2,7 @@ module xlings.core.xim.inventory;
 
 import std;
 import xlings.core.config;
+import xlings.core.platforms;
 import xlings.core.profile;
 import xlings.core.version_order;
 import xlings.core.xim.catalog;
@@ -599,6 +600,7 @@ std::vector<InstalledPackageRecord> assemble_inventory(const xvm::VersionDB& db,
 
     std::vector<InstalledPackageRecord> result;
     result.reserve(records.size());
+    std::set<std::string> declared;   // what neither a payload nor a record stands for
     for (auto& [coordinate, record] : records) {
         const auto* found = workspaceDerived.contains(coordinate)
             ? metadata.load_details(record.namespaceName, record.name)
@@ -647,13 +649,14 @@ std::vector<InstalledPackageRecord> assemble_inventory(const xvm::VersionDB& db,
         // interesting cases are exactly the ones those flags agree on: a
         // stamped payload with no ledger entry has `payloadPresent` true and an
         // index entry, and is unusable. One answerer, asked by everyone.
-        if (const auto state = installation_state(
-                ledgerIndex, record.namespaceName, record.name,
-                record.version, record.payloadPath);
-            state.is_incomplete()) {
+        const auto state = installation_state(
+            ledgerIndex, record.namespaceName, record.name,
+            record.version, record.payloadPath);
+        if (state.is_incomplete()) {
             record.incomplete = true;
             record.incompleteReason = state.reason;
         }
+        if (!state.payloadPresent && !state.ledgerPresent) declared.insert(record.canonicalName + "@" + record.version);
         if (!record.payloadPresent) {
             record.degradedReason = "payload missing";
         } else if (!found) {
@@ -661,6 +664,16 @@ std::vector<InstalledPackageRecord> assemble_inventory(const xvm::VersionDB& db,
         }
         result.push_back(std::move(record));
     }
+
+    // A package whose programs have other names (`sqlite` gives `sqlite3`) has no record its declared version selects
+    // by, so the declaration stands here as it is written. Where what is installed of that version is another
+    // platform's, it means that one: the row in use, not a missing one beside it.
+    std::set<std::pair<std::string, std::string>> foreign;
+    for (const auto& one : result)
+        if (one.payloadPresent && !platforms::word(one.version).empty()) foreign.emplace(one.canonicalName, platforms::bare(one.version));
+    std::erase_if(result, [&](const InstalledPackageRecord& one) {
+        return declared.contains(one.canonicalName + "@" + one.version) && foreign.contains({one.canonicalName, one.version});
+    });
 
     std::ranges::stable_sort(result, [](const auto& lhs, const auto& rhs) {
         if (lhs.canonicalName != rhs.canonicalName) {

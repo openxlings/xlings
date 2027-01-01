@@ -2,6 +2,7 @@ module;
 
 export module xlings.core.semver;
 import std;
+import xlings.core.platforms;
 
 // Generalized version grammar (2026.8.9.2).
 //
@@ -427,7 +428,11 @@ inline std::optional<Range> parse_range(std::string_view expr) {
 // unparseable strings fall back to a lexicographic tiebreak so sorts stay
 // deterministic. (This rule came from version_order, which now delegates
 // here — one comparator, not two drifting ones.)
+// A release of another platform names it before its version (`23.1.3+openkal`, xlings.core.platforms). The platform is no
+// part of the version, so it has no part in the order.
 inline int compare(std::string_view a, std::string_view b) {
+    a = platforms::bare(a);
+    b = platforms::bare(b);
     auto va = parse(a);
     auto vb = parse(b);
     if (va && vb) {
@@ -475,6 +480,10 @@ inline bool satisfies_expr(std::string_view version, std::string_view expr) {
     if (expr.empty()) return true;
     if (version.empty()) return false;
     if (version == expr) return true;
+    // A request that names a platform is for that one's releases; one that names none is for any.
+    if (const auto asked = platforms::split(expr), of = platforms::split(version); !asked.platform.empty() || !of.platform.empty())
+        return (asked.platform.empty() || platforms::named(asked.platform) == platforms::named(of.platform))
+            && satisfies_expr(of.version, asked.version);
 
     auto v = parse(version);
     auto range = parse_range(expr);

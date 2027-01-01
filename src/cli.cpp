@@ -1,5 +1,6 @@
 module xlings.cli;
 
+import xlings.core.said;
 import xlings.core.xim.lua_boundary;
 import luban.subos.door.worker;
 import xlings.core.xim.hook_context;
@@ -328,6 +329,13 @@ bool parse_target_spec_(const mcpplibs::cmdline::ParsedArgs& args,
     return true;
 }
 
+// `--platform <word>` of a command, put to its targets. False, said, where it cannot be.
+bool take_platform_(const mcpplibs::cmdline::ParsedArgs& args, std::span<std::string> targets, bool starts) {
+    const auto taken = xim::take_platform(targets, std::string(args.value("platform").value_or("")), starts);
+    if (!taken) log::error("--platform: {}", taken.error());
+    return taken.has_value();
+}
+
 // Install packages from project .xlings.json workspace
 // `install --system` (deployment M, SubOS design part 2 §10): the system
 // layer is a home of its own -- root's, /xlings unless XLINGS_SYSTEM_LAYER
@@ -447,6 +455,10 @@ int take_isolation_(const nlohmann::json& settings, const std::filesystem::path&
         const auto net = resolved.value("net", std::string("host"));
         log::println("its programs start confined: they write {}{}", writes.empty() ? std::string("nothing") : writes,
                      net == "host" ? std::string() : std::format(", with net {}", net));
+        // XT-22a: said where it is taken, and not first by the program that does not start.
+        if (net == "nat" || net == "proxy")
+            log::warn("none of them starts: net = \"{}\" is set up before a program runs, which a declared environment has no step for; "
+                      "write net = \"none\" or \"host\"", net);
     }
     return 0;
 }
@@ -468,8 +480,10 @@ Declaring naming_(Declaring d) {
     return d;
 }
 
-void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins, std::set<std::string> by_name) {
-    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins), .by_name = std::move(by_name)});
+void set_install_words_(const std::string& scope, bool follows, std::map<std::string, std::string> pins, std::set<std::string> by_name,
+                        bool keeps_platform) {
+    xim::set_install_context({.scope = scope, .declaration_follows = follows, .pins = std::move(pins), .by_name = std::move(by_name),
+                              .keeps_platform = keeps_platform});
 }
 
 void emit_declaration_(EventStream& stream, const nlohmann::json& record) {
@@ -509,7 +523,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                 return 1;
             }
             const auto targets = xim::declared_targets(declared->settings.value("workspace", nlohmann::json::object()), toml,
-                                                         declaring_project_(cur, no_declare).platform);
+                                                         declaring_project_(cur, no_declare).here);
             int rc = 0;
             if (targets.empty())
                 log::println("project {} declares no packages", declaring_project_(cur, no_declare).name);
@@ -546,7 +560,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
                 auto content = luban::platform::read_file_to_string(cfg.string());
                 auto json = nlohmann::json::parse(content, nullptr, false);
                 if (!json.is_discarded() && json.contains("workspace") && json["workspace"].is_object()) {
-                    const auto targets = xim::declared_targets(json["workspace"], cfg, declaring_project_(cur, no_declare).platform);
+                    const auto targets = xim::declared_targets(json["workspace"], cfg, declaring_project_(cur, no_declare).here);
                     if (!targets.empty()) {
                         // Project-config install: the workspace file declares
                         // which versions should be active in this subos, so
@@ -601,7 +615,7 @@ int install_from_project_config_(EventStream& stream, bool reconfig, bool locked
             return 1;
         }
         const auto targets = xim::declared_targets(declared->settings.value("workspace", nlohmann::json::object()), toml,
-                                                     declaring_(false, "", no_declare, false).platform);
+                                                     declaring_(false, "", no_declare, false).here);
         int rc = 0;
         if (!targets.empty())
             rc = install_declaring_(naming_(declaring_(false, "", no_declare, false)), targets, /*edit_declaration=*/false, locked,
@@ -1087,7 +1101,8 @@ int dispatch_(int argc, char* argv[]) {
     // ErrorEvent/LogEvent surfacing keeps capability-emitted errors visible
     // to CLI users — without it, anything that emits an ErrorEvent (subos
     // operations, repo helpers) would silently fail in CLI mode.
-    int tui_listener = stream.on_event([&stream](const Event& e) {
+    int tui_listener = stream.on_event([&stream](const Event& given) {
+        const auto e = said_on_screen(given);
         if (auto* d = std::get_if<DataEvent>(&e)) {
             dispatch_data_event(*d);
         }
@@ -1148,7 +1163,8 @@ int dispatch_(int argc, char* argv[]) {
         diag::show_codes(true);
         stream.set_enabled(tui_listener, false);
         log::enable_color(false);
-        renderer = stream.on_event([&stream](const Event& e) {
+        renderer = stream.on_event([&stream](const Event& given) {
+            const auto e = said_on_screen(given);
             if (auto* d = std::get_if<DataEvent>(&e)) {
                 agent::render_data_event(*d);
             }
@@ -1598,6 +1614,7 @@ int dispatch_(int argc, char* argv[]) {
             if (reconfig) forwarded.push_back("--reconfig");
             if (args.is_flag_set("use")) forwarded.push_back("--use");
             if (!from.empty()) forwarded.insert(forwarded.end(), {"--from", from});
+            if (auto platform = args.value("platform")) forwarded.insert(forwarded.end(), {"--platform", std::string(*platform)});
             if (auto rc = act_on_subos_(stream, name, forwarded)) return *rc;
         }
         if (!from.empty()) {
@@ -1624,6 +1641,7 @@ int dispatch_(int argc, char* argv[]) {
             return rc;
         }
 
+        if (!take_platform_(args, targets, /*starts=*/true)) return 2;
         bool yes = args.is_flag_set("yes");
         bool global = args.is_flag_set("global");
         bool useAfter = args.is_flag_set("use");
@@ -1644,6 +1662,7 @@ int dispatch_(int argc, char* argv[]) {
             auto t = args.positional(i);
             if (!t.empty()) targets.emplace_back(t);
         }
+        if (!take_platform_(args, targets, /*starts=*/false)) return 2;
         return xim::cmd_download(targets, std::string(args.value("to").value_or("")),
                                  args.is_flag_set("with-index"),
                                  args.value("host").value_or(""), stream);
@@ -1691,6 +1710,7 @@ int dispatch_(int argc, char* argv[]) {
         }
         std::string target;
         if (!parse_target_spec_(args, target)) return 1;
+        if (!take_platform_(args, {&target, 1}, /*starts=*/false)) return 2;
         bool yes = args.is_flag_set("yes");
         if (auto bound = args.value("older-than")) {
             return xim::cmd_remove_unused(target, std::string(*bound), yes,
@@ -1752,6 +1772,7 @@ int dispatch_(int argc, char* argv[]) {
         std::string target;
         if (args.positional_count() > 0) {
             if (!parse_target_spec_(args, target)) return 1;
+            if (!take_platform_(args, {&target, 1}, /*starts=*/true)) return 2;
             const auto meant = xim::installed_target(target, std::string(args.value("subos").value_or("")));
             if (!meant) return xim::several_here(target, meant.error(), "update");
             target = *meant;
@@ -1768,7 +1789,8 @@ int dispatch_(int argc, char* argv[]) {
                 if (!choice) return 1;
                 const Updating what{.package = choice->package, .name = choice->name, .constraint = *constraint, .active = choice->active,
                                     .within = choice->within, .newest = choice->newest, .pinned = choice->pinned, .newer = choice->newer(),
-                                    .revision = choice->repackaged.transform([](const auto& r) { return std::pair{ r.installed, r.available }; })};
+                                    .revision = choice->repackaged.transform([](const auto& r) { return std::pair{ r.installed, r.available }; }),
+                                    .beside = choice->beside};
                 return update_declaring_(d, target, what, [&](const std::string& to, bool edit) {
                     const std::vector<std::string> moved{to};
                     return install_declaring_(d, moved, edit, false, nullptr,
@@ -1808,13 +1830,14 @@ int dispatch_(int argc, char* argv[]) {
             if (args.is_flag_set("json")) same.push_back("--json");
             if (auto rc = act_on_subos_(stream, std::string(*named), same)) return *rc;
         }
-        return xim::cmd_list(filter, stream, show_all);
+        return xim::cmd_list(filter, stream, show_all, args.is_flag_set("json"));
     };
     // info
     actions["info"] = [&stream](const cmdline::ParsedArgs& args) -> int {
         apply_global_opts_(args);
         std::string target;
         if (!parse_target_spec_(args, target)) return 1;
+        if (!take_platform_(args, {&target, 1}, /*starts=*/false)) return 2;
         return xim::cmd_info(target, stream, args.is_flag_set("all-versions"), {}, args.is_flag_set("all"));
     };
     // why — the resolution record, read back
@@ -1852,6 +1875,16 @@ int dispatch_(int argc, char* argv[]) {
         bool strict = args.is_flag_set("strict");
         bool force = args.is_flag_set("force");
         auto first = std::string(args.positional(0));
+        if (args.value("platform")) {
+            // The version stays what it is where none is named, and the platform it is taken from changes.
+            if (n == 2) first += "@" + std::string(args.positional(1));
+            if (!take_platform_(args, {&first, 1}, /*starts=*/true)) return 2;
+            const auto at = first.find('@');
+            const auto name = first.substr(0, at);
+            const int rc = xvm::cmd_use_in_scope(name, first.substr(at + 1), stream, strict, force);
+            if (rc == 0) xim::reconcile_host_facts({}, name, stream);
+            return rc;
+        }
         // Activation is a use site of the package's configuration:
         // one derived from host facts that changed is made again
         // (xpkg host_facts).

@@ -33,6 +33,7 @@ module xlings.core.entry_binary;
 
 import std;
 import xlings.core.config;
+import xlings.core.platforms;
 import xlings.core.log;
 import xlings.core.system;
 import xlings.core.version_order;
@@ -104,8 +105,7 @@ bool replace_with(const fs::path& payloadBinary, const fs::path& entry,
     // binary's own report (`before`) is always bare; make the other side match.
     const auto bare = [](std::string_view v) {
         const auto colon = v.find(':');
-        return std::string(colon == std::string_view::npos ? v
-                                                            : v.substr(colon + 1));
+        return std::string(platforms::bare(colon == std::string_view::npos ? v : v.substr(colon + 1)));
     }(toVersion);
     if (before.empty() || before == bare) {
         log::debug("entry binary -> {} ({})", bare, coordinate);

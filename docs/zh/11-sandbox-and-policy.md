@@ -158,7 +158,7 @@ xlings subos approve dev r1a2b3c         # or deny
 | `--net` | | 宿主本机的服务 | 出口 |
 |---|---|---|---|
 | `host` | 宿主网络 | 可达 | 宿主 |
-| `nat` | 自己的 net namespace，经 pasta 接入；`--publish 8080:80` | 不可达（`--allow host-loopback` 才可以） | 宿主地址 |
+| `nat` | 自己的网络，经 pasta 接入（来自索引，第一次需要时取得）；名字由宿主的解析器解析；`--publish 8080:80` | 不可达（`--allow host-loopback` 才可以） | 宿主地址 |
 | `none` | 只有 lo | 不可达 | 无 |
 | `proxy` | 只有 lo；`127.0.0.1:1080` 的 SOCKS5h 入口把每个连接交给声明的代理 | 不可达 | 代理 |
 
@@ -213,7 +213,7 @@ xlings subos report dev --json        # per-session summary
 
 | 后端 | 机制 | 能给的 | 给不了的 | 何时使用 |
 |---|---|---|---|---|
-| **openkal** | 启动本身：程序只得到给它的目录、自己的进程空间和网络（Linux ≥ 5.12） | `dev`、声明了隔离的环境、限定了文件的 hook | 中性的主机名、`nat`、`proxy`、设备与宿主 socket、`tmpfs` 与 `image` 存储、系统自己的根 | 默认，只要它能守住所要求的全部。不需要其他程序参与 |
+| **openkal** | 启动本身：程序只得到给它的目录、自己的进程空间和网络（Linux ≥ 5.12） | `dev`、每一种 `--net`、声明了隔离的环境、限定了文件的 hook | 中性的主机名、设备与宿主 socket、`tmpfs` 与 `image` 存储、系统自己的根 | 默认，只要它能守住所要求的全部。不需要其他程序参与 |
 | **bwrap** | namespace | 全部预设 | — | openkal 给不了的部分：root 拥有的 `/usr/lib/xlings/bwrap`、发行版的、然后是索引的 |
 | **landlock** | Landlock LSM（Linux ≥ 5.13），没有 namespace | 写入围栏：只有实例、`/dev`、`/proc` 和可写映射可写 | 隐藏文件、pid / net / 身份隔离；宿主 socket 仍可连接——不能用于不受信任的代码 | 只在 `--sandbox landlock` 时 |
 | **proot** | ptrace | 文件系统视图 | 安全边界 | `--sandbox proot`，或前两者都不能启动时 |
