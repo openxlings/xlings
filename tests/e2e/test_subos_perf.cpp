@@ -48,7 +48,7 @@ struct Box {
         fs::create_directories(home.dir() / "bin");
         tk::place_entry(home.dir() / "bin/xlings");
     }
-    ~Box() { (void)home.xlings({"subos", "stop", "box"}); }
+    ~Box() { (void)home.xlings({"subos", "stop", "box", "-y"}); }
     bool running() const { return fs::exists(home.dir() / "run/subos/box/session.json"); }
     std::vector<std::string> exec(std::string name, std::vector<std::string> command) const {
         std::vector<std::string> argv{tk::xlings_binary().string(), "subos", "exec", std::move(name), "--sandbox=bwrap", "--"};

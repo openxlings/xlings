@@ -367,7 +367,7 @@ E2E DiagActions__AgentSession{"DiagActions.AgentSession", tag{"area:subos"}, cla
     const auto r = s.run({"--agent", "subos", "use", "box"});
     expect(eq(r.exit_code, 2)) << r.transcript();
     s.take(s.raised(r, "subos.interactive_in_agent_mode"));
-    home.xlings({"subos", "stop", "box"});
+    home.xlings({"subos", "stop", "box", "-y"});
     s.done();
 }};
 

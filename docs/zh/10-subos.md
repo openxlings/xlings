@@ -71,8 +71,11 @@ xlings subos start dev --ttl 30m                    # in the background; ends af
 xlings subos exec dev -- sh -c 'redis-server --daemonize yes'
 xlings subos exec dev -- make integration-test      # joins the session in milliseconds
 xlings subos ps                                     # running sessions
-xlings subos stop dev
+xlings subos stop dev                               # 结束其中的全部程序；先询问
 ```
+
+`subos stop` 结束这个 SubOS 中正在运行的每个程序与每个终端，因此先询问；没有终端可以询问时拒绝。`-y` 不询问而直接结束。
+SubOS 与其中的文件保留。
 
 `xlings subos use dev --sandbox --keep` 也会启动会话：shell 退出后保留，直到 `subos stop`。从另一个终端加入的命令
 有自己的终端：作业控制、Ctrl-C 以及窗口尺寸都跟随调用方。

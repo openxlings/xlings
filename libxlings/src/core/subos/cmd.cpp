@@ -1738,11 +1738,32 @@ int run(int argc, char* argv[], EventStream& stream) {
         std::vector<std::string> domainArgs{"subos", "stop", target};
         if (argc > 4) domainArgs.insert(domainArgs.end(), argv + 4, argv + argc);
         if (auto result = run_domain_operation_(target, domainArgs, stream)) return *result;
-        const bool had = xlings::subos::sessions::find(home_view(), target).has_value();
+        const auto live = xlings::subos::sessions::find(home_view(), target);
+        const bool had = live.has_value();
         // A session outlives the directory it began in: only with neither is there nothing to end.
         if (std::error_code ec; !had && !fs::is_directory(home_view().instance(target), ec)) {
             stream.emit(environment::absent(Config::paths().homeDir, target));
             return 1;
+        }
+        // What ends with it is not to be had back, so it is asked as a removal is.
+        if (had) {
+            const bool inside = utils::get_env_or_default("XLINGS_SUBOS_MODE") == "sandbox"
+                && utils::get_env_or_default("XLINGS_ACTIVE_SUBOS") == target;
+            const auto what = std::format("every program and every terminal running in it{}", inside ? ", this one too" : "");
+            const auto asked = confirm::ask(stream, "subos_stop", std::format("stop '{}'? This ends {}", target, what), yesGiven, "-y");
+            if (asked.outcome == confirm::Outcome::Declined) {
+                log::println("cancelled; '{}' goes on", target);
+                return 0;
+            }
+            if (asked.outcome == confirm::Outcome::NobodyToAsk) {
+                stream.emit(ErrorEvent{
+                    .code = ErrorCode::InvalidInput,
+                    .message = std::format("stopping '{}' ends {}; nothing was stopped", target, what),
+                    .recoverable = true,
+                    .hint = std::format("to stop it all the same: xlings subos stop {} -y", target),
+                });
+                return 2;
+            }
         }
         if (had && !xlings::subos::sessions::stop(home_view(), target)) {
             stream.emit(ErrorEvent{

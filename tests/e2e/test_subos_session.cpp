@@ -154,7 +154,15 @@ E2E SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsASe
     expect(fatal(eq(lines.size(), 1u))) << ps.transcript();
     expect(eq(lines[0]["instance"], "box"));
 
-    auto stop = box.home.xlings({"subos", "stop", "box"});
+    // What a stop ends is not to be had back: it is asked, and with nobody to ask it is refused, saying what it
+    // ends and how it is said without the question.
+    auto unasked = box.home.xlings({"subos", "stop", "box"});
+    expect(eq(unasked.exit_code, 2)) << unasked.transcript();
+    expect(ne(unasked.transcript().find("every program and every terminal running in it"), std::string::npos)) << unasked.transcript();
+    expect(ne(unasked.transcript().find("xlings subos stop box -y"), std::string::npos)) << unasked.transcript();
+    expect(static_cast<bool>(box.running())) << "a refused stop ended the session";
+
+    auto stop = box.home.xlings({"subos", "stop", "box", "-y"});
     expect(eq(stop.exit_code, 0)) << stop.transcript();
     t.join();
     expect(ne(first.exit_code, 0)) << "the command was ended, not completed";
@@ -184,7 +192,7 @@ E2E SubosSession__KeepAndTtlAreTheSessionsIdleTime{"SubosSession.KeepAndTtlAreTh
     expect(eq(keep.exit_code, 0)) << keep.transcript();
     std::this_thread::sleep_for(std::chrono::seconds(3));
     expect(static_cast<bool>(box.running())) << "--keep ended on its own";
-    expect(eq(box.home.xlings({"subos", "stop", "box"}).exit_code, 0));
+    expect(eq(box.home.xlings({"subos", "stop", "box", "-y"}).exit_code, 0));
     expect(!static_cast<bool>(box.running()));
 
     // --gpu still parses and enters (it binds /sys, which a host has).
@@ -362,7 +370,7 @@ E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.An
     auto start = home.xlings({"subos", "start", "box"});
     expect(ne(start.exit_code, 0)) << "a second session beside the older one: " << start.transcript();
     expect(start.transcript().find("xlings subos stop box") != std::string::npos) << start.transcript();
-    auto stop = home.xlings({"subos", "stop", "box"});
+    auto stop = home.xlings({"subos", "stop", "box", "-y"});
     expect(eq(stop.exit_code, 0)) << stop.transcript();
     expect(static_cast<bool>(asked.load())) << "asked as the older supervisor speaks";
     older.request_stop();
@@ -386,5 +394,5 @@ E2E SubosSession__ACommandThatCannotStartInARunningSessionIsSaid{"SubosSession.A
     const auto refused = joined("/etc/passwd");
     expect(eq(refused.exit_code, 126)) << refused.transcript();
     expect(ne(refused.transcript().find("/etc/passwd"), std::string::npos)) << refused.transcript();
-    (void)box.home.xlings({"subos", "stop", box.name});
+    (void)box.home.xlings({"subos", "stop", box.name, "-y"});
 }};

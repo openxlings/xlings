@@ -81,8 +81,12 @@ xlings subos start dev --ttl 30m                    # in the background; ends af
 xlings subos exec dev -- sh -c 'redis-server --daemonize yes'
 xlings subos exec dev -- make integration-test      # joins the session in milliseconds
 xlings subos ps                                     # running sessions
-xlings subos stop dev
+xlings subos stop dev                               # ends every program in it; asks first
 ```
+
+`subos stop` ends every program and every terminal running in the SubOS, so it
+asks, and without a terminal to ask at it refuses; `-y` stops without the
+question. The SubOS and its files stay.
 
 `xlings subos use dev --sandbox --keep` also starts one; it outlives the shell
 until `subos stop`. A command that joins from another terminal gets a terminal

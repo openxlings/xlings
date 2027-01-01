@@ -77,7 +77,7 @@ E2E AgentContract__NoCommandWaitsForInput{"AgentContract.NoCommandWaitsForInput"
         if (path == "subos remove" || path == "self uninstall") continue;   // below, on purpose
         if (path == "subos start" && !backend) continue;
         auto r = agent_on_pty(home, args);
-        if (path == "subos start") (void)home.xlings({"subos", "stop", "box"});
+        if (path == "subos start") (void)home.xlings({"subos", "stop", "box", "-y"});
         expect(!static_cast<bool>(r.timed_out)) << "`xlings " << path << "` waited for input in agent mode\n"
                                   << r.transcript();
         ++scanned;

@@ -1277,7 +1277,8 @@ auto SubosStop::spec() const -> CapabilitySpec {
 
 auto SubosStop::execute(Params params, EventStream& stream) -> Result {
     auto json = nlohmann::json::parse(params, nullptr, false);
-    return exit_result(run_subos_child_({"subos", "stop", json.value("name", "")}, stream,
+    // A caller that names the SubOS here has decided: the question is for a person at a terminal.
+    return exit_result(run_subos_child_({"subos", "stop", json.value("name", ""), "-y"}, stream,
                                         "subos_stop_output"));
 }
 

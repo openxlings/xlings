@@ -1077,7 +1077,8 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                     .message = std::format("'{}' runs a session an older xlings started; this xlings does not "
                                            "join it", name),
                     .recoverable = true,
-                    .hint = std::format("xlings subos stop {}, then enter again (the SubOS and its files stay)", name),
+                    .hint = std::format("xlings subos stop {}, which ends every program in it, then enter again "
+                                        "(the SubOS and its files stay)", name),
                 });
                 return luban::subos::session::kExitSetup;
             }
@@ -1087,7 +1088,8 @@ int enter(const std::string& name, EventStream& stream, const EnterOptions& opts
                     .message = std::format("'{}' is running with a different isolation; this "
                                            "call would not get what it asked for", name),
                     .recoverable = true,
-                    .hint = std::format("xlings subos stop {}", name),
+                    .hint = std::format("to start it anew, which ends every program and terminal running in it: "
+                                        "xlings subos stop {}", name),
                 });
                 return luban::subos::session::kExitSetup;
             }

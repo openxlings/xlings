@@ -66,7 +66,7 @@ E2E SubosExec__StartRunsAHotSessionThatExecJoinsAndStopEnds{"SubosExec.StartRuns
     auto r = box.exec({"box", "--", "cat", "/tmp/state"});
     expect(eq(r.exit_code, 0)) << r.transcript();
     expect(eq(r.out, "hot\n"));
-    expect(eq(box.home.xlings({"subos", "stop", "box"}).exit_code, 0));
+    expect(eq(box.home.xlings({"subos", "stop", "box", "-y"}).exit_code, 0));
     expect(!static_cast<bool>(fs::exists(box.home.dir() / "run" / "subos" / "box" / "session.json")));
 }};
 

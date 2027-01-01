@@ -17,7 +17,7 @@ xlings subos list
 xlings subos exec work -- make -j8
 xlings subos exec box --timeout 10m -- ./run-tests
 xlings subos start work --ttl 30m
-xlings subos stop work
+xlings subos stop work -y
 xlings subos status box --json
 xlings subos remove work -y
 ```
