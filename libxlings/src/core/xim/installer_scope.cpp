@@ -576,15 +576,34 @@ xvm::Neighbours::Change change_of_(const PlanNode& node, const std::vector<mcppl
 }  // namespace
 
 namespace {
+// The file of the payload a registration states for its program, on the machine this is; empty when it states none.
+std::filesystem::path stated_file_(const mcpplibs::xpkg::XvmOp& operation) {
+    if (operation.op != "add" || (!operation.type.empty() && operation.type != "program")) return {};
+    auto relative = operation.file;
+    constexpr std::string_view arch = "${arch}";
+    for (auto at = relative.find(arch); at != relative.npos; at = relative.find(arch)) relative.replace(at, arch.size(), image_arch(Config::system()));
+    return relative;
+}
+
+// A registration names a file its payload holds. One that is not there is the install's failure, with its name, and not
+// the first start's.
+std::optional<std::string> file_not_there_(const std::vector<mcpplibs::xpkg::XvmOp>& operations, const std::filesystem::path& payload) {
+    for (const auto& operation : operations) {
+        std::error_code ec;
+        const auto file = stated_file_(operation);
+        if (!file.empty() && !std::filesystem::exists(payload / file, ec))
+            return std::format("config() registers '{}' with the file '{}', and the payload does not hold it", operation.name, file.generic_string());
+    }
+    return std::nullopt;
+}
+
 // A program of the payload that the system starts itself can be started, whatever its archive recorded of it: an image is
 // data in the archive of a build, and a program where the system starts images.
 void can_be_started_(const mcpplibs::xpkg::XvmOp& operation, const std::filesystem::path& payload) {
     namespace fs = std::filesystem;
     if (operation.op != "add" || (!operation.type.empty() && operation.type != "program") || !operation.alias.empty()) return;
     if (operation.format.empty() || !xvm::runner::native(operation.format, Config::runners())) return;
-    auto relative = operation.file;
-    constexpr std::string_view arch = "${arch}";
-    for (auto at = relative.find(arch); at != relative.npos; at = relative.find(arch)) relative.replace(at, arch.size(), image_arch(Config::system()));
+    const auto relative = stated_file_(operation);
     const auto file = !relative.empty() ? payload / relative
         : operation.bindir.empty() ? fs::path{} : fs::path(operation.bindir) / (operation.filename.empty() ? operation.name : operation.filename);
     const auto inside = file.lexically_normal().lexically_relative(payload.lexically_normal());
@@ -600,8 +619,13 @@ std::expected<void, std::string> process_xvm_operations_(const PlanNode& node, c
                                                          const std::function<void(const InstallStatus&)>& onStatus) {
     stages::Timed timed(stages::Stage::Register);
     const auto xvmOps = operations_of_platform(executor.xvm_operations(), node, node_payload_path(node, dataDir));
-    if (!borrowed)
-        for (const auto& operation : xvmOps) can_be_started_(operation, node_payload_path(node, dataDir));
+    if (!borrowed) {
+        const auto payload = node_payload_path(node, dataDir);
+        // As the recipe states it: for a package of another system the file's name is derived, and its system completes it.
+        const auto stated = operations_of_platform(executor.xvm_operations(), node.platform);
+        if (auto missing = file_not_there_(stated, payload)) return std::unexpected(std::format("{}@{}: {}", node.name, node.version_key(), *missing));
+        for (const auto& operation : xvmOps) can_be_started_(operation, payload);
+    }
     const auto scope = Config::xvm_artifact_subos_dir();
     const auto homeDir = Config::paths().homeDir.string();
     const auto versionNamespace = effective_version_namespace_(package_records_(node), node, dataDir);

@@ -31,7 +31,8 @@ function install()
   local bin = path.join(pkginfo.install_dir(), 'bin')
   os.mkdir(bin)
   io.writefile(path.join(bin, 'demo-run'),
-    '#!/bin/sh\na0="$1"; shift; shift; f="$1"; shift\necho "demo-run ' .. pkginfo.version() .. ' $a0 $(basename "$f") $*"\n')
+    '#!/bin/sh\na0="$1"; shift; shift; f="$1"; shift\necho "demo-run ' .. pkginfo.version() .. ' $a0 $(basename "$f") $*"\n' ..
+    'if [ -n "$DEMO_DATA" ]; then echo "data $DEMO_DATA"; echo "path $PATH"; fi\n')
   os.exec('chmod +x ' .. path.join(bin, 'demo-run'))
   return true
 end
@@ -106,6 +107,26 @@ void installs_(const tk::Home& home, std::vector<std::string> targets) {
     argv.push_back("-y");
     auto r = home.xlings(argv);
     expect(fatal(eq(r.exit_code, 0))) << r.transcript();
+}
+
+// A program of the format `demo` whose package states an environment for it, and one whose package states a file its
+// payload does not hold.
+std::string stating_recipe_(std::string_view name, std::string_view file, std::string_view more) {
+    return std::format(R"LUA(
+package = {{ spec = '1', name = '{0}', description = '{0}', type = 'package', archs = {{'x86_64', 'aarch64'}},
+  programs = {{ '{0}' }}, xpm = {{ linux = {{ ['1.0.0'] = {{}} }} }} }}
+import('xim.libxpkg.pkginfo')
+import('xim.libxpkg.xvm')
+function install()
+  os.mkdir(path.join(pkginfo.install_dir(), 'bin'))
+  io.writefile(path.join(pkginfo.install_dir(), 'bin', 'there.demo'), 'a program of the format')
+  return true
+end
+function config()
+  xvm.add('{0}', {{ file = '{1}', format = 'demo'{2} }})
+  return true
+end
+)LUA", name, file, more);
 }
 
 }  // namespace
@@ -197,4 +218,30 @@ E2E ProgramFormats__TheFormatTableSaysWhatStartsOnTheKernel{"ProgramFormats.TheF
     auto native = program_(home, project, "hello", {"y"});
     expect(eq(native.exit_code, 0)) << native.transcript();
     expect(eq(native.out, "native hello y\n")) << native.transcript();
+}};
+
+E2E ProgramFormats__ARunnerStartsWithWhatThePackageStates{"ProgramFormats.ARunnerStartsWithWhatThePackageStates", tag{"area:xvm"}, tag{"medium"}, clause{"RUNNER-ENVIRONMENT"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("formats-environment");
+    tk::write_file(home.root() / "index/pkgs/s/stating.lua",
+                   stating_recipe_("stating", "bin/there.demo", ", envs = { DEMO_DATA = path.join(pkginfo.install_dir(), 'share') }"));
+    installs_(home, {"xim:demo-run@1.0.0", "xim:stating@1.0.0"});
+    auto started = program_(home, home.root(), "stating", {"one"});
+    expect(eq(started.exit_code, 0)) << started.transcript();
+    expect(ne(started.out.find("--argv0=stating there.demo one\n"), std::string::npos)) << started.transcript();
+    const auto payload = home.dir() / "data/xpkgs/xim-x-stating/1.0.0";
+    expect(ne(started.out.find("data " + (payload / "share").string() + "\n"), std::string::npos)) << started.transcript();
+    // Nothing of this system starts what lies beside the program, so its directory is no part of PATH.
+    const auto at = started.out.find("\npath ");
+    expect(fatal(ne(at, std::string::npos))) << started.transcript();
+    expect(eq(started.out.find(payload.string(), at), std::string::npos)) << started.transcript();
+}};
+
+E2E ProgramFormats__AnInstallHoldsTheFileItRegisters{"ProgramFormats.AnInstallHoldsTheFileItRegisters", tag{"area:xvm"}, tag{"medium"}, clause{"REGISTER-FILE-HELD"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+    auto home = home_("formats-file-held");
+    tk::write_file(home.root() / "index/pkgs/a/absent.lua", stating_recipe_("absent", "bin/elsewhere.demo", ""));
+    installs_(home, {"xim:demo-run@1.0.0"});
+    auto refused = home.xlings({"install", "--no-declare", "xim:absent@1.0.0", "-y"});
+    expect(ne(refused.exit_code, 0)) << refused.transcript();
+    expect(ne(refused.transcript().find("registers 'absent' with the file 'bin/elsewhere.demo'"), std::string::npos)) << refused.transcript();
+    expect(!fs::exists(home.dir() / "subos/default/bin/absent")) << refused.transcript();
 }};

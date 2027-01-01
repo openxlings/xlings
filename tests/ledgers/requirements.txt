@@ -1160,6 +1160,12 @@ RUNNER-RESOLVE
 # refused by remove naming the program (--force removes it); self doctor reports every program
 # whose runner cannot be chosen, with its install
 RUNNER-KEPT-VISIBLE
+# a program started through a runner has the environment its package registered for it (`envs`), as one
+# the system starts has; its own directory is not added to PATH
+RUNNER-ENVIRONMENT
+# a registration that states a `file` its payload does not hold fails the install and names the program
+# and the file; nothing is registered
+REGISTER-FILE-HELD
 # native is an alias of the full name <system>-<arch> of the kernel the environment runs on; a
 # runner declares the full names it runs
 FORMAT-FULL-NAME

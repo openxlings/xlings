@@ -99,7 +99,8 @@ xlings config --remove-xpkg hello
 - **`archs`** is the union of what the entries list, for search; the index
   checks it.
 - **Hooks**: `config()` registers programs (`xvm.add`), libraries and
-  environment -- a package that lists `programs` registers them;
+  environment -- a package that lists `programs` registers them, and a `file` a
+  registration states that the payload does not hold fails the install (2027.1.2.2+);
   `uninstall()` undoes what `config()` did that xlings does not undo itself.
   A hook succeeds unless it returns `false` or raises. The payload keeps the
   recipe as it was installed, with the index libs it imports, and the removal
