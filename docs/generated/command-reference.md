@@ -140,7 +140,7 @@ Effect: `read`; scope: `subos`
 
 ## `xlings subos stop <name>`
 
-Stop a SubOS's running session
+End a SubOS's running session with every program in it; asks first (-y: without asking)
 
 Effect: `reversible`; scope: `subos`
 

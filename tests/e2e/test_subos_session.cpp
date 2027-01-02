@@ -154,7 +154,18 @@ E2E SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsASe
     expect(fatal(eq(lines.size(), 1u))) << ps.transcript();
     expect(eq(lines[0]["instance"], "box"));
 
-    auto stop = box.home.xlings({"subos", "stop", "box"});
+    // What a stop ends is not to be had back: it is asked, and with nobody to ask it is refused, saying what it
+    // ends and how it is said without the question.
+    auto unasked = box.home.xlings({"subos", "stop", "box"});
+    expect(eq(unasked.exit_code, 2)) << unasked.transcript();
+    expect(ne(unasked.transcript().find("ends 1 program; nothing was stopped"), std::string::npos)) << unasked.transcript();
+    // The program is told without what may hold a secret: the words from the first option on.
+    expect(ne(unasked.transcript().find("sh ..."), std::string::npos)) << unasked.transcript();
+    expect(eq(unasked.transcript().find("sleep 60"), std::string::npos)) << unasked.transcript();
+    expect(ne(unasked.transcript().find("xlings subos stop box -y"), std::string::npos)) << unasked.transcript();
+    expect(static_cast<bool>(box.running())) << "a refused stop ended the session";
+
+    auto stop = box.home.xlings({"subos", "stop", "box", "-y"});
     expect(eq(stop.exit_code, 0)) << stop.transcript();
     t.join();
     expect(ne(first.exit_code, 0)) << "the command was ended, not completed";
@@ -167,6 +178,56 @@ E2E SubosSession__PsListsAndStopEndsASession{"SubosSession.PsListsAndStopEndsASe
     for (auto& e : ev) expect(eq(e["kind"], "lifecycle"));
     expect(static_cast<bool>(std::ranges::any_of(ev, [](auto& e) {
         return e.value("event", "") == "session-stop-requested"; })));
+}};
+
+E2E SubosSession__WhereNothingRunsAStopAsksNothing{"SubosSession.WhereNothingRunsAStopAsksNothing", tag{"area:subos"}, tag{"medium"}, clause{"SES-START-STOP"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+    Box box;
+    expect(fatal(eq(box.home.xlings({"subos", "start", "box", "--ttl", "60"}).exit_code, 0)));
+    expect(fatal(static_cast<bool>(box.running())));
+    auto stop = box.home.xlings({"subos", "stop", "box"});
+    expect(eq(stop.exit_code, 0)) << stop.transcript();
+    expect(!static_cast<bool>(box.running()));
+}};
+
+// A session outlives the xlings that started it: one held otherwise than is asked for now is joined where it is no
+// weaker, and otherwise refused with what differs and what a new start ends. The record stands for an earlier start.
+E2E SubosSession__OneHeldOtherwiseIsJoinedWhereItIsNoWeaker{"SubosSession.OneHeldOtherwiseIsJoinedWhereItIsNoWeaker", tag{"area:subos"}, tag{"medium"}, clause{"SES-JOIN"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
+    Box box;
+    expect(fatal(eq(box.home.xlings({"subos", "start", "box", "--ttl", "120"}).exit_code, 0)));
+    const auto record = box.home.dir() / "run" / "subos" / "box" / "session.json";
+    const auto started = nlohmann::json::parse(tk::read_file(record));
+    expect(fatal(started.value("isolation", nlohmann::json()).is_object())) << started.dump();
+    const auto now_as = [&](const std::function<void(nlohmann::json&)>& change) {
+        auto j = started;
+        j["digest"] = "sha256:another";
+        change(j);
+        std::ofstream(record) << j.dump();
+    };
+    const auto payloads = (box.home.dir() / "data" / "xpkgs").generic_string();
+    // Another version of a tool, to be read: joined.
+    now_as([&](nlohmann::json& j) {
+        j["isolation"]["mounts"].push_back({{"op", "ro-bind"}, {"src", payloads + "/xim-x-tool/1"}, {"dst", "/opt/tool"}, {"optional", true}});
+    });
+    auto joined = box.cmd("echo in-$((40+2))");
+    // A policy field an earlier release did not write is no difference either way; a weaker network is one.
+    now_as([](nlohmann::json& j) { j["isolation"]["unshare"]["pid"] = false; });
+    auto weaker = box.cmd("echo in");
+    expect(ne(weaker.exit_code, 0)) << weaker.transcript();
+    expect(ne(weaker.transcript().find("unshare.pid: false, asked for true"), std::string::npos)) << weaker.transcript();
+    expect(ne(weaker.transcript().find("to start it anew: xlings subos stop box"), std::string::npos)) << weaker.transcript();
+    // A call that states its isolation is refused and told how to join without it.
+    auto stated = box.home.xlings({"subos", "exec", "box", "--net", "none", "--", "true"});
+    expect(ne(stated.exit_code, 0)) << stated.transcript();
+    expect(ne(stated.transcript().find("to join it as it runs: xlings subos use box"), std::string::npos)) << stated.transcript();
+    // Started by an xlings that kept no record of it: not known.
+    now_as([](nlohmann::json& j) { j.erase("isolation"); });
+    auto unknown = box.cmd("echo in");
+    expect(ne(unknown.exit_code, 0)) << unknown.transcript();
+    expect(ne(unknown.transcript().find("an earlier xlings started it"), std::string::npos)) << unknown.transcript();
+    std::ofstream(record) << started.dump();
+    (void)box.home.xlings({"subos", "stop", "box", "-y"});
+    expect(eq(joined.exit_code, 0)) << joined.transcript();
+    expect(eq(joined.out, "in-42\n")) << joined.transcript();
 }};
 
 E2E SubosSession__KeepAndTtlAreTheSessionsIdleTime{"SubosSession.KeepAndTtlAreTheSessionsIdleTime", tag{"area:subos"}, tag{"medium"}, clause{"F11"}, clause{"COMPAT-ALIASES"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, cap::sandbox, resource{"serial:sandbox"}, [] {
@@ -184,7 +245,7 @@ E2E SubosSession__KeepAndTtlAreTheSessionsIdleTime{"SubosSession.KeepAndTtlAreTh
     expect(eq(keep.exit_code, 0)) << keep.transcript();
     std::this_thread::sleep_for(std::chrono::seconds(3));
     expect(static_cast<bool>(box.running())) << "--keep ended on its own";
-    expect(eq(box.home.xlings({"subos", "stop", "box"}).exit_code, 0));
+    expect(eq(box.home.xlings({"subos", "stop", "box", "-y"}).exit_code, 0));
     expect(!static_cast<bool>(box.running()));
 
     // --gpu still parses and enters (it binds /sys, which a host has).
@@ -362,7 +423,7 @@ E2E SubosSession__AnOlderSupervisorIsListedAndStoppedAsItSpeaks{"SubosSession.An
     auto start = home.xlings({"subos", "start", "box"});
     expect(ne(start.exit_code, 0)) << "a second session beside the older one: " << start.transcript();
     expect(start.transcript().find("xlings subos stop box") != std::string::npos) << start.transcript();
-    auto stop = home.xlings({"subos", "stop", "box"});
+    auto stop = home.xlings({"subos", "stop", "box", "-y"});
     expect(eq(stop.exit_code, 0)) << stop.transcript();
     expect(static_cast<bool>(asked.load())) << "asked as the older supervisor speaks";
     older.request_stop();
@@ -386,5 +447,5 @@ E2E SubosSession__ACommandThatCannotStartInARunningSessionIsSaid{"SubosSession.A
     const auto refused = joined("/etc/passwd");
     expect(eq(refused.exit_code, 126)) << refused.transcript();
     expect(ne(refused.transcript().find("/etc/passwd"), std::string::npos)) << refused.transcript();
-    (void)box.home.xlings({"subos", "stop", box.name});
+    (void)box.home.xlings({"subos", "stop", box.name, "-y"});
 }};

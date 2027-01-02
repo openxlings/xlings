@@ -70,9 +70,15 @@ ninja  = "1.12.1"
 xlings subos start dev --ttl 30m                    # in the background; ends after 30 idle minutes
 xlings subos exec dev -- sh -c 'redis-server --daemonize yes'
 xlings subos exec dev -- make integration-test      # joins the session in milliseconds
-xlings subos ps                                     # running sessions
-xlings subos stop dev
+xlings subos ps                                     # running sessions; `ps dev`: and the programs in it
+xlings subos stop dev                               # ends every program in it; asks first
 ```
+
+`subos stop` 结束这个 SubOS 中正在运行的每个程序与每个终端，因此先列出它们并询问；没有终端可以询问时拒绝。`-y` 不询问而
+直接结束；没有程序在运行时不询问。每个程序先被请求结束，有五秒时间，仍在的随后被结束。SubOS 与其中的文件保留。
+
+会话按它启动时的样子运行：xlings 的更新与改过的设置从下一次启动起生效。没有写明隔离的终端与命令，在它不弱于现在的设置所
+要求时加入；更弱时询问终端前的人，对脚本则拒绝并写出差别。写明了隔离的调用（`--net none`）只在会话正是如此时加入。
 
 `xlings subos use dev --sandbox --keep` 也会启动会话：shell 退出后保留，直到 `subos stop`。从另一个终端加入的命令
 有自己的终端：作业控制、Ctrl-C 以及窗口尺寸都跟随调用方。

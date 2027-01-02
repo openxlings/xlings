@@ -310,7 +310,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
 
     struct StopOnExit {
         tk::Home& home;
-        ~StopOnExit() { (void)home.xlings({"subos", "stop", "domain-root"}); }
+        ~StopOnExit() { (void)home.xlings({"subos", "stop", "domain-root", "-y"}); }
     } stopOnExit{home};
     auto started = home.xlings({"subos", "start", "domain-root", "--ttl", "30s"});
     expect(fatal(eq(started.exit_code, 0))) << started.transcript();
@@ -352,7 +352,7 @@ E2E DomainProducer__InstallsAtLogicalPrefixInsideANamespaceAndPreservesHostData{
     auto running = home.xlings({"subos", "ps", "domain-root", "--json"});
     expect(fatal(eq(running.exit_code, 0))) << running.transcript();
     expect(eq(Json::parse(running.out)["instance"], "domain-root"));
-    auto stopped = home.xlings({"subos", "stop", "domain-root"});
+    auto stopped = home.xlings({"subos", "stop", "domain-root", "-y"});
     expect(fatal(eq(stopped.exit_code, 0))) << stopped.transcript();
     expect(!static_cast<bool>(fs::exists(producer.run_dir("domain-root") / "session.json")));
     auto ended = home.xlings({"subos", "ps", "domain-root", "--json"});

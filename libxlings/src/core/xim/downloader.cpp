@@ -725,10 +725,13 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         // A stalled host is throttled for us right now, and a host that
         // served bytes failing the integrity check is worse — demote both
         // for the rest of the session so later downloads skip them.
-        opts.onUrlAttemptFailed = [](const std::string& u, const std::string& err) {
-            if (err.rfind("stalled:", 0) == 0
-                || err.rfind("sha256 mismatch", 0) == 0)
-                mirror::adaptive::penalize_host(u);
+        // The first source whose bytes were others is what a failure is told by: that another source after it could not
+        // be reached says nothing of why the file was not taken.
+        std::string otherBytes;
+        opts.onUrlAttemptFailed = [&otherBytes](const std::string& u, const std::string& err) {
+            const bool mismatch = err.starts_with("sha256 mismatch");
+            if (mismatch && otherBytes.empty()) otherBytes = err;
+            if (mismatch || err.starts_with("stalled:")) mirror::adaptive::penalize_host(u);
         };
         // Per-candidate integrity acceptance: verify INSIDE the URL loop
         // so a mirror that wins the latency race but serves corrupted
@@ -758,6 +761,11 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         if (!transferResult.success) {
             fs::remove(stagingFile, ec);
             result.error = transferResult.error;
+            if (!otherBytes.empty() && transferResult.failure != luban::http::FailureKind::Local) {
+                result.error = otherBytes;
+                result.hint = "the package's recipe states another file, or the file was replaced where it is published; "
+                              "either is for the package's index to correct";
+            }
             // The same wire code an extraction that could not write carries
             // (#376): what the user does next is free space, not retry.
             if (transferResult.failure == luban::http::FailureKind::Local) {

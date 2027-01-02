@@ -363,6 +363,34 @@ UTest XimDownloaderTest__HashRejectedCandidateCommitsFallbackFromStaging{"XimDow
     fs::remove_all(tmp);
 }};
 
+// A recipe with another file's digest: the source served it and the mirror after it was not reached. What is told is
+// the digest, which was taken for a network that failed.
+UTest XimDownloaderTest__OtherBytesAreToldBeforeAnUnreachedMirror{"XimDownloaderTest.OtherBytesAreToldBeforeAnUnreachedMirror", [] {
+    namespace fs = std::filesystem;
+    auto tmp = fs::temp_directory_path() / "xim_download_other_bytes";
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+    xlings::xim::DownloadTask task {
+        .name = "other-bytes",
+        .url = "https://origin.test/payload.bin",
+        .sha256 = luban::sha256::hex("what the recipe states"),
+        .cacheIdentity = "other-bytes/1/linux/x86_64/url",
+        .destDir = tmp,
+        .fallbackUrls = {"https://mirror.test/payload.bin"},
+    };
+    xlings::xim::DownloadTestHooks_ hooks;
+    hooks.transferOverride = [&](const std::string& url, const fs::path& path) {
+        if (url.contains("mirror.test")) return luban::http::DownloadFileResult{false, "Connection failed"};
+        std::ofstream(path) << "what is published";
+        return luban::http::DownloadFileResult{true, {}};
+    };
+    auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
+    expect(!static_cast<bool>(result.success));
+    expect(result.error.starts_with("sha256 mismatch for other-bytes (source https://origin.test/payload.bin)")) << result.error;
+    expect(result.hint.contains("recipe states another file")) << result.hint;
+    fs::remove_all(tmp);
+}};
+
 UTest TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsWrapperTest.ReturnsAcceptedCandidateTransferMetadata", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "tinyhttps_transfer_metadata";

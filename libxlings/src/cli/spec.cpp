@@ -144,7 +144,7 @@ const CommandSpec& root() {
                 {"list", "List SubOSes, and the project's own", {"ls"}, {}, {{"--all", "Also list the Luban systems (luban ls lists them as systems)"}}, {}},
                 {"remove", "Remove a SubOS", {"rm"}, {{"name", "SubOS name", true}}, {}, {}},
                 {"info", "Show SubOS details", {"i"}, {{"name", "Optional SubOS (a project's xlings.<name>.toml included)", false}}, {}, {}},
-                {"stop", "Stop a SubOS's running session", {}, {{"name", "SubOS name", true}}, {}, {}},
+                {"stop", "End a SubOS's running session with every program in it; asks first (-y: without asking)", {}, {{"name", "SubOS name", true}}, {}, {}},
                 {"exec", "Run a command in a SubOS from outside it", {},
                     {{"name", "SubOS name (omit with --temp)", false},
                      {"command", "The command and its arguments (after --, or from its first word)", false, true, true}},

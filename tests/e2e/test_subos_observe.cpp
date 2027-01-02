@@ -109,7 +109,7 @@ E2E SubosObserve__TheAuditHasNamesNeverValues{"SubosObserve.TheAuditHasNamesNeve
     expect(fatal(eq(box.home.xlings({"subos", "start", "box"}).exit_code, 0)));
     auto r = box.home.xlings({"subos", "exec", "box", "--env", "API_SECRET=also-not-me", "--",
                               "/bin/sh", "-c", "test -n \"$GITHUB_TOKEN\" && echo passed-in"}, env);
-    (void)box.home.xlings({"subos", "stop", "box"});
+    (void)box.home.xlings({"subos", "stop", "box", "-y"});
     expect(ne(r.out.find("passed-in"), std::string::npos)) << r.transcript();
     std::string all;
     for (auto it = fs::recursive_directory_iterator(box.home.dir() / "logs");

@@ -80,9 +80,22 @@ and one set of processes (a server and its tests), start a session:
 xlings subos start dev --ttl 30m                    # in the background; ends after 30 idle minutes
 xlings subos exec dev -- sh -c 'redis-server --daemonize yes'
 xlings subos exec dev -- make integration-test      # joins the session in milliseconds
-xlings subos ps                                     # running sessions
-xlings subos stop dev
+xlings subos ps                                     # running sessions; `ps dev`: and the programs in it
+xlings subos stop dev                               # ends every program in it; asks first
 ```
+
+`subos stop` ends every program and every terminal running in the SubOS, so it
+lists them and asks, and without a terminal to ask at it refuses; `-y` stops
+without the question, and where nothing runs there is none. Each program is
+asked to end and has five seconds; what is still there is then ended. The SubOS
+and its files stay.
+
+A session keeps running as it was started: an update of xlings or a changed
+setting holds from its next start. A terminal or a command that states no
+isolation of its own joins it where it is held no weaker than the settings ask
+now. Where it is weaker, a person at a terminal is asked, and a script is
+refused with what differs. A call that states its isolation (`--net none`) is
+refused unless the session is held so.
 
 `xlings subos use dev --sandbox --keep` also starts one; it outlives the shell
 until `subos stop`. A command that joins from another terminal gets a terminal

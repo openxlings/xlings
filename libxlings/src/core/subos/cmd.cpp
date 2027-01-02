@@ -71,6 +71,18 @@ void write_config_json_(const fs::path& path, const nlohmann::json& json) {
     luban::platform::write_string_to_file(path.string(), json.dump(2));
 }
 
+// What runs in a SubOS, for a person to know before it is ended.
+nlohmann::json commands_table_(std::span<const xlings::subos::sessions::Command> commands) {
+    auto rows = nlohmann::json::array();
+    for (const auto& c : commands) {
+        const auto at = luban::platform::local_time(std::chrono::system_clock::to_time_t(c.since));
+        rows.push_back({xlings::subos::sessions::told(c) + (c.here ? " (this one)" : ""),
+                        std::format("{:02}-{:02} {:02}:{:02}", at.tm_mon + 1, at.tm_mday, at.tm_hour, at.tm_min),
+                        c.tty ? "yes" : "no"});
+    }
+    return {{"headers", {"PROGRAM", "STARTED", "TERMINAL"}}, {"spare", {"TERMINAL", "STARTED"}}, {"rows", std::move(rows)}};
+}
+
 // How many command names this subos routes, and how many packages back them.
 //
 // Two numbers because they answer two questions and one of them was silently
@@ -1738,11 +1750,34 @@ int run(int argc, char* argv[], EventStream& stream) {
         std::vector<std::string> domainArgs{"subos", "stop", target};
         if (argc > 4) domainArgs.insert(domainArgs.end(), argv + 4, argv + argc);
         if (auto result = run_domain_operation_(target, domainArgs, stream)) return *result;
-        const bool had = xlings::subos::sessions::find(home_view(), target).has_value();
+        const auto live = xlings::subos::sessions::find(home_view(), target);
+        const bool had = live.has_value();
         // A session outlives the directory it began in: only with neither is there nothing to end.
         if (std::error_code ec; !had && !fs::is_directory(home_view().instance(target), ec)) {
             stream.emit(environment::absent(Config::paths().homeDir, target));
             return 1;
+        }
+        // What ends with it is not to be had back, so it is asked as a removal is, and what runs is shown first. Where
+        // nothing runs there is nothing to ask.
+        const auto running = had ? xlings::subos::sessions::who(home_view(), target) : std::nullopt;
+        if (had && (!running || !running->empty())) {
+            const bool inside = running && std::ranges::any_of(*running, &xlings::subos::sessions::Command::here);
+            const auto what = xlings::subos::sessions::ended(running) + (inside ? ", this one too" : "");
+            if (running && !yesGiven) stream.emit(DataEvent{"table", commands_table_(*running).dump()});
+            const auto asked = confirm::ask(stream, "subos_stop", std::format("stop '{}'? This ends {}", target, what), yesGiven, "-y");
+            if (asked.outcome == confirm::Outcome::Declined) {
+                log::println("cancelled; '{}' goes on", target);
+                return 0;
+            }
+            if (asked.outcome == confirm::Outcome::NobodyToAsk) {
+                stream.emit(ErrorEvent{
+                    .code = ErrorCode::InvalidInput,
+                    .message = std::format("stopping '{}' ends {}; nothing was stopped", target, what),
+                    .recoverable = true,
+                    .hint = std::format("to stop it all the same: xlings subos stop {} -y", target),
+                });
+                return 2;
+            }
         }
         if (had && !xlings::subos::sessions::stop(home_view(), target)) {
             stream.emit(ErrorEvent{
@@ -1786,6 +1821,8 @@ int run(int argc, char* argv[], EventStream& stream) {
                     (live->detached ? std::format("detached, ttl {}s", live->ttl) : std::string("attached"))
                         + (xlings::subos::sessions::older(*live) ? ", older xlings" : "")}})}};
             stream.emit(DataEvent{"table", table.dump()});
+            if (const auto running = xlings::subos::sessions::who(home_view(), name); running && !running->empty())
+                stream.emit(DataEvent{"table", commands_table_(*running).dump()});
         }
         return 0;
     }
