@@ -850,17 +850,18 @@ int become_or_run_(const std::vector<std::string>& args, std::string_view shown,
     return failed;
 }
 
+// A program of this system, started in the shim's place: the shim becomes it where the system has exec.
+int start_(std::vector<std::string> args, std::string_view shown, int failed) {
+    return luban::platform::on_posix() ? become_or_run_(args, shown, failed) : run_windows_(std::move(args));
+}
+
 int exec_host_program_(const std::filesystem::path& host,
                        int argc, char* argv[]) {
     gIsolation_.reset();   // the host's program, not the scope's
     auto hostStr = host.string();
     std::vector<std::string> args{hostStr};
     for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-    if (luban::platform::on_posix()) {
-        return become_or_run_(args, hostStr, 127);
-    } else {
-        return run_windows_(args);
-    }
+    return start_(std::move(args), hostStr, 127);
 }
 
 // ── `ldd` answers in the file's world, not this subos's ──────────────
@@ -1064,7 +1065,8 @@ int run_through_runner_(const std::string& program_name, const std::string& vers
     const auto shown = Config::display_path(args->front());
     for (int i = 1; i < argc; ++i) args->emplace_back(argv[i]);
     xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
-    return become_or_run_(*args, shown, 1);
+    // An image asks the entry that started it to start the runner; where no entry waits for that, it is a program as any.
+    return xlings::entry::exec::handoff().empty() ? start_(std::move(*args), shown, 1) : become_or_run_(*args, shown, 1);
 }
 
 int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
@@ -1765,15 +1767,9 @@ int shim_dispatch(const std::string& program_name, int argc, char* argv[]) {
     // Increment shim depth before exec so child processes see it
     xlings::utils::set_env("XLINGS_SHIM_DEPTH", std::to_string(depth + 1));
 
-    if (luban::platform::on_posix()) {
-        std::vector<std::string> args{exe_path.string()};
-        for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-        return become_or_run_(args, Config::display_path(exe_path), 1);
-    } else {
-        std::vector<std::string> args{exe_path.string()};
-        for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
-        return run_windows_(args);
-    }
+    std::vector<std::string> args{exe_path.string()};
+    for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+    return start_(std::move(args), Config::display_path(exe_path), 1);
 }
 
 }

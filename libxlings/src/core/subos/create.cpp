@@ -246,7 +246,7 @@ int create(const std::string& name, const fs::path& customDir,
         effectiveRuntime = def.binding;
         runtimeSource = std::string(def.resolved ? luban::subos::manifest::RUNTIME_SOURCE_INDEX
                                                  : luban::subos::manifest::RUNTIME_SOURCE_FALLBACK);
-        if (!def.resolved) {
+        if (!def.resolved && Config::system().os == "linux") {   // elsewhere nothing binds to it
             // Said out loud, because the alternative is a subos silently
             // pinned to whatever this build was compiled with while the index
             // has moved on -- and the failure that follows names a payload

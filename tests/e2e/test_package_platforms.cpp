@@ -128,7 +128,10 @@ struct Fixture {
         tk::write_file(home.dir() / ".xlings.json", config.dump());
         fs::create_directories(home.dir() / "bin");
         tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
-        expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
+        const auto init = home.xlings({"self", "init"});
+        expect(fatal(eq(init.exit_code, 0))) << init.transcript();
+        // The index has no C library; where no program takes one of a package, nothing is said of it.
+        if constexpr (!tk::is_linux) expect(!init.transcript().contains("glibc")) << init.transcript();
         fs::create_directories(project);
     }
 
