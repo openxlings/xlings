@@ -11,4 +11,4 @@ kind = "lib"
 
 [dependencies]
 mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "90a2b7984e57970d1ea8983a269e141398a10503" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "b7bbf1d61042bd52a25ab3a3534280dfead36fa4" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }

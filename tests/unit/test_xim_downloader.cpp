@@ -391,6 +391,36 @@ UTest XimDownloaderTest__OtherBytesAreToldBeforeAnUnreachedMirror{"XimDownloader
     fs::remove_all(tmp);
 }};
 
+// A source that answered with an error status is not asked again, and a failed download says what the declared address
+// answered; the mirror is counted.
+UTest XimDownloaderTest__AnAbsentFileIsReportedAsTheDeclaredAddressAnswers{"XimDownloaderTest.AnAbsentFileIsReportedAsTheDeclaredAddressAnswers", [] {
+    namespace fs = std::filesystem;
+    auto tmp = fs::temp_directory_path() / "xim_download_declared_answer";
+    fs::remove_all(tmp);
+    fs::create_directories(tmp);
+    xlings::xim::DownloadTask task {
+        .name = "declared-answer",
+        .url = "https://origin.test/payload.tar.gz",
+        .cacheIdentity = "declared-answer/1/linux/x86_64/url",
+        .destDir = tmp,
+        .fallbackUrls = {"https://mirror.test/payload.tar.gz"},
+    };
+    int originAsked = 0;
+    xlings::xim::DownloadTestHooks_ hooks;
+    hooks.transferOverride = [&](const std::string& url, const fs::path&) {
+        if (url.contains("origin.test")) {
+            ++originAsked;
+            return luban::http::DownloadFileResult{.error = "HTTP 404", .failure = luban::http::FailureKind::Source, .status = 404};
+        }
+        return luban::http::DownloadFileResult{.error = "Connection failed", .failure = luban::http::FailureKind::Transfer, .answered = false};
+    };
+    auto result = xlings::xim::download_one(task, nullptr, nullptr, &hooks);
+    expect(!static_cast<bool>(result.success));
+    expect(eq(originAsked, 1));
+    expect(result.error == "HTTP 404 (1 other source failed)") << result.error;
+    fs::remove_all(tmp);
+}};
+
 UTest TinyhttpsWrapperTest__ReturnsAcceptedCandidateTransferMetadata{"TinyhttpsWrapperTest.ReturnsAcceptedCandidateTransferMetadata", [] {
     namespace fs = std::filesystem;
     auto tmp = fs::temp_directory_path() / "tinyhttps_transfer_metadata";

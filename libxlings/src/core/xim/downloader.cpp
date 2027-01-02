@@ -716,6 +716,8 @@ DownloadResult download_one(const DownloadTask& task, std::function<void(double 
         luban::http::DownloadOptions opts;
         opts.destFile = stagingFile;
         opts.urls = std::move(urls);
+        // The address the package declares is the one a failed download reports; the mirrors are counted, not reported.
+        opts.declaredUrl = task.url;
         opts.retryCount = 3;
         opts.maxTimeSec = 600;
         opts.onProgress = onProgress;
