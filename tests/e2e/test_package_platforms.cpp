@@ -1,9 +1,10 @@
 // The platform a package is taken from (xpkg §4.10; design 2027-01-01 §4): a property beside the version. An environment
 // says in which order platforms are asked, a declaration or a command may name one, and what is installed of each is
-// beside the other. Here `tool` has versions for linux and for openkal, whose programs a package of the index starts.
+// beside the other. Here `tool` is for this system and for openkal, whose programs a package of the index starts.
 import luban.testkit;
 import std;
 import nlohmann.json;
+import luban.platform;
 import mcpplibs.os;
 
 import mcpplibs.mtest;
@@ -16,22 +17,46 @@ using Json = nlohmann::json;
 
 namespace {
 
-const std::string kArch = mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64 ? "aarch64" : "x86_64";
+// This machine's platform and one whose programs nothing starts here, as a recipe names them, and the rows a lock has of
+// the machine's and of images.
+constexpr std::string_view kHere = tk::is_windows ? "windows" : tk::is_macos ? "macosx" : "linux";
+constexpr std::string_view kElsewhere = tk::is_windows ? "linux" : "windows";
+constexpr bool kArm = mcpplibs::os::ARCH == mcpplibs::os::architecture::aarch64;
+const std::string kImages = std::format("openkal-{}", kArm ? "aarch64" : "x86_64");
+const std::string kMachine = std::format("{}-{}", kHere, !kArm ? "x86_64" : tk::is_linux ? "aarch64" : "arm64");
 
-// What starts images here: it says so, with the name and the file it was given.
+// Before the tests: on Windows a runner is a program and no script, and a copy of this binary named `okrun` is the one
+// of the fixture. It says what it was given: its version (the directory it lies in), the name, the image and the words.
+[[maybe_unused]] const bool kOkrunProbe = [] {
+    const fs::path self = luban::platform::get_executable_path();
+    if (self.stem() != "okrun" || std::getenv("XTEST_ARGV_PROBE")) return false;   // test_shim_argv.cpp has an okrun too
+    const auto args = tk::own_arguments();
+    std::string line = std::format("okrun {}", self.parent_path().parent_path().filename().string());
+    for (std::size_t i = 1; i < args.size(); ++i) line += " " + (i == 2 ? tk::read_file(args[i]) : args[i]);
+    std::println("{}", line);
+    std::fflush(nullptr);
+    std::_Exit(0);
+}();
+
+// What starts images here: it says so, with the name and the file it was given. `@self@` is this binary.
 constexpr std::string_view kOkrun = R"LUA(
 package = { spec = '1', name = 'okrun', description = 'starts images', type = 'package', archs = {'x86_64', 'aarch64'},
   programs = { 'okrun' },
-  runs = { ok = { program = 'okrun', command = { '${program}', '--argv0=${argv0}', '--', '${file}' } } },
-  xpm = { linux = { ['0.9.0'] = {}, ['0.10.5'] = {} } } }
+  runs = { ok = { program = 'okrun', command = { '${program}', '${argv0}', '${file}' } } },
+  xpm = { linux = { ['0.9.0'] = {}, ['0.10.5'] = {} }, macosx = { ['0.9.0'] = {}, ['0.10.5'] = {} },
+          windows = { ['0.9.0'] = {}, ['0.10.5'] = {} } } }
 import('xim.libxpkg.pkginfo')
 import('xim.libxpkg.xvm')
 function install()
   local bin = path.join(pkginfo.install_dir(), 'bin')
   os.mkdir(bin)
-  io.writefile(path.join(bin, 'okrun'),
-    '#!/bin/sh\na0="${1#--argv0=}"; shift; shift; f="$1"; shift\necho "okrun ' .. pkginfo.version() .. ' $a0 $(cat "$f") $*"\n')
-  os.exec('chmod +x ' .. path.join(bin, 'okrun'))
+  if os.host() == 'windows' then
+    os.cp('@self@', path.join(bin, 'okrun.exe'))
+  else
+    io.writefile(path.join(bin, 'okrun'),
+      '#!/bin/sh\na0="$1"; f="$2"; shift 2\necho "okrun ' .. pkginfo.version() .. ' $a0 $(cat "$f") $*"\n')
+    os.exec('chmod +x ' .. path.join(bin, 'okrun'))
+  end
   return true
 end
 function config()
@@ -40,9 +65,9 @@ function config()
 end
 )LUA";
 
-// A package with one table for linux and one for openkal, each empty for none. Its hook writes what it was told of the
+// A package with one table for this system and one for openkal, each empty for none. Its hook writes what it was told of the
 // two: the platform the package is of, and the machine's.
-std::string recipe_(std::string_view name, std::string_view linux, std::string_view openkal, std::string_view others = {}) {
+std::string recipe_(std::string_view name, std::string_view here, std::string_view openkal, std::string_view others = {}) {
     const auto table = [](std::string_view platform, std::string_view versions, std::string_view deps) {
         return versions.empty() ? std::string{} : std::format("{} = {{ {}{} }}, ", platform, deps, versions);
     };
@@ -57,6 +82,8 @@ function install()
   os.mkdir(bin)
   if pkginfo.platform() == 'openkal' then
     io.writefile(path.join(bin, '{0}'), 'image of {0} ' .. pkginfo.version() .. ' on ' .. system.platform() .. ' as ' .. os.host())
+  elseif os.host() == 'windows' then
+    io.writefile(path.join(bin, '{0}.cmd'), '@echo native {0} ' .. pkginfo.version() .. ' %*\r\n')
   else
     io.writefile(path.join(bin, '{0}'), '#!/bin/sh\necho "native {0} ' .. pkginfo.version() .. ' $*"\n')
     os.exec('chmod +x ' .. path.join(bin, '{0}'))
@@ -71,7 +98,7 @@ function uninstall()
   xvm.remove('{0}', pkginfo.version())
   return true
 end
-)LUA", name, table("linux", linux, ""), table("openkal", openkal, "deps = { runner = 'xim:okrun@>=0.10.0' }, "), others);
+)LUA", name, table(kHere, here, ""), table("openkal", openkal, "deps = { runner = 'xim:okrun@>=0.10.0' }, "), others);
 }
 
 struct Fixture {
@@ -82,11 +109,13 @@ struct Fixture {
         index = home.root() / "index";
         project = home.root() / "project";
         tk::write_file(index / "xim-indexrepos.lua", "xim_indexrepos = {}\n");
-        tk::write_file(index / "pkgs/o/okrun.lua", std::string(kOkrun));
+        std::string okrun(kOkrun);
+        okrun.replace(okrun.find("@self@"), std::string_view("@self@").size(), fs::path(luban::platform::get_executable_path()).generic_string());
+        tk::write_file(index / "pkgs/o/okrun.lua", okrun);
         tk::write_file(index / "pkgs/t/tool.lua", recipe_("tool", "['1.0.0'] = {}, ['1.1.0'] = {}", "['1.0.0'] = {}, ['2.0.0'] = {}"));
         tk::write_file(index / "pkgs/p/plain.lua", recipe_("plain", "['3.0.0'] = {}", ""));
         tk::write_file(index / "pkgs/i/image.lua", recipe_("image", "", "['4.0.0'] = {}"));
-        tk::write_file(index / "pkgs/w/winonly.lua", recipe_("winonly", "", "", "windows = { ['5.0.0'] = {} }"));
+        tk::write_file(index / "pkgs/e/elsewhere.lua", recipe_("elsewhere", "", "", std::format("{} = {{ ['5.0.0'] = {{}} }}", kElsewhere)));
         tk::write_file(index / "pkgs/l/lib.lua", recipe_("lib", "['6.0.0'] = {}", "['6.0.0'] = {}"));
         tk::write_file(index / "pkgs/n/needs.lua", recipe_("needs", "deps = { runtime = { 'xim:lib@6' } }, ['1.0.0'] = {}", ""));
         // A package whose program has another name, as `sqlite` gives `sqlite3`.
@@ -98,7 +127,7 @@ struct Fixture {
         config["index_repos"] = Json::array({{{"name", "xim"}, {"url", index.generic_string()}, {"source", "git"}}});
         tk::write_file(home.dir() / ".xlings.json", config.dump());
         fs::create_directories(home.dir() / "bin");
-        tk::place_entry(home.dir() / "bin" / "xlings");
+        tk::place_entry(home.dir() / "bin" / (tk::is_windows ? "xlings.exe" : "xlings"));
         expect(fatal(eq(home.xlings({"self", "init"}).exit_code, 0)));
         fs::create_directories(project);
     }
@@ -116,10 +145,12 @@ struct Fixture {
     }
     tk::RunResult program(std::string_view name, const fs::path& dir = {}) const {
         tk::RunOptions o;
-        o.argv = {(home.dir() / "subos" / "default" / "bin" / name).string(), "a"};
+        o.argv = {(home.dir() / "subos" / "default" / "bin" / (std::string(name) + (tk::is_windows ? ".exe" : ""))).string(), "a"};
         o.env = home.env();
         o.cwd = dir.empty() ? home.root() : dir;
-        return tk::run(o);
+        auto r = tk::run(o);
+        std::erase(r.out, '\r');   // a command script's lines
+        return r;
     }
     fs::path payload(std::string_view name, std::string_view version) const {
         return home.dir() / "data" / "xpkgs" / std::format("xim-x-{}", name) / version;
@@ -129,9 +160,17 @@ struct Fixture {
 
 bool says(const tk::RunResult& r, std::string_view what) { return r.transcript().contains(what); }
 
+// The image that answered: `program` of the release. An entry of Windows that is a loader itself (the ok package) takes
+// the image in the runner's place, and names the file, which is none.
+bool image_ran(const tk::RunResult& r, std::string_view package, std::string_view version, std::string_view program = {}) {
+    if (program.empty()) program = package;
+    if (r.out.starts_with(std::format("okrun 0.10.5 {} image of {} {}", program, program, version))) return true;
+    return tk::is_windows && says(r, std::format("xim-x-{}\\{}+openkal\\bin\\{}: shorter than an ELF header", package, version, program));
+}
+
 }  // namespace
 
-E2E PackagePlatforms__TheOrderOfAnEnvironmentChoosesAndTheLockKeeps{"PackagePlatforms.TheOrderOfAnEnvironmentChoosesAndTheLockKeeps", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-ORDER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__TheOrderOfAnEnvironmentChoosesAndTheLockKeeps{"PackagePlatforms.TheOrderOfAnEnvironmentChoosesAndTheLockKeeps", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-ORDER"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-order"};
     // Nothing stated: the machine's own platform first, as before there was another.
     f.does({"install", "--no-declare", "tool", "-y"});
@@ -147,7 +186,9 @@ E2E PackagePlatforms__TheOrderOfAnEnvironmentChoosesAndTheLockKeeps{"PackagePlat
     expect(f.has("okrun", "0.10.5")) << "the runner an image needs comes with it";
     expect(f.has("plain", "3.0.0"));
     const auto image = f.program("tool", f.project);
-    expect(eq(image.out, "okrun 0.10.5 tool image of tool 2.0.0 on linux as openkal a\n")) << image.transcript();
+    expect(image_ran(image, "tool", "2.0.0")) << image.transcript();
+    if (image.out.starts_with("okrun"))
+        expect(eq(image.out, std::format("okrun 0.10.5 tool image of tool 2.0.0 on {} as openkal a\n", kHere)));
     expect(eq(f.program("plain", f.project).out, "native plain 3.0.0 a\n"));
     expect(eq(f.program("tool").out, "native tool 1.1.0 a\n")) << "outside the project nothing changed";
 
@@ -160,19 +201,19 @@ E2E PackagePlatforms__TheOrderOfAnEnvironmentChoosesAndTheLockKeeps{"PackagePlat
     const auto declared = tk::read_file(f.project / "xlings.toml");
     expect(declared.contains("tool = \"2.0.0\"")) << declared;
     const auto lock = tk::read_file(f.project / "xlings.lock");
-    expect(lock.contains(std::format("id = \"xim:tool\"\nversion = \"2.0.0\"\nplatform = \"openkal-{}\"", kArch))) << lock;
-    expect(lock.contains(std::format("id = \"xim:okrun\"\nversion = \"0.10.5\"\nplatform = \"linux-{}\"", kArch))) << lock;
+    expect(lock.contains(std::format("id = \"xim:tool\"\nversion = \"2.0.0\"\nplatform = \"{}\"", kImages))) << lock;
+    expect(lock.contains(std::format("id = \"xim:okrun\"\nversion = \"0.10.5\"\nplatform = \"{}\"", kMachine))) << lock;
     f.does({"install", "--locked"}, f.project);
 }};
 
-E2E PackagePlatforms__AStatedPlatformIsTheOnlyOne{"PackagePlatforms.AStatedPlatformIsTheOnlyOne", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-STATED"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__AStatedPlatformIsTheOnlyOne{"PackagePlatforms.AStatedPlatformIsTheOnlyOne", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-STATED"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-stated"};
     tk::write_file(f.project / "xlings.toml", "[dependencies]\n");
     f.does({"install", "tool@1.0.0", "--platform", "openkal", "-y"}, f.project);
     expect(f.has("tool", "1.0.0+openkal"));
     const auto declared = tk::read_file(f.project / "xlings.toml");
     expect(declared.contains("tool = { version = \"1.0.0\", platform = \"openkal\" }")) << declared;
-    expect(f.program("tool", f.project).out.starts_with("okrun 0.10.5 tool image of tool 1.0.0"));
+    expect(image_ran(f.program("tool", f.project), "tool", "1.0.0"));
     // A version alone stays on the platform the declaration states.
     f.does({"install", "tool@2.0.0", "-y"}, f.project);
     expect(tk::read_file(f.project / "xlings.toml").contains("tool = { version = \"2.0.0\", platform = \"openkal\" }"));
@@ -182,35 +223,35 @@ E2E PackagePlatforms__AStatedPlatformIsTheOnlyOne{"PackagePlatforms.AStatedPlatf
     const auto kept = f.xlings({"use", "tool", "--platform", "host"}, f.project);
     expect(ne(kept.exit_code, 0));
     expect(says(kept, "xlings install tool@")) << kept.transcript();
-    expect(says(kept, "--platform linux")) << kept.transcript();
+    expect(says(kept, std::format("--platform {}", kHere))) << kept.transcript();
     // A declaration that states the version alone admits both, and `use` chooses.
     tk::write_file(f.project / "xlings.toml", "[dependencies]\ntool = \"1.0.0\"\n");
     f.does({"install", "-y"}, f.project);
     f.does({"use", "tool", "--platform", "host"}, f.project);
     expect(eq(f.program("tool", f.project).out, "native tool 1.0.0 a\n"));
     f.does({"use", "tool", "--platform", "openkal"}, f.project);
-    expect(f.program("tool", f.project).out.starts_with("okrun 0.10.5 tool image of tool 1.0.0"));
+    expect(image_ran(f.program("tool", f.project), "tool", "1.0.0"));
     expect(eq(tk::read_file(f.project / "xlings.toml"), "[dependencies]\ntool = \"1.0.0\"\n"));
 
     // One that has nothing there is refused before anything is installed, with the platforms that have it.
     const auto none = f.xlings({"install", "--no-declare", "plain", "--platform", "openkal", "-y"});
     expect(ne(none.exit_code, 0));
-    expect(says(none, "linux")) << none.transcript();
-    const auto windows = f.xlings({"install", "--no-declare", "winonly", "-y"});
-    expect(ne(windows.exit_code, 0));
-    expect(says(windows, "available on: windows")) << windows.transcript();
+    expect(says(none, kHere)) << none.transcript();
+    const auto other = f.xlings({"install", "--no-declare", "elsewhere", "-y"});
+    expect(ne(other.exit_code, 0));
+    expect(says(other, std::format("available on: {}", kElsewhere))) << other.transcript();
     const auto word = f.xlings({"install", "--no-declare", "tool", "--platform", "beos", "-y"});
     expect(eq(word.exit_code, 2)) << word.transcript();
     // A system nothing starts here is not installed from.
-    const auto starts = f.xlings({"install", "--no-declare", "winonly", "--platform", "windows", "-y"});
+    const auto starts = f.xlings({"install", "--no-declare", "elsewhere", "--platform", std::string(kElsewhere), "-y"});
     expect(eq(starts.exit_code, 2)) << starts.transcript();
-    expect(says(starts, "nothing starts the programs of windows here")) << starts.transcript();
+    expect(says(starts, std::format("nothing starts the programs of {} here", kElsewhere))) << starts.transcript();
     // One that is there as an image alone is taken as one.
     f.does({"install", "--no-declare", "image", "-y"});
-    expect(f.program("image").out.starts_with("okrun 0.10.5 image image of image 4.0.0")) << f.program("image").transcript();
+    expect(image_ran(f.program("image"), "image", "4.0.0")) << f.program("image").transcript();
 }};
 
-E2E PackagePlatforms__OneVersionOfTwoPlatforms{"PackagePlatforms.OneVersionOfTwoPlatforms", tag{"area:xvm"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__OneVersionOfTwoPlatforms{"PackagePlatforms.OneVersionOfTwoPlatforms", tag{"area:xvm"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-beside"};
     f.does({"install", "--no-declare", "tool@1.0.0", "-y"});
     f.does({"install", "--no-declare", "tool@1.0.0", "--platform", "openkal", "-y"});
@@ -225,22 +266,22 @@ E2E PackagePlatforms__OneVersionOfTwoPlatforms{"PackagePlatforms.OneVersionOfTwo
     expect(!says(native, "--platform")) << native.transcript();
     // The version stays, the platform changes, and back.
     f.does({"use", "tool", "--platform", "openkal"});
-    expect(f.program("tool").out.starts_with("okrun 0.10.5 tool image of tool 1.0.0")) << f.program("tool").transcript();
+    expect(image_ran(f.program("tool"), "tool", "1.0.0")) << f.program("tool").transcript();
     f.does({"use", "tool", "--platform", "host"});
     expect(eq(f.program("tool").out, "native tool 1.0.0 a\n"));
     f.does({"use", "tool", "1.0.0", "--platform", "openkal"});
-    // An update stays on the platform in use: 2.0.0 is openkal's alone, 1.1.0 linux's.
+    // An update stays on the platform in use: 2.0.0 is openkal's alone, 1.1.0 the machine's.
     f.does({"update", "tool", "-y"});
     expect(f.has("tool", "2.0.0+openkal"));
     expect(!f.has("tool", "1.1.0"));
-    expect(f.program("tool").out.starts_with("okrun 0.10.5 tool image of tool 2.0.0"));
+    expect(image_ran(f.program("tool"), "tool", "2.0.0"));
 
     // Both are `tool 1.0.0`: which one is removed is the person's to say.
     const auto which = f.xlings({"remove", "tool@1.0.0", "-y"});
     expect(eq(which.exit_code, 2)) << which.transcript();
     expect(says(which, "--platform openkal")) << which.transcript();
-    expect(says(which, "--platform linux")) << which.transcript();
-    f.does({"remove", "tool@1.0.0", "--platform", "linux", "-y"});
+    expect(says(which, std::format("--platform {}", kHere))) << which.transcript();
+    f.does({"remove", "tool@1.0.0", "--platform", std::string(kHere), "-y"});
     expect(!f.has("tool", "1.0.0"));
     expect(f.has("tool", "1.0.0+openkal"));
     // What starts the images is needed while one is here.
@@ -253,7 +294,7 @@ E2E PackagePlatforms__OneVersionOfTwoPlatforms{"PackagePlatforms.OneVersionOfTwo
     f.does({"self", "doctor"});
 }};
 
-E2E PackagePlatforms__WhatIsReadHasThePlatformBesideTheVersion{"PackagePlatforms.WhatIsReadHasThePlatformBesideTheVersion", tag{"area:interface"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, clause{"PLATFORM-ORDER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__WhatIsReadHasThePlatformBesideTheVersion{"PackagePlatforms.WhatIsReadHasThePlatformBesideTheVersion", tag{"area:interface"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, clause{"PLATFORM-ORDER"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-read"};
     const auto record = [&](const tk::RunResult& r, std::string_view kind) {
         for (const auto line : std::views::split(r.out, '\n')) {
@@ -267,7 +308,8 @@ E2E PackagePlatforms__WhatIsReadHasThePlatformBesideTheVersion{"PackagePlatforms
     expect(fatal(target.contains("targets"))) << installed.transcript();
     expect(eq(target["targets"][0].value("version", ""), "1.0.0"));
     expect(eq(target["targets"][0].value("platform", ""), "openkal"));
-    expect(eq(target["targets"][0].value("payload_dir", ""), f.payload("tool", "1.0.0+openkal").string()));
+    const auto path_of = [](const Json& text) { return fs::path(text.get<std::string>()).generic_string(); };
+    expect(eq(path_of(target["targets"][0]["payload_dir"]), f.payload("tool", "1.0.0+openkal").generic_string()));
     f.does({"install", "--no-declare", "tool@1.0.0", "--platform", "host", "-y"});
 
     // One query has everything a client needs to start them: the directory, the platform and the words.
@@ -277,20 +319,23 @@ E2E PackagePlatforms__WhatIsReadHasThePlatformBesideTheVersion{"PackagePlatforms
     for (const auto& row : listed["packages"])
         if (row.value("name", "") == "tool") tools[row.value("platform", "")] = row;
     expect(fatal(eq(tools.size(), 2u))) << listed.dump();
-    expect(eq(tools["linux"].value("version", ""), "1.0.0"));
+    expect(eq(tools[std::string(kHere)].value("version", ""), "1.0.0"));
     expect(eq(tools["openkal"].value("version", ""), "1.0.0"));
-    expect(tools["linux"]["start"]["tool"] == Json::array({(f.payload("tool", "1.0.0") / "bin/tool").string()})) << tools["linux"].dump();
+    const auto& own = tools[std::string(kHere)];
+    expect(fatal(eq(own["start"]["tool"].size(), 1u))) << own.dump();
+    expect(eq(path_of(own["start"]["tool"][0]), (f.payload("tool", "1.0.0") / "bin" / (tk::is_windows ? "tool.cmd" : "tool")).generic_string()));
     const auto words = tools["openkal"]["start"]["tool"].get<std::vector<std::string>>();
-    expect(fatal(ge(words.size(), 4u))) << tools["openkal"].dump();
-    expect(words.front().ends_with("okrun"));
-    expect(eq(words.back(), (f.payload("tool", "1.0.0+openkal") / "bin/tool").string()));
+    expect(fatal(ge(words.size(), 3u))) << tools["openkal"].dump();
+    const auto starter = fs::path(words.front()).stem().string();
+    expect(starter == "okrun" || (tk::is_windows && starter == "xlings")) << words.front();
+    expect(eq(path_of(words.back()), (f.payload("tool", "1.0.0+openkal") / "bin" / "tool").generic_string()));
     tk::RunOptions start;
     start.argv = words;
     start.env = f.home.env();
-    expect(tk::run(start).out.starts_with("okrun 0.10.5 tool image of tool 1.0.0"));
+    expect(image_ran(tk::run(start), "tool", "1.0.0"));
 
     const auto info = record(f.does({"interface", "environment_info", "--args", "{}"}), "environment_info");
-    expect(info["platforms"] == Json::array({"linux", "openkal"})) << info.dump();
+    expect(info["platforms"] == Json::array({kHere, "openkal"})) << info.dump();
     const auto refused = f.xlings({"interface", "install_packages", "--args", R"({"targets":["tool"],"platform":"beos","yes":true})"});
     expect(ne(refused.exit_code, 0));
     expect(says(refused, "'beos' is not a platform"));
@@ -301,11 +346,11 @@ E2E PackagePlatforms__WhatIsReadHasThePlatformBesideTheVersion{"PackagePlatforms
 }};
 
 // A package whose program has another name is declared under its own: a list shows it once, as what is installed.
-E2E PackagePlatforms__AListShowsADeclaredReleaseOnce{"PackagePlatforms.AListShowsADeclaredReleaseOnce", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__AListShowsADeclaredReleaseOnce{"PackagePlatforms.AListShowsADeclaredReleaseOnce", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-list"};
     tk::write_file(f.home.dir() / "subos/default/xlings.toml", "[subos]\nplatforms = [\"openkal\", \"host\"]\n");
     f.does({"install", "base", "-g", "-y"});
-    expect(f.program("base3").out.starts_with("okrun 0.10.5 base3 image of base3 7.0.0"));
+    expect(image_ran(f.program("base3"), "base", "7.0.0", "base3")) << f.program("base3").transcript();
     const auto list = f.does({"list", "base"});
     expect(says(list, "base@7.0.0 · openkal")) << list.transcript();
     expect(says(list, "declared")) << list.transcript();
@@ -315,7 +360,7 @@ E2E PackagePlatforms__AListShowsADeclaredReleaseOnce{"PackagePlatforms.AListShow
 
 // What is used stays on its platform while the package has something for it: an update says where another one has gone
 // further, and where the recipe has nothing for it any more, it goes on with the platform that has.
-E2E PackagePlatforms__AnUpdateSaysWhereAnotherPlatformIsFurther{"PackagePlatforms.AnUpdateSaysWhereAnotherPlatformIsFurther", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__AnUpdateSaysWhereAnotherPlatformIsFurther{"PackagePlatforms.AnUpdateSaysWhereAnotherPlatformIsFurther", tag{"area:xim"}, tag{"medium"}, clause{"PLATFORM-BESIDE"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-update"};
     f.does({"install", "--no-declare", "tool@1.0.0", "-y"});
     const auto moved = f.does({"update", "tool", "-y"});
@@ -330,19 +375,19 @@ E2E PackagePlatforms__AnUpdateSaysWhereAnotherPlatformIsFurther{"PackagePlatform
     f.does({"install", "--no-declare", "tool@1.0.0", "--platform", "openkal", "-y"});
     const auto versions = f.does({"use", "tool"});
     expect(says(versions, "1.0.0 · openkal")) << versions.transcript();
-    expect(says(versions, "1.1.0 · linux")) << versions.transcript();
+    expect(says(versions, std::format("1.1.0 · {}", kHere))) << versions.transcript();
     const auto info = f.does({"info", "tool"});
-    expect(says(info, "2.0.0 (openkal), 1.1.0 (linux), 1.0.0")) << "a version both have says nothing: " << info.transcript();
-    expect(says(info, "the first of linux, openkal")) << info.transcript();
+    expect(says(info, std::format("2.0.0 (openkal), 1.1.0 ({}), 1.0.0", kHere))) << "a version both have says nothing: " << info.transcript();
+    expect(says(info, std::format("the first of {}, openkal", kHere))) << info.transcript();
     const auto none = f.xlings({"install", "--no-declare", "plain", "--platform", "openkal", "-y"});
     expect(ne(none.exit_code, 0));
-    expect(says(none, "xlings install plain --platform linux")) << none.transcript();
+    expect(says(none, std::format("xlings install plain --platform {}", kHere))) << none.transcript();
 
-    // The recipe goes on without the linux table.
+    // The recipe goes on without the table of this system.
     tk::write_file(f.index / "pkgs/t/tool.lua", recipe_("tool", "", "['1.0.0'] = {}, ['2.0.0'] = {}"));
     const auto other = f.does({"update", "tool", "-y"});
-    expect(says(other, "has nothing for linux any more")) << other.transcript();
-    expect(f.program("tool").out.starts_with("okrun 0.10.5 tool image of tool 2.0.0")) << f.program("tool").transcript();
+    expect(says(other, std::format("has nothing for {} any more", kHere))) << other.transcript();
+    expect(image_ran(f.program("tool"), "tool", "2.0.0")) << f.program("tool").transcript();
     expect(f.has("tool", "1.1.0")) << "the version that was used stays until it is removed";
     f.does({"remove", "tool@1.1.0", "-y"});
     expect(!f.has("tool", "1.1.0"));
@@ -356,14 +401,14 @@ E2E PackagePlatforms__AnUpdateSaysWhereAnotherPlatformIsFurther{"PackagePlatform
 }};
 
 // A lock made before an environment had an order of platforms goes on holding; an install adds rows, and changes none.
-E2E PackagePlatforms__ALockOfOnePlatformHoldsUnderAnOrder{"PackagePlatforms.ALockOfOnePlatformHoldsUnderAnOrder", tag{"area:lock"}, tag{"medium"}, clause{"PLATFORM-ORDER"}, only{mcpplibs::mtest::platform::linux}, cap::xlings_bin, [] {
+E2E PackagePlatforms__ALockOfOnePlatformHoldsUnderAnOrder{"PackagePlatforms.ALockOfOnePlatformHoldsUnderAnOrder", tag{"area:lock"}, tag{"medium"}, clause{"PLATFORM-ORDER"}, cap::xlings_bin, [] {
     const Fixture f{"platforms-lock"};
     const auto manifest = f.project / "xlings.toml";
     const auto lock = f.project / "xlings.lock";
     tk::write_file(manifest, "[subos]\nplatforms = [\"host\"]\n\n[dependencies]\ntool = \"1\"\nplain = \"3\"\n");
     f.does({"install", "-y"}, f.project);
     const auto before = tk::read_file(lock);
-    expect(before.contains(std::format("id = \"xim:tool\"\nversion = \"1.1.0\"\nplatform = \"linux-{}\"", kArch))) << before;
+    expect(before.contains(std::format("id = \"xim:tool\"\nversion = \"1.1.0\"\nplatform = \"{}\"", kMachine))) << before;
     expect(!before.contains("openkal")) << before;
 
     tk::write_file(manifest, "[subos]\nplatforms = [\"openkal\", \"host\"]\n\n[dependencies]\ntool = \"1\"\nplain = \"3\"\n");
@@ -374,7 +419,7 @@ E2E PackagePlatforms__ALockOfOnePlatformHoldsUnderAnOrder{"PackagePlatforms.ALoc
     // Another package is added: the rows that were there are there.
     f.does({"install", "image", "-y"}, f.project);
     const auto after = tk::read_file(lock);
-    expect(after.contains(std::format("id = \"xim:image\"\nversion = \"4.0.0\"\nplatform = \"openkal-{}\"", kArch))) << after;
-    for (const auto& row : {std::format("id = \"xim:tool\"\nversion = \"1.1.0\"\nplatform = \"linux-{}\"", kArch), std::format("id = \"xim:plain\"\nversion = \"3.0.0\"\nplatform = \"linux-{}\"", kArch)})
+    expect(after.contains(std::format("id = \"xim:image\"\nversion = \"4.0.0\"\nplatform = \"{}\"", kImages))) << after;
+    for (const auto& row : {std::format("id = \"xim:tool\"\nversion = \"1.1.0\"\nplatform = \"{}\"", kMachine), std::format("id = \"xim:plain\"\nversion = \"3.0.0\"\nplatform = \"{}\"", kMachine)})
         expect(after.contains(row)) << row << "\n" << after;
 }};
