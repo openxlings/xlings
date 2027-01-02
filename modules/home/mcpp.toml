@@ -33,7 +33,7 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-luban.subos = { git = "https://github.com/luban-os/base.git", rev = "b7bbf1d61042bd52a25ab3a3534280dfead36fa4" }
+luban.subos = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
 nlohmann.json = "3.12.0"   # JSON: mcpp-index's, one copy for every package
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "b7bbf1d61042bd52a25ab3a3534280dfead36fa4" }   # atomic writes
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "b7bbf1d61042bd52a25ab3a3534280dfead36fa4" }   # the upgrade backup's manifest
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # atomic writes
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # the upgrade backup's manifest
