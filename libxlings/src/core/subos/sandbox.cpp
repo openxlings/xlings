@@ -1572,15 +1572,22 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
         // whatever started it) succeeds where a shell started normally is
         // refused -- measured on 2026-10-09: the same machine said yes in one
         // terminal and no in another.
-        for (const char* attr : {"/proc/self/attr/apparmor/current", "/proc/self/attr/current"}) {
+        // Which module says it: AppArmor has a file of its own since Linux 5.8, and `current` is SELinux's where
+        // that is mounted (xlings#837: a Fedora's context was called an AppArmor label).
+        const auto said = [](const char* attr) {
             std::ifstream in(attr);
             std::string label;
-            if (in && std::getline(in, label) && !label.empty()) {
-                while (!label.empty() && (label.back() == '\n' || label.back() == '\0')) label.pop_back();
-                report["apparmor_label"] = label;
-                break;
-            }
-        }
+            std::getline(in, label);
+            while (!label.empty() && (label.back() == '\n' || label.back() == '\0')) label.pop_back();
+            return label;
+        };
+        std::error_code ec;
+        const bool selinux = fs::exists("/sys/fs/selinux/enforce", ec);
+        if (const auto context = selinux ? said("/proc/self/attr/current") : std::string{}; !context.empty())
+            report["selinux"] = {{"context", context}, {"enforcing", sysctl_("/sys/fs/selinux/enforce") == "1"}};
+        auto label = said("/proc/self/attr/apparmor/current");
+        if (label.empty() && !selinux) label = said("/proc/self/attr/current");
+        if (!label.empty()) report["apparmor_label"] = label;
         candidates = luban::subos::caps::bwrap_candidates(home, ports, /*fresh=*/true);
         const auto lacking = luban::subos::confine::cannot_hold();
         report["openkal"] = {{"usable", lacking.empty()}, {"probe", lacking.empty() ? "ok" : lacking}};
@@ -1685,6 +1692,9 @@ int doctor_isolation(bool fix, bool yes, bool json, EventStream& stream) {
         if (all || !ok) {
             const auto settings = report.value("sysctl", nlohmann::json::object());
             for (auto it = settings.begin(); it != settings.end(); ++it) grounds.push_back({{"label", it.key()}, {"value", it.value()}});
+            if (report.contains("selinux"))
+                grounds.push_back({{"label", "SELinux context"},
+                                   {"value", report["selinux"]["context"].get<std::string>() + (report["selinux"]["enforcing"].get<bool>() ? ", enforcing" : ", permissive")}});
             if (const auto label = report.value("apparmor_label", ""); !label.empty())
                 grounds.push_back({{"label", "AppArmor label"},
                                    {"value", label == "unconfined" ? label : label + ", inherited from what started this: a shell started normally may get another answer"}});

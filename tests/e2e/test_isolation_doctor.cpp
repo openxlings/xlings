@@ -42,6 +42,13 @@ E2E IsolationDoctor__ReportsEveryBackendItFoundAndWhatTheProbeSaid{"IsolationDoc
     } else {
         expect(ne(r.exit_code, 0));
     }
+    // The security module that holds this program is named as what it is: a context is SELinux's, a label AppArmor's.
+    const bool selinux = fs::exists("/sys/fs/selinux/enforce");
+    expect(eq(j.contains("selinux"), selinux)) << j.dump();
+    if (selinux) expect(!j["selinux"]["context"].get<std::string>().empty() && j["selinux"]["enforcing"].is_boolean());
+    // The network is joined by the package's pasta, whatever this machine has of its own.
+    const auto pasta = j["pasta"].get<std::string>();
+    expect(pasta.contains("/xim-x-passt/") || pasta.contains("not installed") || pasta.contains("/dev/net/tun")) << pasta;
     // No setuid anywhere in what it chose or offered.
     expect(eq(r.out.find("chmod 4755"), std::string::npos));
 }};
