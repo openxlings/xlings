@@ -181,20 +181,24 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: {name: xlings-assets, path: assets}
-      - uses: softprops/action-gh-release@v1
-        with:
-          tag_name: v${{ needs.version.outputs.version }}
-          name: ${{ needs.version.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          draft: ${{ inputs.channel == 'draft' }}
-          prerelease: ${{ inputs.channel != 'release' }}
-          files: |
-            assets/xlings-*-openkal-bundle.tar.gz
-            assets/xlings-*.okb
-            assets/xlings-${{ needs.version.outputs.version }}.tar.gz
-            assets/*.sha256
+      # A draft until every asset is there, then published: a release without its archives is the newest one for the
+      # install scripts, and they end with "All download sources failed" (2027.1.2.3, 00:37 UTC). A job started again
+      # goes on with the release it finds.
+      - name: The release, published once its assets are there
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION" kind=()
+          [ "$CHANNEL" = release ] || kind=(--prerelease)
+          gh release view "$tag" > /dev/null 2>&1 \
+            || gh release create "$tag" --draft "${kind[@]}" --target "$GITHUB_SHA" --title "$VERSION" --notes ""
+          gh release upload "$tag" --clobber assets/xlings-*-openkal-bundle.tar.gz assets/xlings-*.okb \
+            "assets/xlings-$VERSION.tar.gz" assets/*.sha256
+          [ "$CHANNEL" = draft ] || gh release edit "$tag" --draft=false
 
   publish-index:
     needs: [version, release]
