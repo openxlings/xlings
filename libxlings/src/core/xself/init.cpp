@@ -330,7 +330,9 @@ void ensure_subos_manifest_(const fs::path& subos_dir) {
         // than a decision anyone remembers making.
         //
         // `log::` rather than an event: init runs before the stream exists.
-        if (!def.resolved) {
+        // A system whose programs take no C library of a package (macOS,
+        // Windows, one that starts images itself) has nothing to bind.
+        if (!def.resolved && Config::system().os == "linux") {
             log::warn("index could not answer which {} to bind to; using the "
                       "built-in {}. Run `xlings update`, or create the subos "
                       "explicitly with `--runtime <package>@<version>`.",

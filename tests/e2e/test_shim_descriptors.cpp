@@ -231,4 +231,6 @@ E2E ShimDescriptors__AnImageIsToldTheHomesEntryAsItsLoader{"ShimDescriptors.AnIm
     const fs::path named = r.err.substr(said + 15, r.err.find_first_of("\r\n", said) - said - 15);
     expect(eq(named.stem().string(), std::string("xlings"))) << r.transcript();
     expect(fs::exists(named) && fs::equivalent(named, entry)) << r.transcript();
+    // Its own name is the command's, on Windows too: no path, and no suffix of the shim's file.
+    expect(r.err.contains("[entry] name=probe\n") || r.err.contains("[entry] name=probe\r\n")) << r.transcript();
 }};

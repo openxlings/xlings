@@ -47,5 +47,5 @@ system	libxlings/src/core/xvm/db.cpp	1	the suffixes of a program
 system	libxlings/src/core/xvm/lock.cpp	1	who holds a lock
 system	libxlings/src/core/xvm/materialize.cpp	3	copies where links need rights
 system	libxlings/src/core/xvm/relocation.cpp	1	the case of a path
-system	libxlings/src/core/xvm/shim.cpp	12	this machine's loader and program names
+system	libxlings/src/core/xvm/shim.cpp	11	this machine's loader and program names
 system	libxlings/src/core/xvm/shim_table.cpp	2	ldd is Linux's, a native suffix Windows'

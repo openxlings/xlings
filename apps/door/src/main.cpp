@@ -324,7 +324,7 @@ std::string arch_name() {
 // The release this door was built for (design 2026-12-17 D150): xlings reads it from the file, without
 // running it, and replaces the home's entry only with a door of a later release. Bumped with
 // mcpp.toml, libxlings/mcpp.toml and libxlings/src/core/config.cppm (test_version_consistency).
-const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2027.1.2.3";
+const char* volatile kDoorBuild = "XLINGS_DOOR_BUILD=2027.1.2.4";
 
 // This entry is an xlings program (xlings.entry.resolve): a release's `bin/xlings` is told apart and
 // taken as a domain's dispatcher by it.
@@ -711,7 +711,7 @@ int run_entry_loader(const char* home, const char* argv0, const char* image, int
     // xlings' image reads from its loader's place which SubOS' shim started it.
     const auto loader = rec::takes_entry_words(argv0) ? self : loader_file();
     options.loader = loader.c_str();
-    if (!env_or("XLINGS_ENTRY_DEBUG").empty()) std::println(std::cerr, "[entry] loader={}", loader);
+    if (!env_or("XLINGS_ENTRY_DEBUG").empty()) std::println(std::cerr, "[entry] loader={}\n[entry] name={}", loader, argv0);
     char why[512] = {};
     if (int rc = okrun_run_file(image, static_cast<int>(storage.size()), storage.data(), &options, why, sizeof why)) {
         std::println(std::cerr, "xlings: {}", why);
@@ -746,7 +746,11 @@ int dispatch_program(const std::string& name, int argc, char** argv) {
                 apply_env(*loaded);
                 if (loaded->run.size() == 1 && loaded->run[0] == "@loader") {
                     const auto self = luban::platform::get_executable_path().string();
-                    return exec_loader(self, home, argv[0] ? std::string(argv[0]) : name, loaded->file, argc, argv);
+                    // An image is told its name, as the runner's command tells it (`${argv0}`, xpkg §3.7). The word this
+                    // process was started by is on Windows a path with `\` and `.exe`, in which a program of many names
+                    // does not find its own ("busybox.exe: applet not found"). xlings' image finds the home by that word.
+                    const auto told = argv[0] && rec::takes_entry_words(name) ? std::string(argv[0]) : name;
+                    return exec_loader(self, home, told, loaded->file, argc, argv);
                 }
                 if (loaded->run.empty()) return exec_target(loaded->file, argc, argv);
                 std::vector<std::string> words;
