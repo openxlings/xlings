@@ -21,7 +21,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tarball="" evidence="" index="" mirror="${HM_MIRROR:-GLOBAL}"
-scenarios="install doctor presets proxy clipboard hookrt"
+scenarios="install doctor presets proxy nat clipboard hookrt"
 suite="" luban=""
 user="${HM_USER:-hm}"
 while [[ $# -gt 0 ]]; do

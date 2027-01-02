@@ -13,5 +13,5 @@ version   = "0.1.0"
 kind = "lib"
 
 [dependencies]
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "b7bbf1d61042bd52a25ab3a3534280dfead36fa4" }   # the system's language
-luban.i18n = { git = "https://github.com/luban-os/base.git", rev = "b7bbf1d61042bd52a25ab3a3534280dfead36fa4" }   # the mechanism (base's: xdesk uses it too)
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "1749511db5bd98143666e25fc0ca402090a7a862" }   # the system's language
+luban.i18n = { git = "https://github.com/luban-os/base.git", rev = "1749511db5bd98143666e25fc0ca402090a7a862" }   # the mechanism (base's: xdesk uses it too)
