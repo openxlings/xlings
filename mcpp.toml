@@ -101,11 +101,11 @@ linkage = "static"
 
 [dependencies]
 nlohmann.json = "3.12.0"   # mcpp-index's, one copy for every package
-luban.sha = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
-luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
-luban.http = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
-luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
-luban.platform = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
+luban.sha = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
+luban.okelf    = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
+luban.http = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
+luban.runtime  = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
+luban.platform = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
 libxlings = { path = "libxlings" }   # the library; the binary is its consumer
 xlings.entry = { path = "apps/entry" }   # shim records and the entry's process handoff
 xlings.home     = { path = "modules/home" }
@@ -114,12 +114,12 @@ xlings.runtime  = { path = "modules/runtime" }
 xlings.terminal = { path = "modules/terminal" }
 mcpplibs.cliui = { git = "https://github.com/mcpplibs/cliui.git", rev = "90a2b7984e57970d1ea8983a269e141398a10503", features = ["theme-json"] }
 xlings.ui       = { path = "modules/ui" }
-luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
-luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # asking before what cannot be undone
-luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # one event model, one journal
-luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # archives written in process
-luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # the SubOS subsystem: an instance's model and its start (D68, D69)
-luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }   # one problem, one object: its text and record
+luban.climodel = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
+luban.guard    = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }   # asking before what cannot be undone
+luban.journal  = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }   # one event model, one journal
+luban.archive  = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }   # archives written in process
+luban.subos    = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }   # the SubOS subsystem: an instance's model and its start (D68, D69)
+luban.diag     = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }   # one problem, one object: its text and record
 xlings.subos    = { path = "modules/subos" }
 compat.libarchive = "3.8.7"
 # xlings.toml, read and written by toml++ (design 2026-12-11 §5.3).
@@ -141,9 +141,9 @@ mcpplibs.mtest = "0.11.6"
 # Tests branch on mcpplibs.os' constants (`if constexpr`, no preprocessor); system calls come from
 # luban.testkit.sys (D25).
 mcpplibs.os = { version = "0.4.27", override = true }
-luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
+luban.testkit = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
 test-support = { path = "tests/support" }
-luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "6bc51ed34e9c39c3ef25a34b9b484517dd470da6" }
+luban.hostdoor   = { git = "https://github.com/luban-os/base.git", rev = "0b67c4e33b050f6f11f29c1243c98e8375d16b3f" }
 # The handshake's words (CAPS-HANDSHAKE): openlifa's opencaps, by a commit of its main (D76).
 openlifa.opencaps = { git = "https://github.com/openlifa/opencaps.git", rev = "a2792010b09e4c82aa9f3866f3add26b433ac118" }
 

@@ -410,7 +410,7 @@ UTest XimDownloaderTest__AnAbsentFileIsReportedAsTheDeclaredAddressAnswers{"XimD
     hooks.transferOverride = [&](const std::string& url, const fs::path&) {
         if (url.contains("origin.test")) {
             ++originAsked;
-            return luban::http::DownloadFileResult{.error = "HTTP 404", .failure = luban::http::FailureKind::Source};
+            return luban::http::DownloadFileResult{.error = "HTTP 404", .failure = luban::http::FailureKind::Source, .status = 404};
         }
         return luban::http::DownloadFileResult{.error = "Connection failed", .failure = luban::http::FailureKind::Transfer, .answered = false};
     };
